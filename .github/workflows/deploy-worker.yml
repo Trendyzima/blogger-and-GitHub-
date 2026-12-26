@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       apply_d1_migrations:
-        description: "BLOCKED for the existing production database until its D1 migration ledger is reconciled: the read-only audit reports the full migration directory as pending while many schema objects already exist. Use only individually approved isolated migration inputs."
+        description: "Do not use this bulk migration path to initialize the greenfield database. The new database is initialized from the reviewed full schema; use only individually reviewed schema repairs after read-only preflight."
         required: false
         default: false
         type: boolean
@@ -279,8 +279,8 @@ jobs:
           if len(databases) != 1:
               raise SystemExit("Exactly one production D1 binding is expected.")
           database = databases[0]
-          if database.get("binding") != "DB" or database.get("database_name") != "flixnet-social":
-              raise SystemExit("Production Worker must bind DB to the existing flixnet-social database.")
+          if database.get("binding") != "DB" or database.get("database_name") != "blueski-core":
+              raise SystemExit("Production Worker must bind DB to the existing blueski-core database.")
           if database.get("database_id") not in ("REPLACE-WITH-D1-DATABASE-ID",) and not __import__("re").fullmatch(r"[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}", database.get("database_id", "")):
               raise SystemExit("Production D1 database ID is malformed.")
           crons = config.get("triggers", {}).get("crons", [])
@@ -303,6 +303,9 @@ jobs:
           CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
           echo "::add-mask::$CLOUDFLARE_API_TOKEN"
           echo "CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN" >> "$GITHUB_ENV"
+          CLOUDFLARE_USER=$(curl -fsS --max-time 30 "https://api.cloudflare.com/client/v4/user" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN") || { echo "Cannot verify Cloudflare token owner; refusing release."; exit 1; }
+          jq -e '.success == true and ((.result.email // "") | ascii_downcase) == "momanyitrendy@gmail.com"' <<<"$CLOUDFLARE_USER" >/dev/null || { echo "BLOCK: Cloudflare token is not verified as owned by momanyitrendy@gmail.com; the previous account is not authorized."; exit 1; }
+          echo "PASS: Cloudflare API token owner verified as momanyitrendy@gmail.com."
           BLOGGER_CLIENT_ID=$(printf '%s' "$BLOGGER_CLIENT_ID" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
           [[ "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "BLOGGER_CLIENT_ID is missing or malformed after whitespace normalization"; exit 1; }
           test -n "$BLOGGER_CLIENT_SECRET" || { echo "BLOGGER_CLIENT_SECRET is missing"; exit 1; }
@@ -369,26 +372,24 @@ jobs:
           echo "CLOUDFLARE_ZONE_ID=$ZONE_ID" >> "$GITHUB_ENV"
           echo "CLOUDFLARE_ZONE_TYPE=$ZONE_TYPE" >> "$GITHUB_ENV"
           echo "Resolved active Cloudflare parent zone blueski.top (type=$ZONE_TYPE)."
-      - name: Provision Testagram D1 metadata database
+      - name: Resolve dedicated Blueski D1 metadata database
         shell: bash
         env:
-          CLOUDFLARE_D1_DATABASE_ID: ${{ vars.CLOUDFLARE_D1_DATABASE_ID }}
         run: |
           set -euo pipefail
           API="https://api.cloudflare.com/client/v4"
           AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
-          DB_LIST=$(curl -sS "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=flixnet-social" "${AUTH[@]}" || true)
-          echo "$DB_LIST" | jq -e '.success==true' >/dev/null || { echo "Cloudflare D1 access failed; grant D1 Edit to this existing token:"; echo "$DB_LIST" | jq -c '.errors // .'; exit 1; }
-          DB_ID="${CLOUDFLARE_D1_DATABASE_ID:-$(echo "$DB_LIST" | jq -r '.result[]? | select(.name=="flixnet-social") | .uuid' | head -n1)}"
+          DB_LIST=$(curl -sS "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=blueski-core" "${AUTH[@]}" || true)
+          echo "$DB_LIST" | jq -e '.success==true' >/dev/null || { echo "Cloudflare D1 access failed; verify D1 Edit on the token for the authorized momanyitrendy@gmail.com account:"; echo "$DB_LIST" | jq -c '.errors // .'; exit 1; }
+          DB_ID=$(echo "$DB_LIST" | jq -r '.result[]? | select(.name=="blueski-core") | .uuid' | head -n1)
           if [[ ! "$DB_ID" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]]; then
-            echo "$DB_LIST" | jq -c '{success, result_type:(.result|type), result_count:(if (.result|type)=="array" then (.result|length) else null end), errors}'
-            echo "Expected the existing production D1 database flixnet-social. If listing is permission-filtered, set repository variable CLOUDFLARE_D1_DATABASE_ID to its existing UUID; refusing to create a new database during a release."
+            echo "Dedicated Blueski D1 database blueski-core is absent. Run the verified greenfield provisioning workflow first; refusing to reuse or create a database during a release."
             exit 1
           fi
           DB_INFO=$(curl -fsS "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID" "${AUTH[@]}")
-          jq -e --arg id "$DB_ID" '.success==true and .result.name=="flixnet-social" and .result.uuid==$id' <<<"$DB_INFO" >/dev/null || { echo "The supplied or discovered D1 UUID does not identify flixnet-social in the production account."; exit 1; }
+          jq -e --arg id "$DB_ID" '.success==true and .result.name=="blueski-core" and .result.uuid==$id' <<<"$DB_INFO" >/dev/null || { echo "The discovered D1 UUID does not identify blueski-core in the verified account."; exit 1; }
           sed -i "s/REPLACE-WITH-D1-DATABASE-ID/$DB_ID/" wrangler.toml
-          echo "D1 metadata database is ready; original media bytes remain in Blogger."
+          echo "Dedicated Blueski D1 metadata database resolved; member media bytes remain in each member's Blogger blog."
       - name: Preflight existing Worker secrets without changing them
         shell: bash
         env:
@@ -443,7 +444,7 @@ jobs:
           if [[ "$VPS_SECRET_COUNT" == "0" ]]; then
             echo "Optional VPS ingestion lane is disabled; normal Blogger/Cloudflare feeds and federation remain independent."
           else
-            npx wrangler d1 execute flixnet-social --remote --command="SELECT id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0" >/dev/null || {
+            npx wrangler d1 execute blueski-core --remote --command="SELECT id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0" >/dev/null || {
               echo "VPS secrets are configured but the D1 ingestion-state/candidate migration is missing. Apply the D1 migration before enabling the lane."
               exit 1
             }
@@ -592,9 +593,9 @@ jobs:
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "Cloudflare API token is unavailable; D1 state cannot be inspected."; exit 1; }
           echo "Remote D1 migration history:"
-          npx wrangler d1 migrations list flixnet-social --remote --config ./wrangler.toml
+          npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.toml
           echo "Published legal-document rows (content bodies and user data are not selected):"
-          if result=$(npx wrangler d1 execute flixnet-social --remote --command="SELECT slug,version,published,updated_at FROM legal_documents ORDER BY slug" 2>&1); then
+          if result=$(npx wrangler d1 execute blueski-core --remote --command="SELECT slug,version,published,updated_at FROM legal_documents ORDER BY slug" 2>&1); then
             printf '%s\n' "$result"
           elif grep -qi "no such table: legal_documents" <<<"$result"; then
             echo "legal_documents table is not installed yet; the isolated migration can create it."
@@ -653,83 +654,83 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT parent_reply_id FROM social_comment_replies LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_recursive_social_comment_replies.sql
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT parent_reply_id FROM social_comment_replies LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261208_recursive_social_comment_replies.sql
           fi
       - name: Apply social reply media and reaction schema migration
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_social_comment_reply_media.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261212_social_comment_reply_media.sql
       - name: Apply bounded recursive comment reply depth migration
         if: ${{ inputs.apply_comment_reply_depth_migration && !inputs.audit_only }}
         run: |
           set -euo pipefail
-          npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261224_bounded_comment_reply_depth.sql
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT name FROM sqlite_master WHERE type='trigger' AND name IN ('social_comment_replies_depth_limit_insert','social_comment_replies_depth_limit_update') ORDER BY name"
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261224_bounded_comment_reply_depth.sql
+          npx wrangler d1 execute blueski-core --remote --command="SELECT name FROM sqlite_master WHERE type='trigger' AND name IN ('social_comment_replies_depth_limit_insert','social_comment_replies_depth_limit_update') ORDER BY name"
       - name: Apply D1 schema
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/schema.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/schema.sql
       - name: Apply qualified social post views migration
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261219_social_post_views.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261219_social_post_views.sql
       - name: Apply encrypted Mail2Blogger credential and address tables
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261212_blogger_mail2blogger.sql
       - name: Upgrade public video discovery schema when needed
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT thumbnail_url FROM blogger_public_posts LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_public_video_discovery.sql
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT thumbnail_url FROM blogger_public_posts LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261211_public_video_discovery.sql
           fi
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT thumbnail_url FROM blogger_public_posts LIMIT 0"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT page_token,completed,last_synced_at FROM blogger_video_sync_state LIMIT 0"
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT has_video FROM blogger_public_posts LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_indexed_public_video_classification.sql
+          npx wrangler d1 execute blueski-core --remote --command="SELECT thumbnail_url FROM blogger_public_posts LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT page_token,completed,last_synced_at FROM blogger_video_sync_state LIMIT 0"
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT has_video FROM blogger_public_posts LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261211_indexed_public_video_classification.sql
           fi
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT has_video FROM blogger_public_posts LIMIT 0"
-          npx wrangler d1 execute flixnet-social --remote --command="CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_video_feed ON blogger_public_posts(has_video,published_at DESC,post_key)"
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT source_updated_at FROM blogger_public_posts LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_shared_public_ingestion_topics.sql
+          npx wrangler d1 execute blueski-core --remote --command="SELECT has_video FROM blogger_public_posts LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_video_feed ON blogger_public_posts(has_video,published_at DESC,post_key)"
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT source_updated_at FROM blogger_public_posts LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261211_shared_public_ingestion_topics.sql
           fi
-          npx wrangler d1 execute flixnet-social --remote --command="CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_source_updated ON blogger_public_posts(source_updated_at DESC,post_key)"
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT last_seen_at FROM blogger_public_posts LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_public_post_last_seen.sql
+          npx wrangler d1 execute blueski-core --remote --command="CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_source_updated ON blogger_public_posts(source_updated_at DESC,post_key)"
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT last_seen_at FROM blogger_public_posts LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261211_public_post_last_seen.sql
           fi
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT crawl_started_at FROM blogger_video_sync_state LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261211_public_sync_crawl_marker.sql
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT crawl_started_at FROM blogger_video_sync_state LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261211_public_sync_crawl_marker.sql
           fi
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT last_seen_at FROM blogger_public_posts LIMIT 0"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT crawl_started_at FROM blogger_video_sync_state LIMIT 0"
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT lease_token,retry_after FROM blogger_video_sync_state LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261218_blogger_sync_lease_retry.sql
+          npx wrangler d1 execute blueski-core --remote --command="SELECT last_seen_at FROM blogger_public_posts LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT crawl_started_at FROM blogger_video_sync_state LIMIT 0"
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT lease_token,retry_after FROM blogger_video_sync_state LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261218_blogger_sync_lease_retry.sql
           fi
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0"
       - name: Apply bounded VPS video-ingestion state migration
         if: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply_d1_migrations || inputs.apply_vps_video_ingest_migration) && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,blog_id FROM blogger_vps_video_ingest_state LIMIT 0" >/dev/null 2>&1 || ! npx wrangler d1 execute flixnet-social --remote --command="SELECT id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261221_vps_video_ingest_state.sql
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,blog_id FROM blogger_vps_video_ingest_state LIMIT 0" >/dev/null 2>&1 || ! npx wrangler d1 execute blueski-core --remote --command="SELECT id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261221_vps_video_ingest_state.sql
           fi
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,blog_id FROM blogger_vps_video_ingest_state LIMIT 0"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,blog_id FROM blogger_vps_video_ingest_state LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0"
       - name: Read-only Blogger video migration and ownership preflight
         if: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply_blogger_video_migration || inputs.preflight_blogger_video_migration) }}
         shell: bash
         run: |
           set -euo pipefail
           # SELECT-only preflight: no D1, ownership, Blogger, or OAuth mutation.
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key,owner_id,blog_id,blogger_post_id,content_html,has_video FROM blogger_public_posts LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key FROM blogger_public_posts INDEXED BY idx_blogger_public_posts_video_feed WHERE has_video=1 ORDER BY published_at DESC LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT page_token,completed,last_synced_at,lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key,owner_id,blog_id,blogger_post_id FROM blogger_post_owners LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,blog_id,role FROM connected_blogs LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT post_key,owner_id,blog_id,blogger_post_id,content_html,has_video FROM blogger_public_posts LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT post_key FROM blogger_public_posts INDEXED BY idx_blogger_public_posts_video_feed WHERE has_video=1 ORDER BY published_at DESC LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT page_token,completed,last_synced_at,lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT post_key,owner_id,blog_id,blogger_post_id FROM blogger_post_owners LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,blog_id,role FROM connected_blogs LIMIT 0" >/dev/null
           # Every candidate row must already have an exact matching owner map.
           # A missing or conflicting mapping blocks reclassification rather than
           # guessing which member owns a Blogger post.
-          npx wrangler d1 execute flixnet-social --remote --command="WITH candidates AS (
+          npx wrangler d1 execute blueski-core --remote --command="WITH candidates AS (
             SELECT p.post_key,p.owner_id,p.blog_id,p.blogger_post_id
             FROM blogger_public_posts p
             WHERE
@@ -773,167 +774,167 @@ jobs:
           echo "Read-only Blogger video schema and candidate post-owner checks passed; no account identifiers, post content or credentials were emitted."
       - name: Correct legacy public video classification to Blogger-only
         if: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply_d1_migrations || inputs.apply_blogger_video_migration) && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261221_blogger_only_video_reclassification.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261221_blogger_only_video_reclassification.sql
       - name: Apply universal Testagram identity migration
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
       - name: Apply permanent Testagram handle migration
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_permanent_handles.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261210_testagram_permanent_handles.sql
       - name: Apply isolated Testagram identity and permanent-handle migrations
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_testagram_identity_migration && !inputs.audit_only }}
         run: |
           set -euo pipefail
-          npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
-          npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_permanent_handles.sql
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN EXISTS(SELECT 1 FROM users u LEFT JOIN testagram_profiles p ON p.user_id=u.id WHERE p.user_id IS NULL) THEN json_extract('invalid-json', char(36)) ELSE 0 END AS users_missing_handles"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN (SELECT COUNT(*) FROM sqlite_master WHERE type='view' AND name='testagram_member_profiles') <> 1 THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_testagram_member_profiles_view"
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261209_testagram_universal_identity.sql
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261210_testagram_permanent_handles.sql
+          npx wrangler d1 execute blueski-core --remote --command="SELECT CASE WHEN EXISTS(SELECT 1 FROM users u LEFT JOIN testagram_profiles p ON p.user_id=u.id WHERE p.user_id IS NULL) THEN json_extract('invalid-json', char(36)) ELSE 0 END AS users_missing_handles"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT CASE WHEN (SELECT COUNT(*) FROM sqlite_master WHERE type='view' AND name='testagram_member_profiles') <> 1 THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_testagram_member_profiles_view"
       - name: Apply Google sign-in and Blogger onboarding migration
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_google_login_blogger_onboarding.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261209_google_login_blogger_onboarding.sql
       - name: Apply native Blogger OAuth transaction migration
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: |
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT state_hash,encrypted_code_verifier,expires_at FROM mobile_blogger_oauth_transactions LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261218_mobile_blogger_oauth_transactions.sql
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT state_hash,encrypted_code_verifier,expires_at FROM mobile_blogger_oauth_transactions LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261218_mobile_blogger_oauth_transactions.sql
           fi
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT state_hash,user_id,encrypted_code_verifier,expires_at FROM mobile_blogger_oauth_transactions LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT state_hash,user_id,encrypted_code_verifier,expires_at FROM mobile_blogger_oauth_transactions LIMIT 0"
       - name: Apply connected Blogger Google identity migration
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_onboarding LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261213_blogger_connected_google_identity.sql
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT google_sub,google_email FROM blogger_onboarding LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261213_blogger_connected_google_identity.sql
           fi
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_onboarding LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT google_sub,google_email FROM blogger_onboarding LIMIT 0"
       - name: Require fresh Blogger Google identity proof for existing connections
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT google_identity_verified_at FROM blogger_onboarding LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261215_blogger_google_identity_reverification.sql
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT google_identity_verified_at FROM blogger_onboarding LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261215_blogger_google_identity_reverification.sql
           fi
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT google_identity_verified_at FROM blogger_onboarding LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT google_identity_verified_at FROM blogger_onboarding LIMIT 0"
       - name: Bind Mail2Blogger Gmail credentials to the verified account
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261215_blogger_mail_google_identity.sql
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261215_blogger_mail_google_identity.sql
           fi
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0"
       - name: Require matching Google identity for Mail2Blogger credentials
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261215_blogger_mail_google_identity.sql
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261215_blogger_mail_google_identity.sql
           fi
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT google_sub,google_email FROM blogger_mail_credentials LIMIT 0"
       - name: Apply and verify Main mobile OAuth session schema
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT code_hash FROM mobile_auth_codes LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261216_mobile_auth.sql
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT code_hash FROM mobile_auth_codes LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261216_mobile_auth.sql
           fi
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT code_hash,user_id,code_challenge,redirect_uri,expires_at FROM mobile_auth_codes LIMIT 0"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT session_id,user_id,access_token_hash,access_expires_at,revoked_at FROM mobile_sessions LIMIT 0"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT token_hash,session_id,expires_at,consumed_at,revoked_at FROM mobile_refresh_tokens LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT code_hash,user_id,code_challenge,redirect_uri,expires_at FROM mobile_auth_codes LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT session_id,user_id,access_token_hash,access_expires_at,revoked_at FROM mobile_sessions LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT token_hash,session_id,expires_at,consumed_at,revoked_at FROM mobile_refresh_tokens LIMIT 0"
       - name: Verify mobile OAuth schema before Worker deployment
         if: ${{ github.event_name == 'push' || !inputs.audit_only }}
         run: |
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT code_hash FROM mobile_auth_codes LIMIT 0"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT access_token_hash FROM mobile_sessions LIMIT 0"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT token_hash,consumed_at FROM mobile_refresh_tokens LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT code_hash FROM mobile_auth_codes LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT access_token_hash FROM mobile_sessions LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT token_hash,consumed_at FROM mobile_refresh_tokens LIMIT 0"
       - name: Apply Testagram encrypted media device registry
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_media_devices.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261210_testagram_media_devices.sql
       - name: Apply Blogger media upload idempotency ledger
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_jobs.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261209_blogger_media_upload_jobs.sql
       - name: Apply Blogger media upload reconciliation metadata
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT provider_marker FROM media_upload_jobs LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_reconciliation.sql
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT provider_marker FROM media_upload_jobs LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261209_blogger_media_upload_reconciliation.sql
           fi
       - name: Ensure Blogger upload marker uniqueness
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --command="CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL"
+        run: npx wrangler d1 execute blueski-core --remote --command="CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL"
       - name: Verify complete Blogger media upload reconciliation schema
-        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT provider_marker,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0"
+        run: npx wrangler d1 execute blueski-core --remote --command="SELECT provider_marker,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0"
       - name: Apply Blogger media cross-key deduplication guard
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT request_fingerprint FROM media_upload_jobs LIMIT 0" >/dev/null 2>&1; then
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT request_fingerprint FROM media_upload_jobs LIMIT 0" >/dev/null 2>&1; then
             echo "Media upload ledger is not ready; refusing to apply its fingerprint guard."; exit 1
           fi
-          npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql
       - name: Apply Mail2Blogger media upload reconciliation columns
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT ingestion_method,provider_message_id FROM media_upload_jobs LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261212_blogger_mail2blogger_job_columns.sql
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT ingestion_method,provider_message_id FROM media_upload_jobs LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261212_blogger_mail2blogger_job_columns.sql
           fi
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT ingestion_method,provider_message_id FROM media_upload_jobs LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT ingestion_method,provider_message_id FROM media_upload_jobs LIMIT 0"
       - name: Verify Mail2Blogger upload ledger schema
-        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT provider_marker,ingestion_method,provider_message_id,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0"
+        run: npx wrangler d1 execute blueski-core --remote --command="SELECT provider_marker,ingestion_method,provider_message_id,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0"
       - name: Apply Fediverse media import lifecycle schema
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261213_federated_media_import_jobs.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261213_federated_media_import_jobs.sql
       - name: Verify Fediverse media import metadata-only schema
-        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT owner_id,blog_id,object_id,source_media_url,status,provider_media_url FROM federated_media_import_jobs LIMIT 0"
+        run: npx wrangler d1 execute blueski-core --remote --command="SELECT owner_id,blog_id,object_id,source_media_url,status,provider_media_url FROM federated_media_import_jobs LIMIT 0"
       - name: Apply saved searches schema
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261214_saved_searches.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261214_saved_searches.sql
       - name: Verify saved searches schema
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,name,query,query_key FROM user_saved_searches LIMIT 0"
+        run: npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,name,query,query_key FROM user_saved_searches LIMIT 0"
       - name: Apply starter-pack feed bundle schema
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT pack_id,feed_id,position FROM starter_pack_feeds LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261214_starter_pack_custom_feeds.sql
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT pack_id,feed_id,position FROM starter_pack_feeds LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261214_starter_pack_custom_feeds.sql
           fi
       - name: Verify starter-pack feed bundle schema
-        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT pack_id,feed_id,position FROM starter_pack_feeds LIMIT 0"
+        run: npx wrangler d1 execute blueski-core --remote --command="SELECT pack_id,feed_id,position FROM starter_pack_feeds LIMIT 0"
       - name: Apply Social Desk account workspace schema
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261214_social_desk_layouts.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261214_social_desk_layouts.sql
       - name: Verify Social Desk account workspace schema
-        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,columns_json,version FROM user_social_desk_layouts LIMIT 0"
+        run: npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,columns_json,version FROM user_social_desk_layouts LIMIT 0"
       - name: Apply YouTube source synchronization schema
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261213_youtube_source_sync.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261213_youtube_source_sync.sql
       - name: Verify YouTube source metadata-only schema
-        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT video_id,owner_id,channel_id,canonical_url,privacy_status,metadata_refreshed_at FROM youtube_public_videos LIMIT 0"
+        run: npx wrangler d1 execute blueski-core --remote --command="SELECT video_id,owner_id,channel_id,canonical_url,privacy_status,metadata_refreshed_at FROM youtube_public_videos LIMIT 0"
       - name: Apply Blogger media source synchronization ledger
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
-          if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT source_updated_at FROM blogger_media_sources LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_blogger_media_source_sync.sql
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT source_updated_at FROM blogger_media_sources LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261210_blogger_media_source_sync.sql
           fi
       - name: Audit existing Testagram tenant ownership data
         shell: bash
         run: |
           set -euo pipefail
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN (
+          npx wrangler d1 execute blueski-core --remote --command="SELECT CASE WHEN (
             (SELECT COUNT(*) FROM media_assets a LEFT JOIN connected_blogs b ON b.blog_id=a.blog_id AND b.user_id=a.owner_id WHERE b.blog_id IS NULL) +
             (SELECT COUNT(*) FROM media_upload_jobs j LEFT JOIN connected_blogs b ON b.blog_id=j.blog_id AND b.user_id=j.owner_id LEFT JOIN testagram_media_identities m ON m.id=j.media_identity_id AND m.user_id=j.owner_id LEFT JOIN media_assets a ON a.id=j.media_asset_id AND a.owner_id=j.owner_id AND a.blog_id=j.blog_id WHERE b.blog_id IS NULL OR m.id IS NULL OR (j.media_asset_id IS NOT NULL AND a.id IS NULL)) +
             (SELECT COUNT(*) FROM testagram_media_storage_destinations d LEFT JOIN testagram_media_identities m ON m.id=d.media_identity_id LEFT JOIN connected_blogs b ON b.blog_id=d.blog_id AND b.user_id=m.user_id WHERE m.id IS NULL OR b.blog_id IS NULL) +
@@ -945,19 +946,19 @@ jobs:
           echo "Verified existing Testagram media, publishing and post-owner records have no cross-account ownership mismatches."
       - name: Enforce Testagram account ownership boundaries
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261209_testagram_tenant_isolation.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261209_testagram_tenant_isolation.sql
       - name: Close remaining Testagram tenant ownership boundaries
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261210_testagram_tenant_ownership_followup.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261210_testagram_tenant_ownership_followup.sql
       - name: Apply social action-count indexes
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_social_action_counts.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261208_social_action_counts.sql
       - name: Apply feed engagement cache-version table
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261208_feed_engagement_versions.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261208_feed_engagement_versions.sql
       - name: Add complete member profile detail fields
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261219_member_profile_details.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261219_member_profile_details.sql
       - name: Apply isolated member profile details migration (preserve existing rows)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_member_profile_details_migration && !inputs.audit_only }}
         shell: bash
@@ -965,7 +966,7 @@ jobs:
           set -euo pipefail
           # The base table must already exist. Add only missing presentation columns;
           # never recreate the table, rewrite profile records, or run unrelated migrations.
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id FROM member_profile_details LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id FROM member_profile_details LIMIT 0" >/dev/null
           for definition in \
             "headline TEXT NOT NULL DEFAULT ''" \
             "pronouns TEXT NOT NULL DEFAULT ''" \
@@ -974,24 +975,24 @@ jobs:
             "social_links_json TEXT NOT NULL DEFAULT '{}'"
           do
             column="${definition%% *}"
-            if ! npx wrangler d1 execute flixnet-social --remote --command="SELECT ${column} FROM member_profile_details LIMIT 0" >/dev/null 2>&1; then
+            if ! npx wrangler d1 execute blueski-core --remote --command="SELECT ${column} FROM member_profile_details LIMIT 0" >/dev/null 2>&1; then
               echo "Adding missing member_profile_details.${column} column."
-              npx wrangler d1 execute flixnet-social --remote --command="ALTER TABLE member_profile_details ADD COLUMN ${definition}"
+              npx wrangler d1 execute blueski-core --remote --command="ALTER TABLE member_profile_details ADD COLUMN ${definition}"
             fi
           done
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,headline,pronouns,profile_category,profile_fields_json,social_links_json FROM member_profile_details LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,headline,pronouns,profile_category,profile_fields_json,social_links_json FROM member_profile_details LIMIT 0"
       - name: Apply versioned dynamic legal documents migration
         if: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply_d1_migrations || inputs.apply_legal_documents_migration) && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --file=worker/migrations/20261222_dynamic_legal_documents.sql
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261222_dynamic_legal_documents.sql
       - name: Verify versioned dynamic legal documents schema
         if: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply_d1_migrations || inputs.apply_legal_documents_migration) && !inputs.audit_only }}
-        run: npx wrangler d1 execute flixnet-social --remote --command="SELECT slug,version,published FROM legal_documents ORDER BY slug"
+        run: npx wrangler d1 execute blueski-core --remote --command="SELECT slug,version,published FROM legal_documents ORDER BY slug"
       - name: Require all three published legal documents at the approved version
         if: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply_d1_migrations || inputs.apply_legal_documents_migration) && !inputs.audit_only }}
         shell: bash
         run: |
           set -euo pipefail
-          VERIFY_JSON=$(npx wrangler d1 execute flixnet-social --remote --json --command="SELECT COUNT(*) AS total, SUM(CASE WHEN published=1 AND version='2026-12-22.1' AND length(content_html)>0 THEN 1 ELSE 0 END) AS approved FROM legal_documents WHERE slug IN ('privacy','terms','blogger-media-policy')")
+          VERIFY_JSON=$(npx wrangler d1 execute blueski-core --remote --json --command="SELECT COUNT(*) AS total, SUM(CASE WHEN published=1 AND version='2026-12-22.1' AND length(content_html)>0 THEN 1 ELSE 0 END) AS approved FROM legal_documents WHERE slug IN ('privacy','terms','blogger-media-policy')")
           jq -e '[.. | objects | select(has("total") and has("approved")) | select(.total == 3 and .approved == 3)] | length > 0' <<<"$VERIFY_JSON" >/dev/null || {
             echo "All three legal documents must be published at version 2026-12-22.1. Existing rows are preserved; this migration will not overwrite them."
             exit 1
@@ -1123,32 +1124,32 @@ jobs:
           table_list=$(printf "'%s'," "${required_tables[@]}")
           table_list=${table_list%,}
           expected_count=${#required_tables[@]}
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN (${table_list})) <> ${expected_count} THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_required_tables" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT not_interested_ids_json,preferred_media_json,reading_signals_json FROM user_feed_learning LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN EXISTS(SELECT 1 FROM users u LEFT JOIN testagram_profiles p ON p.user_id=u.id WHERE p.user_id IS NULL) THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_testagram_handles" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT CASE WHEN (SELECT COUNT(*) FROM sqlite_master WHERE type='view' AND name='testagram_member_profiles') <> 1 THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_testagram_member_profiles_view" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT id_hash,user_id,expires_at FROM sessions LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT session_id,user_id,access_token_hash,access_expires_at,revoked_at FROM mobile_sessions LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,avatar_url FROM member_profile_branding LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT cache_key,topics_json,expires_at FROM feed_topic_annotations LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT owner_id,idempotency_key,request_fingerprint,status,provider_post_id,media_asset_id FROM media_upload_jobs LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT id,action,previous_role,next_role FROM page_team_audit LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT original_post_key,original_title,original_author FROM quote_posts LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key FROM blogger_public_posts INDEXED BY idx_blogger_public_posts_published WHERE published_at>='1970-01-01' ORDER BY published_at DESC LIMIT 1" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT id,post_key,owner_id,title,content_html,labels_json,published_at,updated_at,status,idempotency_key,payload_hash FROM testagram_native_posts LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key FROM testagram_native_posts INDEXED BY idx_testagram_native_posts_feed WHERE status='published' ORDER BY published_at DESC LIMIT 1" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT quote_post_key FROM quote_posts INDEXED BY idx_quote_posts_original WHERE original_post_key='__testagram_schema_probe__' LIMIT 1" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM member_profile_links INDEXED BY idx_member_profile_links_user WHERE user_id='__testagram_schema_probe__' LIMIT 1" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT id,answer_id,url,title,source_name,excerpt FROM answer_citations LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,headline,pronouns,profile_category,profile_fields_json,social_links_json FROM member_profile_details LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM social_comment_replies INDEXED BY idx_social_comment_replies_parent WHERE parent_comment_id='__testagram_schema_probe__' LIMIT 1" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM social_comment_replies INDEXED BY idx_social_comment_replies_parent_recursive LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT id FROM social_comment_replies INDEXED BY idx_social_comment_replies_parent_reply LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key FROM saved_posts INDEXED BY idx_saved_posts_post WHERE post_key='__testagram_schema_probe__' LIMIT 1" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT post_key,version FROM feed_engagement_versions LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT journal_id,debit_total_minor,credit_total_minor FROM creator_journal_balances LIMIT 0" >/dev/null
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT id,creator_id,offer_id,status FROM creator_exclusive_content LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT CASE WHEN (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN (${table_list})) <> ${expected_count} THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_required_tables" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT not_interested_ids_json,preferred_media_json,reading_signals_json FROM user_feed_learning LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT CASE WHEN EXISTS(SELECT 1 FROM users u LEFT JOIN testagram_profiles p ON p.user_id=u.id WHERE p.user_id IS NULL) THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_testagram_handles" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT CASE WHEN (SELECT COUNT(*) FROM sqlite_master WHERE type='view' AND name='testagram_member_profiles') <> 1 THEN json_extract('invalid-json', char(36)) ELSE 0 END AS missing_testagram_member_profiles_view" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id_hash,user_id,expires_at FROM sessions LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT session_id,user_id,access_token_hash,access_expires_at,revoked_at FROM mobile_sessions LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,avatar_url FROM member_profile_branding LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT cache_key,topics_json,expires_at FROM feed_topic_annotations LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT media_url,mime_type,duration_seconds,storage_provider FROM media_assets LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT owner_id,idempotency_key,request_fingerprint,status,provider_post_id,media_asset_id FROM media_upload_jobs LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,action,previous_role,next_role FROM page_team_audit LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT original_post_key,original_title,original_author FROM quote_posts LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT post_key FROM blogger_public_posts INDEXED BY idx_blogger_public_posts_published WHERE published_at>='1970-01-01' ORDER BY published_at DESC LIMIT 1" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,post_key,owner_id,title,content_html,labels_json,published_at,updated_at,status,idempotency_key,payload_hash FROM testagram_native_posts LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT post_key FROM testagram_native_posts INDEXED BY idx_testagram_native_posts_feed WHERE status='published' ORDER BY published_at DESC LIMIT 1" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT quote_post_key FROM quote_posts INDEXED BY idx_quote_posts_original WHERE original_post_key='__testagram_schema_probe__' LIMIT 1" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id FROM member_profile_links INDEXED BY idx_member_profile_links_user WHERE user_id='__testagram_schema_probe__' LIMIT 1" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,answer_id,url,title,source_name,excerpt FROM answer_citations LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,headline,pronouns,profile_category,profile_fields_json,social_links_json FROM member_profile_details LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id FROM social_comment_replies INDEXED BY idx_social_comment_replies_parent WHERE parent_comment_id='__testagram_schema_probe__' LIMIT 1" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id FROM social_comment_replies INDEXED BY idx_social_comment_replies_parent_recursive LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id FROM social_comment_replies INDEXED BY idx_social_comment_replies_parent_reply LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT post_key FROM saved_posts INDEXED BY idx_saved_posts_post WHERE post_key='__testagram_schema_probe__' LIMIT 1" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT post_key,version FROM feed_engagement_versions LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT journal_id,debit_total_minor,credit_total_minor FROM creator_journal_balances LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,creator_id,offer_id,status FROM creator_exclusive_content LIMIT 0" >/dev/null
           echo "Required rate-limit, post-owner, Page-post, Blogger-media metadata, quote-post, profile-link, threaded-reply, creator price, immutable ledger, membership and federation tables/views exist."
       - name: Report privacy-safe Blogger synchronization inventory
         shell: bash
@@ -1156,21 +1157,21 @@ jobs:
           set -euo pipefail
           # D1 permits at most five terms in a compound SELECT. Keep every
           # privacy-safe inventory metric as an independent, auditable query.
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'oauth_grants' AS metric,COUNT(*) AS value FROM oauth_credentials"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'writable_connected_blogs' AS metric,COUNT(*) AS value FROM connected_blogs WHERE upper(role) IN ('ADMIN','AUTHOR')"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'revoked_connected_blogs' AS metric,COUNT(*) AS value FROM connected_blogs WHERE upper(role)='REVOKED'"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'sync_state_rows' AS metric,COUNT(*) AS value FROM blogger_video_sync_state"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'indexed_public_posts' AS metric,COUNT(*) AS value FROM blogger_public_posts"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'eligible_indexed_blogger_posts' AS metric,COUNT(*) AS value FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'indexed_blogger_posts_without_writable_blog' AS metric,COUNT(*) AS value FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND NOT EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'accounts_with_oauth_no_writable_blogs' AS metric,COUNT(*) AS value FROM oauth_credentials oc WHERE NOT EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=oc.user_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'post_owner_rows' AS metric,COUNT(*) AS value FROM blogger_post_owners"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'indexed_posts_with_owner_mapping_mismatch' AS metric,COUNT(*) AS value FROM blogger_public_posts p LEFT JOIN blogger_post_owners o ON o.post_key=p.post_key WHERE o.post_key IS NULL OR o.owner_id<>p.owner_id OR o.blog_id<>p.blog_id OR o.blogger_post_id<>p.blogger_post_id"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'blogs_never_synced' AS metric,COUNT(*) AS value FROM connected_blogs cb LEFT JOIN blogger_video_sync_state s ON s.user_id=cb.user_id AND s.blog_id=cb.blog_id WHERE upper(cb.role) IN ('ADMIN','AUTHOR') AND s.last_synced_at IS NULL"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT 'blogs_with_pending_cursor' AS metric,COUNT(*) AS value FROM blogger_video_sync_state WHERE page_token IS NOT NULL"
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT status,last_error_code,COUNT(*) AS value FROM blogger_onboarding GROUP BY status,last_error_code"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT 'oauth_grants' AS metric,COUNT(*) AS value FROM oauth_credentials"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT 'writable_connected_blogs' AS metric,COUNT(*) AS value FROM connected_blogs WHERE upper(role) IN ('ADMIN','AUTHOR')"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT 'revoked_connected_blogs' AS metric,COUNT(*) AS value FROM connected_blogs WHERE upper(role)='REVOKED'"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT 'sync_state_rows' AS metric,COUNT(*) AS value FROM blogger_video_sync_state"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT 'indexed_public_posts' AS metric,COUNT(*) AS value FROM blogger_public_posts"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT 'eligible_indexed_blogger_posts' AS metric,COUNT(*) AS value FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT 'indexed_blogger_posts_without_writable_blog' AS metric,COUNT(*) AS value FROM blogger_public_posts p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND NOT EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT 'accounts_with_oauth_no_writable_blogs' AS metric,COUNT(*) AS value FROM oauth_credentials oc WHERE NOT EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=oc.user_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT 'post_owner_rows' AS metric,COUNT(*) AS value FROM blogger_post_owners"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT 'indexed_posts_with_owner_mapping_mismatch' AS metric,COUNT(*) AS value FROM blogger_public_posts p LEFT JOIN blogger_post_owners o ON o.post_key=p.post_key WHERE o.post_key IS NULL OR o.owner_id<>p.owner_id OR o.blog_id<>p.blog_id OR o.blogger_post_id<>p.blogger_post_id"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT 'blogs_never_synced' AS metric,COUNT(*) AS value FROM connected_blogs cb LEFT JOIN blogger_video_sync_state s ON s.user_id=cb.user_id AND s.blog_id=cb.blog_id WHERE upper(cb.role) IN ('ADMIN','AUTHOR') AND s.last_synced_at IS NULL"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT 'blogs_with_pending_cursor' AS metric,COUNT(*) AS value FROM blogger_video_sync_state WHERE page_token IS NOT NULL"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT status,last_error_code,COUNT(*) AS value FROM blogger_onboarding GROUP BY status,last_error_code"
           # A linked Blogger Google account may differ from the Testagram sign-in account. Report proof completeness and aggregate identity separation; do not label different Google identities as an authorization mismatch.
-          npx wrangler d1 execute flixnet-social --remote --command="SELECT COUNT(*) AS oauth_accounts,SUM(CASE WHEN b.google_identity_verified_at IS NOT NULL AND b.google_sub IS NOT NULL AND b.google_email IS NOT NULL THEN 1 ELSE 0 END) AS verified_linked_blogger_identities,SUM(CASE WHEN b.google_identity_verified_at IS NULL OR b.google_sub IS NULL OR b.google_email IS NULL THEN 1 ELSE 0 END) AS missing_linked_blogger_identity_proof,SUM(CASE WHEN b.google_sub IS NOT NULL AND b.google_sub<>u.google_sub THEN 1 ELSE 0 END) AS linked_blogger_accounts_different_from_testagram_signin FROM oauth_credentials oc JOIN users u ON u.id=oc.user_id LEFT JOIN blogger_onboarding b ON b.user_id=u.id"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT COUNT(*) AS oauth_accounts,SUM(CASE WHEN b.google_identity_verified_at IS NOT NULL AND b.google_sub IS NOT NULL AND b.google_email IS NOT NULL THEN 1 ELSE 0 END) AS verified_linked_blogger_identities,SUM(CASE WHEN b.google_identity_verified_at IS NULL OR b.google_sub IS NULL OR b.google_email IS NULL THEN 1 ELSE 0 END) AS missing_linked_blogger_identity_proof,SUM(CASE WHEN b.google_sub IS NOT NULL AND b.google_sub<>u.google_sub THEN 1 ELSE 0 END) AS linked_blogger_accounts_different_from_testagram_signin FROM oauth_credentials oc JOIN users u ON u.id=oc.user_id LEFT JOIN blogger_onboarding b ON b.user_id=u.id"
           echo "Reported aggregate Blogger authorization, identity-proof, eligible-index, connected-blog and sync-state counts only; no user IDs, emails, blog names or tokens are emitted."
       - name: Require safe canonical federation route ownership before deployment
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
@@ -1355,7 +1356,7 @@ jobs:
           )
           SETTINGS=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api/settings")
           jq -e --arg db "$DB_ID" '.success == true and any(.result.bindings[]?; .type == "d1" and .name == "DB" and .database_id == $db)' <<<"$SETTINGS" >/dev/null || {
-            echo "Deployed Worker D1 binding does not point to the existing flixnet-social database."
+            echo "Deployed Worker D1 binding does not point to the existing blueski-core database."
             jq -c '.errors // .result.bindings // .' <<<"$SETTINGS"
             exit 1
           }
@@ -1365,7 +1366,7 @@ jobs:
             jq -c '.errors // .result.schedules // .' <<<"$SCHEDULES"
             exit 1
           }
-          echo "Cloudflare control plane confirms DB binding to the existing flixnet-social database and exactly one */5 * * * * Cron Trigger."
+          echo "Cloudflare control plane confirms DB binding to the existing blueski-core database and exactly one */5 * * * * Cron Trigger."
       - name: Verify native publishing capability is deployed
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
         shell: bash
