@@ -404,7 +404,16 @@ jobs:
           SYNC_WORKER_SECRETS: ${{ inputs.sync_worker_secrets }}
         run: |
           set -euo pipefail
-          npx wrangler secret list > /tmp/flixnet-worker-secrets.json
+          API="https://api.cloudflare.com/client/v4"
+          SCRIPTS="$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts")"
+          jq -e '.success == true' <<<"$SCRIPTS" >/dev/null || { echo "Could not safely inventory the target Worker before deployment."; exit 1; }
+          TARGET_WORKER_EXISTS="$(jq -r 'any(.result[]?; .id=="blueski-api")' <<<"$SCRIPTS")"
+          if [[ "$TARGET_WORKER_EXISTS" == "true" ]]; then
+            npx wrangler secret list > /tmp/flixnet-worker-secrets.json
+          else
+            printf '[]\\n' > /tmp/flixnet-worker-secrets.json
+            echo "Target Worker blueski-api does not exist yet; secret inventory starts empty and explicit sync is required for a first deployment."
+          fi
           if jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' /tmp/flixnet-worker-secrets.json >/dev/null; then
             echo "Existing APP_CRYPTO_SECRET root is present and will be preserved without reading or changing its value."
           else
@@ -430,10 +439,10 @@ jobs:
             HAS_VAPID_PUBLIC=$(jq -r 'any(.[]; .name == "VAPID_PUBLIC_KEY")' /tmp/flixnet-worker-secrets.json)
             HAS_VAPID_PRIVATE=$(jq -r 'any(.[]; .name == "VAPID_PRIVATE_KEY")' /tmp/flixnet-worker-secrets.json)
             if [[ "$HAS_VAPID_PUBLIC" != "$HAS_VAPID_PRIVATE" ]]; then
-              echo "VAPID push secrets are incomplete; configure both keys or neither before deployment."
-              exit 1
+              echo "::warning::The target Worker has an incomplete optional VAPID pair; preserve existing secrets and keep Web Push disabled rather than blocking the Blogger/API deployment."
+            else
+              echo "Optional VAPID binding names are internally consistent."
             fi
-            echo "Optional VAPID push configuration is internally consistent."
             echo "Code-only deployment will preserve all existing Cloudflare Worker secret values."
           else
             echo "Explicit secret synchronization was requested; mandatory Blogger credentials and any supplied optional AI/push credentials will be validated and staged."
@@ -476,44 +485,23 @@ jobs:
             value="${!name}"
             test -n "$value" || { echo "Required repository secret $name is empty or unavailable."; exit 1; }
           done
-          if [[ "$DEPLOY_WORKER" == "true" ]]; then
-            test -n "${APP_CRYPTO_SECRET:-}" || {
-              echo "Cannot deploy blueski-api: the existing APP_CRYPTO_SECRET repository secret is empty or unavailable. No replacement root will be generated."
-              exit 1
-            }
+          if [[ -n "${GEMINI_API_KEY:-}" ]]; then
+            GEMINI_STATUS="$(curl -sS --max-time 20 -H "x-goog-api-key: $GEMINI_API_KEY" -o /tmp/blueski-gemini-models.json -w '%{http_code}' https://generativelanguage.googleapis.com/v1beta/models || echo 000)"
+            if [[ "$GEMINI_STATUS" == "200" ]] && jq -e '.models | type == "array"' /tmp/blueski-gemini-models.json >/dev/null; then
+              echo "PASS: repository Gemini key accepted by Google's read-only Models API."
+            else
+              GEMINI_ERROR="$(jq -r '.error.status // .error.code // empty' /tmp/blueski-gemini-models.json 2>/dev/null || true)"
+              echo "::warning::Repository GEMINI_API_KEY was not accepted by Google's Models API (HTTP $GEMINI_STATUS, $GEMINI_ERROR); leaving optional Gemini disabled."
+              unset GEMINI_API_KEY
+            fi
           fi
-          if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" && -z "$TESTAGRAM_VAPID_PRIVATE_KEY" ]] || [[ -z "$TESTAGRAM_VAPID_PUBLIC_KEY" && -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
-            echo "VAPID push is optional, but its public and private keys must be supplied together."
-            exit 1
-          fi
-          if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" ]]; then
-            node --experimental-strip-types --input-type=module <<'NODE'
-          import { validateVapidKeyPair } from "./worker/webpush.ts";
-          await validateVapidKeyPair(
-            process.env.TESTAGRAM_VAPID_PUBLIC_KEY,
-            process.env.TESTAGRAM_VAPID_PRIVATE_KEY,
-            "mailto:admin@blueski.top",
-          );
-          console.log("Optional VAPID public/private key pair and P-256 signing capability verified.");
-          NODE
-          else
-            echo "Optional VAPID push keys are not configured; push notifications remain disabled."
-          fi
-          node --input-type=module <<'NODE'
-          import { writeFileSync } from "node:fs";
-          const secrets = {
-            BLOGGER_CLIENT_ID: process.env.BLOGGER_CLIENT_ID.trim(),
-            BLOGGER_CLIENT_SECRET: process.env.BLOGGER_CLIENT_SECRET.trim(),
-          };
-          if (process.env.APP_CRYPTO_SECRET?.trim()) secrets.APP_CRYPTO_SECRET = process.env.APP_CRYPTO_SECRET.trim();
-          if (process.env.GEMINI_API_KEY?.trim()) secrets.GEMINI_API_KEY = process.env.GEMINI_API_KEY.trim();
-          if (process.env.TESTAGRAM_VAPID_PUBLIC_KEY?.trim()) {
-            secrets.VAPID_PUBLIC_KEY = process.env.TESTAGRAM_VAPID_PUBLIC_KEY.trim();
-            secrets.VAPID_PRIVATE_KEY = process.env.TESTAGRAM_VAPID_PRIVATE_KEY.trim();
-          }
-          writeFileSync("/tmp/testagram-worker-secrets.json", JSON.stringify(secrets), { mode: 0o600 });
-          console.log("Validated and staged mandatory Blogger OAuth credentials plus configured optional secrets; secret values were not printed.");
-          NODE
+          WORKER_SECRET_INVENTORY_JSON="$(jq -c '[.[].name]' /tmp/flixnet-worker-secrets.json)"
+          export WORKER_SECRET_INVENTORY_JSON
+          export WORKER_SECRET_OUTPUT=/tmp/testagram-worker-secrets.json
+          export WORKER_SECRET_WARNINGS_OUTPUT=/tmp/testagram-worker-secret-warnings.txt
+          node --experimental-strip-types scripts/prepare_worker_secrets.mjs
+          jq -e 'type == "object"' /tmp/testagram-worker-secrets.json >/dev/null
+          echo "Validated and staged only missing Blogger OAuth, persistent crypto-root and provider-approved optional secrets. Existing target secrets are preserved."
       - name: Audit existing optional Worker secret pairs without changing them
         shell: bash
         run: |
@@ -1208,9 +1196,13 @@ jobs:
           set -euo pipefail
           BLOGGER_BLOG_ID_ARGS=()
           if [[ -n "$BLOGGER_BLOG_ID_INPUT" ]]; then
-            BLOGGER_BLOG_ID=$(python3 scripts/resolve_blogger_blog_id.py "$BLOGGER_BLOG_ID_INPUT")
-            BLOGGER_BLOG_ID_ARGS=(--var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID")
-            echo "Optional platform editorial Blogger destination configured (value masked)."
+            BLOGGER_BLOG_ID="$(node --input-type=module -e 'import { normalizePlatformBloggerBlogId } from "./scripts/prepare_worker_secrets.mjs"; process.stdout.write(normalizePlatformBloggerBlogId(process.argv[1]));' "$BLOGGER_BLOG_ID_INPUT")"
+            if jq -e 'any(.[]; .name=="BLOGGER_BLOG_ID")' /tmp/flixnet-worker-secrets.json >/dev/null; then
+              echo "Existing target BLOGGER_BLOG_ID secret binding is preserved; no duplicate plain-text binding will be supplied."
+            else
+              BLOGGER_BLOG_ID_ARGS=(--var "BLOGGER_BLOG_ID:$BLOGGER_BLOG_ID")
+              echo "Normalized platform Blogger destination will be supplied as a non-secret identifier."
+            fi
           else
             echo "No platform Blogger destination configured; connected member-owned blogs remain the publishing authority."
           fi
@@ -1225,9 +1217,14 @@ jobs:
           ! grep -q 'pattern = "api.blueski.top"' wrangler.cutover.toml
           if [[ "${{ inputs.sync_worker_secrets }}" == "true" ]]; then
             test -s /tmp/testagram-worker-secrets.json || { echo "Explicit secret synchronization was requested but the validated Worker secrets file is missing."; exit 1; }
-            trap 'rm -f /tmp/testagram-worker-secrets.json wrangler.cutover.toml' EXIT
-            echo "Explicit Worker secret synchronization requested; applying the reviewed Blogger/Gemini/VAPID set."
-            npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}" --config wrangler.cutover.toml
+            trap 'rm -f /tmp/testagram-worker-secrets.json /tmp/testagram-worker-secret-warnings.txt wrangler.cutover.toml' EXIT
+            if [[ "$(jq 'length' /tmp/testagram-worker-secrets.json)" -gt 0 ]]; then
+              echo "Explicit Worker secret synchronization requested; applying the validated missing-secret set."
+              npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}" --config wrangler.cutover.toml
+            else
+              echo "No missing secrets require synchronization; deploying code while preserving all existing target Worker secrets."
+              npx wrangler deploy "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}" --config wrangler.cutover.toml
+            fi
           else
             trap 'rm -f wrangler.cutover.toml' EXIT
             echo "Code-only Worker release: no secrets file supplied; all existing Cloudflare Worker secrets are preserved."
