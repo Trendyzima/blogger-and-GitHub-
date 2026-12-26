@@ -46,7 +46,7 @@ test("Production Worker release gates the additive migration and verifies the sc
   assert.match(release, /^on:\s*\n\s+workflow_dispatch:/m);
   assert.doesNotMatch(release, /^\s+push:/m, "production D1 migrations must never run automatically on a push");
   assert.match(release, /20261214_social_desk_layouts\.sql/);
-  assert.match(release, /Verify Social Desk account workspace schema\s+run: npx wrangler d1 execute flixnet-social --remote --command="SELECT user_id,columns_json,version FROM user_social_desk_layouts LIMIT 0"/);
+  assert.match(release, /Verify Social Desk account workspace schema\s+run: npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,columns_json,version FROM user_social_desk_layouts LIMIT 0"/);
   assert.match(release, /user_social_desk_layouts/);
   assert.ok(release.indexOf("Verify required runtime secrets without changing production credentials") < release.indexOf("Upgrade D1 for recursive social comment replies"), "runtime secrets must be verified before any production D1 mutation");
   assert.ok(release.indexOf("Audit existing Cloudflare Worker route ownership (read-only)") < release.indexOf("Upgrade D1 for recursive social comment replies"), "Cloudflare route inventory must run before production D1 mutations");
