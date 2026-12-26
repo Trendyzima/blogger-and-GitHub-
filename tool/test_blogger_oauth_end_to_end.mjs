@@ -27,6 +27,24 @@ test("Blogger OAuth entry points validate configuration before authenticated wor
   assert.match(worker, /crypto_configuration_error/);
 });
 
+test("web Google OAuth uses an encrypted, expiring, single-use server-side PKCE transaction instead of browser cookies", () => {
+  const start = worker.indexOf('if(p==="/auth/google/start")');
+  const bloggerStart = worker.indexOf('if(p==="/auth/blogger/start")', start);
+  const webStart = worker.slice(start, bloggerStart);
+  const callback = worker.slice(worker.indexOf('if(p==="/auth/google/callback"){'), worker.indexOf('if(p==="/auth/youtube/start"', worker.indexOf('if(p==="/auth/google/callback"){')));
+  assert.match(webStart, /DELETE FROM google_oauth_transactions WHERE expires_at<=\?/);
+  assert.match(webStart, /INSERT INTO google_oauth_transactions\(state_hash,encrypted_code_verifier,expires_at,created_at\)/);
+  assert.match(webStart, /await digest\(state\),await encrypt\(verifier,e\),now\+600/);
+  assert.doesNotMatch(webStart, /set-cookie.*flixnet_oauth/i);
+  assert.match(callback, /DELETE FROM google_oauth_transactions WHERE state_hash=\? AND expires_at>\? RETURNING encrypted_code_verifier/);
+  assert.match(callback, /await decrypt\(transaction\.encrypted_code_verifier,e\)/);
+  assert.match(callback, /const mobileCookie=getCookie\(r,"flixnet_mobile_oauth"\)/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS google_oauth_transactions/);
+  assert.match(deploy, /20261226_google_oauth_transactions\.sql/);
+  assert.match(deploy, /SELECT state_hash,encrypted_code_verifier,expires_at,created_at FROM google_oauth_transactions LIMIT 0/);
+  assert.ok(JSON.parse(read("package.json")).scripts["db:init"].includes("20261226_google_oauth_transactions.sql"));
+});
+
 test("Google OAuth callback validates identity, discovers member-owned blogs and returns safe native diagnostics", () => {
   for (const token of [
     'if(p==="/auth/google/callback"',
@@ -114,7 +132,7 @@ test("member feeds and profiles read imported posts under the original Blogger o
   assert.match(settings, /Testagram never asks for your Google password/);
   assert.match(settings, /It will not publish through a shared Testagram blog/);
   assert.match(schema, /CREATE TABLE IF NOT EXISTS connected_blogs\(blog_id TEXT PRIMARY KEY,user_id TEXT NOT NULL/);
-  for (const migration of ["20261209_google_login_blogger_onboarding.sql", "20261213_blogger_connected_google_identity.sql", "20261215_blogger_google_identity_reverification.sql", "20261218_mobile_blogger_oauth_transactions.sql"]) {
+  for (const migration of ["20261209_google_login_blogger_onboarding.sql", "20261213_blogger_connected_google_identity.sql", "20261215_blogger_google_identity_reverification.sql", "20261218_mobile_blogger_oauth_transactions.sql", "20261226_google_oauth_transactions.sql"]) {
     assert.ok(deploy.includes(migration), "deployment must apply required Blogger migration " + migration);
   }
 });
