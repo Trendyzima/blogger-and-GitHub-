@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const productionWorker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const stagingEntry = readFileSync(new URL("../blueski-staging-worker.ts", import.meta.url), "utf8");
+const stagingCore = readFileSync(new URL("../blueski-staging-worker-core.ts", import.meta.url), "utf8");
 const config = readFileSync(new URL("../wrangler.blueski.toml", import.meta.url), "utf8");
 const workflow = readFileSync(new URL("../.github/workflows/deploy-blueski-api.yml", import.meta.url), "utf8");
 const ciWorkflow = readFileSync(new URL("../.github/workflows/testagram-ci.yml", import.meta.url), "utf8");
@@ -25,10 +26,10 @@ test("Blueski staging Worker is a separate workers.dev service with no productio
 });
 
 test("staging wrapper protects every request and reports blueski-api identity without changing production Worker source", () => {
-  assert.match(stagingEntry, /function stagingRequestAuthorized/);
-  assert.match(stagingEntry, /TESTAGRAM_STAGING_ACCESS_TOKEN/);
-  assert.match(stagingEntry, /service: "blueski-api"/);
-  assert.match(stagingEntry, /mainWorker\.fetch/);
+  assert.match(stagingCore, /function stagingRequestAuthorized/);
+  assert.match(stagingCore, /TESTAGRAM_STAGING_ACCESS_TOKEN/);
+  assert.match(stagingCore, /service: "blueski-api"/);
+  assert.match(stagingCore, /mainWorker\.fetch/);
   assert.doesNotMatch(productionWorker, /TESTAGRAM_STAGING_ACCESS_TOKEN|TESTAGRAM_SERVICE_NAME/,
     "staging-only access controls and identity must not alter the authoritative production Worker source");
   const optionsHandler = productionWorker.indexOf('if(r.method==="OPTIONS")');
@@ -64,7 +65,7 @@ test("staging creates and preserves a fresh cryptographic root without reusing p
 
 test("staging has no database, production ciphertext access or production-domain mutation", () => {
   assert.doesNotMatch(config, /d1_databases|flixnet-social|database_id/i);
-  assert.doesNotMatch(stagingEntry, /\bDB\b|verifyExistingCryptoRoot|encrypted_refresh_token|crypto-compat|flixnet-social-platform-v1/);
+  assert.doesNotMatch(stagingEntry + stagingCore, /\bDB\b|verifyExistingCryptoRoot|encrypted_refresh_token|crypto-compat|flixnet-social-platform-v1/);
   assert.doesNotMatch(workflow, /d1\/database|CLOUDFLARE_D1_DATABASE_ID|flixnet-social|crypto-compat|workers\/domains|workers\/routes|zones\?name=blueski\.top/);
   assert.match(workflow, /workers\/subdomain/);
   assert.match(workflow, /wrangler deploy --name blueski-api-staging --config wrangler\.blueski\.toml/);
