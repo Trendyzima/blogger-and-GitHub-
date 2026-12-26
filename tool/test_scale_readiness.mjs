@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow,deployWorkflow] = await Promise.all([
+const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow,deployWorkflow,previewWorkflow,eventOrchestrator,fusionAdapter] = await Promise.all([
   readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../wrangler.toml", import.meta.url), "utf8"),
@@ -11,11 +11,29 @@ const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow,depl
   readFile(new URL("../.github/workflows/verify-blueski-event-orchestrator.yml", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/testagram-ci.yml", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8"),
+  readFile(new URL("../.github/workflows/inspect-cloudflare-preview-build.yml", import.meta.url), "utf8"),
+  readFile(new URL("../.github/workflows/blueski-event-orchestrator.yml", import.meta.url), "utf8"),
+  readFile(new URL("../.github/workflows/fusion-mesh-adapter.yml", import.meta.url), "utf8"),
 ]);
 
 test("Main CI uses HTTP-only smoke checks and never invokes browser automation", () => {
   assert.ok(ciWorkflow.includes("HTTP-only smoke checks"));
   assert.ok(!ciWorkflow.includes("Playwright") && !ciWorkflow.includes("Chromium"));
+});
+
+test("Cloudflare Worker preview checks follow the current PR branch and deployable paths", () => {
+  assert.ok(previewWorkflow.includes("github.event.pull_request.head.ref || github.ref_name"));
+  assert.ok(previewWorkflow.includes('      - "worker/**"'));
+  assert.ok(previewWorkflow.includes('      - "wrangler.toml"'));
+  assert.ok(!previewWorkflow.includes('      - "docs/**"'));
+});
+
+test("Main ten-node orchestrator pins current immutable Actions Rank and API revisions", () => {
+  assert.ok(eventOrchestrator.includes("ref: 48aa4dbe5a8c59fa25ce39772772d6f46e81e4fa"));
+  assert.ok(eventOrchestrator.includes("ref: 6a7c8624e4c7f7da3f24b29dfb2c915ab4fa7ddc"));
+  assert.ok(!eventOrchestrator.includes("26d908dc6847866c2f74544be9cb34950b9da9f5"));
+  assert.ok(!eventOrchestrator.includes("c271b06df4b2903973ffde45ea03c43fc22b5f89"));
+  assert.ok(fusionAdapter.includes("reusable-fusion-check.yml@48aa4dbe5a8c59fa25ce39772772d6f46e81e4fa"));
 });
 
 test("production Worker cutover is separately approved and uses fail-closed optional secret staging", () => {
