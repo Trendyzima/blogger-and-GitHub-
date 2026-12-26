@@ -160,7 +160,7 @@ jobs:
           const status = Number(process.env.SESSION_HTTP_STATUS || "0");
           const body = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/session-probe.json", "utf8"));
           const valid = status === 200 && body.user === null;
-          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Anonymous /api/me HMAC session probe: HTTP " + status + " (" + (valid ? "passed; no account data returned" : "failed") + ")\\n");
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Anonymous /api/me HMAC session probe: HTTP " + status + " (" + (valid ? "passed; no account data returned" : "failed") + ")\n");
           if (!valid) process.exit(1);
           NODE
 
