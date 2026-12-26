@@ -45,7 +45,7 @@ test("Main owns the bounded, read-only ten-node GitHub webhook orchestrator", ()
   assert.ok(webhook.includes("Producer commit mismatch"));
   assert.ok(webhook.includes("push producer mismatch"));
   assert.ok(webhook.includes("repository.replace('/', ':')"), "correlation IDs must satisfy the canonical schema character allowlist");
-  assert.ok(webhook.includes("ref: 7e92c28b57d87aae7b62b6387996a9b13fb6cc14"), "the mesh must use the immutable verifier with payload-size and media-reference validation");
+  assert.ok(webhook.includes("ref: 26d908dc6847866c2f74544be9cb34950b9da9f5"), "the mesh must use the immutable verifier with payload-size and media-reference validation");
   assert.equal((webhook.match(/repository: Trendyzima\/testagram-api\n\s+ref: c271b06df4b2903973ffde45ea03c43fc22b5f89/g) || []).length, 2, "validation and matrix jobs must use the same immutable API registry revision");
   assert.ok(!webhook.includes("repository: Trendyzima/testagram-api\n          ref: main"), "the matrix must not drift to a mutable API registry");
   assert.ok(webhook.includes("cancel-in-progress: ${{ github.event_name == 'workflow_call' || github.event_name == 'push' }}"), "superseded producer push checks should be coalesced");
