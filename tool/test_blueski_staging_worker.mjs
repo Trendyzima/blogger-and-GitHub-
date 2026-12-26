@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createStagingWorker } from "../blueski-staging-worker-core.ts";
 
 const token = "test-only-staging-access-token";
@@ -22,6 +23,7 @@ const mainWorker = {
   },
 };
 const stagingWorker = createStagingWorker(mainWorker);
+const productionWorkerSource = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const ctx = { waitUntil() {}, passThroughOnException() {} };
 
 async function request(path, authorization = "Bearer " + token, method = "GET") {
@@ -47,6 +49,18 @@ test("staging wrapper exposes immutable version only to authorized smoke probes"
     sourceFingerprint: "b".repeat(64),
   });
   assert.deepEqual(calls, []);
+});
+
+test("staging capability envelope matches the authoritative Main Worker contract", () => {
+  assert.ok(productionWorkerSource.includes('p==="/api/capabilities"&&r.method==="GET"'));
+  for (const field of [
+    "nativeTextPublishing:true",
+    "nativeMediaPublishing:true",
+    "bloggerImagePublishing:true",
+    "bloggerVideoPublishing:true",
+    "bloggerVideoDirectUpload:false",
+    'mediaStorage:"creator-owned-blogger"',
+  ]) assert.ok(productionWorkerSource.includes(field), "Main Worker capability contract missing " + field);
 });
 
 test("staging wrapper returns the Blogger ownership capability contract locally", async () => {
