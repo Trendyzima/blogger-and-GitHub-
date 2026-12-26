@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DB_ARGS=(d1 execute flixnet-social --remote --config ./wrangler.toml)
+D1_CONFIG_PATH="${D1_CONFIG_PATH:-./wrangler.toml}"
+DB_ARGS=(d1 execute blueski-core --remote --config "$D1_CONFIG_PATH")
 echo "Production D1 object inventory (schema metadata only; no member records):"
 npx wrangler "${DB_ARGS[@]}" --command="SELECT type,name,tbl_name FROM sqlite_master WHERE type IN ('table','view','index','trigger') AND name NOT LIKE 'sqlite_%' ORDER BY type,name"
 
@@ -91,3 +92,7 @@ echo "Read-only schema contract audit finished. Missing/incompatible probes: $mi
 } >> "$GITHUB_STEP_SUMMARY"
 echo "d1_schema_missing_contract_count=$missing" >> "$GITHUB_OUTPUT"
 echo "d1_schema_audit_complete=true" >> "$GITHUB_OUTPUT"
+if [[ "$missing" -gt 0 ]]; then
+  echo "FAIL: the dedicated Blueski database is missing $missing required schema contracts."
+  exit 1
+fi

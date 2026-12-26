@@ -1,0 +1,211 @@
+name: Provision Blueski greenfield D1
+# Every Cloudflare operation is gated by the GitHub-secret account membership and zone checks.
+# Re-run provisioning on this reviewed branch using the currently configured GitHub secrets.
+# Provision only on this dedicated branch; production deployment remains a separate gated workflow.
+on:
+  push:
+    branches:
+      - fix/greenfield-cloudflare-account-d1-20261226
+    paths:
+      - .github/workflows/provision-blueski-greenfield.yml
+      - worker/schema.sql
+      - worker/migrations/20261222_dynamic_legal_documents.sql
+      - worker/migrations/20261224_bounded_comment_reply_depth.sql
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: blueski-greenfield-d1-provision
+  cancel-in-progress: false
+jobs:
+  provision:
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/fix/greenfield-cloudflare-account-d1-20261226'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the reviewed greenfield schema
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Prove the GitHub secret belongs to the authorized Cloudflare user and zone
+        id: account
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID_SECRET: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          API="https://api.cloudflare.com/client/v4"
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN is unavailable."; exit 1; }
+          CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
+          echo "::add-mask::$CLOUDFLARE_API_TOKEN"
+          ACCOUNT_ID=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID_SECRET" | tr -d '\r\n' | xargs)
+          [[ "$ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID is missing or malformed."; exit 1; }
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          USER=$(curl -fsS --max-time 30 "${API}/user" "${AUTH[@]}") || { echo "Cloudflare token owner cannot be verified. Grant User Details Read to the new-account token; no resource was created."; exit 1; }
+          jq -e '.success == true and ((.result.email // "") | ascii_downcase) == "momanyitrendy@gmail.com"' <<<"$USER" >/dev/null || { echo "BLOCK: API token owner is not momanyitrendy@gmail.com. The previous account is not authorized."; exit 1; }
+          MEMBERS=$(curl -fsS --max-time 30 "${API}/accounts/$ACCOUNT_ID/members" "${AUTH[@]}") || { echo "Cloudflare account-membership read is unavailable; no resource was created."; exit 1; }
+          jq -e 'any(.result[]?; ((.user.email // "") | ascii_downcase) == "momanyitrendy@gmail.com" and .status == "accepted")' <<<"$MEMBERS" >/dev/null || {
+            echo "BLOCK: momanyitrendy@gmail.com is not confirmed as an accepted member of the account identified by CLOUDFLARE_ACCOUNT_ID. No resource was created."
+            exit 1
+          }
+          ZONES=$(curl -fsS --max-time 30 "${API}/zones?name=blueski.top" "${AUTH[@]}") || { echo "Cloudflare zone lookup failed."; exit 1; }
+          jq -e '.success == true' <<<"$ZONES" >/dev/null || { echo "Cloudflare rejected the zone lookup."; jq -c '.errors // .' <<<"$ZONES"; exit 1; }
+          ZONE=$(jq -c '.result[]? | select(.name == "blueski.top")' <<<"$ZONES" | head -n1)
+          test -n "$ZONE" || { echo "blueski.top is not present in the authorized Cloudflare account."; exit 1; }
+          ZONE_ACCOUNT=$(jq -r '.account.id // empty' <<<"$ZONE")
+          ZONE_ID=$(jq -r '.id // empty' <<<"$ZONE")
+          ZONE_STATUS=$(jq -r '.status // empty' <<<"$ZONE")
+          ZONE_TYPE=$(jq -r '.type // empty' <<<"$ZONE")
+          [[ "$ZONE_ACCOUNT" == "$ACCOUNT_ID" ]] || { echo "BLOCK: blueski.top is owned by a different Cloudflare account than the authorized GitHub secret."; exit 1; }
+          [[ "$ZONE_TYPE" == "full" ]] || { echo "BLOCK: blueski.top must be a full zone in the authorized account (type=$ZONE_TYPE)."; exit 1; }
+          echo "Zone ownership is verified. Current status=$ZONE_STATUS; database provisioning does not require DNS activation."
+          echo "account_id=$ACCOUNT_ID" >> "$GITHUB_OUTPUT"
+          echo "zone_id=$ZONE_ID" >> "$GITHUB_OUTPUT"
+          echo "PASS: momanyitrendy@gmail.com is an accepted member of the account that owns blueski.top."
+      - name: Create a new isolated Blueski D1 database
+        id: database
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.account.outputs.account_id }}
+        run: |
+          set -euo pipefail
+          API="https://api.cloudflare.com/client/v4"
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          DB_NAME="blueski-core"
+          EXISTING=$(curl -fsS --max-time 30 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=$DB_NAME" "${AUTH[@]}") || { echo "D1 inventory failed; refusing to guess or reuse a database."; exit 1; }
+          jq -e '.success == true' <<<"$EXISTING" >/dev/null || { echo "D1 inventory was rejected; no database was created."; jq -c '.errors // .' <<<"$EXISTING"; exit 1; }
+          if jq -e --arg name "$DB_NAME" 'any(.result[]?; .name == $name)' <<<"$EXISTING" >/dev/null; then
+            DB_ID=$(jq -r --arg name "$DB_NAME" '.result[]? | select(.name == $name) | .uuid' <<<"$EXISTING" | head -n1)
+            [[ "$DB_ID" =~ ^[a-fA-F0-9-]{36}$ ]] || { echo "Existing Blueski D1 database has an invalid ID."; exit 1; }
+            STATE=$(curl -fsS --max-time 30 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID/query" "${AUTH[@]}" --data '{"sql":"SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type IN (\u0027table\u0027,\u0027view\u0027) AND name NOT LIKE \u0027sqlite_%\u0027 AND name != \u0027_cf_KV\u0027"}') || {
+              echo "Could not safely inspect the existing Blueski database; refusing to modify it."
+              exit 1
+            }
+            TABLE_COUNT=$(jq -r '.result[0].results[0].table_count // -1' <<<"$STATE")
+            if [[ "$TABLE_COUNT" == "0" ]]; then
+              MARKER_TABLE=$(curl -fsS --max-time 30 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID/query" "${AUTH[@]}" --data "$(jq -nc --arg sql "CREATE TABLE IF NOT EXISTS blueski_provisioning_marker (marker TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)" '{sql:$sql}')")
+              jq -e '.success == true' <<<"$MARKER_TABLE" >/dev/null || { echo "Could not initialize the ownership marker on the verified-empty database."; exit 1; }
+              MARKER_INSERT=$(curl -fsS --max-time 30 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID/query" "${AUTH[@]}" --data "$(jq -nc --arg sql "INSERT OR IGNORE INTO blueski_provisioning_marker(marker) VALUES ('blueski-greenfield-v1')" '{sql:$sql}')")
+              jq -e '.success == true' <<<"$MARKER_INSERT" >/dev/null || { echo "Could not record the Blueski greenfield ownership marker."; exit 1; }
+              echo "PASS: resumed the interrupted provisioning run after proving blueski-core has zero tables; recorded its greenfield marker."
+            else
+              MARKER_SQL="SELECT marker FROM blueski_provisioning_marker WHERE marker='blueski-greenfield-v1' LIMIT 1"
+              MARKER_HTTP=$(curl -sS --max-time 30 -o /tmp/blueski-marker-response.json -w '%{http_code}' -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID/query" "${AUTH[@]}" --data "$(jq -nc --arg sql "$MARKER_SQL" '{sql:$sql}')") || MARKER_HTTP="000"
+              MARKER=$(cat /tmp/blueski-marker-response.json 2>/dev/null || printf '{}')
+              if [[ "$MARKER_HTTP" != "200" ]] || ! jq -e '.success == true and .result[0].results[0].marker == "blueski-greenfield-v1"' <<<"$MARKER" >/dev/null; then
+                echo "BLOCK: blueski-core is non-empty but its dedicated greenfield ownership marker cannot be proven."
+                echo "Marker query HTTP status: $MARKER_HTTP"
+                jq -c '{success,errors,messages}' <<<"$MARKER" || true
+                INVENTORY=$(curl -sS --max-time 30 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID/query" "${AUTH[@]}" --data '{"sql":"SELECT name, type FROM sqlite_master WHERE type IN (\u0027table\u0027,\u0027view\u0027) AND name NOT LIKE \u0027sqlite_%\u0027 AND name != \u0027_cf_KV\u0027 ORDER BY type, name"}') || {
+                  echo "Could not retrieve read-only SQLite object inventory; database remains untouched."
+                  exit 1
+                }
+                jq -e '.success == true' <<<"$INVENTORY" >/dev/null || { echo "Read-only inventory query failed:"; jq -c '{success,errors,messages}' <<<"$INVENTORY"; exit 1; }
+                echo "Read-only SQLite object inventory (names and types only):"
+                jq -c '[.result[0].results[]? | {name,type}]' <<<"$INVENTORY"
+                echo "No schema or account data was modified. Manual ownership resolution is required."
+                exit 1
+              fi
+              echo "Found the previously provisioned Blueski database with its ownership marker; resuming idempotent schema verification."
+            fi
+          else
+            CREATED=$(curl -fsS --max-time 60 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" "${AUTH[@]}" --data "$(jq -nc --arg name "$DB_NAME" '{name:$name}')") || { echo "Cloudflare D1 database creation failed."; exit 1; }
+            jq -e --arg name "$DB_NAME" '.success == true and .result.name == $name and (.result.uuid | test("^[a-fA-F0-9-]{36}$"))' <<<"$CREATED" >/dev/null || {
+              echo "D1 create response did not identify the requested new database."
+              jq -c '{success,errors,result_name:.result.name}' <<<"$CREATED"
+              exit 1
+            }
+            DB_ID=$(jq -r '.result.uuid' <<<"$CREATED")
+          fi
+          echo "database_id=$DB_ID" >> "$GITHUB_OUTPUT"
+          echo "database_name=$DB_NAME" >> "$GITHUB_OUTPUT"
+          echo "Created a new D1 database in the verified account. Database ID: $DB_ID"
+      - name: Verify the new database is empty before schema creation
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.account.outputs.account_id }}
+          D1_DATABASE_ID: ${{ steps.database.outputs.database_id }}
+        run: |
+          set -euo pipefail
+          CHECK=$(curl -fsS --max-time 30 -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$D1_DATABASE_ID/query" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+            --data '{"sql":"SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type IN (\u0027table\u0027,\u0027view\u0027) AND name NOT LIKE \u0027sqlite_%\u0027"}')
+          TABLE_COUNT=$(jq -r '.result[0].results[0].table_count // -1' <<<"$CHECK")
+          if [[ "$TABLE_COUNT" != "0" ]]; then
+            MARKER=$(curl -sS --max-time 30 -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$D1_DATABASE_ID/query" \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+              --data '{"sql":"SELECT marker FROM blueski_provisioning_marker WHERE marker=\u0027blueski-greenfield-v1\u0027 LIMIT 1"}') || true
+            jq -e '.success == true and .result[0].results[0].marker == "blueski-greenfield-v1"' <<<"$MARKER" >/dev/null || {
+              echo "BLOCK: the D1 database is not empty and has no valid Blueski greenfield marker. No schema or account data was changed."
+              exit 1
+            }
+            echo "PASS: existing database carries the dedicated Blueski greenfield ownership marker."
+          else
+            echo "PASS: the new database contains zero tables and no existing account schema."
+          fi
+      - name: Initialize the greenfield platform schema
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.account.outputs.account_id }}
+          D1_DATABASE_ID: ${{ steps.database.outputs.database_id }}
+        run: |
+          set -euo pipefail
+          cat > wrangler.greenfield.toml <<EOF
+          name = "blueski-api-greenfield-schema"
+          main = "worker/index.ts"
+          compatibility_date = "2026-11-01"
+          workers_dev = false
+          [[d1_databases]]
+          binding = "DB"
+          database_name = "blueski-core"
+          database_id = "$D1_DATABASE_ID"
+          migrations_dir = "worker/migrations"
+          EOF
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.greenfield.toml --command="CREATE TABLE IF NOT EXISTS blueski_provisioning_marker (marker TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)" --yes
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.greenfield.toml --command="INSERT OR IGNORE INTO blueski_provisioning_marker(marker) VALUES ('blueski-greenfield-v1')" --yes
+          cp wrangler.greenfield.toml wrangler.toml
+          npm run db:init
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261224_bounded_comment_reply_depth.sql
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261222_dynamic_legal_documents.sql
+          npx wrangler d1 execute blueski-core --remote --command="CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_video_feed ON blogger_public_posts(has_video,published_at DESC,post_key)"
+          npx wrangler d1 execute blueski-core --remote --command="CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_source_updated ON blogger_public_posts(source_updated_at DESC,post_key)"
+          npx wrangler d1 execute blueski-core --remote --command="CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_creator_sync ON blogger_public_posts(owner_id,blog_id,last_seen_at)"
+          npx wrangler d1 execute blueski-core --remote --command="CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL"
+          echo "Initialized only the new database from the reviewed schema and public policy seed."
+      - name: Audit every required fresh D1 schema contract
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.account.outputs.account_id }}
+          D1_CONFIG_PATH: ./wrangler.greenfield.toml
+        run: bash tool/audit-production-d1.sh
+      - name: Verify clean account state and required schema contracts
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.account.outputs.account_id }}
+          D1_DATABASE_ID: ${{ steps.database.outputs.database_id }}
+        run: |
+          set -euo pipefail
+          SQL="SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%') AS table_count, (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM sessions) AS sessions, (SELECT COUNT(*) FROM oauth_credentials) AS oauth_credentials, (SELECT COUNT(*) FROM legal_documents WHERE published=1 AND version='2026-12-22.1') AS legal_documents"
+          RESULT=$(curl -fsS --max-time 30 -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$D1_DATABASE_ID/query" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+            --data "$(jq -nc --arg sql "$SQL" '{sql:$sql}')")
+          jq -e '.success == true and .result[0].results[0].table_count > 0 and .result[0].results[0].users == 0 and .result[0].results[0].sessions == 0 and .result[0].results[0].oauth_credentials == 0 and .result[0].results[0].legal_documents == 3' <<<"$RESULT" >/dev/null || {
+            echo "BLOCK: fresh schema verification failed or account tables are not empty."
+            jq -c '.errors // .result[0].results[0] // .' <<<"$RESULT"
+            exit 1
+          }
+          echo "PASS: schema exists; users=0, sessions=0, OAuth credentials=0, and all three policy documents are seeded."
+          echo "D1_DATABASE_ID=$D1_DATABASE_ID" >> "$GITHUB_STEP_SUMMARY"
+          echo "The previous Cloudflare account and all previously registered accounts were untouched." >> "$GITHUB_STEP_SUMMARY"

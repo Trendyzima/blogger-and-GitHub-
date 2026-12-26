@@ -44,7 +44,7 @@ test("legal document D1 migration can be audited and applied without running bul
   const workflow = read("../.github/workflows/deploy-worker.yml");
   assert.match(workflow, /apply_legal_documents_migration/);
   assert.match(workflow, /Inspect legal-document D1 migration state \(read-only\)/);
-  assert.match(workflow, /d1 migrations list flixnet-social --remote/);
+  assert.match(workflow, /d1 migrations list blueski-core --remote/);
   assert.match(workflow, /SELECT slug,version,published,updated_at FROM legal_documents ORDER BY slug/);
   assert.match(workflow, /inputs\.apply_legal_documents_migration/);
   assert.match(workflow, /Existing published rows are preserved with ON CONFLICT DO NOTHING/);

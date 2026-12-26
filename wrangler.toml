@@ -25,9 +25,55 @@ VAPID_SUBJECT = "mailto:admin@blueski.top"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "flixnet-social"
+database_name = "blueski-core"
 migrations_dir = "worker/migrations"
-database_id = "REPLACE-WITH-D1-DATABASE-ID"
+database_id = "bf37d9ab-a645-45dd-9a36-b6b7d7218dce"
+
+[previews.vars]
+APP_ORIGIN = "https://preview.invalid"
+PUBLIC_HANDLE_ORIGIN = "https://preview.invalid"
+BLOGGER_BLOG_ID = ""
+FEDERATION_ORIGIN = "https://preview-api.invalid"
+APP_BASE_PATH = "/"
+EMAIL_AUTH_ENABLED = "false"
+EMAIL_AUTH_SCHEMA_READY = "false"
+AUTH_EMAIL_FROM = "Blueski Preview <no-reply@example.invalid>"
+GOOGLE_REDIRECT_URI = "https://preview-api.invalid/auth/google/callback"
+YOUTUBE_REDIRECT_URI = "https://preview-api.invalid/auth/youtube/callback"
+SESSION_TTL_SECONDS = "3600"
+GEMINI_MODEL = "gemini-flash-latest"
+VAPID_SUBJECT = "mailto:preview@example.invalid"
+
+[[previews.d1_databases]]
+binding = "DB"
+database_name = "blueski-preview"
+migrations_dir = "worker/migrations"
+database_id = "4b49b0f6-323c-4e7f-8589-81f353bc0790"
+
+[[previews.ratelimits]]
+name = "API_RATE_LIMITER"
+namespace_id = "73011"
+
+[previews.ratelimits.simple]
+limit = 90
+period = 60
+
+[[previews.ratelimits]]
+name = "FEDERATION_RATE_LIMITER"
+namespace_id = "73012"
+
+[previews.ratelimits.simple]
+limit = 60
+period = 60
+
+[[previews.ratelimits]]
+name = "BLOGGER_RATE_LIMITER"
+namespace_id = "73013"
+
+[previews.ratelimits.simple]
+limit = 20
+period = 60
+
 
 # APP_CRYPTO_SECRET is the stable HKDF root for sessions and encrypted tokens.
 # BLOGGER_CLIENT_SECRET is the Google OAuth client credential, not an encryption root.
