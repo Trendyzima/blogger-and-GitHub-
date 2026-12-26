@@ -108,7 +108,7 @@ jobs:
           PY
           )"
           fi
-          if [[ "$EVENT_NAME" == "push" ]]; then
+          if [[ "$GITHUB_REPOSITORY" != "Trendyzima/blogger-and-GitHub-" || "$EVENT_NAME" == "push" ]]; then
             python3 - "$GITHUB_REPOSITORY" "$payload" api-contracts/contracts/registry/repository-fusion-mesh-v1.json <<'PY'
           import json, sys
           actual_repository, raw_event, registry_path = sys.argv[1:]
