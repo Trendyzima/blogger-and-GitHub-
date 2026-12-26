@@ -1237,7 +1237,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
     const legacyToken=await accessToken(id,e),discovered=await listAllBloggerBlogs(id,legacyToken,e);await persistConnectedBloggerBlogs(e,id,discovered);
     const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(id,platformBloggerBlogId(e)).first();await e.DB.prepare("UPDATE blogger_onboarding SET status=?,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(owned?"connected":"blogger_setup_required",id).run();
   }catch(error){await e.DB.prepare("UPDATE blogger_onboarding SET status='authorization_required',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind((error instanceof Error?error.message:"legacy_grant_unavailable").slice(0,80),id).run()}}
-  const mobileCookie=getCookie(r,"flixnet_mobile_oauth")||"";
+
   if(mobileCookie){
    const [mobileState,codeChallenge]=mobileCookie.split(".");
    if(mobileState!==state||!/^[A-Za-z0-9_-]{43,128}$/.test(codeChallenge||"")){
