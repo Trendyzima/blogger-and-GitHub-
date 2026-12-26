@@ -59,7 +59,8 @@ jobs:
           ZONE_STATUS=$(jq -r '.status // empty' <<<"$ZONE")
           ZONE_TYPE=$(jq -r '.type // empty' <<<"$ZONE")
           [[ "$ZONE_ACCOUNT" == "$ACCOUNT_ID" ]] || { echo "BLOCK: blueski.top is owned by a different Cloudflare account than the authorized GitHub secret."; exit 1; }
-          [[ "$ZONE_STATUS" == "active" && "$ZONE_TYPE" == "full" ]] || { echo "BLOCK: blueski.top must be an active full zone in the authorized account (status=$ZONE_STATUS type=$ZONE_TYPE)."; exit 1; }
+          [[ "$ZONE_TYPE" == "full" ]] || { echo "BLOCK: blueski.top must be a full zone in the authorized account (type=$ZONE_TYPE)."; exit 1; }
+          echo "Zone ownership is verified. Current status=$ZONE_STATUS; database provisioning does not require DNS activation."
           echo "account_id=$ACCOUNT_ID" >> "$GITHUB_OUTPUT"
           echo "zone_id=$ZONE_ID" >> "$GITHUB_OUTPUT"
           echo "PASS: momanyitrendy@gmail.com is an accepted member of the account that owns blueski.top."
