@@ -3,6 +3,11 @@ on:
   pull_request:
     branches:
       - main
+    paths:
+      - "worker/**"
+      - "wrangler.toml"
+      - "package.json"
+      - "package-lock.json"
     types: [opened, synchronize, reopened]
   workflow_dispatch:
 permissions:
