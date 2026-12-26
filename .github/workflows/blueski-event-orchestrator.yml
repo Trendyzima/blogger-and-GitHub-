@@ -108,6 +108,17 @@ jobs:
           PY
           )"
           fi
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            python3 - "$GITHUB_REPOSITORY" "$payload" api-contracts/contracts/registry/repository-fusion-mesh-v1.json <<'PY'
+          import json, sys
+          actual_repository, raw_event, registry_path = sys.argv[1:]
+          event = json.loads(raw_event)
+          registry = json.load(open(registry_path, encoding="utf-8"))
+          expected_repository = next((node.get("repository") for node in registry.get("nodes", []) if node.get("id") == event.get("producer")), None)
+          if expected_repository != actual_repository:
+              raise SystemExit(f"push producer mismatch: {event.get('producer')} must originate from {expected_repository}, not {actual_repository}")
+          PY
+          fi
           python3 actions-rank/tool/verify_fusion_mesh_node.py \
             --node-id main \
             --repository Trendyzima/blogger-and-GitHub- \
