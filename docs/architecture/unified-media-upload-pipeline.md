@@ -64,6 +64,10 @@ Do not change `binaryUploaded:false`, `awaiting_blogger_editor_upload`, or the H
 
 When a newly uploaded media draft is the source for a post, the publishing Worker must resolve the verified source-media asset and patch/publish that same Blogger post. It must not create a second caption-only post. Existing Blogger library assets can be referenced in a new post only after owner/blog checks. Idempotency and reconciliation must preserve the exact Blogger post ID.
 
+## Cloudflare resource budget
+
+The production resource and retention boundaries are defined in [Cloudflare resource budget and media ownership](./cloudflare-resource-budget.md). Public creator media remains Blogger-hosted; Cloudflare stores metadata and short-lived response cache only. Do not add a public-media R2/KV/Queue fallback.
+
 ## Private and native Testagram media
 
 The Backend and Data Centre B2/R2 media lifecycle is a distinct Testagram-native storage system. Its native upload intents, owner/visibility checks, streaming SHA-256, replica verification, authorization and deletion semantics must remain intact. It is not a fallback for creator-owned Blogger public content.
