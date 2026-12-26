@@ -70,9 +70,9 @@ test("public media binaries stay in member-owned Blogger and production adds no 
 });
 
 test("metadata retention is bounded without deleting verified Blogger assets", () => {
-  assert.ok(worker.includes("DELETE FROM media_upload_jobs WHERE status='failed' AND updated_at<datetime('now','-90 days')"));
-  assert.ok(worker.includes("DELETE FROM federated_media_import_jobs WHERE status IN ('permanent_failure','blocked') AND updated_at<datetime('now','-90 days')"));
-  assert.ok(worker.includes("DELETE FROM blogger_media_sources WHERE source_status='removed' AND updated_at<datetime('now','-180 days')"));
+  assert.ok(worker.includes("DELETE FROM media_upload_jobs WHERE id IN (SELECT id FROM media_upload_jobs WHERE status='failed' AND updated_at<datetime('now','-90 days') ORDER BY updated_at ASC LIMIT 250)"));
+  assert.ok(worker.includes("DELETE FROM federated_media_import_jobs WHERE id IN (SELECT id FROM federated_media_import_jobs WHERE status IN ('permanent_failure','blocked') AND updated_at<datetime('now','-90 days') ORDER BY updated_at ASC LIMIT 250)"));
+  assert.ok(worker.includes("DELETE FROM blogger_media_sources WHERE id IN (SELECT id FROM blogger_media_sources WHERE source_status='removed' AND updated_at<datetime('now','-180 days') ORDER BY updated_at ASC LIMIT 250)"));
   assert.match(worker, /expires_at<=CURRENT_TIMESTAMP/);
   assert.match(retentionMigration, /idx_media_upload_jobs_failed_retention/);
   assert.match(retentionMigration, /idx_federated_media_import_terminal_retention/);
