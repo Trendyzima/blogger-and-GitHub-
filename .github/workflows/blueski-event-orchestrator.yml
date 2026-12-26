@@ -1,0 +1,226 @@
+name: Blueski ten-node event orchestrator
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+  workflow_call:
+    inputs:
+      producer:
+        description: Registered mesh producer ID for the calling repository.
+        required: true
+        type: string
+      source_commit:
+        description: Exact immutable commit SHA that triggered this call.
+        required: true
+        type: string
+      contract_version:
+        description: Producer event contract version.
+        required: false
+        default: "1"
+        type: string
+  repository_dispatch:
+    types: [contract.released, repository.changed, compatibility.requested, compatibility.completed, evaluation.requested, evaluation.completed]
+  workflow_dispatch:
+    inputs:
+      producer:
+        description: Registered producer ID to verify.
+        required: true
+        type: choice
+        options: [main, flutter, api-contracts, actions-rank, federation, cdn-compat, algorithm, community-notes, video-staging, data-centre]
+      source_commit:
+        description: Full immutable 40-character commit SHA.
+        required: true
+        type: string
+      contract_version:
+        description: Event contract version.
+        required: false
+        default: "1"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blueski-mesh-${{ (github.event_name == 'workflow_call' && inputs.producer) || (github.event_name == 'push' && 'main') || github.event.client_payload.event_id || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_call' || github.event_name == 'push' }}
+
+jobs:
+  validate:
+    name: Validate privacy-minimized event envelope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      event_id: ${{ steps.validate.outputs.event_id }}
+      event_type: ${{ steps.validate.outputs.event_type }}
+      producer: ${{ steps.validate.outputs.producer }}
+      source_commit: ${{ steps.validate.outputs.source_commit }}
+      event_payload_b64: ${{ steps.validate.outputs.event_payload_b64 }}
+      dispatch_action: ${{ steps.validate.outputs.dispatch_action }}
+    steps:
+      - name: Checkout immutable Actions Rank event verifier
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Trendyzima/actions-rank
+          ref: 26d908dc6847866c2f74544be9cb34950b9da9f5
+          path: actions-rank
+          persist-credentials: false
+      - name: Checkout canonical API event schema
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Trendyzima/testagram-api
+          ref: c271b06df4b2903973ffde45ea03c43fc22b5f89
+          path: api-contracts
+          persist-credentials: false
+      - name: Build and validate event envelope
+        id: validate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CLIENT_PAYLOAD: ${{ github.event_name == 'repository_dispatch' && toJSON(github.event.client_payload) || '' }}
+          PRODUCER: ${{ inputs.producer || (github.event_name == 'push' && 'main') }}
+          PRODUCER_SOURCE_COMMIT: ${{ inputs.source_commit || github.sha }}
+          CONTRACT_VERSION: ${{ inputs.contract_version || '1' }}
+          DISPATCH_ACTION: ${{ github.event.action || 'repository.changed' }}
+          VERIFIER_COMMIT: 26d908dc6847866c2f74544be9cb34950b9da9f5
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "repository_dispatch" ]]; then
+            payload="$CLIENT_PAYLOAD"
+            dispatch_action="$DISPATCH_ACTION"
+          else
+            dispatch_action="repository.changed"
+            payload="$(python3 - "$PRODUCER" "$PRODUCER_SOURCE_COMMIT" "$CONTRACT_VERSION" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" <<'PY'
+          import datetime, json, sys, uuid
+          producer, source_commit, contract_version, repository, run_id = sys.argv[1:]
+          event = {
+            "schema_version": 1,
+            "event_id": str(uuid.uuid4()),
+            "event_type": "repository.changed",
+            "producer": producer,
+            "source_commit": source_commit,
+            "contract_version": contract_version,
+            "occurred_at": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
+            "correlation_id": f"github:{repository.replace('/', ':')}:{run_id}",
+          }
+          print(json.dumps(event, separators=(",", ":")))
+          PY
+          )"
+          fi
+          if [[ "$GITHUB_REPOSITORY" != "Trendyzima/blogger-and-GitHub-" || "$EVENT_NAME" == "push" ]]; then
+            python3 - "$GITHUB_REPOSITORY" "$payload" api-contracts/contracts/registry/repository-fusion-mesh-v1.json <<'PY'
+          import json, sys
+          actual_repository, raw_event, registry_path = sys.argv[1:]
+          event = json.loads(raw_event)
+          registry = json.load(open(registry_path, encoding="utf-8"))
+          expected_repository = next((node.get("repository") for node in registry.get("nodes", []) if node.get("id") == event.get("producer")), None)
+          if expected_repository != actual_repository:
+              raise SystemExit(f"push producer mismatch: {event.get('producer')} must originate from {expected_repository}, not {actual_repository}")
+          PY
+          fi
+          python3 actions-rank/tool/verify_fusion_mesh_node.py \
+            --node-id main \
+            --repository Trendyzima/blogger-and-GitHub- \
+            --caller-repository Trendyzima/blogger-and-GitHub- \
+            --source-commit "$VERIFIER_COMMIT" \
+            --event-payload "$payload" \
+            --dispatch-action "$dispatch_action" \
+            --registry api-contracts/contracts/registry/repository-fusion-mesh-v1.json \
+            --schema api-contracts/contracts/schemas/repository-event-v1.schema.json
+          event_id="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["event_id"])' "$payload")"
+          event_type="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["event_type"])' "$payload")"
+          producer="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["producer"])' "$payload")"
+          source_commit="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["source_commit"])' "$payload")"
+          payload_b64="$(printf '%s' "$payload" | base64 --wrap=0)"
+          {
+            echo "event_id=$event_id"
+            echo "event_type=$event_type"
+            echo "producer=$producer"
+            echo "source_commit=$source_commit"
+            echo "event_payload_b64=$payload_b64"
+            echo "dispatch_action=$dispatch_action"
+          } >> "$GITHUB_OUTPUT"
+
+  verify-mesh:
+    name: Verify ${{ matrix.node_id }} repository
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {node_id: main, repository: Trendyzima/blogger-and-GitHub-}
+          - {node_id: flutter, repository: Trendyzima/testagram-flutter-client-}
+          - {node_id: api-contracts, repository: Trendyzima/testagram-api}
+          - {node_id: actions-rank, repository: Trendyzima/actions-rank}
+          - {node_id: federation, repository: Trendyzima/federation}
+          - {node_id: cdn-compat, repository: Trendyzima/cdn-}
+          - {node_id: algorithm, repository: Trendyzima/the-algorithm}
+          - {node_id: community-notes, repository: Trendyzima/communitynotes}
+          - {node_id: video-staging, repository: Trendyzima/Testagram-backend-}
+          - {node_id: data-centre, repository: Trendyzima/Testagram-data-centre-}
+    steps:
+      - name: Checkout immutable Actions Rank verifier
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Trendyzima/actions-rank
+          ref: 26d908dc6847866c2f74544be9cb34950b9da9f5
+          path: actions-rank
+          persist-credentials: false
+      - name: Checkout canonical API registry and schema
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Trendyzima/testagram-api
+          ref: c271b06df4b2903973ffde45ea03c43fc22b5f89
+          path: api-contracts
+          persist-credentials: false
+      - name: Checkout registered repository at producer SHA or current main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.node_id == needs.validate.outputs.producer && needs.validate.outputs.source_commit || (matrix.repository == github.repository && github.sha || 'main') }}
+          path: node-source
+          persist-credentials: false
+      - name: Verify producer identity, exact commit and event contract
+        env:
+          NODE_ID: ${{ matrix.node_id }}
+          REPOSITORY: ${{ matrix.repository }}
+          EVENT_PRODUCER: ${{ needs.validate.outputs.producer }}
+          EVENT_SOURCE_COMMIT: ${{ needs.validate.outputs.source_commit }}
+          EVENT_PAYLOAD_B64: ${{ needs.validate.outputs.event_payload_b64 }}
+          DISPATCH_ACTION: ${{ needs.validate.outputs.dispatch_action }}
+        run: |
+          set -euo pipefail
+          actual_commit="$(git -C node-source rev-parse HEAD)"
+          if [[ "$NODE_ID" == "$EVENT_PRODUCER" && "$actual_commit" != "$EVENT_SOURCE_COMMIT" ]]; then
+            echo "Producer commit mismatch: event=$EVENT_SOURCE_COMMIT checkout=$actual_commit" >&2
+            exit 1
+          fi
+          EVENT_PAYLOAD="$(base64 --decode <<< "$EVENT_PAYLOAD_B64")"
+          python3 actions-rank/tool/verify_fusion_mesh_node.py \
+            --node-id "$NODE_ID" \
+            --repository "$REPOSITORY" \
+            --caller-repository "$REPOSITORY" \
+            --source-commit "$actual_commit" \
+            --event-payload "$EVENT_PAYLOAD" \
+            --dispatch-action "$DISPATCH_ACTION" \
+            --registry api-contracts/contracts/registry/repository-fusion-mesh-v1.json \
+            --schema api-contracts/contracts/schemas/repository-event-v1.schema.json
+      - name: Record event correlation and privacy boundary
+        run: |
+          {
+            echo "## Blueski ten-node event verification"
+            echo
+            echo "- Event ID: ${{ needs.validate.outputs.event_id }}"
+            echo "- Event type: ${{ needs.validate.outputs.event_type }}"
+            echo "- Producer: ${{ needs.validate.outputs.producer }}"
+            echo "- Producer source commit: ${{ needs.validate.outputs.source_commit }}"
+            echo "- Node: ${{ matrix.node_id }}"
+            echo "- Repository: ${{ matrix.repository }}"
+            echo "- Checked commit: $actual_commit"
+            echo "- Contract version: ${{ inputs.contract_version || '1' }}"
+            echo "- Scope: read-only compatibility verification; no member data, media bytes or production mutation."
+          } >> "$GITHUB_STEP_SUMMARY"

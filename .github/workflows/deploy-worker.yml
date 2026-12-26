@@ -9,6 +9,11 @@ on:
         required: false
         default: false
         type: boolean
+      apply_bounded_metadata_retention:
+        description: "Apply only the additive partial indexes for 90/180-day terminal-metadata retention. Does not delete rows, migrate accounts or deploy the Worker."
+        required: false
+        default: false
+        type: boolean
       apply_testagram_identity_migration:
         description: "Apply only the idempotent Testagram universal-identity and permanent-handle migrations, then verify the account-bootstrap tables and read model. Requires explicit approval; does not deploy the Worker."
         required: false
@@ -82,7 +87,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: a032aee3620a5ea77ec9d98115016b5d17433f97
+          ref: c271b06df4b2903973ffde45ea03c43fc22b5f89
           path: api-contracts
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -899,6 +904,12 @@ jobs:
         run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261213_federated_media_import_jobs.sql
       - name: Verify Fediverse media import metadata-only schema
         run: npx wrangler d1 execute blueski-core --remote --command="SELECT owner_id,blog_id,object_id,source_media_url,status,provider_media_url FROM federated_media_import_jobs LIMIT 0"
+      - name: Apply bounded metadata retention indexes
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_bounded_metadata_retention && !inputs.audit_only }}
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261226_bounded_metadata_retention.sql
+          npx wrangler d1 execute blueski-core --remote --command="SELECT name FROM sqlite_master WHERE type='index' AND name IN ('idx_media_upload_jobs_failed_retention','idx_federated_media_import_terminal_retention','idx_blogger_media_sources_removed_retention') ORDER BY name"
       - name: Apply saved searches schema
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261214_saved_searches.sql
@@ -1342,7 +1353,7 @@ jobs:
             echo "VPS ingestion secret set is incomplete after deployment."
             exit 1
           fi
-          echo "Mandatory Blogger OAuth credentials verified. APP_CRYPTO_SECRET is optional for deployment and fail-closed for cryptographic operations when absent; Gemini and VAPID remain optional capabilities."
+          echo "Mandatory Blogger OAuth credentials and the persistent APP_CRYPTO_SECRET root verified for production deployment; Gemini and VAPID remain optional capabilities."
       - name: Verify deployed D1 binding and Cron Trigger from Cloudflare control plane
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
         shell: bash

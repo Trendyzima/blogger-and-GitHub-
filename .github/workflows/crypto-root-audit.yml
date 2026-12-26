@@ -1,0 +1,232 @@
+name: Audit production cryptographic configuration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "worker/app-crypto-secret.ts"
+      - "worker/index.ts"
+      - "wrangler.toml"
+      - ".github/workflows/deploy-worker.yml"
+      - ".github/workflows/crypto-root-audit.yml"
+  push:
+    branches: [main]
+    paths:
+      - "worker/app-crypto-secret.ts"
+      - "worker/index.ts"
+      - "wrangler.toml"
+      - ".github/workflows/deploy-worker.yml"
+      - ".github/workflows/crypto-root-audit.yml"
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blueski-crypto-root-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      api_worker_service: ${{ steps.inventory.outputs.api_worker_service }}
+      worker_present: ${{ steps.inventory.outputs.worker_present }}
+      worker_root_present: ${{ steps.inventory.outputs.worker_root_present }}
+      repository_root_available: ${{ steps.inventory.outputs.repository_root_available }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install the repository-pinned Wrangler CLI
+        run: npm ci --no-audit --no-fund
+      - name: Inspect zone ownership, Worker scripts, routes and secret names
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        id: inventory
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APP_CRYPTO_SECRET: ${{ secrets.APP_CRYPTO_SECRET }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${CLOUDFLARE_API_TOKEN:-}" || { echo "Existing Cloudflare API token is unavailable; read-only inventory cannot run."; exit 1; }
+          test -n "${CLOUDFLARE_ACCOUNT_ID:-}" || { echo "Existing Cloudflare account ID is unavailable; read-only inventory cannot run."; exit 1; }
+          API="https://api.cloudflare.com/client/v4"
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          ZONES="$(curl -fsS --max-time 25 "$API/zones?name=blueski.top" "${AUTH[@]}")"
+          jq -e '.success == true' <<<"$ZONES" >/dev/null
+          ZONE_ID="$(jq -r '.result[]? | select(.name=="blueski.top") | .id' <<<"$ZONES" | head -n1)"
+          ZONE_ACCOUNT="$(jq -r '.result[]? | select(.name=="blueski.top") | .account.id' <<<"$ZONES" | head -n1)"
+          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "blueski.top zone was not found for this token."; exit 1; }
+          [[ "$ZONE_ACCOUNT" == "$CLOUDFLARE_ACCOUNT_ID" ]] || { echo "CLOUDFLARE_ACCOUNT_ID does not own the blueski.top zone; refusing to inspect or change another account."; exit 1; }
+          SCRIPTS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts" "${AUTH[@]}")"
+          jq -e '.success == true' <<<"$SCRIPTS" >/dev/null
+          echo "Worker scripts in the verified blueski.top account:"
+          jq -r '.result[]?.id' <<<"$SCRIPTS" | sort
+          WORKER_PRESENT="$(jq -r 'any(.result[]?; .id=="blueski-api")' <<<"$SCRIPTS")"
+          ROUTES="$(curl -fsS --max-time 25 "$API/zones/$ZONE_ID/workers/routes" "${AUTH[@]}")"
+          jq -e '.success == true' <<<"$ROUTES" >/dev/null
+          echo "Worker routes for blueski.top (pattern and script only):"
+          jq -r '.result[]? | [.pattern, (.script // "<zone-level>")] | @tsv' <<<"$ROUTES" | sort
+          DOMAINS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains" "${AUTH[@]}" || true)"
+          API_WORKER_SERVICE=""
+          if jq -e '.success == true' <<<"$DOMAINS" >/dev/null 2>&1; then
+            echo "Worker custom domains (hostname and service only):"
+            jq -r '.result[]? | [(.hostname // ""), (.service // "")] | @tsv' <<<"$DOMAINS" | sort
+            API_WORKER_SERVICE="$(jq -r '.result[]? | select(.hostname=="api.blueski.top") | .service' <<<"$DOMAINS" | head -n1)"
+          else
+            echo "Worker custom-domain inventory is not available to this token; zone routes above remain authoritative for route inspection."
+          fi
+          if [[ -z "$API_WORKER_SERVICE" ]]; then
+            API_WORKER_SERVICE="$(jq -r '.result[]? | select(.pattern=="api.blueski.top/*") | (.script // "")' <<<"$ROUTES" | head -n1)"
+          fi
+          [[ -n "$API_WORKER_SERVICE" ]] || { echo "Could not resolve the Worker serving api.blueski.top from custom domains or routes."; exit 1; }
+          WORKER_PRESENT="$(jq -r --arg service "$API_WORKER_SERVICE" 'any(.result[]?; .id==$service)' <<<"$SCRIPTS")"
+          REPOSITORY_ROOT=false
+          if [[ -n "${APP_CRYPTO_SECRET:-}" && "${#APP_CRYPTO_SECRET}" -ge 32 ]]; then REPOSITORY_ROOT=true; fi
+          WORKER_ROOT=false
+          if [[ "$WORKER_PRESENT" == "true" ]]; then
+            npx wrangler secret list --name "$API_WORKER_SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets.json"
+            if jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets.json" >/dev/null; then WORKER_ROOT=true; fi
+          fi
+          CONFIG_MATCH=false
+          if [[ "$API_WORKER_SERVICE" == "blueski-api" ]]; then CONFIG_MATCH=true; fi
+          {
+            printf '%s\n' "## Production cryptographic root audit" ""
+            printf '%s\n' "- blueski.top zone ownership: verified"
+            printf '%s\n' "- Live api.blueski.top Worker service: $API_WORKER_SERVICE"
+            printf '%s\n' "- Reviewed deployment target blueski-api matches live service: $CONFIG_MATCH"
+            printf '%s\n' "- Live API Worker exists in the verified account: $WORKER_PRESENT"
+            printf '%s\n' "- Live API Worker APP_CRYPTO_SECRET: $WORKER_ROOT"
+            printf '%s\n' "- GitHub repository APP_CRYPTO_SECRET available: $REPOSITORY_ROOT (value not printed)"
+            printf '%s\n' "- Operation: read-only inventory; no secret or route was changed."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "worker_present=$WORKER_PRESENT" >> "$GITHUB_OUTPUT"
+          echo "worker_root_present=$WORKER_ROOT" >> "$GITHUB_OUTPUT"
+          echo "repository_root_available=$REPOSITORY_ROOT" >> "$GITHUB_OUTPUT"
+          echo "api_worker_service=$API_WORKER_SERVICE" >> "$GITHUB_OUTPUT"
+          if [[ "$WORKER_PRESENT" != "true" ]]; then
+            echo "The Worker serving api.blueski.top is not present in the verified account inventory."
+            exit 1
+          fi
+          if [[ "$WORKER_ROOT" != "true" ]]; then
+            if [[ "$REPOSITORY_ROOT" == "true" && "$GITHUB_EVENT_NAME" == "push" ]]; then
+              echo "The live API Worker is missing APP_CRYPTO_SECRET; the push-triggered restore job will sync the existing repository root without rotating it."
+            elif [[ "$REPOSITORY_ROOT" == "true" ]]; then
+              echo "The live API Worker is missing APP_CRYPTO_SECRET; the existing GitHub root is available. Pull-request audit is read-only."
+              exit 1
+            else
+              echo "The live API Worker secret inventory does not include APP_CRYPTO_SECRET and the GitHub repository secret is empty or unavailable."
+              exit 1
+            fi
+          fi
+          if [[ "$CONFIG_MATCH" != "true" ]]; then
+            echo "::warning::api.blueski.top is attached to $API_WORKER_SERVICE, while wrangler.toml names blueski-api. No route handoff or Worker rename was attempted."
+          fi
+      - name: Probe live Worker cryptographic health
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        if: ${{ always() && (github.event_name != 'push' || steps.inventory.outputs.worker_root_present == 'true') }}
+        shell: bash
+        run: |
+          set +e
+          status="$(curl -sS --max-time 15 -o "$RUNNER_TEMP/crypto-health.json" -w "%{http_code}" https://api.blueski.top/health)"
+          curl_status=$?
+          set -e
+          if [[ "$curl_status" -ne 0 ]]; then
+            echo "Live health endpoint could not be reached (curl exit=$curl_status)." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          export HEALTH_HTTP_STATUS="$status"
+          echo "health_http_status=$status" >> "$GITHUB_OUTPUT"
+          node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from "node:fs";
+          const status = Number(process.env.HEALTH_HTTP_STATUS || "0");
+          const body = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/crypto-health.json", "utf8"));
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n- Live `/health` HTTP status: " + status + "\n- Live crypto health: " + (body.ok === true ? "healthy" : "unhealthy (" + String(body.diagnosticCode || body.error || "unknown") + ")") + "\n");
+          if (status !== 200 || body.ok !== true) process.exit(1);
+          NODE
+          session_status="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/session-probe.json" -w "%{http_code}" -H 'Cookie: flixnet_session=crypto-audit-probe.invalid' https://api.blueski.top/api/me)"
+          SESSION_HTTP_STATUS="$session_status" node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from "node:fs";
+          const status = Number(process.env.SESSION_HTTP_STATUS || "0");
+          const body = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/session-probe.json", "utf8"));
+          const valid = status === 200 && body.user === null;
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Anonymous /api/me HMAC session probe: HTTP " + status + " (" + (valid ? "passed; no account data returned" : "failed") + ")\n");
+          if (!valid) process.exit(1);
+          NODE
+
+  restore-existing-root:
+    name: Restore the existing crypto root to the live API Worker
+    needs: audit
+    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.audit.outputs.worker_present == 'true' && needs.audit.outputs.worker_root_present == 'false' && needs.audit.outputs.repository_root_available == 'true' && needs.audit.outputs.api_worker_service != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install the repository-pinned Wrangler CLI
+        run: npm ci --no-audit --no-fund
+      - name: Restore only the existing root to the Worker serving api.blueski.top
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APP_CRYPTO_SECRET: ${{ secrets.APP_CRYPTO_SECRET }}
+          API_WORKER_SERVICE: ${{ needs.audit.outputs.api_worker_service }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${CLOUDFLARE_API_TOKEN:-}" || { echo "Cloudflare API token is unavailable; no secret change attempted."; exit 1; }
+          test -n "${CLOUDFLARE_ACCOUNT_ID:-}" || { echo "Cloudflare account ID is unavailable; no secret change attempted."; exit 1; }
+          APP_CRYPTO_SECRET="$(node -e 'process.stdout.write((process.env.APP_CRYPTO_SECRET || "").trim())')"
+          test "${#APP_CRYPTO_SECRET}" -ge 32 || { echo "The existing repository APP_CRYPTO_SECRET is unavailable or too short; no new root will be generated."; exit 1; }
+          API="https://api.cloudflare.com/client/v4"
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          ZONES="$(curl -fsS --max-time 25 "$API/zones?name=blueski.top" "${AUTH[@]}")"
+          ZONE_ID="$(jq -r '.result[]? | select(.name=="blueski.top") | .id' <<<"$ZONES" | head -n1)"
+          ZONE_ACCOUNT="$(jq -r '.result[]? | select(.name=="blueski.top") | .account.id' <<<"$ZONES" | head -n1)"
+          [[ "$ZONE_ACCOUNT" == "$CLOUDFLARE_ACCOUNT_ID" ]] || { echo "Configured Cloudflare account does not own blueski.top; no secret change attempted."; exit 1; }
+          DOMAINS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains" "${AUTH[@]}")"
+          CURRENT_SERVICE="$(jq -r '.result[]? | select(.hostname=="api.blueski.top") | .service' <<<"$DOMAINS" | head -n1)"
+          [[ "$CURRENT_SERVICE" == "$API_WORKER_SERVICE" ]] || { echo "api.blueski.top Worker changed since audit; refusing to write to a different service."; exit 1; }
+          SCRIPTS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts" "${AUTH[@]}")"
+          jq -e --arg service "$API_WORKER_SERVICE" 'any(.result[]?; .id==$service)' <<<"$SCRIPTS" >/dev/null || { echo "Audited API Worker no longer exists; no secret change attempted."; exit 1; }
+          npx wrangler secret list --name "$API_WORKER_SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-before.json"
+          if jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets-before.json" >/dev/null; then
+            echo "APP_CRYPTO_SECRET is already present on the live API Worker; preserving it without overwrite."
+          else
+            printf '%s' "$APP_CRYPTO_SECRET" | npx wrangler secret put APP_CRYPTO_SECRET --name "$API_WORKER_SERVICE" --config wrangler.toml
+            echo "Restored the existing persistent APP_CRYPTO_SECRET root to the live API Worker. No new root was generated and no existing secret was overwritten."
+          fi
+          npx wrangler secret list --name "$API_WORKER_SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-after.json"
+          jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets-after.json" >/dev/null || { echo "The live API Worker still does not expose APP_CRYPTO_SECRET after the restore attempt."; exit 1; }
+          status="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/crypto-health-after.json" -w "%{http_code}" https://api.blueski.top/health)"
+          HEALTH_HTTP_STATUS="$status" node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from "node:fs";
+          const status = Number(process.env.HEALTH_HTTP_STATUS || "0");
+          const body = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/crypto-health-after.json", "utf8"));
+          const detail = body.ok === true ? "healthy" : String(body.diagnosticCode || body.error || "unknown");
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+            "## Existing crypto root restore",
+            "",
+            "- Live API Worker: " + process.env.API_WORKER_SERVICE,
+            "- Existing APP_CRYPTO_SECRET: restored or already present (value never printed)",
+            "- Live /health: HTTP " + status + " (" + detail + ")",
+            "- No domain route, account record, encrypted database value or Worker code was changed by this job."
+          ].join("\n") + "\n");
+          if (status !== 200 || body.ok !== true) process.exit(1);
+          NODE

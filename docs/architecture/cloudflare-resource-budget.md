@@ -1,0 +1,119 @@
+# Blueski Cloudflare resource budget and media ownership
+
+**Status:** Required production architecture boundary for the ten-repository Blueski platform.
+
+## 1. Data placement
+
+### Public creator media
+
+- Every member publishes through their own connected Blogger blog.
+- Blogger is the canonical binary origin for public creator photos and supported Blogger-native video.
+- Main verifies the exact connected blog, owner, Blogger post, media host, MIME and media reference before accepting an asset.
+- D1 stores only the asset reference and lifecycle metadata: owner ID, blog ID, Blogger post ID, URL, MIME type, byte count, dimensions, duration, fingerprints, verification state and timestamps.
+- The `media_assets.storage_provider` constraint is `blogger`. The table has no BLOB column.
+- Video playback redirects to the verified Blogger origin. The Worker does not proxy or persist video bytes.
+- A Blogger video draft is not considered uploaded until the creator uploads it through Blogger's supported editor and Main verifies the resulting Blogger reference.
+
+### Private data
+
+Public Blogger URLs must never be used for private messages, private communities or identity evidence. Those use separate private authorization and storage contracts. This is a privacy boundary, not a fallback for public creator media.
+
+### Cloudflare state
+
+- Production D1 (`blueski-core`) is the structured metadata and platform-state database.
+- Preview D1 (`blueski-preview`) is isolated from production.
+- The production Worker configuration must not acquire R2 buckets, KV namespaces, Durable Object storage, Queues or Workflows merely to hold public media or mirror Blogger.
+- Worker Cache API use is for short-lived public response caching, never a durable media origin. Media delivery remains a redirect to the verified Blogger host.
+- No new Cloudflare storage product is provisioned by the GitHub event automation.
+
+## 2. GitHub event automation boundary
+
+GitHub Actions is the repository control plane, not the live user-event bus.
+
+- Repository pushes call the reusable ten-node workflow hosted in Main with only producer ID, immutable commit SHA and contract version. Actions Rank supplies the pinned event verifier and offline evaluation; it remains contract-only and does not host duplicate runtime workflows.
+- The central workflow validates the canonical event schema and checks all ten registered nodes with read-only permissions.
+- Documentation-only pushes are ignored and superseded runs for the same repository are cancelled to avoid stale-run backlogs.
+- No member IDs, email addresses, OAuth grants, post bodies, media URLs, file bytes, tokens or behavior histories are included in the event envelope.
+- Likes, views, follows, comments, posts, notifications, commerce callbacks and federation deliveries must not each create a GitHub Actions run.
+- Do not add a Cloudflare Queue solely to relay GitHub events. The current control-plane volume does not justify a paid or persistent queue dependency.
+
+## 3. Bounded metadata retention
+
+The daily maintenance window removes only disposable lifecycle metadata. Each cleanup query is indexed and capped at 250 rows per table per daily run, so a large historical backlog drains gradually instead of causing a sudden D1 write spike:
+
+| Record | Retention rule | Protected records |
+|---|---|---|
+| Failed Blogger upload jobs | 90 days after last update, only when no Blogger post ID, Gmail message ID or media-asset ID exists | Uploads with any provider-side reference, uploading, unknown, verifying and verified jobs |
+| Permanent/blocked federated import jobs | 90 days after last update, only when no provider upload-job ID, asset ID or media URL exists | Any import with a provider-side reference, queued, retryable and verified jobs |
+| Removed Blogger post-to-media links | 180 days after removal | Active links and all verified Blogger media assets |
+| VPS video candidates | Existing four-hour expiry | Verified Blogger post/media origin remains external |
+| Expired OAuth transactions and auth codes | Existing expiry timestamp | Active sessions and account records |
+| Rate-limit buckets | Existing 48-hour window | Current rate-limit enforcement |
+
+Verified `media_assets` rows are not part of this retention sweep. Any upload/import record with a provider-side ID or URL is retained for reconciliation. Removing a stale post-to-media relationship does not delete the creator's Blogger asset. User/account deletion continues to follow the existing ownership foreign keys and privacy lifecycle.
+
+The retention indexes are included in the canonical schema and in `20261226_bounded_metadata_retention.sql`. Existing D1 databases apply them only through the dedicated `apply_bounded_metadata_retention` approval input in the manual deployment workflow, after read-only preflight. The migration is additive; it does not rewrite, migrate or delete existing member accounts or media.
+
+## 4. Cost and traffic controls
+
+Cloudflare's published limits and prices can change. Do not assume any free tier is permanent.
+
+- Keep Worker admission limiters and D1 fallback rate limits enabled.
+- Keep scheduled maintenance bounded; do not add per-minute table scans.
+- Use existing indexes for cleanup predicates.
+- Cache public feed responses briefly and serve stale responses where policy allows; do not cache authenticated or private responses.
+- Keep webhook payloads small and metadata-only.
+- Keep event fan-out at repository-change granularity, with one cancellable run per repository rather than one run per member action.
+- Do not create a Queue, R2 bucket, KV namespace or extra D1 database without a measured requirement, a retention plan and a cost ceiling.
+- Review D1 rows read/written/storage, Worker requests/CPU, cache hit rate, Blogger API quota and GitHub Actions minutes before raising concurrency.
+
+If a future high-volume runtime queue becomes necessary, it must be separately costed, hold only compact metadata references, have bounded retention and retry counts, and expose a dead-letter/reconciliation path. It must not contain media bytes.
+
+## 5. Provider quota and background-work bounds
+
+The Main Worker already keeps scheduled provider work bounded rather than turning each feed request into an upstream Blogger call:
+
+- Public Blogger discovery selects at most 12 due blogs per five-minute scheduled run, with at most four blogs per creator, leases and retry backoff. Private blogs are excluded from public indexing.
+- Connected YouTube synchronization selects at most two accounts per run, checks at most three discovery pages, and normally revisits an account no more than hourly. YouTube metadata has a 30-day retention rule.
+- Federated Blogger media imports dispatch at most two jobs per scheduled batch.
+- Web Push processing claims at most 25 jobs, creates deliveries for at most 20 subscriptions per user, and processes at most 60 due deliveries per run.
+- Blogger OAuth tokens and in-flight public-feed refreshes are cached in Worker memory; public response caching is short-lived and does not create a durable media copy.
+- GitHub Actions receives repository/contract events only. It is not called for member views, likes, posts, follows, comments, DMs or notification deliveries.
+
+These limits protect Blogger/Google API quotas, D1 row reads/writes and GitHub Actions minutes. Raise them only after observing actual provider quotas, D1 usage and queue age; do not increase them merely because user traffic rises.
+
+## 6. Cross-repository Cloudflare inventory
+
+The ten-repository audit found these additional Cloudflare configurations. They are not interchangeable with the Main production data plane:
+
+- Main `wrangler.toml`: the only authoritative Blueski product Worker configuration; two D1 bindings (production and isolated preview), rate-limit namespaces and short-lived response cache. No R2, KV, Durable Object, Queue or Workflow storage binding.
+- Main `wrangler.blueski.toml`: optional staging Worker configuration with no D1 or object-storage binding. It is not used by the standard production deployment workflow.
+- `cdn-/cloudflare/wrangler.toml`: explicitly archived legacy gateway fixture; do not deploy or attach its old `testagram.site` routes.
+- `Testagram-data-centre-/cloudflare/media-worker`: legacy R2 Worker fixture documented as not deployed and not a public media delivery path. Its R2 binding must not be mistaken for the Blogger public-media origin.
+- `Testagram-backend-/cloudflare/email-bounce-worker`: separate legacy inbound-email subsystem using one Durable Object SQLite record per bounce. It stores at most a 1 MiB raw DSN while retrying for up to 14 days; accepted deliveries delete the raw bytes, while dead-letter records retain their raw DSN until the 30-day tombstone cleanup. Storage therefore depends on bounce volume and is not part of the new Blueski media pipeline. It is not a media store and is not part of the new Blueski public-media pipeline; do not add it to Blueski production without a separate service/cost review.
+
+The new Blueski deployment must not automatically deploy or attach any of these supporting/legacy Workers. Retain their source until their responsibilities are reconciled; do not delete or migrate their existing data as part of this greenfield build.
+
+## 7. Current published Cloudflare free-tier guardrails
+
+These figures are a snapshot of Cloudflare's published documentation as checked on 26 December 2026, not a promise that pricing or entitlements will remain unchanged:
+
+- D1 Workers Free: 5 million rows read/day, 100,000 rows written/day, 5 GB total account storage, up to 10 databases, and 500 MB maximum per database.
+- D1 storage includes tables and indexes. Indexes reduce scans but add storage and writes, so the three new retention indexes are partial indexes over terminal/removed metadata only.
+- When D1 daily row-read or row-write limits are exceeded, queries can fail until the daily reset; the application must degrade safely rather than retry in a hot loop.
+- Workers Free Queues: 10,000 operations/day and 24-hour message retention. A message can consume a write, a read and a delete operation; retries add further work. We deliberately do not provision a Queue for this repository-control workload.
+- Only two D1 databases are configured in Main: production `blueski-core` and isolated `blueski-preview`. No third D1 database is part of this design.
+
+Official references: [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/), [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), [Queues limits](https://developers.cloudflare.com/queues/platform/limits/) and [Queues pricing](https://developers.cloudflare.com/workers/platform/pricing/).
+
+## 8. Acceptance checks
+
+A release must demonstrate:
+
+1. Public image/video bytes are stored by the member's own Blogger account, not D1 or Cloudflare object storage.
+2. D1 media records contain provider references and metadata only.
+3. No production R2/KV/DO/Queue/Workflow binding is introduced without an explicit architecture review.
+4. Preview data bindings remain separate from production.
+5. The daily retention sweep deletes only old terminal metadata and preserves verified assets.
+6. GitHub push automation runs with read-only permissions and no application data in its event envelope.
+7. Live traffic remains on Main/Cloudflare; GitHub Actions is never a dependency for serving a user request.

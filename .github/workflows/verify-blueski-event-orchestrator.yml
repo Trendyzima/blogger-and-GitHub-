@@ -1,0 +1,27 @@
+name: Verify reusable Blueski webhook workflow
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/blueski-event-orchestrator.yml"
+      - ".github/workflows/verify-blueski-event-orchestrator.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blueski-webhook-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Exercise Main's reusable ten-node workflow
+    uses: ./.github/workflows/blueski-event-orchestrator.yml
+    with:
+      producer: main
+      source_commit: ${{ github.event.pull_request.head.sha || github.sha }}
+      contract_version: "1"
+    permissions:
+      contents: read

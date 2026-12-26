@@ -3,6 +3,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { isDailyMaintenanceWindow } from "../worker/schedule-budget.ts";
 
+const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const mediaPolicy = readFileSync(new URL("../docs/architecture/unified-media-upload-pipeline.md", import.meta.url), "utf8");
+const resourceBudget = readFileSync(new URL("../docs/architecture/cloudflare-resource-budget.md", import.meta.url), "utf8");
+const retentionMigration = readFileSync(new URL("../worker/migrations/20261226_bounded_metadata_retention.sql", import.meta.url), "utf8");
+const deployWorkflow = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
+const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+const cloudflareSetup = readFileSync(new URL("../CLOUDFLARE_SETUP.md", import.meta.url), "utf8");
+const stagingConfig = readFileSync(new URL("../wrangler.blueski.toml", import.meta.url), "utf8");
+
 test("daily retention sweep runs at midnight UTC", () => {
   assert.equal(isDailyMaintenanceWindow(Date.UTC(2026, 11, 15, 0, 0)), true);
   assert.equal(isDailyMaintenanceWindow(Date.UTC(2026, 11, 15, 0, 5)), false);
@@ -36,4 +47,52 @@ test("Worker and active-client polling stay on the low-traffic cadence", () => {
   assert.ok(app.includes("void load()},300000)"));
   assert.ok(app.includes("},30000);return()=>window.clearTimeout(timer)},[accountUser?.id,accountUser?.location,feedLearningReadyUser,notInterestedIds,preferredMedia,feedExposureVersion])"));
   assert.ok(!app.includes("window.setInterval(()=>void reconcile(),10000)"));
+});
+
+
+test("public media binaries stay in member-owned Blogger and production adds no Cloudflare blob store", () => {
+  assert.match(wrangler, /database_name = "blueski-core"/);
+  assert.match(wrangler, /database_name = "blueski-preview"/);
+  assert.equal((wrangler.match(/database_name =/g) || []).length, 2, "only isolated production and preview D1 databases are configured");
+  assert.doesNotMatch(wrangler, /^\[\[(?:r2_buckets|kv_namespaces|durable_objects\.bindings|queues\.producers|workflows)\]\]/m);
+  assert.doesNotMatch(stagingConfig, /^\[\[(?:d1_databases|r2_buckets|kv_namespaces|durable_objects\.bindings|queues\.producers|workflows)\]\]/m);
+  assert.ok(cloudflareSetup.includes("Do not restore `testagram.site`, `flixnet-social`"));
+  assert.ok(cloudflareSetup.includes("each member publishes through their own connected Blogger blog"));
+  assert.ok(cloudflareSetup.includes("blueski-core"));
+  const start = schema.indexOf("CREATE TABLE IF NOT EXISTS media_assets(");
+  const end = schema.indexOf("\n);", start);
+  assert.ok(start >= 0 && end > start, "media_assets schema must exist");
+  const mediaAssets = schema.slice(start, end);
+  assert.match(mediaAssets, /storage_provider TEXT NOT NULL DEFAULT 'blogger' CHECK\(storage_provider='blogger'\)/);
+  assert.doesNotMatch(mediaAssets, /\bBLOB\b/i);
+  assert.ok(mediaPolicy.includes("Blogger is the canonical binary host"));
+  assert.ok(mediaPolicy.includes("D1 stores owner, blog, provider post, asset URL, MIME, size, fingerprint and lifecycle metadata only"));
+  assert.ok(resourceBudget.includes("5 million rows read/day"));
+  assert.ok(resourceBudget.includes("100,000 rows written/day"));
+  assert.ok(resourceBudget.includes("10,000 operations/day"));
+  assert.ok(resourceBudget.includes("24-hour message retention"));
+  assert.ok(resourceBudget.includes("at most 12 due blogs per five-minute scheduled run"));
+  assert.ok(resourceBudget.includes("at most two accounts per run"));
+  assert.ok(resourceBudget.includes("at most two jobs per scheduled batch"));
+  assert.ok(resourceBudget.includes("at most 60 due deliveries per run"));
+  assert.ok(worker.includes("binaryUploaded:false"));
+  assert.ok(worker.includes("awaiting_blogger_editor_upload"));
+});
+
+test("metadata retention is bounded without deleting verified Blogger assets", () => {
+  assert.ok(worker.includes("DELETE FROM media_upload_jobs WHERE id IN (SELECT id FROM media_upload_jobs WHERE status='failed' AND provider_post_id IS NULL AND provider_message_id IS NULL AND media_asset_id IS NULL AND updated_at<datetime('now','-90 days') ORDER BY updated_at ASC LIMIT 250)"));
+  assert.ok(worker.includes("DELETE FROM federated_media_import_jobs WHERE id IN (SELECT id FROM federated_media_import_jobs WHERE status IN ('permanent_failure','blocked') AND provider_upload_job_id IS NULL AND provider_asset_id IS NULL AND provider_media_url IS NULL AND updated_at<datetime('now','-90 days') ORDER BY updated_at ASC LIMIT 250)"));
+  assert.ok(worker.includes("DELETE FROM blogger_media_sources WHERE id IN (SELECT id FROM blogger_media_sources WHERE source_status='removed' AND updated_at<datetime('now','-180 days') ORDER BY updated_at ASC LIMIT 250)"));
+  assert.match(worker, /expires_at<=CURRENT_TIMESTAMP/);
+  assert.match(retentionMigration, /idx_media_upload_jobs_failed_retention/);
+  assert.match(retentionMigration, /idx_federated_media_import_terminal_retention/);
+  assert.match(retentionMigration, /idx_blogger_media_sources_removed_retention/);
+  assert.doesNotMatch(retentionMigration, /DELETE FROM media_assets/i);
+  assert.ok(deployWorkflow.includes("worker/migrations/20261226_bounded_metadata_retention.sql"));
+  assert.ok(deployWorkflow.includes("inputs.apply_bounded_metadata_retention && !inputs.audit_only"));
+  const retentionStep = deployWorkflow.split("- name: Apply bounded metadata retention indexes", 2)[1]?.split("\n      - name:", 1)[0] || "";
+  const unrelatedMigrationStep = deployWorkflow.split("- name: Upgrade D1 for recursive social comment replies", 2)[1]?.split("\n      - name:", 1)[0] || "";
+  assert.ok(retentionStep.includes("inputs.apply_bounded_metadata_retention && !inputs.audit_only"));
+  assert.ok(unrelatedMigrationStep.includes("inputs.apply_d1_migrations && !inputs.audit_only"));
+  assert.ok(packageJson.scripts["db:init"].includes("20261226_bounded_metadata_retention.sql"));
 });

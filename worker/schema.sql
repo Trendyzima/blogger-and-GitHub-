@@ -1724,3 +1724,10 @@ CREATE TABLE IF NOT EXISTS legal_documents (
  published INTEGER NOT NULL DEFAULT 1 CHECK(published IN (0,1)),
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+
+-- Bounded retention indexes for ephemeral metadata only. These never index media bytes.
+CREATE INDEX IF NOT EXISTS idx_media_upload_jobs_failed_retention
+ ON media_upload_jobs(status,updated_at) WHERE status='failed' AND provider_post_id IS NULL AND provider_message_id IS NULL AND media_asset_id IS NULL;
+CREATE INDEX IF NOT EXISTS idx_blogger_media_sources_removed_retention
+ ON blogger_media_sources(source_status,updated_at) WHERE source_status='removed';
