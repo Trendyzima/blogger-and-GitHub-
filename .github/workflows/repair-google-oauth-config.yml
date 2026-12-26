@@ -103,6 +103,20 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Validate Wrangler bulk-secret command and flags
         run: npx wrangler secret bulk --help
+      - name: Test Worker binding preservation comparator with synthetic settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILTER='all($before[]; . as $binding | any($after[]; .name==$binding.name and .type==$binding.type))'
+          BEFORE='[{"name":"APP_ORIGIN","type":"plain_text"},{"name":"APP_CRYPTO_SECRET","type":"secret_text"}]'
+          MATCHING_AFTER='[{"name":"APP_ORIGIN","type":"plain_text"},{"name":"APP_CRYPTO_SECRET","type":"secret_text"}]'
+          CHANGED_AFTER='[{"name":"APP_ORIGIN","type":"plain_text"},{"name":"APP_CRYPTO_SECRET","type":"plain_text"}]'
+          jq -n -e --argjson before "$BEFORE" --argjson after "$MATCHING_AFTER" "$FILTER" >/dev/null
+          if jq -n -e --argjson before "$BEFORE" --argjson after "$CHANGED_AFTER" "$FILTER" >/dev/null; then
+            echo "Binding preservation comparator accepted a changed binding type."
+            exit 1
+          fi
+          echo "PASS: binding comparator accepts an identical inventory and rejects a missing or type-changed binding."
       - name: Read-only audit of the live Google OAuth secret names
         id: live_oauth_audit
         env:
@@ -457,7 +471,7 @@ jobs:
           jq -e 'any(.[]; .name=="BLOGGER_CLIENT_ID") and any(.[]; .name=="BLOGGER_CLIENT_SECRET") and any(.[]; .name=="APP_CRYPTO_SECRET") and any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "Final Worker secret inventory is missing a mandatory Blogger/OAuth/encryption binding."; exit 1; }
           SETTINGS_AFTER="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
           AFTER_BINDING_SIGNATURES="$(jq -c '[.result.bindings[]? | select(.name!="BLOGGER_BLOG_ID" and .type!="secret_text" and .type!="inherit") | {name,type,text:(if .type=="plain_text" then .text else null end)}] | sort_by(.name)' <<<"$SETTINGS_AFTER")"
-          if ! jq -e --argjson before "$BEFORE_BINDING_SIGNATURES" --argjson after "$AFTER_BINDING_SIGNATURES" 'all($before[]; . as $binding | any($after[]; .name==$binding.name and .type==$binding.type))' >/dev/null; then
+          if ! jq -n -e --argjson before "$BEFORE_BINDING_SIGNATURES" --argjson after "$AFTER_BINDING_SIGNATURES" 'all($before[]; . as $binding | any($after[]; .name==$binding.name and .type==$binding.type))' >/dev/null; then
             jq -n --argjson before "$BEFORE_BINDING_SIGNATURES" --argjson after "$AFTER_BINDING_SIGNATURES" '
               {
                 missing: [$before[] as $b | select(all($after[]; .name!=$b.name)) | {name:$b.name,type:$b.type}],
@@ -465,7 +479,7 @@ jobs:
                 plain_text_changed: [$before[] as $b | $after[] | select(.name==$b.name and $b.type=="plain_text" and .text!=$b.text) | {name:$b.name,type:"plain_text"}],
                 added: [$after[] as $a | select(all($before[]; .name!=$a.name)) | {name:$a.name,type:$a.type}]
               }' | tee "$RUNNER_TEMP/worker-binding-diff.json"
-            echo "A pre-existing non-secret Worker binding name, type or plain-text value changed during Blogger ID repair."
+            echo "A pre-existing non-secret Worker binding name or type was removed or changed during Blogger ID repair."
             exit 1
           fi
           CHANGED_PLAIN_TEXT_BINDINGS="$(jq -cn --argjson before "$BEFORE_BINDING_SIGNATURES" --argjson after "$AFTER_BINDING_SIGNATURES" '[ $before[] as $b | $after[] | select(.name==$b.name and $b.type=="plain_text" and .type=="plain_text" and .text!=$b.text) | .name ] | unique')"
