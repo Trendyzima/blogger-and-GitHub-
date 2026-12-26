@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow,deployWorkflow] = await Promise.all([
+const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow,deployWorkflow,previewWorkflow] = await Promise.all([
   readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../wrangler.toml", import.meta.url), "utf8"),
@@ -11,11 +11,19 @@ const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow,depl
   readFile(new URL("../.github/workflows/verify-blueski-event-orchestrator.yml", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/testagram-ci.yml", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8"),
+  readFile(new URL("../.github/workflows/inspect-cloudflare-preview-build.yml", import.meta.url), "utf8"),
 ]);
 
 test("Main CI uses HTTP-only smoke checks and never invokes browser automation", () => {
   assert.ok(ciWorkflow.includes("HTTP-only smoke checks"));
   assert.ok(!ciWorkflow.includes("Playwright") && !ciWorkflow.includes("Chromium"));
+});
+
+test("Cloudflare Worker preview checks follow the current PR branch and deployable paths", () => {
+  assert.ok(previewWorkflow.includes("github.event.pull_request.head.ref || github.ref_name"));
+  assert.ok(previewWorkflow.includes('      - "worker/**"'));
+  assert.ok(previewWorkflow.includes('      - "wrangler.toml"'));
+  assert.ok(!previewWorkflow.includes('      - "docs/**"'));
 });
 
 test("production Worker cutover is separately approved and uses fail-closed optional secret staging", () => {
