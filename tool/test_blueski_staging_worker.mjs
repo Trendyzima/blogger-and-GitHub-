@@ -37,7 +37,7 @@ test("staging wrapper exposes immutable version only to authorized smoke probes"
 test("staging wrapper returns the Blogger ownership capability contract locally", async () => {
   const response = await request("/api/capabilities");
   assert.equal(response.status, 200);
-  assert.match(response.headers.get("content-type") || "", /application\\/json/i);
+  assert.match(response.headers.get("content-type") || "", /application\/json/i);
   const body = await response.json();
   assert.equal(body.service, "testagram-api");
   assert.equal(body.capabilities.nativeTextPublishing, true);
