@@ -117,6 +117,16 @@ jobs:
             exit 1
           fi
           echo "PASS: binding comparator accepts an identical inventory and rejects a missing or type-changed binding."
+          BEFORE_SECRET_NAMES='["APP_CRYPTO_SECRET","BLOGGER_CLIENT_ID"]'
+          MATCHING_SECRET_NAMES='["APP_CRYPTO_SECRET","BLOGGER_CLIENT_ID","BLOGGER_BLOG_ID"]'
+          MISSING_SECRET_NAMES='["APP_CRYPTO_SECRET"]'
+          SECRET_FILTER='all($before[]; . as $name | ($after | index($name)) != null)'
+          jq -n -e --argjson before "$BEFORE_SECRET_NAMES" --argjson after "$MATCHING_SECRET_NAMES" "$SECRET_FILTER" >/dev/null
+          if jq -n -e --argjson before "$BEFORE_SECRET_NAMES" --argjson after "$MISSING_SECRET_NAMES" "$SECRET_FILTER" >/dev/null; then
+            echo "Secret inventory comparator accepted a missing pre-existing secret."
+            exit 1
+          fi
+          echo "PASS: secret inventory comparator preserves all pre-existing secret names."
       - name: Read-only audit of the live Google OAuth secret names
         id: live_oauth_audit
         env:
@@ -486,7 +496,8 @@ jobs:
           if [[ "$CHANGED_PLAIN_TEXT_BINDINGS" != "[]" ]]; then
             echo "Non-secret plain-text values changed during the Worker update (names only): $CHANGED_PLAIN_TEXT_BINDINGS"
           fi
-          jq -e --argjson before "$BEFORE_SECRET_NAMES" 'all($before[]; . as $name | any(.[]; .name==$name))' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "One or more pre-existing Worker secrets disappeared during Blogger ID repair."; exit 1; }
+          AFTER_SECRET_NAMES="$(jq -c '[.[].name]' "$RUNNER_TEMP/worker-secrets-final.json")"
+          jq -n -e --argjson before "$BEFORE_SECRET_NAMES" --argjson after "$AFTER_SECRET_NAMES" 'all($before[]; . as $name | ($after | index($name)) != null)' >/dev/null || { echo "One or more pre-existing Worker secret names disappeared during Blogger ID repair."; exit 1; }
           HAS_PLATFORM_BLOG_ID_VAR_AFTER="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS_AFTER")"
           [[ "$HAS_PLATFORM_BLOG_ID_SECRET_AFTER" == "true" ]] || { echo "Platform BLOGGER_BLOG_ID secret binding is missing after synchronization."; exit 1; }
           [[ "$HAS_PLATFORM_BLOG_ID_VAR_AFTER" == "false" ]] || { echo "Stale plain-text BLOGGER_BLOG_ID binding remains after synchronization."; exit 1; }
