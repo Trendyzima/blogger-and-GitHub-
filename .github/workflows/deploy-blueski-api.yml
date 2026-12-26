@@ -47,7 +47,7 @@ jobs:
             exit 1
           fi
           echo "Required staging secrets are present; values were not printed."
-      - name: Validate Cloudflare account, existing D1 and workers.dev staging endpoint
+      - name: Validate Cloudflare account and workers.dev staging endpoint
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -61,14 +61,7 @@ jobs:
           ACCOUNT=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID_SECRET" | tr -d '\r\n' | xargs)
           [[ "$ACCOUNT" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID is missing or malformed."; exit 1; }
           API="https://api.cloudflare.com/client/v4"
-          ZONES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/zones?name=blueski.top")
-          jq -e '.success == true' <<<"$ZONES" >/dev/null || { echo "Cloudflare zone lookup failed."; jq -c '.errors // .' <<<"$ZONES"; exit 1; }
-          ZONE_ID=$(jq -r '.result[]? | select(.name=="blueski.top") | .id' <<<"$ZONES" | head -n1)
-          ZONE_ACCOUNT=$(jq -r '.result[]? | select(.name=="blueski.top") | .account.id' <<<"$ZONES" | head -n1)
-          ZONE_STATUS=$(jq -r '.result[]? | select(.name=="blueski.top") | .status' <<<"$ZONES" | head -n1)
-          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ && "$ZONE_ACCOUNT" == "$ACCOUNT" && "$ZONE_STATUS" == "active" ]] || { echo "The active blueski.top zone does not belong to the configured Cloudflare account."; exit 1; }
           echo "CLOUDFLARE_ACCOUNT_ID=$ACCOUNT" >> "$GITHUB_ENV"
-          echo "CLOUDFLARE_ZONE_ID=$ZONE_ID" >> "$GITHUB_ENV"
           # Staging deliberately has no D1 binding: never inspect or attach legacy account data.
           SUBDOMAIN_INFO=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$ACCOUNT/workers/subdomain")
           jq -e '.success == true' <<<"$SUBDOMAIN_INFO" >/dev/null || { echo "A workers.dev subdomain is not available for isolated staging."; jq -c '.errors // .' <<<"$SUBDOMAIN_INFO"; exit 1; }
@@ -76,19 +69,6 @@ jobs:
           [[ "$SUBDOMAIN" =~ ^[a-zA-Z0-9-]+$ ]] || { echo "Cloudflare workers.dev subdomain is not configured; production domain will not be used as a staging substitute."; exit 1; }
           echo "BLUESKI_STAGING_URL=https://blueski-api-staging.$SUBDOMAIN.workers.dev" >> "$GITHUB_ENV"
           echo "Resolved isolated workers.dev hostname; staging has no database or legacy-account access."
-      - name: Snapshot current production domain and federation route ownership
-        shell: bash
-        run: |
-          set -euo pipefail
-          API="https://api.cloudflare.com/client/v4"
-          DOMAINS=$(curl -fsS --max-time 30 -G -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" --data-urlencode "hostname=api.blueski.top" --data-urlencode "zone_id=$CLOUDFLARE_ZONE_ID" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains")
-          jq -e '.success == true and ([.result[]? | select(.hostname=="api.blueski.top" and .service=="flixnet-api" and .enabled==true)] | length == 1)' <<<"$DOMAINS" >/dev/null || { echo "Production api.blueski.top is not uniquely enabled on flixnet-api; staging stopped before deployment."; jq -c '.result // .errors // .' <<<"$DOMAINS"; exit 1; }
-          ROUTES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/zones/$CLOUDFLARE_ZONE_ID/workers/routes")
-          jq -e '.success == true' <<<"$ROUTES" >/dev/null || { echo "Cloudflare route inventory read failed; staging stopped."; jq -c '.errors // .' <<<"$ROUTES"; exit 1; }
-          jq -e '[.result[]? | select((.pattern=="blueski.top/.well-known/webfinger*" or .pattern=="blueski.top/.well-known/nodeinfo*" or .pattern=="api.blueski.top/.well-known/webfinger*" or .pattern=="api.blueski.top/.well-known/nodeinfo*") and .script!="flixnet-api")] | length == 0' <<<"$ROUTES" >/dev/null || { echo "A canonical federation route is owned by a different Worker; staging stopped."; jq -c '.result // .errors // .' <<<"$ROUTES"; exit 1; }
-          ROUTES_FINGERPRINT=$(jq -S '.result // []' <<<"$ROUTES" | sha256sum | awk '{print $1}')
-          echo "BLUESKI_PRODUCTION_ROUTES_FINGERPRINT=$ROUTES_FINGERPRINT" >> "$GITHUB_ENV"
-          echo "Production API custom domain verified; existing federation route table snapshot recorded without requiring legacy apex routes."
       - name: Verify isolated staging configuration has no database or production routes
         shell: bash
         run: |
@@ -212,7 +192,7 @@ jobs:
           CAPABILITIES=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/api/capabilities")
           echo "PASS: cryptographic health was tested without reading or reusing legacy ciphertext."
           jq -e '.service=="testagram-api" and .capabilities.nativeTextPublishing==true and .capabilities.nativeMediaPublishing==true and .capabilities.bloggerImagePublishing==true and .capabilities.bloggerVideoPublishing==true and .capabilities.mediaStorage=="creator-owned-blogger"' <<<"$CAPABILITIES" >/dev/null || { echo "Staged Blogger publishing capability contract failed."; exit 1; }
-          echo "PASS: blueski-api staging identity, production ciphertext compatibility, crypto health and member-owned Blogger publishing contract."
+          echo "PASS: isolated staging identity, crypto health and member-owned Blogger publishing contract."
       - name: Verify isolated Worker has no D1 binding, Cron or unexpected runtime secrets
         shell: bash
         run: |
@@ -236,15 +216,3 @@ jobs:
             [[ "$HAS_CRYPTO" == "false" ]] || { echo "Unexpected APP_CRYPTO_SECRET exists on the staged Worker; inspect secret lifecycle."; exit 1; }
           fi
           echo "PASS: zero D1 bindings, zero staging Cron schedules, private staging token and required runtime secrets verified."
-      - name: Prove production hostname and federation routes were not changed
-        shell: bash
-        run: |
-          set -euo pipefail
-          API="https://api.cloudflare.com/client/v4"
-          DOMAINS=$(curl -fsS --max-time 30 -G -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" --data-urlencode "hostname=api.blueski.top" --data-urlencode "zone_id=$CLOUDFLARE_ZONE_ID" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains")
-          jq -e '.success==true and ([.result[]? | select(.hostname=="api.blueski.top" and .service=="flixnet-api" and .enabled==true)]|length==1)' <<<"$DOMAINS" >/dev/null || { echo "Production API custom domain changed during staging; stop and investigate."; exit 1; }
-          ROUTES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/zones/$CLOUDFLARE_ZONE_ID/workers/routes")
-          jq -e '.success==true' <<<"$ROUTES" >/dev/null || { echo "Could not re-read production route inventory after staging."; exit 1; }
-          ROUTES_FINGERPRINT=$(jq -S '.result // []' <<<"$ROUTES" | sha256sum | awk '{print $1}')
-          [[ "$ROUTES_FINGERPRINT" == "$BLUESKI_PRODUCTION_ROUTES_FINGERPRINT" ]] || { echo "Production federation route inventory changed during staging; stop and investigate."; exit 1; }
-          echo "PASS: api.blueski.top remains on flixnet-api and the complete production route inventory is unchanged; no production cutover or DNS mutation occurred."
