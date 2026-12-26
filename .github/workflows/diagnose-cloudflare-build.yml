@@ -1,4 +1,4 @@
-name: Repair Cloudflare Worker Preview Build Isolation
+name: Provision isolated Blueski Preview D1
 on:
   push:
     branches:
@@ -10,77 +10,93 @@ permissions:
   contents: read
   actions: read
 jobs:
-  inspect:
+  provision-preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
-      - name: Read-only inspect failed Workers Build and build configuration
+      - name: Checkout branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Create and initialize an isolated Preview D1 database
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          BUILD_ID: dacbd08e-a71c-4638-b131-f101d70e660f
-          SCRIPT_NAME: blogger-and-github
+          PRODUCTION_D1_ID: bf37d9ab-a645-45dd-9a36-b6b7d7218dce
         run: |
           set -euo pipefail
-          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
-            echo "::error::Required Cloudflare repository secrets are not available to this workflow."
-            exit 1
-          fi
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
           headers=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
-          fetch() {
-            local label="$1" url="$2" output
-            output=$(curl -sS --max-time 30 "${headers[@]}" "$url")
-            echo "===== $label ====="
-            jq '{success, errors, messages, result, result_info}' <<<"$output"
-            if [[ "$(jq -r '.success // false' <<<"$output")" != "true" ]]; then
-              echo "::warning::$label could not be read; see sanitized API response above."
-              return 1
-            fi
-            printf '%s' "$output"
-          }
-          BUILD=$(curl -sS --max-time 30 "${headers[@]}" "$api/builds/builds/$BUILD_ID")
-          echo "===== BUILD METADATA ====="
-          jq '{success,errors,messages,result:{build_uuid:.result.build_uuid,build_outcome:.result.build_outcome,created_on:.result.created_on,modified_on:.result.modified_on,build_trigger_metadata:.result.build_trigger_metadata,steps:.result.steps}}' <<<"$BUILD"
-          [[ "$(jq -r '.success // false' <<<"$BUILD")" == "true" ]] || exit 0
-          LOGS=$(curl -sS --max-time 30 "${headers[@]}" "$api/builds/builds/$BUILD_ID/logs")
-          echo "===== BUILD LOGS (FIRST PAGE) ====="
-          jq -r '.result.lines[]? | if type == "array" then map(tostring) | join(" ") else tostring end' <<<"$LOGS"
-          echo "===== READ-ONLY D1 DATABASE INVENTORY ====="
-          DATABASES=$(curl -sS --max-time 30 "${headers[@]}" "$api/d1/database")
-          jq '{success,errors,messages,result:[.result[]? | {name,uuid,version,created_at} ]}' <<<"$DATABASES"
-          echo "===== WORKER SCRIPT INVENTORY ====="
-          SCRIPTS=$(curl -sS --max-time 30 "${headers[@]}" "$api/workers/scripts")
-          jq '{success,errors,messages,result:[.result[]? | {id,tag,created_on,modified_on} ]}' <<<"$SCRIPTS"
-          TAG=$(jq -r --arg name "$SCRIPT_NAME" '.result[]? | select(.id == $name) | .tag' <<<"$SCRIPTS" | head -n1)
-          if [[ -n "$TAG" && "$TAG" != "null" ]]; then
-            SETTINGS=$(curl -sS --max-time 30 "${headers[@]}" "$api/builds/workers/$TAG")
-            echo "===== WORKERS BUILDS CONFIGURATION (SECRET VALUES OMITTED BY API) ====="
-            jq '{success,errors,messages,result:{script_tag:.result.script_tag,git_repository:.result.git_repository,production_settings:(.result.production_settings|del(.environment_variables)),previews_enabled:.result.previews_enabled,previews_base_config:(.result.previews_base_config|del(.environment_variables))}}' <<<"$SETTINGS"
-            # No isolated preview D1 exists: only blueski-core is provisioned.
-            # Never bind pull-request previews to production data. Disable only
-            # non-production Worker Previews; leave production build/deploy intact.
-            DB_COUNT=$(jq '.result | length' <<<"$DATABASES")
-            PROD_DB_MATCH=$(jq -r '.result[]? | select(.name == "blueski-core" and .uuid == "bf37d9ab-a645-45dd-9a36-b6b7d7218dce") | .uuid' <<<"$DATABASES")
-            if [[ "$DB_COUNT" != "1" || "$PROD_DB_MATCH" != "bf37d9ab-a645-45dd-9a36-b6b7d7218dce" ]]; then
-              echo "::error::D1 inventory changed; refusing to alter Preview settings without re-auditing isolation."
-              exit 1
-            fi
-            if [[ "$(jq -r '.result.previews_enabled // false' <<<"$SETTINGS")" == "true" ]]; then
-              PATCH=$(curl -sS --max-time 30 -X PATCH "$api/builds/workers/$TAG" \
-                "${headers[@]}" -d '{"previews_enabled":false}')
-              echo "===== DISABLE UNSAFE WORKER PREVIEWS ====="
-              jq '{success,errors,messages,result:{script_tag:.result.script_tag,previews_enabled:.result.previews_enabled}}' <<<"$PATCH"
-              [[ "$(jq -r '.success // false' <<<"$PATCH")" == "true" ]] || exit 1
-              [[ "$(jq -r '.result.previews_enabled // true' <<<"$PATCH")" == "false" ]] || {
-                echo "::error::Cloudflare did not confirm previews_enabled=false."
-                exit 1
-              }
-              echo "PASS: branch Previews disabled because no isolated D1 preview database exists. Production settings were not changed."
-            else
-              echo "PASS: Worker Previews are already disabled."
-            fi
+          DATABASES=$(curl -fsS --max-time 30 "${headers[@]}" "$api/d1/database")
+          PREVIEW_ID=$(jq -r '.result[]? | select(.name == "blueski-preview") | .uuid' <<<"$DATABASES" | head -n1)
+          if [[ -z "$PREVIEW_ID" || "$PREVIEW_ID" == "null" ]]; then
+            CREATED=$(curl -fsS --max-time 30 -X POST "$api/d1/database" "${headers[@]}" --data '{"name":"blueski-preview"}')
+            jq -e '.success == true and (.result.uuid | type == "string")' <<<"$CREATED" >/dev/null
+            PREVIEW_ID=$(jq -r '.result.uuid' <<<"$CREATED")
+            echo "Created dedicated blueski-preview D1 database."
           else
-            echo "::warning::Worker script tag for $SCRIPT_NAME was not returned by the Scripts API."
+            echo "Found existing blueski-preview D1 database; validating its ownership marker before reuse."
           fi
+          [[ "$PREVIEW_ID" != "$PRODUCTION_D1_ID" ]] || { echo "::error::Preview D1 unexpectedly aliases production."; exit 1; }
+          query() {
+            local sql="$1"
+            curl -fsS --max-time 30 -X POST "$api/d1/database/$PREVIEW_ID/query" "${headers[@]}" --data "$(jq -nc --arg sql "$sql" '{sql:$sql}')"
+          }
+          INVENTORY=$(query "SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' AND name != '_cf_KV'")
+          TABLE_COUNT=$(jq -r '.result[0].results[0].table_count // -1' <<<"$INVENTORY")
+          if [[ "$TABLE_COUNT" == "0" ]]; then
+            query "CREATE TABLE IF NOT EXISTS blueski_preview_provisioning_marker (marker TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)" >/dev/null
+            query "INSERT OR IGNORE INTO blueski_preview_provisioning_marker(marker) VALUES ('blueski-preview-v1')" >/dev/null
+          else
+            MARKER=$(query "SELECT marker FROM blueski_preview_provisioning_marker WHERE marker='blueski-preview-v1' LIMIT 1" 2>/dev/null || true)
+            jq -e '.success == true and .result[0].results[0].marker == "blueski-preview-v1"' <<<"$MARKER" >/dev/null || {
+              echo "::error::Refusing to reuse a non-empty Preview D1 without its ownership marker."
+              exit 1
+            }
+          fi
+          echo "Preview D1 ID: $PREVIEW_ID"
+          cp wrangler.toml "$RUNNER_TEMP/wrangler.production.toml"
+          restore_config() { cp "$RUNNER_TEMP/wrangler.production.toml" wrangler.toml; }
+          trap restore_config EXIT
+          python3 - "$PREVIEW_ID" "$PRODUCTION_D1_ID" <<'PY'
+          import sys
+          from pathlib import Path
+          preview_id, production_id = sys.argv[1:3]
+          path = Path("wrangler.toml")
+          text = path.read_text(encoding="utf-8")
+          old = f'database_id = "{production_id}"'
+          if text.count(old) != 1:
+              raise SystemExit("Expected exactly one production D1 binding; refusing to redirect an unexpected config.")
+          path.write_text(text.replace(old, f'database_id = "{preview_id}"'), encoding="utf-8")
+          PY
+          # Run the exact reviewed greenfield initializer against the isolated
+          # Preview database by temporarily redirecting only the local Wrangler
+          # D1 binding. The production config is restored before the job exits.
+          npm run db:init
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261224_bounded_comment_reply_depth.sql
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261222_dynamic_legal_documents.sql
+          npx wrangler d1 execute blueski-core --remote --command="CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_video_feed ON blogger_public_posts(has_video,published_at DESC,post_key)"
+          npx wrangler d1 execute blueski-core --remote --command="CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_source_updated ON blogger_public_posts(source_updated_at DESC,post_key)"
+          npx wrangler d1 execute blueski-core --remote --command="CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_creator_sync ON blogger_public_posts(owner_id,blog_id,last_seen_at)"
+          npx wrangler d1 execute blueski-core --remote --command="CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL"
+          D1_CONFIG_PATH=./wrangler.toml bash tool/audit-production-d1.sh
+          VERIFY=$(query "SELECT (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM sessions) AS sessions, (SELECT COUNT(*) FROM oauth_credentials) AS oauth_credentials, (SELECT COUNT(*) FROM legal_documents WHERE published=1 AND version='2026-12-22.1') AS legal_documents")
+          jq -e '.success == true and .result[0].results[0].users == 0 and .result[0].results[0].sessions == 0 and .result[0].results[0].oauth_credentials == 0 and .result[0].results[0].legal_documents == 3' <<<"$VERIFY" >/dev/null
+          restore_config
+          trap - EXIT
+          [[ "$(grep -c "database_id = \"$PRODUCTION_D1_ID\"" wrangler.toml)" == "1" ]] || { echo "::error::Production D1 binding was not restored."; exit 1; }
+          {
+            echo "## Isolated Blueski Preview D1"
+            echo
+            echo "- Preview database ID: `$PREVIEW_ID`"
+            echo "- Production D1 remains `$PRODUCTION_D1_ID`."
+            echo "- Users, sessions and OAuth credentials in Preview: 0."
+            echo "- Published policy documents seeded: 3."
+            echo "- Full read-only schema audit passed."
+          } >> "$GITHUB_STEP_SUMMARY"
