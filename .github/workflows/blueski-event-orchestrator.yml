@@ -61,14 +61,14 @@ jobs:
       dispatch_action: ${{ steps.validate.outputs.dispatch_action }}
     steps:
       - name: Checkout immutable Actions Rank event verifier
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
           ref: 20de7d32aac6a4b74dd9136b3968c3af0b760b39
           path: actions-rank
           persist-credentials: false
       - name: Checkout canonical API event schema
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
           ref: main
@@ -164,21 +164,21 @@ jobs:
           - {node_id: data-centre, repository: Trendyzima/Testagram-data-centre-}
     steps:
       - name: Checkout immutable Actions Rank verifier
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
           ref: 20de7d32aac6a4b74dd9136b3968c3af0b760b39
           path: actions-rank
           persist-credentials: false
       - name: Checkout canonical API registry and schema
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
           ref: main
           path: api-contracts
           persist-credentials: false
       - name: Checkout registered repository at producer SHA or current main
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ matrix.repository }}
           ref: ${{ matrix.node_id == needs.validate.outputs.producer && needs.validate.outputs.source_commit || (matrix.repository == github.repository && github.sha || 'main') }}
