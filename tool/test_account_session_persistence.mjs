@@ -29,7 +29,8 @@ test("account bootstrap reports a privacy-safe failure stage for each persistenc
 });
 
 test("production D1 audit checks schema only and does not select member records", () => {
-  assert.match(audit, /SELECT state_hash,encrypted_code_verifier,expires_at,created_at FROM google_oauth_transactions LIMIT 0/);\n  assert.match(audit, /SELECT id_hash,user_id,expires_at,created_at FROM sessions LIMIT 0/);
+  assert.match(audit, /SELECT state_hash,encrypted_code_verifier,expires_at,created_at FROM google_oauth_transactions LIMIT 0/);
+  assert.match(audit, /SELECT id_hash,user_id,expires_at,created_at FROM sessions LIMIT 0/);
   assert.match(audit, /SELECT id,user_id,email,is_primary,verified_at,source FROM testagram_email_identities LIMIT 0/);
   assert.match(audit, /SELECT user_id,handle,bio FROM testagram_profiles LIMIT 0/);
   assert.match(audit, /SELECT user_id,username,bio,blogger_profile_url FROM testagram_member_profiles LIMIT 0/);
