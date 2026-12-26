@@ -33,7 +33,7 @@ test("Main ten-node orchestrator pins current immutable Actions Rank and API rev
   assert.ok(eventOrchestrator.includes("ref: 6a7c8624e4c7f7da3f24b29dfb2c915ab4fa7ddc"));
   assert.ok(!eventOrchestrator.includes("f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f"));
   assert.ok(!eventOrchestrator.includes("6a7c8624e4c7f7da3f24b29dfb2c915ab4fa7ddc"));
-  assert.ok(fusionAdapter.includes("reusable-fusion-check.yml@f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f"));
+  assert.ok(fusionAdapter.includes("reusable-fusion-check.yml@2dc808f30b15a59946f9df9b1e7410e56afd1ced"));
 });
 
 test("production Worker cutover is separately approved and uses fail-closed optional secret staging", () => {
