@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DB_ARGS=(d1 execute flixnet-social --remote --config ./wrangler.toml)
+DB_ARGS=(d1 execute blueski-core --remote --config ./wrangler.toml)
 echo "Production D1 object inventory (schema metadata only; no member records):"
 npx wrangler "${DB_ARGS[@]}" --command="SELECT type,name,tbl_name FROM sqlite_master WHERE type IN ('table','view','index','trigger') AND name NOT LIKE 'sqlite_%' ORDER BY type,name"
 
