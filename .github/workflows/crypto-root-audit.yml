@@ -92,6 +92,8 @@ jobs:
             echo "Live health endpoint could not be reached (curl exit=$curl_status)." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+          export HEALTH_HTTP_STATUS="$status"
+          echo "health_http_status=$status" >> "$GITHUB_OUTPUT"
           node --input-type=module <<'NODE'
           import { readFileSync, appendFileSync } from "node:fs";
           const status = Number(process.env.HEALTH_HTTP_STATUS || "0");
@@ -99,5 +101,3 @@ jobs:
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n- Live `/health` HTTP status: " + status + "\n- Live crypto health: " + (body.ok === true ? "healthy" : "unhealthy (" + String(body.diagnosticCode || body.error || "unknown") + ")") + "\n");
           if (status !== 200 || body.ok !== true) process.exit(1);
           NODE
-        env:
-          HEALTH_HTTP_STATUS: ${{ steps.inventory.outputs.health_http_status }}
