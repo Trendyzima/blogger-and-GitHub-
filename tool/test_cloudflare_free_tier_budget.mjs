@@ -48,6 +48,7 @@ test("Worker and active-client polling stay on the low-traffic cadence", () => {
 test("public media binaries stay in member-owned Blogger and production adds no Cloudflare blob store", () => {
   assert.match(wrangler, /database_name = "blueski-core"/);
   assert.match(wrangler, /database_name = "blueski-preview"/);
+  assert.equal((wrangler.match(/database_name =/g) || []).length, 2, "only isolated production and preview D1 databases are configured");
   assert.doesNotMatch(wrangler, /^\[\[(?:r2_buckets|kv_namespaces|durable_objects\.bindings|queues\.producers|workflows)\]\]/m);
   const start = schema.indexOf("CREATE TABLE IF NOT EXISTS media_assets(");
   const end = schema.indexOf("\n);", start);
