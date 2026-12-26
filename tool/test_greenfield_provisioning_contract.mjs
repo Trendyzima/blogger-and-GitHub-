@@ -50,6 +50,15 @@ test("production runtime and schema audit target only the dedicated Blueski data
   assert.match(wrangler, /database_id = "[a-f0-9-]{36}"/);
   assert.doesNotMatch(wrangler, /REPLACE-WITH-D1-DATABASE-ID/);
   assert.doesNotMatch(wrangler, /flixnet-social/);
+  const productionD1 = wrangler.match(/\\[\\[d1_databases\\]\\][\\s\\S]*?database_id = "([a-f0-9-]{36})"/)?.[1];
+  const previewD1 = wrangler.match(/\\[\\[previews\\.d1_databases\\]\\][\\s\\S]*?database_id = "([a-f0-9-]{36})"/)?.[1];
+  assert.ok(previewD1, "Cloudflare Worker Previews must have a dedicated D1 binding");
+  assert.notEqual(previewD1, productionD1, "Worker Previews must never share the production D1 database");
+  assert.match(wrangler, /\\[previews\\.vars\\]/);
+  assert.match(wrangler, /namespace_id = "73011"/);
+  assert.match(wrangler, /namespace_id = "73012"/);
+  assert.match(wrangler, /namespace_id = "73013"/);
+  assert.doesNotMatch(wrangler, /preview[^\\n]*blueski\\.top/);
   assert.match(deploy, /database_name.*blueski-core/);
   assert.match(deploy, /select\(\.name=="blueski-core"\)/);
   assert.match(audit, /d1 execute blueski-core/);
