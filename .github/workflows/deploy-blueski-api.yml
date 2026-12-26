@@ -91,7 +91,6 @@ jobs:
       - name: Validate and stage runtime credentials
         shell: bash
         env:
-          APP_CRYPTO_SECRET: ${{ secrets.APP_CRYPTO_SECRET }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -106,10 +105,13 @@ jobs:
           BLOGGER_CLIENT_ID=$(printf '%s' "$BLOGGER_CLIENT_ID" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
           BLOGGER_CLIENT_SECRET=$(printf '%s' "$BLOGGER_CLIENT_SECRET" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
           export BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET
-          if [[ -n "$APP_CRYPTO_SECRET" ]]; then
-            echo "BLUESKI_STAGING_CRYPTO_ROOT_PRESENT=true" >> "$GITHUB_ENV"
+          EXISTING_STAGING_SECRETS=$(npx wrangler secret list --name blueski-api-staging --config wrangler.blueski.toml)
+          if jq -e 'any(.[]; .name=="APP_CRYPTO_SECRET")' <<<"$EXISTING_STAGING_SECRETS" >/dev/null; then
+            echo "BLUESKI_STAGING_CRYPTO_ROOT_EXISTS=true" >> "$GITHUB_ENV"
+            echo "Preserving the existing staging-only cryptographic root."
           else
-            echo "BLUESKI_STAGING_CRYPTO_ROOT_PRESENT=false" >> "$GITHUB_ENV"
+            echo "BLUESKI_STAGING_CRYPTO_ROOT_EXISTS=false" >> "$GITHUB_ENV"
+            echo "A fresh staging-only cryptographic root will be generated."
           fi
           [[ "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "BLOGGER_CLIENT_ID is malformed after whitespace normalization; refusing to stage credentials."; exit 1; }
           if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" || -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
@@ -139,7 +141,7 @@ jobs:
             BLOGGER_CLIENT_SECRET: process.env.BLOGGER_CLIENT_SECRET.trim(),
             TESTAGRAM_STAGING_ACCESS_TOKEN: stagingAccessToken,
           };
-          if (process.env.APP_CRYPTO_SECRET?.trim()) secrets.APP_CRYPTO_SECRET = process.env.APP_CRYPTO_SECRET.trim();
+          if (process.env.BLUESKI_STAGING_CRYPTO_ROOT_EXISTS !== "true") secrets.APP_CRYPTO_SECRET = randomBytes(32).toString("base64url");
           if (process.env.GEMINI_API_KEY?.trim()) secrets.GEMINI_API_KEY = process.env.GEMINI_API_KEY.trim();
           if (process.env.TESTAGRAM_VAPID_PUBLIC_KEY?.trim()) {
             secrets.VAPID_PUBLIC_KEY = process.env.TESTAGRAM_VAPID_PUBLIC_KEY.trim();
@@ -183,12 +185,7 @@ jobs:
           done
           jq -e --arg sha "$GITHUB_SHA" --arg fingerprint "$BLUESKI_SOURCE_FINGERPRINT" '.service=="blueski-api" and .buildSha==$sha and .sourceFingerprint==$fingerprint' <<<"$VERSION" >/dev/null || { echo "Staged Worker identity did not match the approved source."; jq -c '{service,buildSha,sourceFingerprint,error}' <<<"$VERSION" || true; exit 1; }
           HEALTH=$(curl -sS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/health")
-          if [[ "$BLUESKI_STAGING_CRYPTO_ROOT_PRESENT" == "true" ]]; then
-            jq -e '.ok==true and .service=="blueski-api"' <<<"$HEALTH" >/dev/null || { echo "Staged Worker health or cryptographic initialization failed despite a configured root."; jq -c '{ok,service,error}' <<<"$HEALTH"; exit 1; }
-          else
-            jq -e '.ok==false and .service=="blueski-api" and .error=="cryptographic_configuration_unavailable"' <<<"$HEALTH" >/dev/null || { echo "Staged Worker did not report the expected fail-closed crypto-degraded state without an existing root."; jq -c '{ok,service,error}' <<<"$HEALTH"; exit 1; }
-            echo "PASS: staging Worker is securely degraded; crypto-dependent operations fail closed because no existing root is configured."
-          fi
+          jq -e '.ok==true and .service=="blueski-api"' <<<"$HEALTH" >/dev/null || { echo "Staged Worker health or cryptographic initialization failed."; jq -c '{ok,service,error}' <<<"$HEALTH"; exit 1; }
           CAPABILITIES=$(curl -fsS --max-time 20 -H "Authorization: Bearer $BLUESKI_STAGING_ACCESS_TOKEN" "$BLUESKI_STAGING_URL/api/capabilities")
           echo "PASS: cryptographic health was tested without reading or reusing legacy ciphertext."
           jq -e '.service=="testagram-api" and .capabilities.nativeTextPublishing==true and .capabilities.nativeMediaPublishing==true and .capabilities.bloggerImagePublishing==true and .capabilities.bloggerVideoPublishing==true and .capabilities.mediaStorage=="creator-owned-blogger"' <<<"$CAPABILITIES" >/dev/null || { echo "Staged Blogger publishing capability contract failed."; exit 1; }
@@ -209,10 +206,5 @@ jobs:
           HAS_PUBLIC=$(jq -r 'any(.[]; .name=="VAPID_PUBLIC_KEY")' <<<"$SECRETS")
           HAS_PRIVATE=$(jq -r 'any(.[]; .name=="VAPID_PRIVATE_KEY")' <<<"$SECRETS")
           [[ "$HAS_PUBLIC" == "$HAS_PRIVATE" ]] || { echo "blueski-api VAPID secret pair is incomplete."; exit 1; }
-          HAS_CRYPTO=$(jq -r 'any(.[]; .name=="APP_CRYPTO_SECRET")' <<<"$SECRETS")
-          if [[ "${{ secrets.APP_CRYPTO_SECRET != '' }}" == "true" ]]; then
-            [[ "$HAS_CRYPTO" == "true" ]] || { echo "APP_CRYPTO_SECRET was supplied but is absent from the staged Worker."; exit 1; }
-          else
-            [[ "$HAS_CRYPTO" == "false" ]] || { echo "Unexpected APP_CRYPTO_SECRET exists on the staged Worker; inspect secret lifecycle."; exit 1; }
-          fi
+          [[ "$HAS_CRYPTO" == "true" ]] || { echo "The staging-only APP_CRYPTO_SECRET is missing."; exit 1; }
           echo "PASS: zero D1 bindings, zero staging Cron schedules, private staging token and required runtime secrets verified."
