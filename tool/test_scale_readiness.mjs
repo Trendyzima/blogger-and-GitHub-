@@ -2,11 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [worker,schema,wrangler,scaleContract] = await Promise.all([
+const [worker,schema,wrangler,scaleContract,webhook] = await Promise.all([
   readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../wrangler.toml", import.meta.url), "utf8"),
   readFile(new URL("../docs/MILLION_MEMBER_SCALE_AND_SOCIAL_INTEGRATION.md", import.meta.url), "utf8"),
+  readFile(new URL("../.github/workflows/blueski-event-orchestrator.yml", import.meta.url), "utf8"),
 ]);
 
 test("production edge admission limiters are bound for API writes, federation and Blogger", () => {
@@ -30,4 +31,22 @@ test("capacity contract explicitly separates a target from measured production c
   assert.match(scaleContract, /1k, 5k and 10k peak requests\/second/);
   assert.match(scaleContract, /No capacity claim or social integration is complete/);
   assert.match(scaleContract, /NOT currently covered by the ActivityPub adapter/);
+});
+
+
+test("Main owns the bounded, read-only ten-node GitHub webhook orchestrator", () => {
+  assert.ok(webhook.includes("workflow_call:"), "other repositories must call Main's reusable workflow");
+  assert.ok(webhook.includes("repository_dispatch:"), "approved external control-plane dispatch remains available");
+  assert.ok(webhook.includes("push:"), "Main repository changes must trigger the orchestrator");
+  assert.ok(webhook.includes("repository-event-v1.schema.json"));
+  assert.ok(webhook.includes("Producer commit mismatch"));
+  assert.ok(webhook.includes("push producer mismatch"));
+  assert.ok(webhook.includes("max-parallel: 10"));
+  assert.ok(webhook.includes("timeout-minutes: 8"));
+  assert.ok(webhook.includes("permissions:\n  contents: read"));
+  assert.equal((webhook.match(/node_id:/g) || []).length, 10);
+  assert.ok(!webhook.includes("contents: write"));
+  assert.ok(!webhook.includes("secrets."));
+  assert.ok(!webhook.includes("post.created"));
+  assert.ok(!webhook.includes("like.created"));
 });
