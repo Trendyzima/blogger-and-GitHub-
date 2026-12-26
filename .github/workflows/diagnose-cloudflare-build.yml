@@ -47,6 +47,9 @@ jobs:
           LOGS=$(curl -sS --max-time 30 "${headers[@]}" "$api/builds/builds/$BUILD_ID/logs")
           echo "===== BUILD LOGS (FIRST PAGE) ====="
           jq -r '.result.lines[]? | if type == "array" then map(tostring) | join(" ") else tostring end' <<<"$LOGS"
+          echo "===== READ-ONLY D1 DATABASE INVENTORY ====="
+          DATABASES=$(curl -sS --max-time 30 "${headers[@]}" "$api/d1/database")
+          jq '{success,errors,messages,result:[.result[]? | {name,uuid,version,created_at} ]}' <<<"$DATABASES"
           echo "===== WORKER SCRIPT INVENTORY ====="
           SCRIPTS=$(curl -sS --max-time 30 "${headers[@]}" "$api/workers/scripts")
           jq '{success,errors,messages,result:[.result[]? | {id,tag,created_on,modified_on} ]}' <<<"$SCRIPTS"
