@@ -257,6 +257,16 @@ jobs:
           ].join("\n") + "\n");
           if (status !== 200 || body.ok !== true) process.exit(1);
           NODE
+          version_status="$(curl -sS --max-time 15 -o "$RUNNER_TEMP/worker-version-after.json" -w "%{http_code}" https://api.blueski.top/__testagram/version)"
+          VERSION_HTTP_STATUS="$version_status" node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from "node:fs";
+          const status = Number(process.env.VERSION_HTTP_STATUS || "0");
+          const body = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/worker-version-after.json", "utf8"));
+          const valid = status === 200 && body.service === "blueski-api" && /^[a-f0-9]{40}$/.test(String(body.buildSha || "")) && /^[a-f0-9]{64}$/.test(String(body.sourceFingerprint || ""));
+          console.log("Post-restore live Worker immutable identity HTTP status=" + status + " buildSha=" + String(body.buildSha || "missing") + " sourceFingerprint=" + String(body.sourceFingerprint || "missing") + " valid=" + valid);
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Post-restore Worker immutable identity: HTTP " + status + ", build SHA=" + String(body.buildSha || "missing") + ", source fingerprint=" + String(body.sourceFingerprint || "missing") + ", valid=" + valid + "\\n");
+          if (!valid) process.exit(1);
+          NODE
           session_status="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/session-probe-after.json" -w "%{http_code}" -H 'Cookie: flixnet_session=crypto-audit-probe.invalid' https://api.blueski.top/api/me)"
           SESSION_HTTP_STATUS="$session_status" node --input-type=module <<'NODE'
           import { readFileSync, appendFileSync } from "node:fs";
