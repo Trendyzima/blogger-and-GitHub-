@@ -7,25 +7,15 @@ export function buildPlatformBloggerBindingPatch(settings) {
   const bindings = settings.result.bindings;
   const stale = bindings.filter((binding) => binding?.name === "BLOGGER_BLOG_ID" && binding?.type === "plain_text");
   if (stale.length === 0) return { changed: false, bindings };
-  return {
-    changed: true,
-    removed: stale.length,
-    bindings: bindings.filter((binding) => !(binding?.name === "BLOGGER_BLOG_ID" && binding?.type === "plain_text")),
-  };
-}
-
-function appendFormValue(form, key, value) {
-  if (value === undefined) return;
-  if (value === null) return;
-  if (Array.isArray(value)) {
-    for (const entry of value) appendFormValue(form, `${key}[]`, entry);
-    return;
-  }
-  if (typeof value === "object") {
-    for (const [name, child] of Object.entries(value)) appendFormValue(form, `${key}[${name}]`, child);
-    return;
-  }
-  form.append(key, String(value));
+  // Secret values are intentionally redacted by Cloudflare's settings read.
+  // Inherit them from the latest deployed version instead of resending an empty
+  // secret_text binding or attempting to read/reconstruct secret material.
+  const preserved = bindings
+    .filter((binding) => !(binding?.name === "BLOGGER_BLOG_ID" && binding?.type === "plain_text"))
+    .map((binding) => binding?.type === "secret_text"
+      ? { name: binding.name, type: "inherit", version_id: "latest" }
+      : binding);
+  return { changed: true, removed: stale.length, bindings: preserved };
 }
 
 export async function patchStalePlatformBloggerBinding({
@@ -42,7 +32,9 @@ export async function patchStalePlatformBloggerBinding({
   if (!String(apiToken || "").trim()) throw new Error("Cloudflare API token is missing.");
 
   const form = new FormData();
-  appendFormValue(form, "settings", { bindings: patch.bindings });
+  // The legacy settings endpoint expects one multipart field named "settings"
+  // whose value is the JSON settings object, not PHP-style nested form fields.
+  form.append("settings", JSON.stringify({ bindings: patch.bindings }));
   const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${encodeURIComponent(service)}/settings`;
   const response = await fetcher(url, {
     method: "PATCH",
