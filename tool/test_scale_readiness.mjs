@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow] = await Promise.all([
+const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow,deployWorkflow] = await Promise.all([
   readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../wrangler.toml", import.meta.url), "utf8"),
@@ -10,11 +10,26 @@ const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow] = a
   readFile(new URL("../.github/workflows/blueski-event-orchestrator.yml", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/verify-blueski-event-orchestrator.yml", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/testagram-ci.yml", import.meta.url), "utf8"),
+  readFile(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8"),
 ]);
 
 test("Main CI uses HTTP-only smoke checks and never invokes browser automation", () => {
   assert.ok(ciWorkflow.includes("HTTP-only smoke checks"));
   assert.ok(!ciWorkflow.includes("Playwright") && !ciWorkflow.includes("Chromium"));
+});
+
+test("production Worker cutover is separately approved and uses fail-closed optional secret staging", () => {
+  assert.match(deployWorkflow, /deploy_worker:[\s\S]*?default: false/);
+  assert.match(deployWorkflow, /sync_worker_secrets:[\s\S]*?default: false/);
+  assert.match(deployWorkflow, /audit_only:[\s\S]*?default: false/);
+  assert.ok(deployWorkflow.includes("node --experimental-strip-types scripts/prepare_worker_secrets.mjs"));
+  assert.ok(deployWorkflow.includes("generativelanguage.googleapis.com/v1beta/models"));
+  assert.ok(deployWorkflow.includes("unset GEMINI_API_KEY"));
+  assert.ok(deployWorkflow.includes("incomplete optional VAPID pair"));
+  assert.ok(deployWorkflow.includes('OWNER" != "blogger-and-github"'));
+  assert.ok(deployWorkflow.includes("TARGET_WORKER_EXISTS"));
+  assert.ok(deployWorkflow.includes('jq \'length\' /tmp/testagram-worker-secrets.json'));
+  assert.ok(!deployWorkflow.includes("configure both keys or neither before deployment"));
 });
 
 test("production edge admission limiters are bound for API writes, federation and Blogger", () => {
