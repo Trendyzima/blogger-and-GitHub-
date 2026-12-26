@@ -156,6 +156,21 @@ jobs:
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n- Live `/health` HTTP status: " + status + "\n- Live crypto health: " + detail + "\n");
           if (status !== 200 || body.ok !== true) process.exit(1);
           NODE
+          EXPECTED_WORKER_SOURCE_FINGERPRINT="$(printf '%s\n%s\n' "$(git rev-parse HEAD:worker)" "$(git rev-parse HEAD:wrangler.toml)" | sha256sum | awk '{print $1}')"
+          version_status="$(curl -sS --max-time 15 -o "$RUNNER_TEMP/worker-version.json" -w "%{http_code}" https://api.blueski.top/__testagram/version)"
+          VERSION_HTTP_STATUS="$version_status" EXPECTED_WORKER_SOURCE_FINGERPRINT="$EXPECTED_WORKER_SOURCE_FINGERPRINT" node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from "node:fs";
+          const status = Number(process.env.VERSION_HTTP_STATUS || "0");
+          const body = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/worker-version.json", "utf8"));
+          const shaValid = /^[a-f0-9]{40}$/.test(String(body.buildSha || ""));
+          const fingerprintValid = /^[a-f0-9]{64}$/.test(String(body.sourceFingerprint || ""));
+          const identityValid = status === 200 && body.service === "blueski-api" && shaValid && fingerprintValid;
+          const currentMain = body.buildSha === process.env.GITHUB_SHA && body.sourceFingerprint === process.env.EXPECTED_WORKER_SOURCE_FINGERPRINT;
+          console.log("Live Worker immutable identity HTTP status=" + status + " service=" + String(body.service || "missing") + " buildSha=" + String(body.buildSha || "missing") + " sourceFingerprint=" + String(body.sourceFingerprint || "missing") + " currentMainMatch=" + currentMain);
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Live Worker immutable identity: HTTP " + status + ", service=" + String(body.service || "missing") + ", build SHA=" + String(body.buildSha || "missing") + ", source fingerprint=" + String(body.sourceFingerprint || "missing") + ", matches audited main commit=" + currentMain + "\\n");
+          if (!identityValid) process.exit(1);
+          if (process.env.GITHUB_EVENT_NAME !== "pull_request" && !currentMain) process.exit(1);
+          NODE
           session_status="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/session-probe.json" -w "%{http_code}" -H 'Cookie: flixnet_session=crypto-audit-probe.invalid' https://api.blueski.top/api/me)"
           SESSION_HTTP_STATUS="$session_status" node --input-type=module <<'NODE'
           import { readFileSync, appendFileSync } from "node:fs";
@@ -241,4 +256,14 @@ jobs:
             "- No domain route, account record, encrypted database value or Worker code was changed by this job."
           ].join("\n") + "\n");
           if (status !== 200 || body.ok !== true) process.exit(1);
+          NODE
+          session_status="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/session-probe-after.json" -w "%{http_code}" -H 'Cookie: flixnet_session=crypto-audit-probe.invalid' https://api.blueski.top/api/me)"
+          SESSION_HTTP_STATUS="$session_status" node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from "node:fs";
+          const status = Number(process.env.SESSION_HTTP_STATUS || "0");
+          const body = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/session-probe-after.json", "utf8"));
+          const valid = status === 200 && body.user === null;
+          console.log("Post-restore anonymous /api/me HMAC probe HTTP status=" + status + " result=" + (valid ? "passed" : "failed"));
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Post-restore anonymous /api/me HMAC probe: HTTP " + status + " (" + (valid ? "passed; no account data returned" : "failed") + ")\\n");
+          if (!valid) process.exit(1);
           NODE
