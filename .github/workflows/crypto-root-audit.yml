@@ -154,6 +154,15 @@ jobs:
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n- Live `/health` HTTP status: " + status + "\n- Live crypto health: " + (body.ok === true ? "healthy" : "unhealthy (" + String(body.diagnosticCode || body.error || "unknown") + ")") + "\n");
           if (status !== 200 || body.ok !== true) process.exit(1);
           NODE
+          session_status="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/session-probe.json" -w "%{http_code}" -H 'Cookie: flixnet_session=crypto-audit-probe.invalid' https://api.blueski.top/api/me)"
+          SESSION_HTTP_STATUS="$session_status" node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from "node:fs";
+          const status = Number(process.env.SESSION_HTTP_STATUS || "0");
+          const body = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/session-probe.json", "utf8"));
+          const valid = status === 200 && body.user === null;
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Anonymous /api/me HMAC session probe: HTTP " + status + " (" + (valid ? "passed; no account data returned" : "failed") + ")\\n");
+          if (!valid) process.exit(1);
+          NODE
 
   restore-existing-root:
     name: Restore the existing crypto root to the live API Worker
