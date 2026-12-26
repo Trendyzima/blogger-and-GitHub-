@@ -383,6 +383,16 @@ jobs:
           jq -e 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets-after.json" >/dev/null || { echo "APP_CRYPTO_SECRET is absent after secret synchronization; no substitute was generated."; exit 1; }
           [[ -n "${BLOGGER_BLOG_ID:-}" ]] || { echo "The platform BLOGGER_BLOG_ID source is missing; public Blogger feed repair cannot proceed."; exit 1; }
           BLOGGER_BLOG_ID_NORMALIZED="$(node --input-type=module -e 'import { normalizePlatformBloggerBlogId } from "./scripts/prepare_worker_secrets.mjs"; process.stdout.write(normalizePlatformBloggerBlogId(process.env.BLOGGER_BLOG_ID));')"
+          # Validate the exact source blog independently before changing the live Worker.
+          # Public Blogger feeds require no OAuth and expose their own canonical blog ID.
+          BLOGGER_SOURCE_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/platform-blogger-source.json" -w '%{http_code}' "https://www.blogger.com/feeds/$BLOGGER_BLOG_ID_NORMALIZED/posts/default?alt=json&max-results=1")"
+          [[ "$BLOGGER_SOURCE_STATUS" == "200" ]] || { echo "The configured platform Blogger ID does not expose a readable public posts feed (HTTP $BLOGGER_SOURCE_STATUS); production bindings were not changed."; exit 1; }
+          jq -e --arg blog_id "$BLOGGER_BLOG_ID_NORMALIZED" '
+            (.feed.id["$t"] // "") as $feed_id
+            | ($feed_id | contains("blog-" + $blog_id))
+              and ((.feed.entry // []) | type == "array")
+          ' "$RUNNER_TEMP/platform-blogger-source.json" >/dev/null || { echo "The Blogger source feed identity does not match the configured platform BLOGGER_BLOG_ID; production bindings were not changed."; exit 1; }
+          echo "PASS: the configured platform Blogger ID resolves to its own public feed before any production Worker mutation."
           SETTINGS_FOR_BLOG_ID="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
           jq -e '.success == true and (.result.bindings | type == "array")' <<<"$SETTINGS_FOR_BLOG_ID" >/dev/null || { echo "Could not safely inspect current Worker bindings before Blogger ID repair."; exit 1; }
           BEFORE_BINDING_SIGNATURES="$(jq -c '[.result.bindings[]? | select(.name!="BLOGGER_BLOG_ID") | {name,type,text:(if .type=="plain_text" then .text else null end)}] | sort_by(.name)' <<<"$SETTINGS_FOR_BLOG_ID")"
