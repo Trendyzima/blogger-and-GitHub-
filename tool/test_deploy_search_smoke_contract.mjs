@@ -66,7 +66,7 @@ test("code-only Worker releases do not rerun D1 migrations or recreate the produ
     const step = deploy.slice(start, end < 0 ? undefined : end);
     assert.ok(step.includes("github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only"), name + " must require an explicit non-audit manual migration dispatch");
   }
-  assert.match(deploy, /refusing to create a new database during a release/);
+  assert.match(deploy, /refusing to reuse or create a database during a release/);
   assert.doesNotMatch(deploy, /CREATED=\$\(curl -sS -X POST/);
   assert.match(deploy, /audit_only:[\s\S]*?default: false/);
   assert.match(deploy, /if: \$\{\{ inputs\.audit_only \}\}/);
