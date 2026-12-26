@@ -69,6 +69,10 @@ test("Worker crypto requires the dedicated root but Wrangler deployment does not
   assert.match(worker, /app_crypto_secret is required.*app_crypto_secret_missing/);
   assert.match(worker, /cryptoUnavailable\?503:500/);
   assert.match(worker, /failureStage:"cryptographic_configuration"/);
+  const audit = readFileSync(new URL("../.github/workflows/crypto-root-audit.yml", import.meta.url), "utf8");
+  assert.match(audit, /npx wrangler secret list/);
+  assert.match(audit, /https:\/\/api\.blueski\.top\/health/);
+  assert.doesNotMatch(audit, /wrangler secret put|wrangler deploy/);
   assert.match(worker, /deriveAppCryptoSecret\(env,/);
   assert.match(worker, /if\(p===\"\/health\"\)\{try\{await sign\([\s\S]*?await aes\(e\);[\s\S]*?crypto\.subtle\.importKey\(["]raw["],await deriveSecret\(e,"dm-message-encryption"\)/);
   assert.doesNotMatch(worker, /APP_CRYPTO_SECRET\s*\|\|\s*env\.BLOGGER_CLIENT_SECRET/);
