@@ -425,7 +425,10 @@ jobs:
               and ((.feed.entry // []) | type == "array")
           ' "$RUNNER_TEMP/platform-blogger-source.json" >/dev/null || { echo "The effective Blogger upstream feed identity does not match the configured platform BLOGGER_BLOG_ID; production bindings were not changed."; exit 1; }
           echo "PASS: the exact effective Blogger upstream URL resolves to the configured platform blog before any production Worker mutation."
-          BEFORE_BINDING_SIGNATURES="$(jq -c '[.result.bindings[]? | select(.name!="BLOGGER_BLOG_ID") | {name,type,text:(if .type=="plain_text" then .text else null end)}] | sort_by(.name)' <<<"$SETTINGS_FOR_BLOG_ID")"
+          # Keep non-secret binding values/types stable. Secret bindings may be represented
+          # as "inherit" by Cloudflare's version settings API; verify them by secret name instead.
+          BEFORE_BINDING_SIGNATURES="$(jq -c '[.result.bindings[]? | select(.name!="BLOGGER_BLOG_ID" and .type!="secret_text" and .type!="inherit") | {name,type,text:(if .type=="plain_text" then .text else null end)}] | sort_by(.name)' <<<"$SETTINGS_FOR_BLOG_ID")"
+          BEFORE_SECRET_NAMES="$(jq -c '[.[].name] | sort' "$RUNNER_TEMP/worker-secrets-before.json")"
           HAS_PLATFORM_BLOG_ID_VAR_BEFORE="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS_FOR_BLOG_ID")"
           if [[ "$HAS_PLATFORM_BLOG_ID_VAR_BEFORE" == "true" ]]; then
             export WORKER_SETTINGS_JSON="$SETTINGS_FOR_BLOG_ID"
@@ -441,7 +444,8 @@ jobs:
           HAS_PLATFORM_BLOG_ID_SECRET_AFTER="$(jq -r 'any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets-final.json")"
           jq -e 'any(.[]; .name=="BLOGGER_CLIENT_ID") and any(.[]; .name=="BLOGGER_CLIENT_SECRET") and any(.[]; .name=="APP_CRYPTO_SECRET") and any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "Final Worker secret inventory is missing a mandatory Blogger/OAuth/encryption binding."; exit 1; }
           SETTINGS_AFTER="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
-          jq -e --argjson before "$BEFORE_BINDING_SIGNATURES" 'all($before[]; . as $binding | any(.result.bindings[]?; .name==$binding.name and .type==$binding.type and ($binding.type!="plain_text" or .text==$binding.text)))' <<<"$SETTINGS_AFTER" >/dev/null || { echo "A pre-existing Worker binding name, type or plain-text value changed during Blogger ID repair."; exit 1; }
+          jq -e --argjson before "$BEFORE_BINDING_SIGNATURES" 'all($before[]; . as $binding | any(.result.bindings[]?; .name==$binding.name and .type==$binding.type and ($binding.type!="plain_text" or .text==$binding.text)))' <<<"$SETTINGS_AFTER" >/dev/null || { echo "A pre-existing non-secret Worker binding name, type or plain-text value changed during Blogger ID repair."; exit 1; }
+          jq -e --argjson before "$BEFORE_SECRET_NAMES" 'all($before[]; . as $name | any(.[]; .name==$name))' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "One or more pre-existing Worker secrets disappeared during Blogger ID repair."; exit 1; }
           HAS_PLATFORM_BLOG_ID_VAR_AFTER="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS_AFTER")"
           [[ "$HAS_PLATFORM_BLOG_ID_SECRET_AFTER" == "true" ]] || { echo "Platform BLOGGER_BLOG_ID secret binding is missing after synchronization."; exit 1; }
           [[ "$HAS_PLATFORM_BLOG_ID_VAR_AFTER" == "false" ]] || { echo "Stale plain-text BLOGGER_BLOG_ID binding remains after synchronization."; exit 1; }
