@@ -1,4 +1,5 @@
 name: Provision Blueski greenfield D1
+# Every Cloudflare operation is gated by the GitHub-secret account membership and zone checks.
 on:
   push:
     branches:
