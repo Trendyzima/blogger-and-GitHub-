@@ -379,6 +379,7 @@ jobs:
           BLOGGER_BLOG_ID_NORMALIZED="$(node --input-type=module -e 'import { normalizePlatformBloggerBlogId } from "./scripts/prepare_worker_secrets.mjs"; process.stdout.write(normalizePlatformBloggerBlogId(process.env.BLOGGER_BLOG_ID));')"
           SETTINGS_FOR_BLOG_ID="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
           jq -e '.success == true and (.result.bindings | type == "array")' <<<"$SETTINGS_FOR_BLOG_ID" >/dev/null || { echo "Could not safely inspect current Worker bindings before Blogger ID repair."; exit 1; }
+          BEFORE_BINDING_SIGNATURES="$(jq -c '[.result.bindings[]? | select(.name!="BLOGGER_BLOG_ID") | {name,type,text:(if .type=="plain_text" then .text else null end)}] | sort_by(.name)' <<<"$SETTINGS_FOR_BLOG_ID")"
           HAS_PLATFORM_BLOG_ID_VAR_BEFORE="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS_FOR_BLOG_ID")"
           if [[ "$HAS_PLATFORM_BLOG_ID_VAR_BEFORE" == "true" ]]; then
             export WORKER_SETTINGS_JSON="$SETTINGS_FOR_BLOG_ID"
@@ -391,6 +392,7 @@ jobs:
           echo "Installed the normalized platform Blogger ID as a Worker secret."
           HAS_PLATFORM_BLOG_ID_SECRET_AFTER="$(jq -r 'any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets-after.json")"
           SETTINGS_AFTER="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
+          jq -e --argjson before "$BEFORE_BINDING_SIGNATURES" 'all($before[]; . as $binding | any(.result.bindings[]?; .name==$binding.name and .type==$binding.type and ($binding.type!="plain_text" or .text==$binding.text)))' <<<"$SETTINGS_AFTER" >/dev/null || { echo "A pre-existing Worker binding name, type or plain-text value changed during Blogger ID repair."; exit 1; }
           HAS_PLATFORM_BLOG_ID_VAR_AFTER="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS_AFTER")"
           [[ "$HAS_PLATFORM_BLOG_ID_SECRET_AFTER" == "true" ]] || { echo "Platform BLOGGER_BLOG_ID secret binding is missing after synchronization."; exit 1; }
           [[ "$HAS_PLATFORM_BLOG_ID_VAR_AFTER" == "false" ]] || { echo "Stale plain-text BLOGGER_BLOG_ID binding remains after synchronization."; exit 1; }
