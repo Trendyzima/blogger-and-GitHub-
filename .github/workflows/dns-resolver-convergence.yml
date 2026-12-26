@@ -99,18 +99,28 @@ jobs:
             return 0
           }
 
-          for ns in april.ns.cloudflare.com nico.ns.cloudflare.com; do
-            for host in blueski.top www.blueski.top; do
-              for type in A AAAA; do
-                answer=$(dig +short +time=5 +tries=1 @"$ns" "$host" "$type")
-                [[ -n "$answer" ]] || { echo "No authoritative $type answer for $host from $ns"; exit 1; }
-                reject_github_origin "$answer" || { echo "Stale GitHub Pages origin remains authoritative for $host $type on $ns"; exit 1; }
-                echo "Authoritative $ns $host $type: clean"
+          # Allow Cloudflare's authoritative edge to publish the just-written
+          # record state before declaring a failure.
+          authoritative_ok=false
+          for attempt in $(seq 1 20); do
+            authoritative_ok=true
+            for ns in april.ns.cloudflare.com nico.ns.cloudflare.com; do
+              for host in blueski.top www.blueski.top; do
+                for type in A AAAA; do
+                  answer=$(dig +short +time=5 +tries=1 @"$ns" "$host" "$type" || true)
+                  echo "Authoritative $ns $host $type: $(tr '\n' ' ' <<<"$answer")"
+                  if [[ -z "$answer" ]] || ! reject_github_origin "$answer"; then authoritative_ok=false; fi
+                done
+                cname=$(dig +short +time=5 +tries=1 @"$ns" "$host" CNAME || true)
+                echo "Authoritative $ns $host CNAME: $(tr '\n' ' ' <<<"$cname")"
+                if ! reject_github_origin "$cname"; then authoritative_ok=false; fi
               done
-              cname=$(dig +short +time=5 +tries=1 @"$ns" "$host" CNAME)
-              reject_github_origin "$cname" || { echo "GitHub Pages CNAME remains authoritative for $host"; exit 1; }
             done
+            [[ "$authoritative_ok" == "true" ]] && break
+            echo "Authoritative publication attempt $attempt/20: waiting 15 seconds."
+            sleep 15
           done
+          [[ "$authoritative_ok" == "true" ]] || { echo "Authoritative Cloudflare DNS still exposes legacy GitHub Pages records."; exit 1; }
 
           # Public recursive resolvers may hold pre-change answers until their
           # previous TTL expires. Poll rather than mistaking that cache window
