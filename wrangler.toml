@@ -25,7 +25,7 @@ VAPID_SUBJECT = "mailto:admin@blueski.top"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "flixnet-social"
+database_name = "blueski-core"
 migrations_dir = "worker/migrations"
 database_id = "REPLACE-WITH-D1-DATABASE-ID"
 
