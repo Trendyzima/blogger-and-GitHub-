@@ -29,13 +29,19 @@ const alreadyConfigured = await prepareWorkerSecrets([
 ], {});
 assert.deepEqual(alreadyConfigured, {});
 
-await assert.rejects(
-  () => prepareWorkerSecrets(["VAPID_PUBLIC_KEY"], source),
-  /only one VAPID key/,
-);
+const partialWarnings = [];
+const partialPair = await prepareWorkerSecrets(["VAPID_PUBLIC_KEY"], source, undefined, partialWarnings);
+assert.equal("VAPID_PUBLIC_KEY" in partialPair, false);
+assert.equal("VAPID_PRIVATE_KEY" in partialPair, false);
+assert.match(partialWarnings[0], /only one VAPID binding/);
 
 const mismatched = { ...source, TESTAGRAM_VAPID_PUBLIC_KEY: createECDH("prime256v1").generateKeys().toString("base64url") };
-await assert.rejects(() => prepareWorkerSecrets([], mismatched), /VAPID|P-256|key/i);
+const mismatchWarnings = [];
+const mismatchedSecrets = await prepareWorkerSecrets([], mismatched, undefined, mismatchWarnings);
+assert.equal("VAPID_PUBLIC_KEY" in mismatchedSecrets, false);
+assert.equal("VAPID_PRIVATE_KEY" in mismatchedSecrets, false);
+assert.match(mismatchWarnings[0], /failed P-256 validation/);
+assert.equal("GEMINI_API_KEY" in mismatchedSecrets, true);
 
 await assert.rejects(
   () => prepareWorkerSecrets(["BLOGGER_CLIENT_ID"], { ...source, BLOGGER_CLIENT_SECRET: "" }),
@@ -48,4 +54,4 @@ const optionalPushOff = await prepareWorkerSecrets([], {
 assert.equal("VAPID_PUBLIC_KEY" in optionalPushOff, false);
 assert.equal("VAPID_PRIVATE_KEY" in optionalPushOff, false);
 
-console.log("PASS: atomic secret staging, preservation, incomplete-pair rejection, mismatch rejection and optional-push behavior.");
+console.log("PASS: atomic secret staging, preservation, OAuth pairing, VAPID fail-closed behavior and optional-push independence.");
