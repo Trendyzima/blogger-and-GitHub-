@@ -1,0 +1,60 @@
+name: Diagnose Cloudflare Workers Build
+on:
+  push:
+    branches:
+      - fix/greenfield-cloudflare-account-d1-20261226
+    paths:
+      - ".github/workflows/diagnose-cloudflare-build.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read-only inspect failed Workers Build and build configuration
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BUILD_ID: dacbd08e-a71c-4638-b131-f101d70e660f
+          SCRIPT_NAME: blogger-and-github
+        run: |
+          set -euo pipefail
+          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            echo "::error::Required Cloudflare repository secrets are not available to this workflow."
+            exit 1
+          fi
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          headers=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          fetch() {
+            local label="$1" url="$2" output
+            output=$(curl -sS --max-time 30 "${headers[@]}" "$url")
+            echo "===== $label ====="
+            jq '{success, errors, messages, result, result_info}' <<<"$output"
+            if [[ "$(jq -r '.success // false' <<<"$output")" != "true" ]]; then
+              echo "::warning::$label could not be read; see sanitized API response above."
+              return 1
+            fi
+            printf '%s' "$output"
+          }
+          BUILD=$(curl -sS --max-time 30 "${headers[@]}" "$api/builds/builds/$BUILD_ID")
+          echo "===== BUILD METADATA ====="
+          jq '{success,errors,messages,result:{build_uuid:.result.build_uuid,build_outcome:.result.build_outcome,created_on:.result.created_on,modified_on:.result.modified_on,build_trigger_metadata:.result.build_trigger_metadata,steps:.result.steps}}' <<<"$BUILD"
+          [[ "$(jq -r '.success // false' <<<"$BUILD")" == "true" ]] || exit 0
+          LOGS=$(curl -sS --max-time 30 "${headers[@]}" "$api/builds/builds/$BUILD_ID/logs")
+          echo "===== BUILD LOGS (FIRST PAGE) ====="
+          jq -r '.result.lines[]? | if type == "array" then map(tostring) | join(" ") else tostring end' <<<"$LOGS"
+          echo "===== WORKER SCRIPT INVENTORY ====="
+          SCRIPTS=$(curl -sS --max-time 30 "${headers[@]}" "$api/workers/scripts")
+          jq '{success,errors,messages,result:[.result[]? | {id,tag,created_on,modified_on} ]}' <<<"$SCRIPTS"
+          TAG=$(jq -r --arg name "$SCRIPT_NAME" '.result[]? | select(.id == $name) | .tag' <<<"$SCRIPTS" | head -n1)
+          if [[ -n "$TAG" && "$TAG" != "null" ]]; then
+            SETTINGS=$(curl -sS --max-time 30 "${headers[@]}" "$api/builds/workers/$TAG")
+            echo "===== WORKERS BUILDS CONFIGURATION (SECRET VALUES OMITTED BY API) ====="
+            jq '{success,errors,messages,result:{script_tag:.result.script_tag,git_repository:.result.git_repository,production_settings:(.result.production_settings|del(.environment_variables)),previews_enabled:.result.previews_enabled,previews_base_config:(.result.previews_base_config|del(.environment_variables))}}' <<<"$SETTINGS"
+          else
+            echo "::warning::Worker script tag for $SCRIPT_NAME was not returned by the Scripts API."
+          fi
