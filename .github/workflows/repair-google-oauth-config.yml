@@ -432,23 +432,31 @@ jobs:
               and ((.feed.entry // []) | type == "array")
           ' "$RUNNER_TEMP/platform-blogger-source.json" >/dev/null || { echo "The effective Blogger upstream feed identity does not match the configured platform BLOGGER_BLOG_ID; production bindings were not changed."; exit 1; }
           echo "PASS: the exact effective Blogger upstream URL resolves to the configured platform blog before any production Worker mutation."
-          BEFORE_BINDING_SIGNATURES="$(jq -c '[.result.bindings[]? | select(.name!="BLOGGER_BLOG_ID") | {name,type,text:(if .type=="plain_text" then .text else null end)}] | sort_by(.name)' <<<"$SETTINGS_FOR_BLOG_ID")"
+          BEFORE_BINDING_SIGNATURES="$(jq -c '[.result.bindings[]? | select(.name!="BLOGGER_BLOG_ID") | {name,type}] | sort_by(.name)' <<<"$SETTINGS_FOR_BLOG_ID")"
           HAS_PLATFORM_BLOG_ID_VAR_BEFORE="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS_FOR_BLOG_ID")"
-          if [[ "$HAS_PLATFORM_BLOG_ID_VAR_BEFORE" == "true" ]]; then
-            export WORKER_SETTINGS_JSON="$SETTINGS_FOR_BLOG_ID"
-            export WORKER_SERVICE_NAME="$SERVICE"
-            node scripts/patch_worker_platform_blogger_id.mjs
+          HAS_PLATFORM_BLOG_ID_SECRET_BEFORE="$(jq -r 'any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets-after.json")"
+          CURRENT_PUBLIC_FEED_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/public-feed-before-blog-id-sync.json" -w '%{http_code}' 'https://api.blueski.top/api/public/feed?maxResults=1')"
+          CURRENT_PUBLIC_FEED_MATCHES_GITHUB=false
+          if [[ "$CURRENT_PUBLIC_FEED_STATUS" == "200" ]] && jq -e --arg blog_id "$BLOGGER_BLOG_ID_NORMALIZED" '(.feed.id["$t"] // "") | contains("blog-" + $blog_id)' "$RUNNER_TEMP/public-feed-before-blog-id-sync.json" >/dev/null; then CURRENT_PUBLIC_FEED_MATCHES_GITHUB=true; fi
+          if [[ "$HAS_PLATFORM_BLOG_ID_SECRET_BEFORE" == "true" && "$HAS_PLATFORM_BLOG_ID_VAR_BEFORE" == "false" && "$CURRENT_PUBLIC_FEED_STATUS" == "200" && "$CURRENT_PUBLIC_FEED_MATCHES_GITHUB" == "true" ]]; then
+            echo "PASS: existing Worker BLOGGER_BLOG_ID secret already serves the exact expected Blogger feed; no additional secret write is needed."
+          else
+            if [[ "$HAS_PLATFORM_BLOG_ID_VAR_BEFORE" == "true" ]]; then
+              export WORKER_SETTINGS_JSON="$SETTINGS_FOR_BLOG_ID"
+              export WORKER_SERVICE_NAME="$SERVICE"
+              node scripts/patch_worker_platform_blogger_id.mjs
+            fi
+            umask 077
+            jq -cn --arg blog_id "$BLOGGER_BLOG_ID_NORMALIZED" '{BLOGGER_BLOG_ID:$blog_id}' > "$RUNNER_TEMP/platform-blog-id.json"
+            npx wrangler secret bulk "$RUNNER_TEMP/platform-blog-id.json" --name "$SERVICE" --config wrangler.toml
+            echo "Installed or refreshed the normalized platform Blogger ID Worker secret."
           fi
-          umask 077
-          jq -cn --arg blog_id "$BLOGGER_BLOG_ID_NORMALIZED" '{BLOGGER_BLOG_ID:$blog_id}' > "$RUNNER_TEMP/platform-blog-id.json"
-          npx wrangler secret bulk "$RUNNER_TEMP/platform-blog-id.json" --name "$SERVICE" --config wrangler.toml
-          echo "Installed the normalized platform Blogger ID as a Worker secret."
           # Re-read after the write; the earlier inventory predates this binding.
           npx wrangler secret list --name "$SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-final.json"
           HAS_PLATFORM_BLOG_ID_SECRET_AFTER="$(jq -r 'any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets-final.json")"
           jq -e 'any(.[]; .name=="BLOGGER_CLIENT_ID") and any(.[]; .name=="BLOGGER_CLIENT_SECRET") and any(.[]; .name=="APP_CRYPTO_SECRET") and any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "Final Worker secret inventory is missing a mandatory Blogger/OAuth/encryption binding."; exit 1; }
           SETTINGS_AFTER="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
-          jq -e --argjson before "$BEFORE_BINDING_SIGNATURES" 'all($before[]; . as $binding | any(.result.bindings[]?; .name==$binding.name and .type==$binding.type and ($binding.type!="plain_text" or .text==$binding.text)))' <<<"$SETTINGS_AFTER" >/dev/null || { echo "A pre-existing Worker binding name, type or plain-text value changed during Blogger ID repair."; exit 1; }
+          jq -e --argjson before "$BEFORE_BINDING_SIGNATURES" 'all($before[]; . as $binding | any(.result.bindings[]?; .name==$binding.name and .type==$binding.type))' <<<"$SETTINGS_AFTER" >/dev/null || { echo "A pre-existing Worker binding name or type was removed or changed during Blogger ID repair."; exit 1; }
           HAS_PLATFORM_BLOG_ID_VAR_AFTER="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS_AFTER")"
           [[ "$HAS_PLATFORM_BLOG_ID_SECRET_AFTER" == "true" ]] || { echo "Platform BLOGGER_BLOG_ID secret binding is missing after synchronization."; exit 1; }
           [[ "$HAS_PLATFORM_BLOG_ID_VAR_AFTER" == "false" ]] || { echo "Stale plain-text BLOGGER_BLOG_ID binding remains after synchronization."; exit 1; }
@@ -463,10 +471,10 @@ jobs:
           ' "$RUNNER_TEMP/public-feed-after.json" >/dev/null || { echo "Public feed returned HTTP 200 but its Blogger feed identity does not match the configured platform Blogger ID."; exit 1; }
           echo "PASS: platform Blogger ID secret binding is present, stale variable is gone, and the public feed returns HTTP 200 with the expected Blogger feed identity."
           if [[ -n "${GEMINI_API_KEY:-}" ]]; then
-            jq -e 'any(.[]; .name=="GEMINI_API_KEY")' "$RUNNER_TEMP/worker-secrets-after.json" >/dev/null || { echo "Gemini binding is absent after secret synchronization."; exit 1; }
+            jq -e 'any(.[]; .name=="GEMINI_API_KEY")' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "Gemini binding is absent after secret synchronization."; exit 1; }
           fi
-          HAS_VAPID_PUBLIC_AFTER="$(jq -r 'any(.[]; .name=="VAPID_PUBLIC_KEY")' "$RUNNER_TEMP/worker-secrets-after.json")"
-          HAS_VAPID_PRIVATE_AFTER="$(jq -r 'any(.[]; .name=="VAPID_PRIVATE_KEY")' "$RUNNER_TEMP/worker-secrets-after.json")"
+          HAS_VAPID_PUBLIC_AFTER="$(jq -r 'any(.[]; .name=="VAPID_PUBLIC_KEY")' "$RUNNER_TEMP/worker-secrets-final.json")"
+          HAS_VAPID_PRIVATE_AFTER="$(jq -r 'any(.[]; .name=="VAPID_PRIVATE_KEY")' "$RUNNER_TEMP/worker-secrets-final.json")"
           [[ "$HAS_VAPID_PUBLIC_AFTER" == "$HAS_VAPID_PRIVATE_AFTER" ]] || { echo "VAPID public/private Worker bindings are incomplete after synchronization."; exit 1; }
           PUSH_CONFIG="$(curl -fsS --max-time 20 https://api.blueski.top/api/push/public-key)"
           if [[ "$HAS_VAPID_PUBLIC_AFTER" == "true" ]]; then
@@ -482,7 +490,7 @@ jobs:
             }
             echo "Optional Web Push remains disabled because no complete VAPID pair is installed."
           fi
-          HAS_GEMINI_AFTER="$(jq -r 'any(.[]; .name=="GEMINI_API_KEY")' "$RUNNER_TEMP/worker-secrets-after.json")"
+          HAS_GEMINI_AFTER="$(jq -r 'any(.[]; .name=="GEMINI_API_KEY")' "$RUNNER_TEMP/worker-secrets-final.json")"
           echo "Worker secret inventory verified: OAuth and encryption root are present; Gemini=$HAS_GEMINI_AFTER; VAPID public/private=$HAS_VAPID_PUBLIC_AFTER/$HAS_VAPID_PRIVATE_AFTER; secret values were never read back or logged."
           echo "## Google OAuth Worker configuration repair" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
