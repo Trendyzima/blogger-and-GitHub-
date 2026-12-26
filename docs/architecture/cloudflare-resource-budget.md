@@ -30,7 +30,7 @@ Public Blogger URLs must never be used for private messages, private communities
 
 GitHub Actions is the repository control plane, not the live user-event bus.
 
-- Repository pushes call the reusable Actions Rank workflow with only producer ID, immutable commit SHA and contract version.
+- Repository pushes call the reusable ten-node workflow hosted in Main with only producer ID, immutable commit SHA and contract version. Actions Rank supplies the pinned event verifier and offline evaluation; it remains contract-only and does not host duplicate runtime workflows.
 - The central workflow validates the canonical event schema and checks all ten registered nodes with read-only permissions.
 - Documentation-only pushes are ignored and superseded runs for the same repository are cancelled to avoid stale-run backlogs.
 - No member IDs, email addresses, OAuth grants, post bodies, media URLs, file bytes, tokens or behavior histories are included in the event envelope.
