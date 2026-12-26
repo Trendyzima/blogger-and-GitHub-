@@ -61,7 +61,8 @@ test('Blogger OAuth is mandatory while Gemini and VAPID remain optional Worker c
   assert.ok(source.includes('if: ${{ !inputs.audit_only && inputs.sync_worker_secrets }}'), 'audit-only mode must not mutate Worker secrets and automatic releases must not sync them');
   for (const name of ['BLOGGER_CLIENT_ID', 'BLOGGER_CLIENT_SECRET']) {
     assert.ok(source.includes(name + ': ${{ secrets.' + name + ' }}'), name + ' must be read from GitHub Secrets');
-    assert.ok(source.includes(name + ': process.env.' + name), name + ' must map to the mandatory Worker binding');
+    assert.ok(source.includes(name + ': ${{ secrets.' + name + ' }}'), name + ' must be supplied only to the explicit secret-staging step');
+    assert.ok(source.includes('scripts/prepare_worker_secrets.mjs'), name + ' must pass through the inventory-aware atomic secret staging contract');
   }
   assert.ok(source.includes('GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}'), 'Gemini can be supplied when configured');
   assert.ok(source.includes('if (process.env.GEMINI_API_KEY?.trim()) secrets.GEMINI_API_KEY'), 'Gemini must only be staged when configured');
