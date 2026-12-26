@@ -100,8 +100,18 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
         await validateVapidKeyPair(publicKey, privateKey, subject);
         secrets.VAPID_PUBLIC_KEY = publicKey;
         secrets.VAPID_PRIVATE_KEY = privateKey;
-      } catch {
-        warnings.push("The existing GitHub VAPID source pair failed P-256 validation; it was not installed and Web Push remains disabled.");
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        const reason = message.includes("mismatched key pair")
+          ? "the public and private keys do not match"
+          : message.includes("Public VAPID key")
+            ? "the public key encoding is unsupported"
+            : message.includes("Private VAPID key")
+              ? "the private key encoding is unsupported"
+              : message.includes("invalid private scalar")
+                ? "the private key is not a valid 32-byte P-256 scalar"
+                : "the normalized pair failed runtime Web Push validation";
+        warnings.push("The existing GitHub VAPID source pair was not installed because " + reason + "; production push bindings remain unchanged.");
       }
     }
   }
