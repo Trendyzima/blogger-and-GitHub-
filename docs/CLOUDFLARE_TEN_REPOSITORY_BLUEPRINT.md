@@ -54,7 +54,7 @@ Do not introduce R2, B2, a Cloudflare media bucket, a Worker media proxy, HLS/tr
 | Worker Cache API | Short-lived public response acceleration | No private data, player tokens, OAuth secrets or media objects |
 | Worker Cron | Bounded D1 job reconciliation, expiry and maintenance | No Cloudflare Queue dependency, unbounded scans or per-minute heavy jobs |
 | Rate Limit bindings | API, federation and Blogger admission controls | Not a substitute for D1 authorization or quotas |
-| GitHub Actions | Main-hosted reusable ten-node event orchestrator; eight read-only repository push callers; pinned Actions Rank event verifier | Repository/control-plane events only; never per-user activity, media bytes, private content or production writes |
+| GitHub Actions | Main-hosted reusable ten-node event orchestrator; nine read-only repository push callers; pinned Actions Rank event verifier | Repository/control-plane events only; never per-user activity, media bytes, private content or production writes |
 | Secrets | Blueski platform's persistent `APP_CRYPTO_SECRET`, member-owned Blogger/Google OAuth grants and provider credentials | Never commit secrets, expose values, or regenerate the stable encryption root as a troubleshooting shortcut |
 
 The deployed Worker name is `blueski-api`. Its production D1 binding is the dedicated, independently initialized `blueski-core` database in the authorized Cloudflare account. Worker Preview uses the separate `blueski-preview` database; preview must never point to production. The Main repository configures exactly these two D1 databases and no R2, KV, Durable Object, Queue or Workflow storage bindings. Do not restore `flixnet-social`, attach an unrelated populated database, or import/transfer legacy rows.
@@ -64,7 +64,7 @@ The deployed Worker name is `blueski-api`. Its production D1 binding is the dedi
 1. **Main — `Trendyzima/blogger-and-GitHub-`:** sole production application, Worker, Pages, D1 schema provisioning/versioned schema management, DNS/deploy authority, identity, permissions, media metadata, Blogger publishing and feed APIs.
 2. **Flutter — `Trendyzima/testagram-flutter-client-`:** mobile client; calls Main APIs and loads verified Blogger media directly. No Cloudflare credentials or direct D1 access.
 3. **API contracts — `Trendyzima/testagram-api`:** OpenAPI, schemas and SDKs describing Main's metadata/reference API. No runtime or database.
-4. **Actions Rank — `Trendyzima/actions-rank`:** GitHub Actions-only cross-repository contract, CI, ranking evaluation and read-only operational checks. No production credentials or private member data.
+4. **Actions Rank — `Trendyzima/actions-rank`:** GitHub Actions-only cross-repository contract, pinned event verifier, CI, ranking evaluation and read-only operational checks. Its existing adapter calls Main's reusable orchestrator on pushes with read-only permissions. No production credentials or private member data.
 5. **Federation — `Trendyzima/federation`:** ActivityPub/WebFinger protocol library and conformance tests. Main Worker owns routes, signing keys, D1 state, consent and delivery.
 6. **CDN compatibility — `Trendyzima/cdn-`:** tests Blogger-origin URL, range, redirect, cache isolation and native-player compatibility. Not a CDN, proxy, storage system or Worker.
 7. **Algorithm — `Trendyzima/the-algorithm`:** research and offline deterministic ranking evaluation. Main owns live ranking; license review required before reuse.
