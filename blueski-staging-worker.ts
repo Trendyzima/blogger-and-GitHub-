@@ -6,7 +6,6 @@ type StagingEnv = Record<string, unknown> & {
   TESTAGRAM_WORKER_SOURCE_FINGERPRINT?: string;
   TESTAGRAM_STAGING_MODE?: string;
   APP_CRYPTO_SECRET?: string;
-  DB?: { prepare(query: string): { first<T>(): Promise<T | null> } };
 };
 
 function stagingRequestAuthorized(request: Request, env: StagingEnv): boolean {
