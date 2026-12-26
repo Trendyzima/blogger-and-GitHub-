@@ -69,28 +69,22 @@ test("staging deployment is manual and treats the existing encryption root as op
   assert.match(workflow, /unset TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY/);
 });
 
-test("staging uses existing D1 and never migrates or mutates production routing", () => {
-  assert.match(workflow, /d1\/database\?name=flixnet-social/);
+test("staging has no database, legacy ciphertext access or production-domain mutation", () => {
+  assert.doesNotMatch(config, /d1_databases|flixnet-social|database_id/i);
+  assert.doesNotMatch(stagingEntry, /\bDB\b|verifyExistingCryptoRoot|encrypted_refresh_token|crypto-compat|flixnet-social-platform-v1/);
+  assert.doesNotMatch(workflow, /d1\/database|CLOUDFLARE_D1_DATABASE_ID|flixnet-social|crypto-compat|workers\/domains|workers\/routes|zones\?name=blueski\.top/);
   assert.match(workflow, /workers\/subdomain/);
   assert.match(workflow, /wrangler deploy --name blueski-api-staging --config wrangler\.blueski\.toml/);
-  assert.doesNotMatch(workflow, /wrangler d1 execute|migrations apply/i);
-  assert.match(workflow, /api\.blueski\.top.*flixnet-api/);
-  assert.match(workflow, /webfinger.*flixnet-api/);
-  assert.match(workflow, /nodeinfo.*flixnet-api/);
-  assert.match(workflow, /BLUESKI_PRODUCTION_ROUTES_FINGERPRINT/);
-  assert.match(workflow, /route table snapshot recorded/);
-  assert.match(workflow, /complete production route inventory is unchanged/);
-  assert.match(workflow, /zero staging Cron schedules/);
-  assert.match(ciWorkflow, /Bundle isolated Blueski staging Worker without deployment/);
-  assert.match(ciWorkflow, /wrangler deploy --dry-run --config wrangler\.blueski\.toml/);
+  assert.match(workflow, /zero D1 bindings/);
   assert.match(workflow, /Authorization: Bearer \$BLUESKI_STAGING_ACCESS_TOKEN/);
   assert.match(workflow, /blueski-api-staging\.\$SUBDOMAIN\.workers\.dev/);
+  assert.match(ciWorkflow, /Bundle isolated Blueski staging Worker without deployment/);
+  assert.match(ciWorkflow, /wrangler deploy --dry-run --config wrangler\.blueski\.toml/);
 });
 
-test("staging verifies immutable identity, crypto health, D1, zero Cron and runtime secrets", () => {
+test("staging verifies immutable identity, health and public capability contract without D1", () => {
   for (const required of [
     "/__testagram/version",
-    "/__testagram/crypto-compat",
     "/health",
     "/api/capabilities",
     "TESTAGRAM_WORKER_SOURCE_FINGERPRINT",
@@ -104,7 +98,3 @@ test("staging verifies immutable identity, crypto health, D1, zero Cron and runt
     "BLOGGER_CLIENT_SECRET",
   ]) assert.ok(workflow.includes(required), "missing staging verification: " + required);
 });
-  assert.match(stagingEntry, /verifyExistingCryptoRoot/);
-  assert.match(stagingEntry, /flixnet-social-platform-v1/);
-  assert.match(stagingEntry, /oauth-token-encryption/);
-  assert.match(stagingEntry, /crypto-compat/);
