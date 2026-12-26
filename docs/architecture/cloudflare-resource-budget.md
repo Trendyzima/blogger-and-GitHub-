@@ -69,6 +69,19 @@ Cloudflare's published limits and prices can change. Do not assume any free tier
 
 If a future high-volume runtime queue becomes necessary, it must be separately costed, hold only compact metadata references, have bounded retention and retry counts, and expose a dead-letter/reconciliation path. It must not contain media bytes.
 
+## Provider quota and background-work bounds
+
+The Main Worker already keeps scheduled provider work bounded rather than turning each feed request into an upstream Blogger call:
+
+- Public Blogger discovery selects at most 12 due blogs per five-minute scheduled run, with at most four blogs per creator, leases and retry backoff. Private blogs are excluded from public indexing.
+- Connected YouTube synchronization selects at most two accounts per run, checks at most three discovery pages, and normally revisits an account no more than hourly. YouTube metadata has a 30-day retention rule.
+- Federated Blogger media imports dispatch at most two jobs per scheduled batch.
+- Web Push processing claims at most 25 jobs, creates deliveries for at most 20 subscriptions per user, and processes at most 60 due deliveries per run.
+- Blogger OAuth tokens and in-flight public-feed refreshes are cached in Worker memory; public response caching is short-lived and does not create a durable media copy.
+- GitHub Actions receives repository/contract events only. It is not called for member views, likes, posts, follows, comments, DMs or notification deliveries.
+
+These limits protect Blogger/Google API quotas, D1 row reads/writes and GitHub Actions minutes. Raise them only after observing actual provider quotas, D1 usage and queue age; do not increase them merely because user traffic rises.
+
 ## Cross-repository Cloudflare inventory
 
 The ten-repository audit found these additional Cloudflare configurations. They are not interchangeable with the Main production data plane:
