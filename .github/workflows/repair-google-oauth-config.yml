@@ -276,7 +276,7 @@ jobs:
             const path = require("node:path");
             const clean = (value) => String(value || "").trim().replace(/^["']|["']$/g, "");
             function decode(value) {
-              const s = clean(value).replace(/\\s+/g, "");
+              const s = clean(value).replace(/\s+/g, "");
               if (/^0x[0-9a-f]+$/i.test(s)) return Buffer.from(s.slice(2), "hex");
               if (/^[0-9a-f]{64}$/i.test(s)) return Buffer.from(s, "hex");
               return Buffer.from(s, "base64url");
