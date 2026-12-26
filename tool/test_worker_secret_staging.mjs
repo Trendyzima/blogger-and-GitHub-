@@ -69,7 +69,8 @@ const workerSettings = {
 const bindingPatch = buildPlatformBloggerBindingPatch(workerSettings);
 assert.equal(bindingPatch.changed, true);
 assert.equal(bindingPatch.removed, 1);
-assert.deepEqual(bindingPatch.bindings.map((binding) => binding.name), ["APP_ORIGIN", "APP_CRYPTO_SECRET"]);\nassert.deepEqual(bindingPatch.bindings[1], { name: "APP_CRYPTO_SECRET", type: "inherit", version_id: "latest" });
+assert.deepEqual(bindingPatch.bindings.map((binding) => binding.name), ["APP_ORIGIN", "APP_CRYPTO_SECRET"]);
+assert.deepEqual(bindingPatch.bindings[1], { name: "APP_CRYPTO_SECRET", type: "inherit", version_id: "latest" });
 const preservedSettings = buildPlatformBloggerBindingPatch({
   success: true, result: { bindings: [{ name: "APP_CRYPTO_SECRET", type: "secret_text" }] },
 });
@@ -88,8 +89,10 @@ const patchResult = await patchStalePlatformBloggerBinding({
 assert.equal(patchResult.changed, true);
 assert.equal(patchRequest.init.method, "PATCH");
 assert.ok(patchRequest.init.body instanceof FormData);
-assert.deepEqual(patchRequest.init.body.getAll("settings[bindings][][name]"), ["APP_ORIGIN", "APP_CRYPTO_SECRET"]);
-assert.deepEqual(patchRequest.init.body.getAll("settings[bindings][][type]"), ["plain_text", "secret_text"]);
+const submittedSettings = JSON.parse(patchRequest.init.body.get("settings"));
+assert.deepEqual(submittedSettings.bindings.map((binding) => binding.name), ["APP_ORIGIN", "APP_CRYPTO_SECRET"]);
+assert.deepEqual(submittedSettings.bindings[1], { name: "APP_CRYPTO_SECRET", type: "inherit", version_id: "latest" });
+assert.equal(patchRequest.init.body.has("settings[bindings][][name]"), false);
 assert.match(patchRequest.url, /workers\/scripts\/blogger-and-github\/settings$/);
 
 console.log("PASS: atomic secret staging, platform Blogger ID normalization, binding-preserving settings PATCH, OAuth pairing and fail-closed optional integrations.");
