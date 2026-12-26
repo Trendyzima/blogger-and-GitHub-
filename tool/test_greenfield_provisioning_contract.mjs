@@ -13,7 +13,7 @@ test("provisioning is restricted to the new Cloudflare account owner", () => {
   assert.ok(provision.includes('/accounts/$ACCOUNT_ID/members'));
   assert.match(provision, /momanyitrendy@gmail\.com/);
   assert.match(provision, /ZONE_ACCOUNT.*ACCOUNT_ID/);
-  assert.match(provision, /blueski\\.top/);
+  assert.ok(provision.includes('blueski.top'));
   assert.match(provision, /ZONE_TYPE.*full/);
   assert.doesNotMatch(provision, /ZONE_STATUS.*active/);
   assert.match(deploy, /momanyitrendy@gmail\.com/);
