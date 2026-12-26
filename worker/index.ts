@@ -1445,23 +1445,33 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   h.append("set-cookie","flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0");
   return new Response(null,{status:204,headers:h});
  }
- if(p==="/api/me"){const me=await current(r,e);if(!me)return json({user:null});
+ if(p==="/api/me"){let accountStage="session_lookup";try{const me=await current(r,e);if(!me)return json({user:null});
+  accountStage="email_identity_write";
   await e.DB.prepare("INSERT OR IGNORE INTO testagram_email_identities(id,user_id,email,is_primary,verified_at,source) SELECT 'eid_'||lower(hex(randomblob(16))),id,email,1,CURRENT_TIMESTAMP,'google_oidc' FROM users WHERE id=? AND email_verified=1").bind(me.id).run();
+  accountStage="media_identity_write";
   await e.DB.prepare("INSERT OR IGNORE INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active')").bind("mid_"+me.id,me.id,"testagram:user:"+me.id).run();
+  accountStage="email_identity_read";
   const emailIdentity=await e.DB.prepare("SELECT email,is_primary,verified_at,source FROM testagram_email_identities WHERE user_id=? AND is_primary=1 LIMIT 1").bind(me.id).first();
+  accountStage="media_identity_read";
   const mediaIdentity=await e.DB.prepare("SELECT id,identity_key,status,created_at FROM testagram_media_identities WHERE user_id=?").bind(me.id).first();
   const platformBlogId=platformBloggerBlogId(e);
+  accountStage="blogger_grant_read";
   const bloggerGrant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
-   if(bloggerGrant)await enforceBloggerIdentityBinding(me.id,e);
+   if(bloggerGrant){accountStage="blogger_identity_binding";await enforceBloggerIdentityBinding(me.id,e)}
+   accountStage="connected_blogs_read";
    const blogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY name,blog_id").bind(me.id,platformBlogId).all();
+  accountStage="blogger_onboarding_read";
   const bloggerOnboarding=await e.DB.prepare("SELECT status,last_error_code,google_email,google_identity_verified_at,updated_at FROM blogger_onboarding WHERE user_id=?").bind(me.id).first<{status:string;last_error_code:string|null;google_email:string|null;google_identity_verified_at:string|null;updated_at:string}>();
   const storedOnboardingStatus=String(bloggerOnboarding?.status||"authorization_required");
   const resolvedOnboardingStatus=(blogs.results||[]).length?"connected":storedOnboardingStatus==="connected"?(bloggerGrant?"blogger_setup_required":"authorization_required"):storedOnboardingStatus;
+  accountStage="permanent_profile_ensure";
   await ensureTestagramProfile(e,me.id);
   const preferredBlogId=String((blogs.results||[])[0]?.blog_id||"");
+  accountStage="member_profile_read";
   const profile=await e.DB.prepare("SELECT p.blogger_profile_url,p.username,p.bio,d.website,d.location,d.cover_url,b.avatar_url AS profile_avatar_url,COALESCE(c.is_private,0) AS is_private,COALESCE(c.pinned_post_key,'') AS pinned_post_key,COALESCE(c.verified_at,'') AS verified_at FROM testagram_member_profiles p LEFT JOIN member_profile_details d ON d.user_id=p.user_id LEFT JOIN member_profile_branding b ON b.user_id=p.user_id LEFT JOIN member_profile_controls c ON c.user_id=p.user_id WHERE p.user_id=?").bind(me.id).first();
-  return json({emailIdentity:emailIdentity||null,mediaIdentity:mediaIdentity||null,bloggerOnboarding:{status:resolvedOnboardingStatus,last_error_code:bloggerOnboarding?.last_error_code||null,googleEmail:bloggerOnboarding?.google_identity_verified_at?bloggerOnboarding.google_email||null:null,updated_at:bloggerOnboarding?.updated_at||null},user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:profile?.profile_avatar_url||me.avatar_url,customAvatarUrl:profile?.profile_avatar_url||"",locale:me.locale,isModerator:isModerator(me,e),profileSource:"Testagram",profileUrl:profile?.blogger_profile_url||null,handle:profile?.username||"member",username:profile?.username||"member",bio:profile?.bio||"",website:profile?.website||"",location:profile?.location||"",coverUrl:profile?.cover_url||"",isPrivate:!!profile?.is_private,pinnedPostKey:profile?.pinned_post_key||"",verifiedAt:profile?.verified_at||"",bloggerId:preferredBlogId||null,bloggerIds:(blogs.results||[]).map((blog:any)=>blog.blog_id)},blogs:blogs.results||[],preferredBlogId})}
- 
+  accountStage="account_response";
+  return json({emailIdentity:emailIdentity||null,mediaIdentity:mediaIdentity||null,bloggerOnboarding:{status:resolvedOnboardingStatus,last_error_code:bloggerOnboarding?.last_error_code||null,googleEmail:bloggerOnboarding?.google_identity_verified_at?bloggerOnboarding.google_email||null:null,updated_at:bloggerOnboarding?.updated_at||null},user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:profile?.profile_avatar_url||me.avatar_url,customAvatarUrl:profile?.profile_avatar_url||"",locale:me.locale,isModerator:isModerator(me,e),profileSource:"Testagram",profileUrl:profile?.blogger_profile_url||null,handle:profile?.username||"member",username:profile?.username||"member",bio:profile?.bio||"",website:profile?.website||"",location:profile?.location||"",coverUrl:profile?.cover_url||"",isPrivate:!!profile?.is_private,pinnedPostKey:profile?.pinned_post_key||"",verifiedAt:profile?.verified_at||"",bloggerId:preferredBlogId||null,bloggerIds:(blogs.results||[]).map((blog:any)=>blog.blog_id)},blogs:blogs.results||[],preferredBlogId})}catch(error){const diagnosticCode=safeDiagnosticCode(error),requestId=r.headers.get("cf-ray")||crypto.randomUUID();console.error("Account session persistence failed",JSON.stringify({requestId,stage:accountStage,diagnosticCode}));return json({error:"Testagram could not safely load the account session. Retry shortly; existing member and Blogger records were not intentionally changed.",diagnosticCode,failureStage:accountStage,requestId,retryable:true},500)}}
+
 if(p==="/api/videos/sync"&&r.method==="POST"){
  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
  if(await rateLimited(r,e,"blogger:video-sync",3,300,me.id))return json({error:"Video discovery is refreshing too quickly. Try again shortly."},429);
