@@ -64,9 +64,17 @@ jobs:
                 echo "No zone was returned for blueski.top; verify token permissions and zone/account ownership."
               fi
               if [[ -n "$ACCOUNT" ]]; then
-                echo "### Production Worker secret inventory (names and types only; values never fetched)"
-                secrets=$(curl -sS --max-time 25 "${auth[@]}" "$API/accounts/$ACCOUNT/workers/scripts/blueski-api/secrets")
-                jq -c '{success,errors,messages,result:[.result[]? | {name,type}]}' <<<"$secrets"
+                echo "### Worker custom-domain mapping"
+                domains=$(curl -sS --max-time 25 "${auth[@]}" "$API/accounts/$ACCOUNT/workers/domains?zone_name=blueski.top")
+                jq -c '{success,errors,messages,result:[.result[]? | select(.hostname=="api.blueski.top" or .hostname=="blueski.top") | {hostname,service,enabled,zone_name,cert_id}]}' <<<"$domains"
+                SERVICE=$(jq -r '.result[]? | select(.hostname=="api.blueski.top" and .enabled==true) | .service' <<<"$domains" | head -n1)
+                if [[ -n "$SERVICE" ]]; then
+                  echo "### Secret inventory for actual API custom-domain Worker: $SERVICE (names and types only)"
+                  secrets=$(curl -sS --max-time 25 "${auth[@]}" "$API/accounts/$ACCOUNT/workers/scripts/$SERVICE/secrets")
+                  jq -c '{success,errors,messages,result:[.result[]? | {name,type}]}' <<<"$secrets"
+                else
+                  echo "No enabled api.blueski.top Worker custom-domain mapping was returned."
+                fi
                 echo "Account selector present; value intentionally not printed."
               fi
             fi
