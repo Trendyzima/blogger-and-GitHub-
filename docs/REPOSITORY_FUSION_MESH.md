@@ -147,3 +147,9 @@ Consumers must validate schema and producer allow-lists, deduplicate by `event_i
 5. **Release evidence:** require the complete compatibility matrix before a coordinated release; keep production deployment separately approved.
 
 The contract registry, Main integration gate, Actions Rank ledger verifier, ten ledger receiver adapters, and all nine non-Main Main-hosted push callers are merged. Main and the completed producer runs pass the ten-node read-only compatibility matrix. The controlled event/receipt/reconciliation test is complete. Production runtime event transport is deliberately not implemented or activated; retention/archival acceptance and a separate security review remain prerequisites. This document distinguishes those states rather than treating CI receipt success as production event-bus acceptance.
+
+## Current production observations
+
+- The existing GitHub Actions APP_CRYPTO_SECRET was restored only because the live API Worker lacked the binding. The post-restore cryptographic health endpoint returned HTTP 200, and an anonymous synthetic-cookie request to /api/me returned HTTP 200 with user=null. No account record or encrypted data was modified.
+- The public feed endpoint /api/public/posts?maxResults=1&startIndex=1 returned HTTP 200 with zero indexed public posts. The UI's "No public posts" message is therefore an empty-feed state, not a failed API request.
+- Cloudflare currently attaches api.blueski.top to Worker service blogger-and-github, while wrangler.toml names blueski-api. This mismatch is recorded; no Worker rename, route transfer or production cutover was performed.
