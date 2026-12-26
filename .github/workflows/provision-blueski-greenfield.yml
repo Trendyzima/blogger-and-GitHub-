@@ -7,6 +7,8 @@ on:
       - .github/workflows/provision-blueski-greenfield.yml
       - worker/schema.sql
       - worker/migrations/20261222_dynamic_legal_documents.sql
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   provision:
-    if: github.ref == 'refs/heads/fix/greenfield-cloudflare-account-d1-20261226'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/fix/greenfield-cloudflare-account-d1-20261226') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/greenfield-cloudflare-account-d1-20261226')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -76,16 +78,23 @@ jobs:
           EXISTING=$(curl -fsS --max-time 30 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=$DB_NAME" "${AUTH[@]}") || { echo "D1 inventory failed; refusing to guess or reuse a database."; exit 1; }
           jq -e '.success == true' <<<"$EXISTING" >/dev/null || { echo "D1 inventory was rejected; no database was created."; jq -c '.errors // .' <<<"$EXISTING"; exit 1; }
           if jq -e --arg name "$DB_NAME" 'any(.result[]?; .name == $name)' <<<"$EXISTING" >/dev/null; then
-            echo "BLOCK: a database named $DB_NAME already exists. Refusing to attach to or alter an unproven database."
-            exit 1
+            DB_ID=$(jq -r --arg name "$DB_NAME" '.result[]? | select(.name == $name) | .uuid' <<<"$EXISTING" | head -n1)
+            [[ "$DB_ID" =~ ^[a-fA-F0-9-]{36}$ ]] || { echo "Existing Blueski D1 database has an invalid ID."; exit 1; }
+            MARKER=$(curl -sS --max-time 30 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID/query" "${AUTH[@]}" --data "$(jq -nc '{sql:"SELECT marker FROM blueski_provisioning_marker WHERE marker=\\u0027blueski-greenfield-v1\\u0027 LIMIT 1"}')") || true
+            jq -e '.success == true and .result[0].results[0].marker == "blueski-greenfield-v1"' <<<"$MARKER" >/dev/null || {
+              echo "BLOCK: blueski-core exists without the Blueski greenfield ownership marker. Refusing to attach to or alter an unproven database."
+              exit 1
+            }
+            echo "Found the previously provisioned Blueski database with its ownership marker; resuming idempotent schema verification."
+          else
+            CREATED=$(curl -fsS --max-time 60 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" "${AUTH[@]}" --data "$(jq -nc --arg name "$DB_NAME" '{name:$name}')") || { echo "Cloudflare D1 database creation failed."; exit 1; }
+            jq -e --arg name "$DB_NAME" '.success == true and .result.name == $name and (.result.uuid | test("^[a-fA-F0-9-]{36}$"))' <<<"$CREATED" >/dev/null || {
+              echo "D1 create response did not identify the requested new database."
+              jq -c '{success,errors,result_name:.result.name}' <<<"$CREATED"
+              exit 1
+            }
+            DB_ID=$(jq -r '.result.uuid' <<<"$CREATED")
           fi
-          CREATED=$(curl -fsS --max-time 60 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" "${AUTH[@]}" --data "$(jq -nc --arg name "$DB_NAME" '{name:$name}')") || { echo "Cloudflare D1 database creation failed."; exit 1; }
-          jq -e --arg name "$DB_NAME" '.success == true and .result.name == $name and (.result.uuid | test("^[a-fA-F0-9-]{36}$"))' <<<"$CREATED" >/dev/null || {
-            echo "D1 create response did not identify the requested new database."
-            jq -c '{success,errors,result_name:.result.name}' <<<"$CREATED"
-            exit 1
-          }
-          DB_ID=$(jq -r '.result.uuid' <<<"$CREATED")
           echo "database_id=$DB_ID" >> "$GITHUB_OUTPUT"
           echo "database_name=$DB_NAME" >> "$GITHUB_OUTPUT"
           echo "Created a new D1 database in the verified account. Database ID: $DB_ID"
@@ -100,12 +109,19 @@ jobs:
           CHECK=$(curl -fsS --max-time 30 -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$D1_DATABASE_ID/query" \
             -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
             --data '{"sql":"SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type IN (\u0027table\u0027,\u0027view\u0027) AND name NOT LIKE \u0027sqlite_%\u0027"}')
-          jq -e '.success == true and .result[0].results[0].table_count == 0' <<<"$CHECK" >/dev/null || {
-            echo "BLOCK: the newly created database is not empty. No schema or user data was changed."
-            jq -c '.errors // .result[0].results[0] // .' <<<"$CHECK"
-            exit 1
-          }
-          echo "PASS: the new database contains zero tables and no existing account schema."
+          TABLE_COUNT=$(jq -r '.result[0].results[0].table_count // -1' <<<"$CHECK")
+          if [[ "$TABLE_COUNT" != "0" ]]; then
+            MARKER=$(curl -sS --max-time 30 -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$D1_DATABASE_ID/query" \\
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \\
+              --data '{"sql":"SELECT marker FROM blueski_provisioning_marker WHERE marker=\u0027blueski-greenfield-v1\u0027 LIMIT 1"}') || true
+            jq -e '.success == true and .result[0].results[0].marker == "blueski-greenfield-v1"' <<<"$MARKER" >/dev/null || {
+              echo "BLOCK: the D1 database is not empty and has no valid Blueski greenfield marker. No schema or account data was changed."
+              exit 1
+            }
+            echo "PASS: existing database carries the dedicated Blueski greenfield ownership marker."
+          else
+            echo "PASS: the new database contains zero tables and no existing account schema."
+          fi
       - name: Initialize the greenfield platform schema
         shell: bash
         env:
@@ -125,6 +141,8 @@ jobs:
           database_id = "$D1_DATABASE_ID"
           migrations_dir = "worker/migrations"
           EOF
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.greenfield.toml --command="CREATE TABLE IF NOT EXISTS blueski_provisioning_marker (marker TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)" --yes
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.greenfield.toml --command="INSERT OR IGNORE INTO blueski_provisioning_marker(marker) VALUES ('blueski-greenfield-v1')" --yes
           npx wrangler d1 execute blueski-core --remote --config ./wrangler.greenfield.toml --file=worker/schema.sql --yes
           npx wrangler d1 execute blueski-core --remote --config ./wrangler.greenfield.toml --file=worker/migrations/20261222_dynamic_legal_documents.sql --yes
           echo "Initialized only the new database from the reviewed schema and public policy seed."
