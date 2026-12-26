@@ -2,7 +2,7 @@ import { ECDH, createECDH, createPrivateKey, createPublicKey, timingSafeEqual } 
 import { writeFileSync } from "node:fs";
 import { validateVapidKeyPair } from "../worker/webpush.ts";
 
-const clean = (value) => String(value || "").trim().replace(/^["']|["']$/g, "");
+const clean = (value) => String(value || "").replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\r/g, "\r").trim().replace(/^["']|["']$/g, "");
 
 function decode(value) {
   const normalized = clean(value).replace(/\s+/g, "");
