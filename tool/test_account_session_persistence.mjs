@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const worker = await readFile(new URL("../worker/index.ts", import.meta.url), "utf8");
+const audit = await readFile(new URL("./audit-account-session-schema.sh", import.meta.url), "utf8");
+const workflow = await readFile(new URL("../.github/workflows/account-session-persistence-audit.yml", import.meta.url), "utf8");
+
+test("account bootstrap reports a privacy-safe failure stage for each persistence boundary", () => {
+  for (const stage of [
+    "session_lookup",
+    "email_identity_write",
+    "media_identity_write",
+    "email_identity_read",
+    "media_identity_read",
+    "blogger_grant_read",
+    "blogger_identity_binding",
+    "connected_blogs_read",
+    "blogger_onboarding_read",
+    "permanent_profile_ensure",
+    "member_profile_read",
+    "account_response",
+  ]) assert.ok(worker.includes('accountStage="' + stage + '"'), "missing stage " + stage);
+  assert.match(worker, /Account session persistence failed/);
+  assert.match(worker, /failureStage:accountStage/);
+  assert.doesNotMatch(worker, /console\.error\("Account session persistence failed",JSON\.stringify\(\{[^}]*userId/);
+});
+
+test("production D1 audit checks schema only and does not select member records", () => {
+  assert.match(audit, /SELECT id_hash,user_id,expires_at,created_at FROM sessions LIMIT 0/);
+  assert.match(audit, /SELECT id,user_id,email,is_primary,verified_at,source FROM testagram_email_identities LIMIT 0/);
+  assert.match(audit, /SELECT user_id,handle,bio FROM testagram_profiles LIMIT 0/);
+  assert.match(audit, /SELECT user_id,username,bio,blogger_profile_url FROM testagram_member_profiles LIMIT 0/);
+  assert.match(audit, /no such table\|no such column\|no such view/);
+  assert.match(audit, /no member rows or Blogger records are read or changed/);
+});
+
+test("schema audit runs on main changes without deploying or mutating production", () => {
+  assert.match(workflow, /branches: \[main\]/);
+  assert.match(workflow, /workflow_dispatch/);
+  assert.match(workflow, /Read-only production D1 account-session schema audit/);
+  assert.doesNotMatch(workflow, /wrangler deploy|d1 execute .*--file|workers\/domains/);
+});
