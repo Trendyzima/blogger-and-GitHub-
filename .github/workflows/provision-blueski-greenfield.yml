@@ -144,8 +144,14 @@ jobs:
           EOF
           npx wrangler d1 execute blueski-core --remote --config ./wrangler.greenfield.toml --command="CREATE TABLE IF NOT EXISTS blueski_provisioning_marker (marker TEXT PRIMARY KEY, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)" --yes
           npx wrangler d1 execute blueski-core --remote --config ./wrangler.greenfield.toml --command="INSERT OR IGNORE INTO blueski_provisioning_marker(marker) VALUES ('blueski-greenfield-v1')" --yes
-          npx wrangler d1 execute blueski-core --remote --config ./wrangler.greenfield.toml --file=worker/schema.sql --yes
-          npx wrangler d1 execute blueski-core --remote --config ./wrangler.greenfield.toml --file=worker/migrations/20261222_dynamic_legal_documents.sql --yes
+          cp wrangler.greenfield.toml wrangler.toml
+          npm run db:init
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261224_bounded_comment_reply_depth.sql
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261222_dynamic_legal_documents.sql
+          npx wrangler d1 execute blueski-core --remote --command="CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_video_feed ON blogger_public_posts(has_video,published_at DESC,post_key)"
+          npx wrangler d1 execute blueski-core --remote --command="CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_source_updated ON blogger_public_posts(source_updated_at DESC,post_key)"
+          npx wrangler d1 execute blueski-core --remote --command="CREATE INDEX IF NOT EXISTS idx_blogger_public_posts_creator_sync ON blogger_public_posts(owner_id,blog_id,last_seen_at)"
+          npx wrangler d1 execute blueski-core --remote --command="CREATE UNIQUE INDEX IF NOT EXISTS idx_media_upload_jobs_provider_marker ON media_upload_jobs(provider_marker) WHERE provider_marker IS NOT NULL"
           echo "Initialized only the new database from the reviewed schema and public policy seed."
       - name: Audit every required fresh D1 schema contract
         shell: bash
