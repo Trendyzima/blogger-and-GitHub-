@@ -64,7 +64,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: 26d908dc6847866c2f74544be9cb34950b9da9f5
+          ref: 48aa4dbe5a8c59fa25ce39772772d6f46e81e4fa
           path: actions-rank
           persist-credentials: false
       - name: Checkout canonical API event schema
@@ -83,7 +83,7 @@ jobs:
           PRODUCER_SOURCE_COMMIT: ${{ inputs.source_commit || github.sha }}
           CONTRACT_VERSION: ${{ inputs.contract_version || '1' }}
           DISPATCH_ACTION: ${{ github.event.action || 'repository.changed' }}
-          VERIFIER_COMMIT: 26d908dc6847866c2f74544be9cb34950b9da9f5
+          VERIFIER_COMMIT: 48aa4dbe5a8c59fa25ce39772772d6f46e81e4fa
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == "repository_dispatch" ]]; then
@@ -167,7 +167,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: 26d908dc6847866c2f74544be9cb34950b9da9f5
+          ref: 48aa4dbe5a8c59fa25ce39772772d6f46e81e4fa
           path: actions-rank
           persist-credentials: false
       - name: Checkout canonical API registry and schema
