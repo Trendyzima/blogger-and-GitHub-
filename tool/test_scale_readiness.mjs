@@ -50,6 +50,9 @@ test("Main owns the bounded, read-only ten-node GitHub webhook orchestrator", ()
   assert.ok(!webhook.includes("repository: Trendyzima/testagram-api\n          ref: main"), "the matrix must not drift to a mutable API registry");
   assert.ok(webhook.includes("cancel-in-progress: ${{ github.event_name == 'workflow_call' || github.event_name == 'push' }}"), "superseded producer push checks should be coalesced");
   assert.ok(webhook.includes("Checked commit: $actual_commit"), "each node's actual checked revision must be recorded");
+  const previewWorkflow = readFileSync(".github/workflows/inspect-cloudflare-preview-build.yml", "utf8");
+  assert.ok(previewWorkflow.includes('      - "worker/**"') && previewWorkflow.includes('      - "src/**"') && previewWorkflow.includes('      - "wrangler.toml"'), "Cloudflare preview verification should run only for deployable source/config changes");
+  assert.ok(!previewWorkflow.includes('      - "docs/**"'), "documentation-only changes must not wait for a Cloudflare preview build");
   assert.ok(!webhook.includes("payload_ref"), "push events must not carry external media references");
   assert.ok(webhook.includes("max-parallel: 2"));
   assert.ok(webhook.includes("timeout-minutes: 8"));
