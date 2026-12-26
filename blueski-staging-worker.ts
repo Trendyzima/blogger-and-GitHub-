@@ -1,5 +1,3 @@
-import mainWorker from "./worker/index.ts";
-
 type StagingEnv = Record<string, unknown> & {
   TESTAGRAM_STAGING_ACCESS_TOKEN?: string;
   TESTAGRAM_BUILD_SHA?: string;
@@ -81,6 +79,7 @@ export default {
       });
     }
 
+    const { default: mainWorker } = await import("./worker/index.ts");
     const response = await mainWorker.fetch(request, env as never, ctx);
     if (path !== "/health") return response;
 
