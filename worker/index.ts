@@ -1057,6 +1057,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   return new Response(null,{status:302,headers:[["location","https://accounts.google.com/o/oauth2/v2/auth?"+q],["set-cookie",cookie]]});
  }
  if(p==="/auth/google/callback"){
+  const mobileCookie=getCookie(r,"flixnet_mobile_oauth")||"";
   const mobileBloggerState=u.searchParams.get("state")||"";
   if(mobileBloggerState.startsWith("testagram_mobile_blogger_v1_")){
    const now=Math.floor(Date.now()/1000);
