@@ -20,11 +20,6 @@ SESSION_TTL_SECONDS = "604800"
 GEMINI_MODEL = "gemini-flash-latest"
 VAPID_SUBJECT = "mailto:admin@blueski.top"
 
-[[d1_databases]]
-binding = "DB"
-database_name = "flixnet-social"
-migrations_dir = "worker/migrations"
-database_id = "REPLACE-WITH-D1-DATABASE-ID"
 
 # STAGING: this Worker has no production hostname or route until a separately verified cutover.
 # APP_CRYPTO_SECRET is the stable HKDF root for sessions and encrypted tokens.
