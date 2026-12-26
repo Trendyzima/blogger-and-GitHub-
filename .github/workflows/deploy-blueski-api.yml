@@ -206,5 +206,6 @@ jobs:
           HAS_PUBLIC=$(jq -r 'any(.[]; .name=="VAPID_PUBLIC_KEY")' <<<"$SECRETS")
           HAS_PRIVATE=$(jq -r 'any(.[]; .name=="VAPID_PRIVATE_KEY")' <<<"$SECRETS")
           [[ "$HAS_PUBLIC" == "$HAS_PRIVATE" ]] || { echo "blueski-api VAPID secret pair is incomplete."; exit 1; }
+          HAS_CRYPTO=$(jq -r 'any(.[]; .name=="APP_CRYPTO_SECRET")' <<<"$SECRETS")
           [[ "$HAS_CRYPTO" == "true" ]] || { echo "The staging-only APP_CRYPTO_SECRET is missing."; exit 1; }
           echo "PASS: zero D1 bindings, zero staging Cron schedules, private staging token and required runtime secrets verified."
