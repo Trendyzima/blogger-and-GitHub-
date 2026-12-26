@@ -247,6 +247,19 @@ jobs:
             sleep 10
           done
           jq -e 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets-final.json" >/dev/null || { echo "The companion workflow did not restore the existing APP_CRYPTO_SECRET within three minutes; no new key was generated."; exit 1; }
+          # Validate the existing VAPID P-256 key pair before publishing either binding.
+          node <<'NODE'
+          const { createECDH, timingSafeEqual } = require("node:crypto");
+          const pub = Buffer.from(process.env.TESTAGRAM_VAPID_PUBLIC_KEY || "", "base64url");
+          const priv = Buffer.from(process.env.TESTAGRAM_VAPID_PRIVATE_KEY || "", "base64url");
+          if (pub.length !== 65 || pub[0] !== 4 || priv.length !== 32) throw new Error("The existing VAPID key material has an invalid P-256 encoding.");
+          const ecdh = createECDH("prime256v1");
+          ecdh.setPrivateKey(priv);
+          const derived = ecdh.getPublicKey(undefined, "uncompressed");
+          if (!timingSafeEqual(pub, derived)) throw new Error("The existing VAPID public/private keys do not form a matching pair; no VAPID binding was changed.");
+          if (!process.env.GEMINI_API_KEY) throw new Error("The existing GEMINI_API_KEY GitHub secret is unavailable.");
+          console.log("PASS: existing Gemini secret is present and VAPID P-256 key pair matches; secret values were not printed.");
+          NODE
           # Install the existing Gemini and Web Push credentials under the binding names the Worker consumes.
           # Never overwrite a secret already present on the production Worker.
           for pair in \
