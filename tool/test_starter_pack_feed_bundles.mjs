@@ -22,6 +22,6 @@ assert.match(ui, /feedIds:selectedFeedIds/);
 assert.match(ui, /Follow people \+ feeds/);
 assert.match(release, /- name: Apply starter-pack feed bundle schema/);
 assert.match(release, /worker\/migrations\/20261214_starter_pack_custom_feeds\.sql/);
-assert.match(release, /- name: Verify starter-pack feed bundle schema\s+run: npx wrangler d1 execute flixnet-social --remote --command="SELECT pack_id,feed_id,position FROM starter_pack_feeds LIMIT 0"/);
+assert.match(release, /- name: Verify starter-pack feed bundle schema\s+run: npx wrangler d1 execute blueski-core --remote --command="SELECT pack_id,feed_id,position FROM starter_pack_feeds LIMIT 0"/);
 assert.match(release, /starter_pack_feeds/);
 console.log("PASS: starter pack feed bundle persistence, visibility, limits, subscription and UI contracts");
