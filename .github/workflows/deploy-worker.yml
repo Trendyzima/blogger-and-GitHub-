@@ -60,7 +60,7 @@ on:
         default: false
         type: boolean
       sync_worker_secrets:
-        description: "Explicitly synchronize Blogger/Gemini/VAPID Worker secrets from repository secrets. Leave false to preserve every existing Cloudflare Worker secret during a code-only release."
+        description: "Explicitly populate missing Blogger/Gemini/VAPID Worker secrets from provider-validated repository secrets; preserve existing Worker secret values. Leave false for a code-only release."
         required: false
         default: false
         type: boolean
