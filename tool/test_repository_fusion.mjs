@@ -861,3 +861,13 @@ test("NodeInfo registration policy matches the live smoke and deployed Worker", 
   assert.match(deploy, /nodeInfoDocumentData\.openRegistrations !== true/);
   assert.doesNotMatch(deploy, /nodeInfoDocumentData\.openRegistrations !== false/);
 });
+
+test("Cloudflare blueprint remains a greenfield build with no legacy data transfer", () => {
+  const blueprint = read("docs/CLOUDFLARE_TEN_REPOSITORY_BLUEPRINT.md");
+  assert.match(blueprint, /Greenfield implementation contract/);
+  assert.match(blueprint, /no legacy migration, data import, cutover or compatibility transition/);
+  assert.match(blueprint, /fresh, dedicated Blueski D1 database/);
+  assert.match(blueprint, /Do not import or transfer legacy rows/);
+  assert.match(blueprint, /supporting greenfield conformance organ/);
+  assert.doesNotMatch(blueprint, /Backend migration source|Release and migration gates|Cut traffic only/);
+});
