@@ -80,12 +80,14 @@ jobs:
             echo "::warning::blueski.top is present in the configured account but remains $ZONE_STATUS; registrar delegation/activation is still blocking production routing."
           fi
           ZONE_INFO=$(curl -fsS --max-time 30 -H "Authorization: Bearer $TOKEN" "$API/zones/$ZONE_ID")
-          echo "Cloudflare-assigned nameservers:"
-          jq -r '.result.name_servers[]?' <<<"$ZONE_INFO" | sort -u
-          echo "Publicly delegated nameservers:"
+          echo "Cloudflare zone delegation metadata:"
+          jq -c '.result | {name,status,name_servers,original_name_servers,original_registrar,account}' <<<"$ZONE_INFO"
+          echo "Public nameserver answer from DNS-over-HTTPS:"
+          curl -fsS --max-time 15 -H "accept: application/dns-json" "https://dns.google/resolve?name=blueski.top&type=NS" | jq -c '{Status,Answer,Authority}'
+          echo "Public API hostname answer from DNS-over-HTTPS:"
+          curl -fsS --max-time 15 -H "accept: application/dns-json" "https://dns.google/resolve?name=api.blueski.top&type=A" | jq -c '{Status,Answer,Authority}'
+          echo "Local resolver nameservers:"
           dig +short NS blueski.top | sed 's/\.$//' | sort -u || true
-          echo "Parent-delegation trace:"
-          dig +trace NS blueski.top +time=3 +tries=1 2>&1 | tail -n 18 || true
           DB_LIST=$(curl -sS --max-time 30 -H "Authorization: Bearer $TOKEN" "$API/accounts/$ACCOUNT/d1/database?name=flixnet-social")
           DB_ID=""
           if jq -e '.success == true' <<<"$DB_LIST" >/dev/null; then
