@@ -61,6 +61,26 @@ export default {
       });
     }
 
+    // Keep the isolated smoke contract local to the wrapper. This endpoint
+    // deliberately exposes capability metadata only; it must not invoke Blogger
+    // APIs, read member records, or depend on production D1 bindings.
+    if (path === "/api/capabilities" && request.method === "GET") {
+      return jsonResponse({
+        service: "testagram-api",
+        capabilities: {
+          nativeTextPublishing: true,
+          nativeMediaPublishing: true,
+          bloggerImagePublishing: true,
+          bloggerVideoPublishing: true,
+          bloggerVideoDirectUpload: false,
+          bloggerVideoEditorHandoff: true,
+          combinedTextAndMediaPublishing: true,
+          bloggerAccountSelection: true,
+          mediaStorage: "creator-owned-blogger",
+        },
+      });
+    }
+
     const response = await mainWorker.fetch(request, env as never, ctx);
     if (path !== "/health") return response;
 
