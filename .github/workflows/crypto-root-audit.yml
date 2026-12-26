@@ -156,16 +156,7 @@ jobs:
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n- Live `/health` HTTP status: " + status + "\n- Live crypto health: " + detail + "\n");
           if (status !== 200 || body.ok !== true) process.exit(1);
           NODE
-          session_status="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/session-probe-after.json" -w "%{http_code}" -H 'Cookie: flixnet_session=crypto-audit-probe.invalid' https://api.blueski.top/api/me)"
-          SESSION_HTTP_STATUS="$session_status" node --input-type=module <<'NODE'
-          import { readFileSync, appendFileSync } from "node:fs";
-          const status = Number(process.env.SESSION_HTTP_STATUS || "0");
-          const body = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/session-probe-after.json", "utf8"));
-          const valid = status === 200 && body.user === null;
-          console.log("Post-restore anonymous /api/me HMAC probe HTTP status=" + status + " result=" + (valid ? "passed" : "failed"));
-          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Post-restore anonymous /api/me HMAC probe: HTTP " + status + " (" + (valid ? "passed; no account data returned" : "failed") + ")\n");
-          if (!valid) process.exit(1);
-          NODE
+
           session_status="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/session-probe.json" -w "%{http_code}" -H 'Cookie: flixnet_session=crypto-audit-probe.invalid' https://api.blueski.top/api/me)"
           SESSION_HTTP_STATUS="$session_status" node --input-type=module <<'NODE'
           import { readFileSync, appendFileSync } from "node:fs";
@@ -253,4 +244,14 @@ jobs:
             "- No domain route, account record, encrypted database value or Worker code was changed by this job."
           ].join("\n") + "\n");
           if (status !== 200 || body.ok !== true) process.exit(1);
+          NODE
+          session_status="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/session-probe-after.json" -w "%{http_code}" -H 'Cookie: flixnet_session=crypto-audit-probe.invalid' https://api.blueski.top/api/me)"
+          SESSION_HTTP_STATUS="$session_status" node --input-type=module <<'NODE'
+          import { readFileSync, appendFileSync } from "node:fs";
+          const status = Number(process.env.SESSION_HTTP_STATUS || "0");
+          const body = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/session-probe-after.json", "utf8"));
+          const valid = status === 200 && body.user === null;
+          console.log("Post-restore anonymous /api/me HMAC probe HTTP status=" + status + " result=" + (valid ? "passed" : "failed"));
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Post-restore anonymous /api/me HMAC probe: HTTP " + status + " (" + (valid ? "passed; no account data returned" : "failed") + ")\n");
+          if (!valid) process.exit(1);
           NODE
