@@ -81,6 +81,7 @@ test("Worker crypto requires the dedicated root but Wrangler deployment does not
   assert.match(audit, /Live Worker immutable identity HTTP status=/);
   assert.match(audit, /currentMainMatch/);
   assert.match(audit, /Post-restore anonymous \/api\/me HMAC probe/);
+  assert.match(audit, /Post-restore live Worker immutable identity HTTP status=/);
   assert.match(audit, /api\/public\/posts\?maxResults=1/);
   assert.match(audit, /Public feed index HTTP status=/);
   assert.match(audit, /Live \/health HTTP status=/);
