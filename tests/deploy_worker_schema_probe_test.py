@@ -224,5 +224,11 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertEqual(missing, [], f"Deployment probes tables absent from worker/schema.sql and ordered release migrations: {missing}")
 
 
+
+    def test_worker_release_uses_the_current_ten_repository_api_contract_pin(self):
+        worker_workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
+        self.assertIn("ref: a032aee3620a5ea77ec9d98115016b5d17433f97", worker_workflow)
+        self.assertNotIn("ref: 31e7ab5049fd4067aee2532a0243c65bfee8c5a5", worker_workflow)
+
 if __name__ == "__main__":
     unittest.main()
