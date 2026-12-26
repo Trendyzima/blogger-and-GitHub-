@@ -31,6 +31,8 @@ test("Cloudflare Worker preview checks follow the current PR branch and deployab
 test("Main ten-node orchestrator pins current immutable Actions Rank and API revisions", () => {
   assert.ok(eventOrchestrator.includes("ref: f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f"));
   assert.ok(eventOrchestrator.includes("ref: 6a7c8624e4c7f7da3f24b29dfb2c915ab4fa7ddc"));
+  assert.ok(eventOrchestrator.includes("inputs.source_commit"));
+  assert.ok(eventOrchestrator.includes("cancel-in-progress: false"));
   assert.ok(!eventOrchestrator.includes("26d908dc6847866c2f74544be9cb34950b9da9f5"));
   assert.ok(!eventOrchestrator.includes("c271b06df4b2903973ffde45ea03c43fc22b5f89"));
   assert.ok(fusionAdapter.includes("reusable-fusion-check.yml@f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f"));
