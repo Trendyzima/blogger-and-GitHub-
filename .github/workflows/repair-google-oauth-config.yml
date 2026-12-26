@@ -174,6 +174,9 @@ jobs:
           PLATFORM_BLOG_ID_PRESENT=false
           [[ "$HAS_PLATFORM_BLOG_ID_SECRET" == "true" || "$PLATFORM_BLOG_ID_VALID" == "true" ]] && PLATFORM_BLOG_ID_PRESENT=true
           PUBLIC_FEED_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/public-feed-preflight.json" -w '%{http_code}' 'https://api.blueski.top/api/public/feed?maxResults=1')"
+          PUBLIC_FEED_ID_MATCHES_GITHUB=false
+          if [[ "$PUBLIC_FEED_STATUS" == "200" && "$GITHUB_PLATFORM_BLOG_ID_VALID" == "true" ]] && jq -e --arg blog_id "$GITHUB_PLATFORM_BLOG_ID_NORMALIZED" '(.feed.id["$t"] // "") | contains("blog-" + $blog_id)' "$RUNNER_TEMP/public-feed-preflight.json" >/dev/null; then PUBLIC_FEED_ID_MATCHES_GITHUB=true; fi
+          WORKER_BINDING_INVENTORY="$(jq -c '[.result.bindings[]? | {name,type}] | sort_by(.name)' <<<"$SETTINGS")"
           VAPID_PAIR_PARTIAL=false
           [[ "$HAS_VAPID_PUBLIC" == "$HAS_VAPID_PRIVATE" ]] || VAPID_PAIR_PARTIAL=true
           EXPECTED_PUSH_CONFIGURED=false
@@ -194,6 +197,8 @@ jobs:
           echo "LIVE_EFFECTIVE_BLOGGER_FEED_ID_MATCHES_SOURCE=$BLOGGER_SOURCE_ID_MATCHES"
           echo "GITHUB_PLATFORM_BLOGGER_BLOG_ID_FORMAT_VALID=$GITHUB_PLATFORM_BLOG_ID_VALID"
           echo "LIVE_PLATFORM_PUBLIC_FEED_HTTP=$PUBLIC_FEED_STATUS"
+          echo "LIVE_PLATFORM_PUBLIC_FEED_ID_MATCHES_GITHUB=$PUBLIC_FEED_ID_MATCHES_GITHUB"
+          echo "LIVE_WORKER_BINDING_INVENTORY=$WORKER_BINDING_INVENTORY"
           echo "LIVE_GOOGLE_REDIRECT_URI_VALID=$REDIRECT_VALID"
           echo "LIVE_APP_ORIGIN_VALID=$ORIGIN_VALID"
           echo "LIVE_SECRET_GEMINI_API_KEY_PRESENT=$HAS_GEMINI"
@@ -244,6 +249,8 @@ jobs:
             echo "- Effective Blogger upstream feed identity matches configured ID: $BLOGGER_SOURCE_ID_MATCHES"
             echo "- GitHub platform Blogger blog ID format valid: $GITHUB_PLATFORM_BLOG_ID_VALID"
             echo "- Platform public Blogger feed endpoint HTTP status: $PUBLIC_FEED_STATUS"
+            echo "- Production public feed identity matches GitHub platform ID: $PUBLIC_FEED_ID_MATCHES_GITHUB"
+            echo "- Live Worker binding names/types: $WORKER_BINDING_INVENTORY"
             echo "- Live GOOGLE_REDIRECT_URI is exact production callback: $REDIRECT_VALID"
             echo "- Live APP_ORIGIN is exact production origin: $ORIGIN_VALID"
             echo "- Live GEMINI_API_KEY Worker binding present: $HAS_GEMINI"
