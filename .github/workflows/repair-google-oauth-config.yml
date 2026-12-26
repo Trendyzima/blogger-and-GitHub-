@@ -256,12 +256,14 @@ jobs:
           HAS_VAPID_PRIVATE="$(jq -r 'any(.[]; .name=="VAPID_PRIVATE_KEY")' "$RUNNER_TEMP/worker-secrets-before.json")"
           if [[ "$HAS_GEMINI" != "true" && -n "${GEMINI_API_KEY:-}" ]]; then
             GEMINI_STATUS="$(curl -sS --max-time 20 -H "x-goog-api-key: $GEMINI_API_KEY" -o "$RUNNER_TEMP/gemini-models.json" -w '%{http_code}' https://generativelanguage.googleapis.com/v1beta/models)"
-            [[ "$GEMINI_STATUS" == "200" ]] && jq -e '.models | type == "array"' "$RUNNER_TEMP/gemini-models.json" >/dev/null || {
-              echo "The existing GEMINI_API_KEY did not pass Google's read-only Models API preflight; no Worker secrets were changed."
+            if [[ "$GEMINI_STATUS" == "200" ]] && jq -e '.models | type == "array"' "$RUNNER_TEMP/gemini-models.json" >/dev/null; then
+              echo "PASS: existing Gemini API key accepted by Google's read-only Models API."
+            else
+              echo "::warning::The existing GEMINI_API_KEY failed Google's read-only Models API preflight; skipping only Gemini synchronization."
+              echo "- Warning: Gemini source key failed the read-only provider preflight; no Gemini Worker binding was changed." >> "$GITHUB_STEP_SUMMARY"
               jq -c '.error.status // .error.code // empty' "$RUNNER_TEMP/gemini-models.json" 2>/dev/null || true
-              exit 1
-            }
-            echo "PASS: existing Gemini API key accepted by Google's read-only Models API."
+              unset GEMINI_API_KEY
+            fi
           fi
           WORKER_SECRET_INVENTORY_JSON="$(jq -c '[.[].name]' "$RUNNER_TEMP/worker-secrets-before.json")"
           WORKER_SECRET_OUTPUT="$RUNNER_TEMP/worker-secrets-to-sync.json"
