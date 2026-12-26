@@ -1,0 +1,119 @@
+name: Repair production Google OAuth Worker configuration
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/repair-google-oauth-config.yml"
+      - "worker/index.ts"
+      - "wrangler.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blueski-google-oauth-secret-repair
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install the repository-pinned Wrangler CLI
+        run: npm ci --no-audit --no-fund
+      - name: Validate existing Google OAuth repository credentials
+        env:
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          CLIENT_ID="$(printf '%s' "${BLOGGER_CLIENT_ID:-}" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+          CLIENT_SECRET="$(printf '%s' "${BLOGGER_CLIENT_SECRET:-}" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+          [[ "$CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "The existing GitHub BLOGGER_CLIENT_ID is missing or malformed; refusing to invent or replace OAuth credentials."; exit 1; }
+          test -n "$CLIENT_SECRET" || { echo "The existing GitHub BLOGGER_CLIENT_SECRET is unavailable; refusing to invent or replace OAuth credentials."; exit 1; }
+          # A deliberately invalid code must be rejected as invalid_grant. invalid_client
+          # means the stored client ID/secret pair itself is not accepted by Google.
+          PROBE="$(curl -sS --max-time 20 -X POST "https://oauth2.googleapis.com/token" \
+            -H "Content-Type: application/x-www-form-urlencoded" \
+            --data-urlencode "client_id=$CLIENT_ID" \
+            --data-urlencode "client_secret=$CLIENT_SECRET" \
+            --data-urlencode "code=blueski-oauth-preflight-invalid-code" \
+            --data-urlencode "redirect_uri=https://api.blueski.top/auth/google/callback" \
+            --data-urlencode "grant_type=authorization_code")"
+          ERROR="$(printf '%s' "$PROBE" | jq -r '.error // empty')"
+          unset PROBE CLIENT_SECRET
+          [[ "$ERROR" == "invalid_grant" ]] || { echo "Google did not accept the existing OAuth client pair (expected invalid_grant, received ${ERROR:-no_error_field}); no production secret was changed."; exit 1; }
+          echo "Google accepted the existing OAuth client pair; the intentionally invalid authorization code was rejected."
+          echo "client_id=$CLIENT_ID" >> "$GITHUB_OUTPUT"
+      - name: Resolve the verified Worker serving api.blueski.top and repair only missing OAuth secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Cloudflare API token unavailable; no changes made."; exit 1; }
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Cloudflare account ID missing or malformed; no changes made."; exit 1; }
+          API="https://api.cloudflare.com/client/v4"
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          ZONES="$(curl -fsS --max-time 25 "$API/zones?name=blueski.top" "${AUTH[@]}")"
+          ZONE_ID="$(jq -r '.result[]? | select(.name=="blueski.top") | .id' <<<"$ZONES" | head -n1)"
+          ZONE_ACCOUNT="$(jq -r '.result[]? | select(.name=="blueski.top") | .account.id' <<<"$ZONES" | head -n1)"
+          [[ "$ZONE_ID" =~ ^[a-fA-F0-9]{32}$ && "$ZONE_ACCOUNT" == "$CLOUDFLARE_ACCOUNT_ID" ]] || { echo "The configured Cloudflare account does not own blueski.top; no changes made."; exit 1; }
+          DOMAINS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains" "${AUTH[@]}")"
+          SERVICE="$(jq -r '.result[]? | select(.hostname=="api.blueski.top") | .service' <<<"$DOMAINS" | head -n1)"
+          [[ -n "$SERVICE" && "$SERVICE" != "null" ]] || { echo "Could not resolve the live API Worker service from api.blueski.top; no changes made."; exit 1; }
+          SCRIPTS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts" "${AUTH[@]}")"
+          jq -e --arg service "$SERVICE" 'any(.result[]?; .id==$service)' <<<"$SCRIPTS" >/dev/null || { echo "The API custom-domain service is not present in the verified account; no changes made."; exit 1; }
+          npx wrangler secret list --name "$SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-before.json"
+          HAS_ID="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_ID")' "$RUNNER_TEMP/worker-secrets-before.json")"
+          HAS_SECRET="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_SECRET")' "$RUNNER_TEMP/worker-secrets-before.json")"
+          if [[ "$HAS_ID" == "true" && "$HAS_SECRET" == "true" ]]; then
+            echo "Both Google OAuth secrets already exist on the live API Worker. Preserving them; no overwrite or credential rotation performed."
+          else
+            if [[ "$HAS_ID" != "true" ]]; then
+              VALUE="$(printf '%s' "$BLOGGER_CLIENT_ID" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+              printf '%s' "$VALUE" | npx wrangler secret put BLOGGER_CLIENT_ID --name "$SERVICE" --config wrangler.toml
+              unset VALUE
+              echo "Restored the existing BLOGGER_CLIENT_ID to the live API Worker because it was absent."
+            fi
+            if [[ "$HAS_SECRET" != "true" ]]; then
+              VALUE="$(printf '%s' "$BLOGGER_CLIENT_SECRET" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+              printf '%s' "$VALUE" | npx wrangler secret put BLOGGER_CLIENT_SECRET --name "$SERVICE" --config wrangler.toml
+              unset VALUE
+              echo "Restored the existing BLOGGER_CLIENT_SECRET to the live API Worker because it was absent."
+            fi
+          fi
+          npx wrangler secret list --name "$SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-after.json"
+          jq -e 'any(.[]; .name=="BLOGGER_CLIENT_ID") and any(.[]; .name=="BLOGGER_CLIENT_SECRET")' "$RUNNER_TEMP/worker-secrets-after.json" >/dev/null || { echo "The required Google OAuth secret names remain incomplete on the live Worker."; exit 1; }
+          echo "## Google OAuth Worker configuration repair" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Production hostname: api.blueski.top" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Resolved live Worker service: $SERVICE" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Google OAuth client ID and secret names: both present" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Existing credentials: preserved; only missing names were restored from existing GitHub repository secrets" >> "$GITHUB_STEP_SUMMARY"
+          echo "- No account records, Blogger connections, D1 data, routes, Worker code or cryptographic root were changed" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify live Google sign-in configuration preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/google-start.json" -w '%{http_code}' https://api.blueski.top/auth/google/start)"
+          [[ "$STATUS" == "302" ]] || {
+            echo "Google sign-in preflight did not redirect to Google (HTTP $STATUS)."
+            jq -c '{diagnosticCode, failureStage, error}' "$RUNNER_TEMP/google-start.json" 2>/dev/null || true
+            exit 1
+          }
+          echo "The live /auth/google/start endpoint passed its configuration preflight and issued the Google authorization redirect."
+          echo "- Live /auth/google/start: HTTP 302; Google authorization redirect issued." >> "$GITHUB_STEP_SUMMARY"
