@@ -47,7 +47,8 @@ test("new database verification proves no member or credential records were impo
 
 test("production runtime and schema audit target only the dedicated Blueski database", () => {
   assert.match(wrangler, /database_name = "blueski-core"/);
-  assert.match(wrangler, /database_id = "REPLACE-WITH-D1-DATABASE-ID"/);
+  assert.match(wrangler, /database_id = "[a-f0-9-]{36}"/);
+  assert.doesNotMatch(wrangler, /REPLACE-WITH-D1-DATABASE-ID/);
   assert.doesNotMatch(wrangler, /flixnet-social/);
   assert.match(deploy, /database_name.*blueski-core/);
   assert.match(deploy, /select\(\.name=="blueski-core"\)/);
