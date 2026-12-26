@@ -85,7 +85,7 @@ jobs:
           if jq -e --arg name "$DB_NAME" 'any(.result[]?; .name == $name)' <<<"$EXISTING" >/dev/null; then
             DB_ID=$(jq -r --arg name "$DB_NAME" '.result[]? | select(.name == $name) | .uuid' <<<"$EXISTING" | head -n1)
             [[ "$DB_ID" =~ ^[a-fA-F0-9-]{36}$ ]] || { echo "Existing Blueski D1 database has an invalid ID."; exit 1; }
-            STATE=$(curl -fsS --max-time 30 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID/query" "${AUTH[@]}" --data '{"sql":"SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type IN (\u0027table\u0027,\u0027view\u0027) AND name NOT LIKE \u0027sqlite_%\u0027"}') || {
+            STATE=$(curl -fsS --max-time 30 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID/query" "${AUTH[@]}" --data '{"sql":"SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type IN (\u0027table\u0027,\u0027view\u0027) AND name NOT LIKE \u0027sqlite_%\u0027 AND name != \u0027_cf_KV\u0027"}') || {
               echo "Could not safely inspect the existing Blueski database; refusing to modify it."
               exit 1
             }
@@ -104,7 +104,7 @@ jobs:
                 echo "BLOCK: blueski-core is non-empty but its dedicated greenfield ownership marker cannot be proven."
                 echo "Marker query HTTP status: $MARKER_HTTP"
                 jq -c '{success,errors,messages}' <<<"$MARKER" || true
-                INVENTORY=$(curl -sS --max-time 30 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID/query" "${AUTH[@]}" --data '{"sql":"SELECT name, type FROM sqlite_master WHERE type IN (\u0027table\u0027,\u0027view\u0027) AND name NOT LIKE \u0027sqlite_%\u0027 ORDER BY type, name"}') || {
+                INVENTORY=$(curl -sS --max-time 30 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID/query" "${AUTH[@]}" --data '{"sql":"SELECT name, type FROM sqlite_master WHERE type IN (\u0027table\u0027,\u0027view\u0027) AND name NOT LIKE \u0027sqlite_%\u0027 AND name != \u0027_cf_KV\u0027 ORDER BY type, name"}') || {
                   echo "Could not retrieve read-only SQLite object inventory; database remains untouched."
                   exit 1
                 }
