@@ -303,9 +303,11 @@ jobs:
           CLOUDFLARE_API_TOKEN=$(printf '%s' "$CLOUDFLARE_API_TOKEN" | tr -d '\r\n' | sed -E 's/^[[:space:]]*(Authorization:[[:space:]]*)?Bearer[[:space:]]+//I; s/[[:space:]]+$//')
           echo "::add-mask::$CLOUDFLARE_API_TOKEN"
           echo "CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN" >> "$GITHUB_ENV"
-          CLOUDFLARE_USER=$(curl -fsS --max-time 30 "https://api.cloudflare.com/client/v4/user" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN") || { echo "Cannot verify Cloudflare token owner; refusing release."; exit 1; }
-          jq -e '.success == true and ((.result.email // "") | ascii_downcase) == "momanyitrendy@gmail.com"' <<<"$CLOUDFLARE_USER" >/dev/null || { echo "BLOCK: Cloudflare token is not verified as owned by momanyitrendy@gmail.com; the previous account is not authorized."; exit 1; }
-          echo "PASS: Cloudflare API token owner verified as momanyitrendy@gmail.com."
+          CLOUDFLARE_ACCOUNT_ID_FOR_MEMBERS=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID_SECRET" | tr -d '\\r\\n' | xargs)
+          [[ "$CLOUDFLARE_ACCOUNT_ID_FOR_MEMBERS" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID secret is missing or malformed."; exit 1; }
+          CLOUDFLARE_ACCOUNT_MEMBERS=$(curl -fsS --max-time 30 "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID_FOR_MEMBERS/members" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN") || { echo "Cannot verify authorized Cloudflare account membership; refusing release."; exit 1; }
+          jq -e 'any(.result[]?; ((.user.email // "") | ascii_downcase) == "momanyitrendy@gmail.com" and .status == "accepted")' <<<"$CLOUDFLARE_ACCOUNT_MEMBERS" >/dev/null || { echo "BLOCK: momanyitrendy@gmail.com is not confirmed as an accepted member of the Cloudflare account identified by CLOUDFLARE_ACCOUNT_ID."; exit 1; }
+          echo "PASS: momanyitrendy@gmail.com is an accepted member of the authorized Cloudflare account."
           BLOGGER_CLIENT_ID=$(printf '%s' "$BLOGGER_CLIENT_ID" | tr -d '\r\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
           [[ "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "BLOGGER_CLIENT_ID is missing or malformed after whitespace normalization"; exit 1; }
           test -n "$BLOGGER_CLIENT_SECRET" || { echo "BLOGGER_CLIENT_SECRET is missing"; exit 1; }
