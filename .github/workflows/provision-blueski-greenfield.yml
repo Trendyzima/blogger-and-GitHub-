@@ -174,10 +174,3 @@ jobs:
           echo "PASS: schema exists; users=0, sessions=0, OAuth credentials=0, and all three policy documents are seeded."
           echo "D1_DATABASE_ID=$D1_DATABASE_ID" >> "$GITHUB_STEP_SUMMARY"
           echo "The previous Cloudflare account and all previously registered accounts were untouched." >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the non-secret database binding artifact
-        uses: actions/upload-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        with:
-          name: blueski-greenfield-d1-binding
-          path: wrangler.greenfield.toml
-          if-no-files-found: error
-          retention-days: 7
