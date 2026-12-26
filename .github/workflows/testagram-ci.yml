@@ -550,7 +550,7 @@ jobs:
           trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
           READY=0
           for attempt in $(seq 1 40); do
-            STATUS="$(curl --silent --show-error --output /tmp/testagram-home.html --write-out "%{http_code}" http://127.0.0.1:4173/ || true)"
+            STATUS="$(curl --silent --output /tmp/testagram-home.html --write-out "%{http_code}" http://127.0.0.1:4173/ || true)"
             if [[ "$STATUS" == "200" ]]; then READY=1; break; fi
             if ! kill -0 "$PREVIEW_PID" 2>/dev/null; then
               echo "Vite preview exited before becoming ready."
@@ -564,7 +564,9 @@ jobs:
           grep -q 'name="viewport"' /tmp/testagram-home.html
           SCRIPT_SRC="$(grep -oE '<script[^>]+src="[^"]+"' /tmp/testagram-home.html | sed -E 's/.*src="([^"]+)".*/\1/' | head -n1)"
           [[ -n "$SCRIPT_SRC" ]] || { echo "Built SPA entry script was not found."; exit 1; }
-          curl --silent --show-error --fail "http://127.0.0.1:4173$SCRIPT_SRC" -o /tmp/testagram-entry.js
+          SCRIPT_SRC="${SCRIPT_SRC#./}"
+          SCRIPT_SRC="${SCRIPT_SRC#/}"
+          curl --silent --show-error --fail "http://127.0.0.1:4173/$SCRIPT_SRC" -o /tmp/testagram-entry.js
           test -s /tmp/testagram-entry.js
           for asset in /manifest.webmanifest /testagram-icon.svg /sw.js; do
             curl --silent --show-error --fail "http://127.0.0.1:4173$asset" -o /dev/null
