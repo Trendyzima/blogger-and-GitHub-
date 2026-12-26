@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow,deployWorkflow] = await Promise.all([
+const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow,deployWorkflow,previewWorkflow,eventOrchestrator,fusionAdapter] = await Promise.all([
   readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../wrangler.toml", import.meta.url), "utf8"),
@@ -11,11 +11,29 @@ const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow,depl
   readFile(new URL("../.github/workflows/verify-blueski-event-orchestrator.yml", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/testagram-ci.yml", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8"),
+  readFile(new URL("../.github/workflows/inspect-cloudflare-preview-build.yml", import.meta.url), "utf8"),
+  readFile(new URL("../.github/workflows/blueski-event-orchestrator.yml", import.meta.url), "utf8"),
+  readFile(new URL("../.github/workflows/fusion-mesh-adapter.yml", import.meta.url), "utf8"),
 ]);
 
 test("Main CI uses HTTP-only smoke checks and never invokes browser automation", () => {
   assert.ok(ciWorkflow.includes("HTTP-only smoke checks"));
   assert.ok(!ciWorkflow.includes("Playwright") && !ciWorkflow.includes("Chromium"));
+});
+
+test("Cloudflare Worker preview checks follow the current PR branch and deployable paths", () => {
+  assert.ok(previewWorkflow.includes("github.event.pull_request.head.ref || github.ref_name"));
+  assert.ok(previewWorkflow.includes('      - "worker/**"'));
+  assert.ok(previewWorkflow.includes('      - "wrangler.toml"'));
+  assert.ok(!previewWorkflow.includes('      - "docs/**"'));
+});
+
+test("Main ten-node orchestrator pins current immutable Actions Rank and API revisions", () => {
+  assert.ok(eventOrchestrator.includes("ref: f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f"));
+  assert.ok(eventOrchestrator.includes("ref: 6a7c8624e4c7f7da3f24b29dfb2c915ab4fa7ddc"));
+  assert.ok(!eventOrchestrator.includes("26d908dc6847866c2f74544be9cb34950b9da9f5"));
+  assert.ok(!eventOrchestrator.includes("c271b06df4b2903973ffde45ea03c43fc22b5f89"));
+  assert.ok(fusionAdapter.includes("reusable-fusion-check.yml@2dc808f30b15a59946f9df9b1e7410e56afd1ced"));
 });
 
 test("production Worker cutover is separately approved and uses fail-closed optional secret staging", () => {
@@ -66,8 +84,8 @@ test("Main owns the bounded, read-only ten-node GitHub webhook orchestrator", ()
   assert.ok(webhook.includes("Producer commit mismatch"));
   assert.ok(webhook.includes("push producer mismatch"));
   assert.ok(webhook.includes("repository.replace('/', ':')"), "correlation IDs must satisfy the canonical schema character allowlist");
-  assert.ok(webhook.includes("ref: 26d908dc6847866c2f74544be9cb34950b9da9f5"), "the mesh must use the immutable verifier with payload-size and media-reference validation");
-  assert.equal((webhook.match(/repository: Trendyzima\/testagram-api\n\s+ref: c271b06df4b2903973ffde45ea03c43fc22b5f89/g) || []).length, 2, "validation and matrix jobs must use the same immutable API registry revision");
+  assert.ok(webhook.includes("ref: f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f"), "the mesh must use the immutable verifier with payload-size and media-reference validation");
+  assert.equal((webhook.match(/repository: Trendyzima\/testagram-api\n\s+ref: 6a7c8624e4c7f7da3f24b29dfb2c915ab4fa7ddc/g) || []).length, 2, "validation and matrix jobs must use the same immutable API registry revision");
   assert.ok(!webhook.includes("repository: Trendyzima/testagram-api\n          ref: main"), "the matrix must not drift to a mutable API registry");
   assert.ok(webhook.includes("cancel-in-progress: ${{ github.event_name == 'workflow_call' || github.event_name == 'push' }}"), "superseded producer push checks should be coalesced");
   assert.ok(webhook.includes("Checked commit: $actual_commit"), "each node's actual checked revision must be recorded");

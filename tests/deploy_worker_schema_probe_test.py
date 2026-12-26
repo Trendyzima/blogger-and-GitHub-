@@ -227,7 +227,7 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
 
     def test_worker_release_uses_the_current_ten_repository_api_contract_pin(self):
         worker_workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
-        self.assertIn("ref: c271b06df4b2903973ffde45ea03c43fc22b5f89", worker_workflow)
+        self.assertIn("ref: 6a7c8624e4c7f7da3f24b29dfb2c915ab4fa7ddc", worker_workflow)
         self.assertNotIn("ref: 31e7ab5049fd4067aee2532a0243c65bfee8c5a5", worker_workflow)
 
 if __name__ == "__main__":
