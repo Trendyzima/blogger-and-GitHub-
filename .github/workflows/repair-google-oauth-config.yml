@@ -53,7 +53,12 @@ jobs:
           WORKER_SECRET_WARNINGS_OUTPUT="$RUNNER_TEMP/preflight-worker-secret-warnings.txt"
           export WORKER_SECRET_INVENTORY_JSON WORKER_SECRET_OUTPUT WORKER_SECRET_WARNINGS_OUTPUT
           node --experimental-strip-types scripts/prepare_worker_secrets.mjs
-          if [[ -n "${BLOGGER_BLOG_ID:-}" ]]; then jq -e 'has("BLOGGER_BLOG_ID")' "$WORKER_SECRET_OUTPUT" >/dev/null || { echo "Existing platform Blogger ID failed format validation."; exit 1; }; fi
+          if [[ -n "${BLOGGER_BLOG_ID:-}" ]]; then
+            BLOGGER_BLOG_ID_NORMALIZED="$(node --input-type=module -e 'import { normalizePlatformBloggerBlogId } from "./scripts/prepare_worker_secrets.mjs"; process.stdout.write(normalizePlatformBloggerBlogId(process.env.BLOGGER_BLOG_ID));')"
+            echo "PASS: platform Blogger ID source is a valid normalized Blogger ID."
+          else
+            echo "::warning::Platform BLOGGER_BLOG_ID source is unavailable."
+          fi
           GEMINI_SOURCE_VALID=false
           if [[ -n "${GEMINI_API_KEY:-}" ]]; then
             STATUS="$(curl -sS --max-time 20 -H "x-goog-api-key: $GEMINI_API_KEY" -o "$RUNNER_TEMP/gemini-models-preflight.json" -w '%{http_code}' https://generativelanguage.googleapis.com/v1beta/models)"
@@ -132,10 +137,16 @@ jobs:
           VAPID_SUBJECT_VALID=false; [[ "$VAPID_SUBJECT" == "mailto:admin@blueski.top" ]] && VAPID_SUBJECT_VALID=true
           HAS_PLATFORM_BLOG_ID_VAR="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS")"
           GITHUB_PLATFORM_BLOG_ID_VALID=false
-          if [[ -s "$RUNNER_TEMP/preflight-worker-secrets.json" ]] && jq -e '(.BLOGGER_BLOG_ID // "") | test("^[0-9]{5,30}$")' "$RUNNER_TEMP/preflight-worker-secrets.json" >/dev/null; then GITHUB_PLATFORM_BLOG_ID_VALID=true; fi
+          GITHUB_PLATFORM_BLOG_ID_NORMALIZED=""
+          if [[ -n "${BLOGGER_BLOG_ID:-}" ]]; then
+            GITHUB_PLATFORM_BLOG_ID_NORMALIZED="$(node --input-type=module -e 'import { normalizePlatformBloggerBlogId } from "./scripts/prepare_worker_secrets.mjs"; process.stdout.write(normalizePlatformBloggerBlogId(process.env.BLOGGER_BLOG_ID));')"
+            GITHUB_PLATFORM_BLOG_ID_VALID=true
+          fi
           PLATFORM_BLOG_ID_VALID=false
+          PLATFORM_BLOG_ID_MATCHES_GITHUB=false
           PLATFORM_BLOG_ID="$(jq -r '.result.bindings[]? | select(.name=="BLOGGER_BLOG_ID" and .type=="plain_text") | .text' <<<"$SETTINGS" | head -n1)"
           [[ "$PLATFORM_BLOG_ID" =~ ^[0-9]{5,30}$ ]] && PLATFORM_BLOG_ID_VALID=true
+          [[ "$PLATFORM_BLOG_ID_VALID" == "true" && "$GITHUB_PLATFORM_BLOG_ID_VALID" == "true" && "$PLATFORM_BLOG_ID" == "$GITHUB_PLATFORM_BLOG_ID_NORMALIZED" ]] && PLATFORM_BLOG_ID_MATCHES_GITHUB=true
           PLATFORM_BLOG_ID_PRESENT=false
           [[ "$HAS_PLATFORM_BLOG_ID_SECRET" == "true" || "$PLATFORM_BLOG_ID_VALID" == "true" ]] && PLATFORM_BLOG_ID_PRESENT=true
           PUBLIC_FEED_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/public-feed-preflight.json" -w '%{http_code}' 'https://api.blueski.top/api/public/feed?maxResults=1')"
@@ -151,6 +162,9 @@ jobs:
           echo "LIVE_SECRET_BLOGGER_CLIENT_SECRET_PRESENT=$HAS_SECRET"
           echo "LIVE_SECRET_APP_CRYPTO_SECRET_PRESENT=$HAS_CRYPTO"
           echo "LIVE_PLATFORM_BLOGGER_BLOG_ID_PRESENT=$PLATFORM_BLOG_ID_PRESENT"
+          echo "LIVE_PLATFORM_BLOGGER_BLOG_ID_VAR_PRESENT=$HAS_PLATFORM_BLOG_ID_VAR"
+          echo "LIVE_PLATFORM_BLOGGER_BLOG_ID_VAR_VALID=$PLATFORM_BLOG_ID_VALID"
+          echo "LIVE_PLATFORM_BLOGGER_BLOG_ID_MATCHES_GITHUB=$PLATFORM_BLOG_ID_MATCHES_GITHUB"
           echo "GITHUB_PLATFORM_BLOGGER_BLOG_ID_FORMAT_VALID=$GITHUB_PLATFORM_BLOG_ID_VALID"
           echo "LIVE_PLATFORM_PUBLIC_FEED_HTTP=$PUBLIC_FEED_STATUS"
           echo "LIVE_GOOGLE_REDIRECT_URI_VALID=$REDIRECT_VALID"
@@ -195,7 +209,9 @@ jobs:
             echo "- Live BLOGGER_CLIENT_ID secret name present: $HAS_ID"
             echo "- Live BLOGGER_CLIENT_SECRET secret name present: $HAS_SECRET"
             echo "- Live APP_CRYPTO_SECRET secret name present: $HAS_CRYPTO"
-            echo "- Platform Blogger blog ID binding present and valid: $PLATFORM_BLOG_ID_PRESENT"
+            echo "- Platform Blogger blog ID binding present: $PLATFORM_BLOG_ID_PRESENT"
+            echo "- Existing plain-text platform Blogger ID valid: $PLATFORM_BLOG_ID_VALID"
+            echo "- Existing platform Blogger ID matches GitHub source: $PLATFORM_BLOG_ID_MATCHES_GITHUB"
             echo "- GitHub platform Blogger blog ID format valid: $GITHUB_PLATFORM_BLOG_ID_VALID"
             echo "- Platform public Blogger feed endpoint HTTP status: $PUBLIC_FEED_STATUS"
             echo "- Live GOOGLE_REDIRECT_URI is exact production callback: $REDIRECT_VALID"
@@ -339,9 +355,7 @@ jobs:
           fi
           SETTINGS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
           jq -e '.success == true' <<<"$SETTINGS" >/dev/null || { echo "Could not inspect Worker bindings before secret synchronization; no changes made."; exit 1; }
-          HAS_PLATFORM_BLOG_ID_VAR="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS")"
           WORKER_SECRET_INVENTORY_JSON="$(jq -c '[.[].name]' "$RUNNER_TEMP/worker-secrets-before.json")"
-          if [[ "$HAS_PLATFORM_BLOG_ID_VAR" == "true" ]]; then WORKER_SECRET_INVENTORY_JSON="$(jq -c '. + ["BLOGGER_BLOG_ID"]' <<<"$WORKER_SECRET_INVENTORY_JSON")"; fi
           WORKER_SECRET_OUTPUT="$RUNNER_TEMP/worker-secrets-to-sync.json"
           WORKER_SECRET_WARNINGS_OUTPUT="$RUNNER_TEMP/worker-secret-warnings.txt"
           export WORKER_SECRET_INVENTORY_JSON WORKER_SECRET_OUTPUT WORKER_SECRET_WARNINGS_OUTPUT
@@ -361,21 +375,30 @@ jobs:
           npx wrangler secret list --name "$SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets-after.json"
           jq -e 'any(.[]; .name=="BLOGGER_CLIENT_ID") and any(.[]; .name=="BLOGGER_CLIENT_SECRET")' "$RUNNER_TEMP/worker-secrets-after.json" >/dev/null || { echo "Google OAuth Worker credentials remain incomplete."; exit 1; }
           jq -e 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets-after.json" >/dev/null || { echo "APP_CRYPTO_SECRET is absent after secret synchronization; no substitute was generated."; exit 1; }
+          [[ -n "${BLOGGER_BLOG_ID:-}" ]] || { echo "The platform BLOGGER_BLOG_ID source is missing; public Blogger feed repair cannot proceed."; exit 1; }
+          BLOGGER_BLOG_ID_NORMALIZED="$(node --input-type=module -e 'import { normalizePlatformBloggerBlogId } from "./scripts/prepare_worker_secrets.mjs"; process.stdout.write(normalizePlatformBloggerBlogId(process.env.BLOGGER_BLOG_ID));')"
+          SETTINGS_FOR_BLOG_ID="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
+          jq -e '.success == true and (.result.bindings | type == "array")' <<<"$SETTINGS_FOR_BLOG_ID" >/dev/null || { echo "Could not safely inspect current Worker bindings before Blogger ID repair."; exit 1; }
+          HAS_PLATFORM_BLOG_ID_VAR_BEFORE="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS_FOR_BLOG_ID")"
+          if [[ "$HAS_PLATFORM_BLOG_ID_VAR_BEFORE" == "true" ]]; then
+            UPDATED_BINDINGS="$(jq -c --arg name "BLOGGER_BLOG_ID" '[.result.bindings[]? | select(.name != $name or .type == "secret_text")]' <<<"$SETTINGS_FOR_BLOG_ID")"
+            PATCH_BODY="$(jq -cn --argjson bindings "$UPDATED_BINDINGS" '{settings:{bindings:$bindings}}')"
+            PATCH_RESPONSE="$(curl -fsS --max-time 25 -X PATCH "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}" --data "$PATCH_BODY")"
+            jq -e '.success == true' <<<"$PATCH_RESPONSE" >/dev/null || { echo "Cloudflare rejected the removal of the stale plain-text Blogger ID binding; no secret was written."; jq -c '.errors // []' <<<"$PATCH_RESPONSE"; exit 1; }
+            echo "Removed the stale plain-text Blogger ID binding while preserving every other Worker binding."
+          fi
+          umask 077
+          jq -cn --arg blog_id "$BLOGGER_BLOG_ID_NORMALIZED" '{BLOGGER_BLOG_ID:$blog_id}' > "$RUNNER_TEMP/platform-blog-id.json"
+          npx wrangler secret bulk "$RUNNER_TEMP/platform-blog-id.json" --name "$SERVICE" --config wrangler.toml
+          echo "Installed the normalized platform Blogger ID as a Worker secret."
           HAS_PLATFORM_BLOG_ID_SECRET_AFTER="$(jq -r 'any(.[]; .name=="BLOGGER_BLOG_ID")' "$RUNNER_TEMP/worker-secrets-after.json")"
           SETTINGS_AFTER="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$SERVICE/settings" "${AUTH[@]}")"
           HAS_PLATFORM_BLOG_ID_VAR_AFTER="$(jq -r 'any(.result.bindings[]?; .name=="BLOGGER_BLOG_ID" and .type=="plain_text")' <<<"$SETTINGS_AFTER")"
-          if [[ -n "${BLOGGER_BLOG_ID:-}" ]]; then
-            BLOGGER_BLOG_ID_NORMALIZED="$(node <<'NODE'
-          const value = String(process.env.BLOGGER_BLOG_ID || "").replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\r/g, "\r").trim().replace(/^["']|["']$/g, "");
-          process.stdout.write(value);
-          NODE
-          )"
-            [[ "$BLOGGER_BLOG_ID_NORMALIZED" =~ ^[0-9]{5,30}$ ]] || { echo "The existing GitHub BLOGGER_BLOG_ID is malformed; refusing to change the Worker."; exit 1; }
-            [[ "$HAS_PLATFORM_BLOG_ID_SECRET_AFTER" == "true" || "$HAS_PLATFORM_BLOG_ID_VAR_AFTER" == "true" ]] || { echo "Platform BLOGGER_BLOG_ID binding is still missing after synchronization."; exit 1; }
-            PUBLIC_FEED_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/public-feed-after.json" -w '%{http_code}' 'https://api.blueski.top/api/public/feed?maxResults=1')"
-            [[ "$PUBLIC_FEED_STATUS" == "200" ]] || { echo "Platform Blogger ID is installed but the public feed endpoint returned HTTP $PUBLIC_FEED_STATUS."; exit 1; }
-            echo "PASS: platform Blogger binding is present and public feed endpoint returns HTTP 200."
-          fi
+          [[ "$HAS_PLATFORM_BLOG_ID_SECRET_AFTER" == "true" ]] || { echo "Platform BLOGGER_BLOG_ID secret binding is missing after synchronization."; exit 1; }
+          [[ "$HAS_PLATFORM_BLOG_ID_VAR_AFTER" == "false" ]] || { echo "Stale plain-text BLOGGER_BLOG_ID binding remains after synchronization."; exit 1; }
+          PUBLIC_FEED_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/public-feed-after.json" -w '%{http_code}' 'https://api.blueski.top/api/public/feed?maxResults=1')"
+          [[ "$PUBLIC_FEED_STATUS" == "200" ]] || { echo "Platform Blogger ID is installed but the public feed endpoint returned HTTP $PUBLIC_FEED_STATUS."; exit 1; }
+          echo "PASS: platform Blogger ID secret binding is present, the stale variable is gone, and the public feed endpoint returns HTTP 200."
           if [[ -n "${GEMINI_API_KEY:-}" ]]; then
             jq -e 'any(.[]; .name=="GEMINI_API_KEY")' "$RUNNER_TEMP/worker-secrets-after.json" >/dev/null || { echo "Gemini binding is absent after secret synchronization."; exit 1; }
           fi
