@@ -69,7 +69,7 @@ const workerSettings = {
 const bindingPatch = buildPlatformBloggerBindingPatch(workerSettings);
 assert.equal(bindingPatch.changed, true);
 assert.equal(bindingPatch.removed, 1);
-assert.deepEqual(bindingPatch.bindings.map((binding) => binding.name), ["APP_ORIGIN", "APP_CRYPTO_SECRET"]);
+assert.deepEqual(bindingPatch.bindings.map((binding) => binding.name), ["APP_ORIGIN", "APP_CRYPTO_SECRET"]);\nassert.deepEqual(bindingPatch.bindings[1], { name: "APP_CRYPTO_SECRET", type: "inherit", version_id: "latest" });
 const preservedSettings = buildPlatformBloggerBindingPatch({
   success: true, result: { bindings: [{ name: "APP_CRYPTO_SECRET", type: "secret_text" }] },
 });
