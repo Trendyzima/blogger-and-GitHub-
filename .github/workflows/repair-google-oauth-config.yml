@@ -7,6 +7,12 @@ on:
       - ".github/workflows/repair-google-oauth-config.yml"
       - "worker/index.ts"
       - "wrangler.toml"
+      - "scripts/prepare_worker_secrets.mjs"
+      - "scripts/patch_worker_platform_blogger_id.mjs"
+      - "tool/test_worker_secret_staging.mjs"
+      - "scripts/prepare_worker_secrets.mjs"
+      - "scripts/patch_worker_platform_blogger_id.mjs"
+      - "tool/test_worker_secret_staging.mjs"
   pull_request:
     branches: [main]
     paths:
