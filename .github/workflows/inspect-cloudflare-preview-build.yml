@@ -17,26 +17,48 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - name: Wait for and verify this commit's Cloudflare Preview build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Wait for and verify this branch's latest Worker-affecting commit
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           EXPECTED_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
-          EXPECTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-          PREVIEW_ID: beeff54fe5e84d4cb0a12001498b03c7
+          EXPECTED_HEAD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          WORKER_NAME: blogger-and-github
         run: |
           set -euo pipefail
+          EXPECTED_COMMIT="$(git log -1 --format=%H "$EXPECTED_HEAD_COMMIT" -- worker wrangler.toml package.json package-lock.json)"
+          [[ -n "$EXPECTED_COMMIT" ]] || EXPECTED_COMMIT="$EXPECTED_HEAD_COMMIT"
+          echo "Verifying Worker-affecting commit $EXPECTED_COMMIT from PR head $EXPECTED_HEAD_COMMIT."
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
           headers=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          SCRIPTS="$(curl -fsS --max-time 30 "${headers[@]}" "$api/workers/scripts")"
+          jq -e '.success == true' <<<"$SCRIPTS" >/dev/null
+          WORKER_TAG="$(jq -r --arg name "$WORKER_NAME" '.result[]? | select(.id==$name) | .tag' <<<"$SCRIPTS" | head -n1)"
+          [[ -n "$WORKER_TAG" && "$WORKER_TAG" != "null" ]] || { echo "::error::Could not resolve the Cloudflare Worker tag for $WORKER_NAME."; exit 1; }
+          PREVIEW_ID=""
+          for attempt in $(seq 1 30); do
+            PREVIEWS="$(curl -fsS --max-time 30 "${headers[@]}" "$api/builds/workers/$WORKER_TAG/previews")"
+            jq -e '.success == true' <<<"$PREVIEWS" >/dev/null
+            PREVIEW_ID="$(jq -r --arg branch "$EXPECTED_BRANCH" '[.result[]? | select(.branch==$branch and .auto_build==true)] | first | .preview_id // empty' <<<"$PREVIEWS")"
+            [[ -n "$PREVIEW_ID" ]] && break
+            sleep 10
+          done
+          [[ -n "$PREVIEW_ID" ]] || { echo "::error::Cloudflare did not create an isolated Preview for branch $EXPECTED_BRANCH."; exit 1; }
+          echo "Resolved Cloudflare Worker tag and isolated preview for this branch."
           BUILD_ID=""
           for attempt in $(seq 1 30); do
-            BUILDS=$(curl -fsS --max-time 30 "${headers[@]}" "$api/builds/workers/e144ccc55fc74e4f8382db00acf81f4b/previews/$PREVIEW_ID/builds")
+            BUILDS="$(curl -fsS --max-time 30 "${headers[@]}" "$api/builds/workers/$WORKER_TAG/previews/$PREVIEW_ID/builds")"
             jq -e '.success == true' <<<"$BUILDS" >/dev/null
-            BUILD_ID=$(jq -r --arg sha "$EXPECTED_COMMIT" --arg branch "$EXPECTED_BRANCH" '
+            BUILD_ID="$(jq -r --arg sha "$EXPECTED_COMMIT" --arg branch "$EXPECTED_BRANCH" '
               [.result[]? | select(.build_trigger_metadata.branch == $branch and .build_trigger_metadata.commit_hash == $sha)] |
               first | .build_uuid // empty
-            ' <<<"$BUILDS")
+            ' <<<"$BUILDS")"
             [[ -n "$BUILD_ID" ]] && break
             sleep 10
           done

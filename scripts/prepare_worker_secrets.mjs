@@ -3,6 +3,11 @@ import { writeFileSync } from "node:fs";
 import { validateVapidKeyPair } from "../worker/webpush.ts";
 
 const clean = (value) => String(value || "").replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\r/g, "\r").trim().replace(/^["']|["']$/g, "");
+export function normalizePlatformBloggerBlogId(value) {
+  const blogId = clean(value);
+  if (!/^[0-9]{5,30}$/.test(blogId)) throw new Error("The existing platform BLOGGER_BLOG_ID must be a 5-30 digit Blogger ID.");
+  return blogId;
+}
 
 function decode(value) {
   const normalized = clean(value).replace(/\s+/g, "");
@@ -72,11 +77,6 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
     const root = clean(source.APP_CRYPTO_SECRET);
     if (root.length < 32) throw new Error("The existing APP_CRYPTO_SECRET is unavailable or too short; refusing to generate or rotate an encryption root.");
     secrets.APP_CRYPTO_SECRET = root;
-  }
-  if (!names.has("BLOGGER_BLOG_ID") && clean(source.BLOGGER_BLOG_ID)) {
-    const blogId = clean(source.BLOGGER_BLOG_ID);
-    if (!/^[0-9]{5,30}$/.test(blogId)) throw new Error("The existing platform BLOGGER_BLOG_ID must be a 5-30 digit Blogger ID.");
-    secrets.BLOGGER_BLOG_ID = blogId;
   }
   if (!names.has("GEMINI_API_KEY") && clean(source.GEMINI_API_KEY)) {
     secrets.GEMINI_API_KEY = clean(source.GEMINI_API_KEY);
