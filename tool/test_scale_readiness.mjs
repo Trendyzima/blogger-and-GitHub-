@@ -45,7 +45,7 @@ test("Main owns the bounded, read-only ten-node GitHub webhook orchestrator", ()
   assert.ok(webhook.includes("Producer commit mismatch"));
   assert.ok(webhook.includes("push producer mismatch"));
   assert.ok(webhook.includes("repository.replace('/', ':')"), "correlation IDs must satisfy the canonical schema character allowlist");
-  assert.ok(webhook.includes("ref: b5da237bc3ba6d7fe336714df2898864f151035e"), "the mesh must use the immutable verifier with payload-size and media-reference validation");
+  assert.ok(webhook.includes("ref: 26d908dc6847866c2f74544be9cb34950b9da9f5"), "the mesh must use the immutable verifier with payload-size and media-reference validation");
   assert.ok(!webhook.includes("payload_ref"), "push events must not carry external media references");
   assert.ok(webhook.includes("max-parallel: 2"));
   assert.ok(webhook.includes("timeout-minutes: 8"));
