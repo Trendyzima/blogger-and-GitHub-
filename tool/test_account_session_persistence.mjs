@@ -48,7 +48,7 @@ test("account-session repair migration is schema-only and preserves existing row
   assert.doesNotMatch(sql, /\\b(INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER)\\b/i);
   assert.match(deployWorkflow, /apply_account_session_schema_migration/);
   assert.match(deployWorkflow, /20261227_account_session_schema_only\\.sql/);
-  assert.match(deployWorkflow, /Apply additive account-session and Google OAuth schema-only repair/);
+  assert.match(deployWorkflow, /Apply only additive account-session and web Google OAuth schema objects/);
 });
 
 test("schema audit runs on main changes without deploying or mutating production", () => {
