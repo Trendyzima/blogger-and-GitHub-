@@ -1,5 +1,6 @@
 name: Provision Blueski greenfield D1
 # Every Cloudflare operation is gated by the GitHub-secret account membership and zone checks.
+# Re-run provisioning on this reviewed branch using the currently configured GitHub secrets.
 # Provision only on this dedicated branch; production deployment remains a separate gated workflow.
 on:
   push:
