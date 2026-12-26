@@ -122,8 +122,8 @@ jobs:
         run: |
           set -euo pipefail
           BEFORE='["APP_CRYPTO_SECRET","BLOGGER_CLIENT_ID","BLOGGER_CLIENT_SECRET"]'
-          MATCHING='[{"name":"APP_CRYPTO_SECRET"},{"name":"BLOGGER_CLIENT_ID"},{"name":"BLOGGER_CLIENT_SECRET"},{"name":"BLOGGER_BLOG_ID"}]'
-          MISSING='[{"name":"BLOGGER_CLIENT_ID"},{"name":"BLOGGER_CLIENT_SECRET"},{"name":"BLOGGER_BLOG_ID"}]'
+          MATCHING='["APP_CRYPTO_SECRET","BLOGGER_CLIENT_ID","BLOGGER_CLIENT_SECRET","BLOGGER_BLOG_ID"]'
+          MISSING='["BLOGGER_CLIENT_ID","BLOGGER_CLIENT_SECRET","BLOGGER_BLOG_ID"]'
           jq -n -e --argjson before "$BEFORE" --argjson after "$MATCHING" 'all($before[]; . as $name | ($after | index($name)) != null)' >/dev/null
           if jq -n -e --argjson before "$BEFORE" --argjson after "$MISSING" 'all($before[]; . as $name | ($after | index($name)) != null)' >/dev/null; then
             echo "Secret inventory comparator accepted a missing pre-existing secret."
