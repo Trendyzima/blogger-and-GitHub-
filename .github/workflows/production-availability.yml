@@ -46,13 +46,34 @@ jobs:
           esac
           echo "www.blueski.top: HTTP $status; canonical destination $final_url; TLS verified by curl"
 
+      - name: Validate Worker health identity contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          source = Path("worker/index.ts").read_text(encoding="utf-8")
+          workflow = Path(".github/workflows/production-availability.yml").read_text(encoding="utf-8")
+          match = re.search(r'if\\(p===\"/health\"\\).*?service:\"([^\"]+)\"', source)
+          if not match:
+              raise SystemExit("Worker /health response identity could not be found.")
+          service = match.group(1)
+          if service != "blueski-api":
+              raise SystemExit(f"Unexpected Worker /health service identity: {service!r}")
+          if '.service == "' + service + '"' not in workflow:
+              raise SystemExit("Production availability probe does not match the Worker /health identity.")
+          print("Production health probe identity matches the Worker source.")
+          PY
+
       - name: Check Cloudflare Worker health and TLS
         shell: bash
         run: |
           set -euo pipefail
           body=$(curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
             --max-time 25 https://api.blueski.top/health)
-          jq -e '.ok == true and .service == "flixnet-api"' <<<"$body" >/dev/null
+          jq -e '.ok == true and .service == "blueski-api"' <<<"$body" >/dev/null
           echo "api.blueski.top: Worker health contract passed; TLS verified by curl"
 
       - name: Check unauthenticated account bootstrap
