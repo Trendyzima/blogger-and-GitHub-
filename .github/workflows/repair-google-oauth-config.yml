@@ -38,6 +38,41 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Test atomic Worker secret staging with synthetic keys
         run: node --experimental-strip-types tool/test_worker_secret_staging.mjs
+      - name: Preflight existing Gemini and VAPID GitHub secrets without writing to production
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TESTAGRAM_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}
+          TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORKER_SECRET_INVENTORY_JSON='["BLOGGER_CLIENT_ID","BLOGGER_CLIENT_SECRET","APP_CRYPTO_SECRET"]'
+          WORKER_SECRET_OUTPUT="$RUNNER_TEMP/preflight-worker-secrets.json"
+          WORKER_SECRET_WARNINGS_OUTPUT="$RUNNER_TEMP/preflight-worker-secret-warnings.txt"
+          export WORKER_SECRET_INVENTORY_JSON WORKER_SECRET_OUTPUT WORKER_SECRET_WARNINGS_OUTPUT
+          node --experimental-strip-types scripts/prepare_worker_secrets.mjs
+          if [[ -n "${GEMINI_API_KEY:-}" ]]; then
+            STATUS="$(curl -sS --max-time 20 -H "x-goog-api-key: $GEMINI_API_KEY" -o "$RUNNER_TEMP/gemini-models-preflight.json" -w '%{http_code}' https://generativelanguage.googleapis.com/v1beta/models)"
+            [[ "$STATUS" == "200" ]] && jq -e '.models | type == "array"' "$RUNNER_TEMP/gemini-models-preflight.json" >/dev/null || {
+              echo "The existing GitHub GEMINI_API_KEY failed Google's read-only Models API preflight."
+              jq -c '.error.status // .error.code // empty' "$RUNNER_TEMP/gemini-models-preflight.json" 2>/dev/null || true
+              exit 1
+            }
+            jq -e 'has("GEMINI_API_KEY")' "$WORKER_SECRET_OUTPUT" >/dev/null || { echo "Gemini key was not staged by the local preflight helper."; exit 1; }
+            echo "PASS: existing Gemini key accepted by Google's read-only API; secret value was not logged."
+          else
+            echo "::warning::GitHub GEMINI_API_KEY is unavailable; Gemini cannot be enabled by this repair."
+          fi
+          if [[ -n "${TESTAGRAM_VAPID_PUBLIC_KEY:-}" && -n "${TESTAGRAM_VAPID_PRIVATE_KEY:-}" ]]; then
+            jq -e 'has("VAPID_PUBLIC_KEY") and has("VAPID_PRIVATE_KEY")' "$WORKER_SECRET_OUTPUT" >/dev/null || {
+              echo "The existing GitHub VAPID pair failed P-256 validation or does not match; no production push secrets will be written."
+              cat "$WORKER_SECRET_WARNINGS_OUTPUT" 2>/dev/null || true
+              exit 1
+            }
+            echo "PASS: existing GitHub VAPID public/private pair matches on P-256 and is normalized for the Worker."
+          else
+            echo "::warning::GitHub VAPID public/private source pair is incomplete; Web Push will remain disabled."
+          fi
       - name: Validate Wrangler bulk-secret command and flags
         run: npx wrangler secret bulk --help
       - name: Read-only audit of the live Google OAuth secret names
