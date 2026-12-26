@@ -43,14 +43,14 @@ The daily maintenance window removes only disposable lifecycle metadata. Each cl
 
 | Record | Retention rule | Protected records |
 |---|---|---|
-| Failed Blogger upload jobs | 90 days after last update | Uploading, unknown, verifying and verified jobs |
-| Permanent/blocked federated import jobs | 90 days after last update | Queued, retryable and verified jobs |
+| Failed Blogger upload jobs | 90 days after last update, only when no Blogger post ID, Gmail message ID or media-asset ID exists | Uploads with any provider-side reference, uploading, unknown, verifying and verified jobs |
+| Permanent/blocked federated import jobs | 90 days after last update, only when no provider upload-job ID, asset ID or media URL exists | Any import with a provider-side reference, queued, retryable and verified jobs |
 | Removed Blogger post-to-media links | 180 days after removal | Active links and all verified Blogger media assets |
 | VPS video candidates | Existing four-hour expiry | Verified Blogger post/media origin remains external |
 | Expired OAuth transactions and auth codes | Existing expiry timestamp | Active sessions and account records |
 | Rate-limit buckets | Existing 48-hour window | Current rate-limit enforcement |
 
-Verified `media_assets` rows are not part of this retention sweep. Removing a stale post-to-media relationship does not delete the creator's Blogger asset. User/account deletion continues to follow the existing ownership foreign keys and privacy lifecycle.
+Verified `media_assets` rows are not part of this retention sweep. Any upload/import record with a provider-side ID or URL is retained for reconciliation. Removing a stale post-to-media relationship does not delete the creator's Blogger asset. User/account deletion continues to follow the existing ownership foreign keys and privacy lifecycle.
 
 The retention indexes are included in the canonical schema and in `20261226_bounded_metadata_retention.sql`. Existing D1 databases apply them only through the dedicated `apply_bounded_metadata_retention` approval input in the manual deployment workflow, after read-only preflight. The migration is additive; it does not rewrite, migrate or delete existing member accounts or media.
 
