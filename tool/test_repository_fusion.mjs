@@ -49,6 +49,8 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(workflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
   const deployWorkflow = read(".github/workflows/deploy-worker.yml");
   assert.match(deployWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
+  const serviceLaneWorkflow = read(".github/workflows/service-lane.yml");
+  assert.match(serviceLaneWorkflow, new RegExp(`repository: Trendyzima/federation\\n\\s+ref: ${federationCommit}`));
   assert.match(workflow, /npm test --prefix federation-protocol/);
   const cloudflareBlueprint = read("docs/CLOUDFLARE_TEN_REPOSITORY_BLUEPRINT.md");
   assert.match(cloudflareBlueprint, /Blogger stores the actual bytes/i);
