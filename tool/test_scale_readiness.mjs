@@ -84,6 +84,8 @@ test("Main owns the bounded, read-only ten-node GitHub webhook orchestrator", ()
   assert.ok(webhook.includes("timeout-minutes: 8"));
   assert.ok(webhook.includes("permissions:\n  contents: read"));
   assert.equal((webhook.match(/node_id:/g) || []).length, 10);
+  assert.ok(ciWorkflow.includes("repository: Trendyzima/actions-rank\\n          ref: 17698bac9604dcbb5f4faaa57e990c5177be66d5"), "Main CI must pin the merged Actions Rank v110 contract");
+
   assert.ok(!webhook.includes("contents: write"));
   assert.ok(!webhook.includes("secrets."));
   assert.ok(!webhook.includes("post.created"));
