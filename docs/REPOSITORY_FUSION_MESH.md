@@ -4,25 +4,29 @@
 
 The ten integrated repositories form one product through a contract-driven spider mesh: nine core product/integration repositories plus the supporting Data Centre repository. The mesh is a communication and verification topology, not a distributed application runtime. It connects repository owners through immutable source pins, versioned contracts, CI fan-out, and machine-readable compatibility results.
 
-## Current verified implementation state — 2026-12-24
+## Current verified implementation state — 2026-12-26
 
 - The canonical API registry and Actions Rank fusion sweep contain ten nodes: nine core repositories plus `Trendyzima/Testagram-data-centre-` as a supporting data-lifecycle and migration-conformance node.
 - The latest ten-node sweep after the Flutter and Actions Rank merges passed all ten repository-verification jobs. Actions Rank commit `80a1c18628a2deb7a770da3d6da7578149182164` is the event-publisher correction that completed the ten-node event contract.
 - All nine receiver adapters now use the shared immutable Actions Rank verifier `3938c8377da6b06771a431e5663e74afd8bc4144`; Data Centre's adapter correction merged in PR #178, and the matching ten-node sweep expectation merged in PR #265. Actions Rank uses its local reusable workflow.
 - Read-only reconciliation run `51633000014` verified two controlled events: `5e4670a3-09e3-4425-af24-438b44161a51` (digest `d069f78590479d6169234e0f612d1ef46a7b0bb5866e798532990fe802f7f968`) and `f3b9c1a4-7e26-4d85-9a31-6c0e2f8b4d57` (digest `9c4e63f09db83fd0cee8566992c87f3b17ab6bedfc8994e2d5aacd3984d389b6`). Both reconciled 10/10 accepted receipts, 0 missing, 0 conflicts and no repository fetch failures.
-- This is verified CI/control-plane integration, **not a production runtime event bus**. Receivers poll the metadata-only ledger on a schedule (nominally every 15 minutes); delivery is eventual and GitHub schedule delays are possible. No cross-repository event can deploy production or mutate D1.
+- Main now hosts the reusable `.github/workflows/blueski-event-orchestrator.yml` workflow. Main pushes trigger it directly; eight active repository callers invoke it with `workflow_call`, pinned to an immutable Main commit. The smoke workflow calls the reusable workflow on PRs and exercises the ten-node read-only matrix.
+- The reusable workflow uses Actions Rank's immutable event verifier at `b5da237bc3ba6d7fe336714df2898864f151035e`. Actions Rank remains contract-only/offline evaluation; it does not host a duplicate runtime workflow. Its v109 contract now identifies `blueski-core` as the production metadata database.
+- Event envelopes contain only schema version, event ID/type, producer, immutable source commit, contract version, timestamp and correlation ID. Optional payload references are opaque `blueski:` metadata IDs only; media URLs, data URIs, binary payloads and private user data are rejected.
+- The push-triggered reusable workflow is repository CI only. It does not receive or dispatch per-member likes, views, posts, follows, comments, messages or notifications. It performs no production D1 writes and does not provision Cloudflare storage.
+- This remains verified CI/control-plane integration, **not a production runtime event bus**. Existing ledger receivers continue polling the metadata-only ledger on a schedule (nominally every 15 minutes) as a recovery/reconciliation path; delivery is eventual and GitHub schedule delays are possible. No cross-repository event can deploy production or mutate D1.
 - Production event-transport activation remains disabled pending accepted retention/archival behavior and a separate security/activation review. The Main-to-Actions Rank aggregate-only feed-ranking signal is a separate product workflow and must not be described as mesh runtime transport.
 
-**Two hubs, one product:** Main owns product behavior and production state. `testagram-api` owns the canonical interface and event-contract definitions. Neither hub duplicates the other's authority.
+**Two hubs, one product:** Main owns product behavior, production state and the reusable GitHub event orchestrator. `testagram-api` owns the canonical interface and event-contract definitions. Actions Rank supplies the pinned read-only event verifier and offline evaluation. None duplicates Main's runtime authority.
 
 ## The ten integration nodes (nine core + one supporting)
 
 | Node | Repository | Owns | Publishes to the mesh |
 |---|---|---|---|
-| Main | `Trendyzima/blogger-and-GitHub-` | Sole webapp, Worker, D1, identity, authorization, publishing, feeds, moderation and release authority | API implementation evidence, runtime contract, compatibility results |
+| Main | `Trendyzima/blogger-and-GitHub-` | Sole webapp, Worker, D1, identity, authorization, publishing, feeds, moderation, release authority and reusable GitHub event orchestrator | API implementation evidence, runtime contract, compatibility results and ten-node push verification |
 | Flutter | `Trendyzima/testagram-flutter-client-` | Android/native client and client state | API compatibility feedback and client conformance results |
 | API | `Trendyzima/testagram-api` | OpenAPI, schemas, SDKs, event envelopes, versioning and compatibility policy | Immutable API/event contract releases |
-| Actions Rank | `Trendyzima/actions-rank` | GitHub Actions orchestration, cross-repo CI and offline evaluation | Fan-out checks, deterministic evaluation reports, compatibility status |
+| Actions Rank | `Trendyzima/actions-rank` | Contract verifier, immutable source pins, CI validation and offline evaluation; no duplicate runtime workflow | Pinned event verifier, deterministic evaluation reports and compatibility contract |
 | Federation | `Trendyzima/federation` | ActivityPub/WebFinger protocol primitives and conformance fixtures | Versioned protocol package and conformance evidence |
 | CDN compatibility | `Trendyzima/cdn-` | Blogger-origin playback/range/cache compatibility fixtures | Compatibility results; never a media origin |
 | Algorithm | `Trendyzima/the-algorithm` | Ranking research and deterministic offline components | Reviewed evaluation inputs; no production service |
