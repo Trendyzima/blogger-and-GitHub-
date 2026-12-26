@@ -84,6 +84,37 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           [[ "$ID_VALID" == "true" && "$PAIR_VALID" == "true" ]] || { echo "The existing GitHub Google OAuth credential pair is not valid; no live Worker change is permitted."; exit 1; }
 
+      - name: Verify the live Google authorization redirect without signing in
+        env:
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXPECTED_CLIENT_ID="$(printf '%s' "$BLOGGER_CLIENT_ID" | tr -d '\\r\\n' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+          STATUS="$(curl -sS --max-time 20 -D "$RUNNER_TEMP/google-start.headers" -o "$RUNNER_TEMP/google-start.body" -w '%{http_code}' https://api.blueski.top/auth/google/start)"
+          LOCATION="$(awk 'BEGIN{IGNORECASE=1} /^location:/{sub(/^[^:]*:[[:space:]]*/, ""); sub(/\\r$/, ""); print; exit}' "$RUNNER_TEMP/google-start.headers")"
+          if [[ "$STATUS" != "302" ]]; then
+            echo "::error::Live /auth/google/start returned HTTP $STATUS; response diagnostic follows."
+            jq -c '{diagnosticCode, failureStage, error}' "$RUNNER_TEMP/google-start.body" 2>/dev/null || true
+            exit 1
+          fi
+          node - "$LOCATION" "$EXPECTED_CLIENT_ID" <<'NODE'
+          const [raw, expected] = process.argv.slice(2);
+          let u;
+          try { u = new URL(raw); } catch { throw new Error("Live OAuth Location header is missing or malformed."); }
+          const actual = u.searchParams.get("client_id");
+          const redirect = u.searchParams.get("redirect_uri");
+          if (u.origin !== "https://accounts.google.com" || !u.pathname.startsWith("/o/oauth2/")) throw new Error("Live endpoint did not redirect to Google's OAuth authorization endpoint.");
+          if (!actual || actual !== expected) throw new Error("Live Worker OAuth client ID does not match the existing GitHub credential; no credential was overwritten.");
+          if (redirect !== "https://api.blueski.top/auth/google/callback") throw new Error("Live Worker redirect URI does not match the production callback.");
+          if (u.searchParams.get("response_type") !== "code" || !u.searchParams.get("state") || u.searchParams.get("code_challenge_method") !== "S256") throw new Error("Live OAuth redirect is missing required authorization/PKCE parameters.");
+          console.log("PASS: live Worker uses the existing Google client ID, exact production callback, and PKCE; no login was completed and no account was changed.");
+          NODE
+          echo "- Live authorization endpoint: HTTP 302 to Google" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Live client ID matches the existing GitHub credential: true" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Live redirect URI matches production callback: true" >> "$GITHUB_STEP_SUMMARY"
+          echo "- OAuth state and PKCE parameters present: true" >> "$GITHUB_STEP_SUMMARY"
+
   repair:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
