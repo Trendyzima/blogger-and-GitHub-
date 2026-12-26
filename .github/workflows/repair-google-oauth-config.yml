@@ -71,17 +71,41 @@ jobs:
           APP_ORIGIN="$(jq -r '.result.bindings[]? | select(.name=="APP_ORIGIN" and .type=="plain_text") | .text' <<<"$SETTINGS" | head -n1)"
           REDIRECT_VALID=false; [[ "$REDIRECT_URI" == "https://api.blueski.top/auth/google/callback" ]] && REDIRECT_VALID=true
           ORIGIN_VALID=false; [[ "$APP_ORIGIN" == "https://blueski.top" ]] && ORIGIN_VALID=true
+          HAS_GEMINI="$(jq -r 'any(.[]; .name=="GEMINI_API_KEY")' "$RUNNER_TEMP/worker-secrets.json")"
+          HAS_VAPID_PUBLIC="$(jq -r 'any(.[]; .name=="VAPID_PUBLIC_KEY")' "$RUNNER_TEMP/worker-secrets.json")"
+          HAS_VAPID_PRIVATE="$(jq -r 'any(.[]; .name=="VAPID_PRIVATE_KEY")' "$RUNNER_TEMP/worker-secrets.json")"
+          VAPID_SUBJECT="$(jq -r '.result.bindings[]? | select(.name=="VAPID_SUBJECT" and .type=="plain_text") | .text' <<<"$SETTINGS" | head -n1)"
+          VAPID_SUBJECT_VALID=false; [[ "$VAPID_SUBJECT" == "mailto:admin@blueski.top" ]] && VAPID_SUBJECT_VALID=true
+          VAPID_PAIR_PARTIAL=false
+          [[ "$HAS_VAPID_PUBLIC" == "$HAS_VAPID_PRIVATE" ]] || VAPID_PAIR_PARTIAL=true
+          EXPECTED_PUSH_CONFIGURED=false
+          if [[ "$HAS_VAPID_PUBLIC" == "true" && "$HAS_VAPID_PRIVATE" == "true" && "$VAPID_SUBJECT_VALID" == "true" ]]; then EXPECTED_PUSH_CONFIGURED=true; fi
+          PUSH_CONFIG="$(curl -fsS --max-time 20 https://api.blueski.top/api/push/public-key)"
+          PUSH_CONFIGURED="$(jq -r '.configured == true' <<<"$PUSH_CONFIG")"
+          [[ "$PUSH_CONFIGURED" == "$EXPECTED_PUSH_CONFIGURED" ]] || { echo "Live push-key endpoint disagrees with the Worker VAPID secret/subject inventory."; exit 1; }
           echo "LIVE_API_WORKER_SERVICE=$SERVICE"
           echo "LIVE_SECRET_BLOGGER_CLIENT_ID_PRESENT=$HAS_ID"
           echo "LIVE_SECRET_BLOGGER_CLIENT_SECRET_PRESENT=$HAS_SECRET"
           echo "LIVE_SECRET_APP_CRYPTO_SECRET_PRESENT=$HAS_CRYPTO"
           echo "LIVE_GOOGLE_REDIRECT_URI_VALID=$REDIRECT_VALID"
           echo "LIVE_APP_ORIGIN_VALID=$ORIGIN_VALID"
+          echo "LIVE_SECRET_GEMINI_API_KEY_PRESENT=$HAS_GEMINI"
+          echo "LIVE_SECRET_VAPID_PUBLIC_KEY_PRESENT=$HAS_VAPID_PUBLIC"
+          echo "LIVE_SECRET_VAPID_PRIVATE_KEY_PRESENT=$HAS_VAPID_PRIVATE"
+          echo "LIVE_VAPID_PAIR_PARTIAL=$VAPID_PAIR_PARTIAL"
+          echo "LIVE_VAPID_SUBJECT_VALID=$VAPID_SUBJECT_VALID"
+          echo "LIVE_PUSH_ENDPOINT_CONFIGURED=$PUSH_CONFIGURED"
           echo "has_id=$HAS_ID" >> "$GITHUB_OUTPUT"
           echo "has_secret=$HAS_SECRET" >> "$GITHUB_OUTPUT"
           echo "has_crypto=$HAS_CRYPTO" >> "$GITHUB_OUTPUT"
           echo "redirect_valid=$REDIRECT_VALID" >> "$GITHUB_OUTPUT"
           echo "origin_valid=$ORIGIN_VALID" >> "$GITHUB_OUTPUT"
+          echo "has_gemini=$HAS_GEMINI" >> "$GITHUB_OUTPUT"
+          echo "has_vapid_public=$HAS_VAPID_PUBLIC" >> "$GITHUB_OUTPUT"
+          echo "has_vapid_private=$HAS_VAPID_PRIVATE" >> "$GITHUB_OUTPUT"
+          echo "vapid_pair_partial=$VAPID_PAIR_PARTIAL" >> "$GITHUB_OUTPUT"
+          echo "vapid_subject_valid=$VAPID_SUBJECT_VALID" >> "$GITHUB_OUTPUT"
+          echo "push_configured=$PUSH_CONFIGURED" >> "$GITHUB_OUTPUT"
           HAS_ID="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_ID")' "$RUNNER_TEMP/worker-secrets.json")"
           HAS_SECRET="$(jq -r 'any(.[]; .name=="BLOGGER_CLIENT_SECRET")' "$RUNNER_TEMP/worker-secrets.json")"
           HAS_CRYPTO="$(jq -r 'any(.[]; .name=="APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets.json")"
@@ -105,6 +129,11 @@ jobs:
             echo "- Live APP_CRYPTO_SECRET secret name present: $HAS_CRYPTO"
             echo "- Live GOOGLE_REDIRECT_URI is exact production callback: $REDIRECT_VALID"
             echo "- Live APP_ORIGIN is exact production origin: $ORIGIN_VALID"
+            echo "- Live GEMINI_API_KEY Worker binding present: $HAS_GEMINI"
+            echo "- Live VAPID public/private binding names: $HAS_VAPID_PUBLIC / $HAS_VAPID_PRIVATE"
+            echo "- Live VAPID pair is partial: $VAPID_PAIR_PARTIAL"
+            echo "- Live VAPID_SUBJECT is the production contact URI: $VAPID_SUBJECT_VALID"
+            echo "- Public push-key endpoint agrees with Worker bindings: $PUSH_CONFIGURED"
             echo "- Existing GitHub BLOGGER_CLIENT_ID format valid: $ID_VALID"
             echo "- Existing GitHub Google OAuth pair accepted by Google: $PAIR_VALID"
             echo "- No Worker secret, route, account, or database value was changed."
