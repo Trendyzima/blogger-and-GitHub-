@@ -20,57 +20,6 @@ function stagingRequestAuthorized(request: Request, env: StagingEnv): boolean {
   return mismatch === 0;
 }
 
-async function verifyExistingCryptoRoot(env: StagingEnv): Promise<Response> {
-  if (!env.DB || !env.APP_CRYPTO_SECRET) {
-    return jsonResponse({ compatible: false, reason: "crypto_or_d1_binding_missing" }, 503);
-  }
-
-  const sources = [
-    ["oauth_credentials", "SELECT encrypted_refresh_token AS value FROM oauth_credentials WHERE encrypted_refresh_token IS NOT NULL AND encrypted_refresh_token<>'' LIMIT 1"],
-    ["blogger_mail_credentials", "SELECT encrypted_refresh_token AS value FROM blogger_mail_credentials WHERE encrypted_refresh_token IS NOT NULL AND encrypted_refresh_token<>'' LIMIT 1"],
-    ["youtube_connections", "SELECT encrypted_refresh_token AS value FROM youtube_connections WHERE encrypted_refresh_token IS NOT NULL AND encrypted_refresh_token<>'' LIMIT 1"],
-  ] as const;
-
-  let encrypted: string | null = null;
-  let source = "";
-  for (const [table, sql] of sources) {
-    try {
-      const row = await env.DB.prepare(sql).first<{ value: string }>();
-      if (row?.value) {
-        encrypted = row.value;
-        source = table;
-        break;
-      }
-    } catch {
-      // A not-yet-created optional credential table is not a crypto fixture.
-    }
-  }
-  if (!encrypted) return jsonResponse({ compatible: false, reason: "no_existing_encrypted_credential_fixture" }, 409);
-
-  try {
-    const encoder = new TextEncoder();
-    const root = await crypto.subtle.importKey("raw", encoder.encode(env.APP_CRYPTO_SECRET), "HKDF", false, ["deriveBits"]);
-    const bits = await crypto.subtle.deriveBits({
-      name: "HKDF",
-      hash: "SHA-256",
-      salt: encoder.encode("flixnet-social-platform-v1"),
-      info: encoder.encode("flixnet:oauth-token-encryption:v1"),
-    }, root, 256);
-    const key = await crypto.subtle.importKey("raw", bits, "AES-GCM", false, ["decrypt"]);
-    const normalized = encrypted.replace(/-/g, "+").replace(/_/g, "/");
-    const binary = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="));
-    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-    if (bytes.length < 29) throw new Error("invalid_ciphertext");
-    const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12) }, key, bytes.slice(12));
-    const plaintextBytes = new Uint8Array(plaintext);
-    if (plaintextBytes.length === 0) throw new Error("empty_plaintext");
-    plaintextBytes.fill(0);
-    return jsonResponse({ compatible: true, source });
-  } catch {
-    return jsonResponse({ compatible: false, reason: "existing_credential_decryption_failed" }, 409);
-  }
-}
-
 function jsonResponse(value: unknown, status = 200, headers?: HeadersInit): Response {
   const resultHeaders = new Headers(headers);
   resultHeaders.set("content-type", "application/json; charset=utf-8");
@@ -83,8 +32,8 @@ function jsonResponse(value: unknown, status = 200, headers?: HeadersInit): Resp
  *
  * This wrapper deliberately lives outside worker/ so staging-only identity and
  * access controls do not change the authoritative production Worker fingerprint.
- * It has no scheduled handler; staging must never run production background jobs
- * against the shared flixnet-social database.
+ * It has no D1 binding and no scheduled handler; staging cannot read or mutate
+ * existing account records or run production background jobs.
  */
 export default {
   async fetch(request: Request, env: StagingEnv, ctx: ExecutionContext): Promise<Response> {
@@ -97,7 +46,7 @@ export default {
 
     const path = new URL(request.url).pathname;
     if (env.TESTAGRAM_STAGING_MODE === "true") {
-      const smokePath = path === "/__testagram/version" || path === "/health" || path === "/api/capabilities" || path === "/__testagram/crypto-compat";
+      const smokePath = path === "/__testagram/version" || path === "/health" || path === "/api/capabilities";
       if (!smokePath || (request.method !== "GET" && request.method !== "HEAD")) {
         return new Response("Not found", {
           status: 404,
@@ -105,8 +54,6 @@ export default {
         });
       }
     }
-    if (path === "/__testagram/crypto-compat" && request.method === "GET") return verifyExistingCryptoRoot(env);
-
     if (path === "/__testagram/version" && request.method === "GET") {
       return jsonResponse({
         service: "blueski-api",
