@@ -135,7 +135,9 @@ test("Worker release embeds immutable source identity and verifies it after depl
 test("Pages release gate fails fast on a deployed Worker with unavailable cryptographic configuration", () => {
   const pagesWorkflow = readFileSync(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8");
   assert.match(pagesWorkflow, /HEALTH_BODY=\$\(mktemp\)/);
-  assert.match(pagesWorkflow, /API_HEALTH_STATUS=\$\(curl --silent --show-error --max-time 15 -o "\$HEALTH_BODY" -w/);
+  assert.match(pagesWorkflow, /API_HEALTH_META=\$\(curl --silent --show-error --max-time 15/);
+  assert.match(pagesWorkflow, /API_HEALTH_CURL_ERROR/);
+  assert.match(pagesWorkflow, /API_HEALTH_STATUS=000/);
   assert.match(pagesWorkflow, /API_HEALTH=\$\(cat "\$HEALTH_BODY"\)/);
   assert.match(pagesWorkflow, /\.error == "cryptographic_configuration_unavailable"/);
   assert.match(pagesWorkflow, /BLOCK: api\.blueski\.top Worker is deployed but its cryptographic runtime configuration is unavailable/);
