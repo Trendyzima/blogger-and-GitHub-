@@ -25,6 +25,8 @@ test("provisioning creates a fresh database and never reuses an existing one", (
   assert.match(provision, /blueski-greenfield-v1/);
   assert.match(provision, /table_count == 0/);
   assert.match(provision, /worker\/schema\.sql/);
+  assert.match(provision, /npm run db:init/);
+  assert.match(provision, /20261224_bounded_comment_reply_depth\.sql/);
   assert.match(provision, /20261222_dynamic_legal_documents\.sql/);
   assert.doesNotMatch(provision, /flixnet-social/);
   assert.doesNotMatch(provision, /d1 migrations apply/);
