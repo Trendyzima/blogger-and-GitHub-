@@ -56,7 +56,7 @@ jobs:
 
           source = Path("worker/index.ts").read_text(encoding="utf-8")
           workflow = Path(".github/workflows/production-availability.yml").read_text(encoding="utf-8")
-          match = re.search(r'if\\(p===\"/health\"\\).*?service:\"([^\"]+)\"', source)
+          match = re.search(r'if\(p===\"/health\"\).*?service:\"([^\"]+)\"', source)
           if not match:
               raise SystemExit("Worker /health response identity could not be found.")
           service = match.group(1)
