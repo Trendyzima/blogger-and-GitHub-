@@ -39,7 +39,7 @@ GitHub Actions is the repository control plane, not the live user-event bus.
 
 ## 3. Bounded metadata retention
 
-The daily maintenance window removes only disposable lifecycle metadata:
+The daily maintenance window removes only disposable lifecycle metadata. Each cleanup query is indexed and capped at 250 rows per table per daily run, so a large historical backlog drains gradually instead of causing a sudden D1 write spike:
 
 | Record | Retention rule | Protected records |
 |---|---|---|
