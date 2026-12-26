@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [worker,schema,wrangler,scaleContract,webhook] = await Promise.all([
+const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke] = await Promise.all([
   readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../wrangler.toml", import.meta.url), "utf8"),
   readFile(new URL("../docs/MILLION_MEMBER_SCALE_AND_SOCIAL_INTEGRATION.md", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/blueski-event-orchestrator.yml", import.meta.url), "utf8"),
+  readFile(new URL("../.github/workflows/verify-blueski-event-orchestrator.yml", import.meta.url), "utf8"),
 ]);
 
 test("production edge admission limiters are bound for API writes, federation and Blogger", () => {
@@ -36,6 +37,8 @@ test("capacity contract explicitly separates a target from measured production c
 
 test("Main owns the bounded, read-only ten-node GitHub webhook orchestrator", () => {
   assert.ok(webhook.includes("workflow_call:"), "other repositories must call Main's reusable workflow");
+  assert.ok(webhookSmoke.includes("uses: ./.github/workflows/blueski-event-orchestrator.yml"));
+  assert.ok(webhookSmoke.includes("github.event.pull_request.head.sha || github.sha"));
   assert.ok(webhook.includes("repository_dispatch:"), "approved external control-plane dispatch remains available");
   assert.ok(webhook.includes("push:"), "Main repository changes must trigger the orchestrator");
   assert.ok(webhook.includes("repository-event-v1.schema.json"));
