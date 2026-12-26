@@ -160,12 +160,12 @@ jobs:
           if [[ "$GITHUB_PLATFORM_BLOG_ID_VALID" == "true" ]]; then
             if [[ -n "$BLOGGER_PUBLIC_BLOG_URL" ]]; then
               if BLOGGER_FEED_URL="$(node --input-type=module -e 'const u=new URL(process.argv[1]); if(u.protocol!=="https:" || u.username || u.password || u.search || u.hash || u.port) process.exit(2); while(u.pathname.endsWith("/")) u.pathname=u.pathname.slice(0,-1); process.stdout.write(u.origin+u.pathname+"/feeds/posts/default");' "$BLOGGER_PUBLIC_BLOG_URL" 2>/dev/null)"; then
-                BLOGGER_SOURCE_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/effective-blogger-source.json" -w '%{http_code}' "${BLOGGER_FEED_URL}?alt=json&max-results=1" || echo 000)"
+            if ! BLOGGER_SOURCE_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/effective-blogger-source.json" -w '%{http_code}' "${BLOGGER_FEED_URL}?alt=json&max-results=1")"; then BLOGGER_SOURCE_STATUS=000; fi
               else
                 BLOGGER_SOURCE_STATUS="invalid_override_url"
               fi
             else
-              BLOGGER_SOURCE_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/effective-blogger-source.json" -w '%{http_code}' "https://www.blogger.com/feeds/$GITHUB_PLATFORM_BLOG_ID_NORMALIZED/posts/default?alt=json&max-results=1" || echo 000)"
+            if ! BLOGGER_SOURCE_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/effective-blogger-source.json" -w '%{http_code}' "https://www.blogger.com/feeds/$GITHUB_PLATFORM_BLOG_ID_NORMALIZED/posts/default?alt=json&max-results=1")"; then BLOGGER_SOURCE_STATUS=000; fi
             fi
             if [[ "$BLOGGER_SOURCE_STATUS" == "200" ]] && jq -e --arg blog_id "$GITHUB_PLATFORM_BLOG_ID_NORMALIZED" '(.feed.id["$t"] // "") as $feed_id | ($feed_id | contains("blog-" + $blog_id)) and ((.feed.entry // []) | type == "array")' "$RUNNER_TEMP/effective-blogger-source.json" >/dev/null; then
               BLOGGER_SOURCE_ID_MATCHES=true
