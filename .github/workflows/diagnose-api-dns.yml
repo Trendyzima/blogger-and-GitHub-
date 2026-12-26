@@ -1,0 +1,44 @@
+name: Diagnose Blueski API DNS
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/diagnose-api-dns.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  dns:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Inspect parent delegation, DNSSEC, and API hostname
+        shell: bash
+        run: |
+          set +e
+          {
+            echo "## Blueski API DNS diagnosis"
+            echo
+            echo "Timestamp: $(date -u +%FT%TZ)"
+            for resolver in 1.1.1.1 8.8.8.8; do
+              echo
+              echo "### Resolver $resolver"
+              for query in "blueski.top NS" "blueski.top DS" "api.blueski.top A" "api.blueski.top AAAA" "api.blueski.top CNAME"; do
+                set -- $query
+                echo "`$1 $2`"
+                dig +time=4 +tries=1 +dnssec +noall +comments +answer +authority @"$resolver" "$1" "$2"
+              done
+            done
+            echo
+            echo "### Parent-zone delegation trace"
+            dig +trace +noall +authority +additional blueski.top NS
+            echo
+            echo "### API HTTPS health"
+            curl -sS --connect-timeout 8 --max-time 15 -D - https://api.blueski.top/health -o /tmp/blueski-health.json
+            echo
+            cat /tmp/blueski-health.json 2>/dev/null || true
+            echo
+            echo "### OAuth start endpoint"
+            curl -sS --connect-timeout 8 --max-time 15 -D - -o /dev/null https://api.blueski.top/auth/google/start
+          } | tee "$GITHUB_STEP_SUMMARY"
