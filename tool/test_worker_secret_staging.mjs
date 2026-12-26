@@ -62,7 +62,7 @@ const workerSettings = {
   success: true,
   result: { bindings: [
     { name: "BLOGGER_BLOG_ID", type: "plain_text", text: "" },
-    { name: "APP_ORIGIN", type: "plain_text", text: "https://blueski.top" },
+    { name: "APP_ORIGIN", type: "plain_text", text: "https://blueski.top", optional_note: null },
     { name: "APP_CRYPTO_SECRET", type: "secret_text" },
   ] },
 };
