@@ -26,10 +26,16 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APP_CRYPTO_SECRET: ${{ secrets.APP_CRYPTO_SECRET }}
         run: |
           set +e
           {
             echo "## Cloudflare API inspection (read-only)"
+            if [[ -n "${APP_CRYPTO_SECRET:-}" ]]; then
+              echo "GitHub repository APP_CRYPTO_SECRET: PRESENT (value not read or printed)."
+            else
+              echo "GitHub repository APP_CRYPTO_SECRET: MISSING."
+            fi
             API="https://api.cloudflare.com/client/v4"
             TOKEN="${CLOUDFLARE_API_TOKEN:-}"
             ACCOUNT="${CLOUDFLARE_ACCOUNT_ID:-}"
