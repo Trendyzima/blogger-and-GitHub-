@@ -64,14 +64,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: b5da237bc3ba6d7fe336714df2898864f151035e
+          ref: 26d908dc6847866c2f74544be9cb34950b9da9f5
           path: actions-rank
           persist-credentials: false
       - name: Checkout canonical API event schema
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: main
+          ref: c271b06df4b2903973ffde45ea03c43fc22b5f89
           path: api-contracts
           persist-credentials: false
       - name: Build and validate event envelope
@@ -83,7 +83,7 @@ jobs:
           PRODUCER_SOURCE_COMMIT: ${{ inputs.source_commit || github.sha }}
           CONTRACT_VERSION: ${{ inputs.contract_version || '1' }}
           DISPATCH_ACTION: ${{ github.event.action || 'repository.changed' }}
-          VERIFIER_COMMIT: b5da237bc3ba6d7fe336714df2898864f151035e
+          VERIFIER_COMMIT: 26d908dc6847866c2f74544be9cb34950b9da9f5
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == "repository_dispatch" ]]; then
@@ -167,7 +167,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: b5da237bc3ba6d7fe336714df2898864f151035e
+          ref: 26d908dc6847866c2f74544be9cb34950b9da9f5
           path: actions-rank
           persist-credentials: false
       - name: Checkout canonical API registry and schema
