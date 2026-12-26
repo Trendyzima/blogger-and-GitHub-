@@ -46,9 +46,9 @@ jobs:
           ACCOUNT_ID=$(printf '%s' "$CLOUDFLARE_ACCOUNT_ID_SECRET" | tr -d '\r\n' | xargs)
           [[ "$ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "CLOUDFLARE_ACCOUNT_ID is missing or malformed."; exit 1; }
           AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
-          USER=$(curl -fsS --max-time 30 "${API}/user" "${AUTH[@]}") || { echo "Cloudflare token cannot verify its owning user. No resource was created."; exit 1; }
-          jq -e '.success == true and ((.result.email // "") | ascii_downcase) == "momanyitrendy@gmail.com"' <<<"$USER" >/dev/null || {
-            echo "BLOCK: CLOUDFLARE_API_TOKEN is not verifiably owned by momanyitrendy@gmail.com. The previous Cloudflare account is not authorized."
+          MEMBERS=$(curl -fsS --max-time 30 "${API}/accounts/$ACCOUNT_ID/members" "${AUTH[@]}") || { echo "Cloudflare account-membership read is unavailable; no resource was created."; exit 1; }
+          jq -e 'any(.result[]?; ((.user.email // "") | ascii_downcase) == "momanyitrendy@gmail.com" and .status == "accepted")' <<<"$MEMBERS" >/dev/null || {
+            echo "BLOCK: momanyitrendy@gmail.com is not confirmed as an accepted member of the account identified by CLOUDFLARE_ACCOUNT_ID. No resource was created."
             exit 1
           }
           ZONES=$(curl -fsS --max-time 30 "${API}/zones?name=blueski.top" "${AUTH[@]}") || { echo "Cloudflare zone lookup failed."; exit 1; }
