@@ -11,6 +11,8 @@ const resourceBudget = readFileSync(new URL("../docs/architecture/cloudflare-res
 const retentionMigration = readFileSync(new URL("../worker/migrations/20261226_bounded_metadata_retention.sql", import.meta.url), "utf8");
 const deployWorkflow = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+const cloudflareSetup = readFileSync(new URL("../CLOUDFLARE_SETUP.md", import.meta.url), "utf8");
+const stagingConfig = readFileSync(new URL("../wrangler.blueski.toml", import.meta.url), "utf8");
 
 test("daily retention sweep runs at midnight UTC", () => {
   assert.equal(isDailyMaintenanceWindow(Date.UTC(2026, 11, 15, 0, 0)), true);
@@ -53,6 +55,10 @@ test("public media binaries stay in member-owned Blogger and production adds no 
   assert.match(wrangler, /database_name = "blueski-preview"/);
   assert.equal((wrangler.match(/database_name =/g) || []).length, 2, "only isolated production and preview D1 databases are configured");
   assert.doesNotMatch(wrangler, /^\[\[(?:r2_buckets|kv_namespaces|durable_objects\.bindings|queues\.producers|workflows)\]\]/m);
+  assert.doesNotMatch(stagingConfig, /^\\[\\[(?:d1_databases|r2_buckets|kv_namespaces|durable_objects\\.bindings|queues\\.producers|workflows)\\]\\]/m);
+  assert.ok(cloudflareSetup.includes("Do not restore `testagram.site`, `flixnet-social`"));
+  assert.ok(cloudflareSetup.includes("member's own connected Blogger blog"));
+  assert.ok(cloudflareSetup.includes("blueski-core"));
   const start = schema.indexOf("CREATE TABLE IF NOT EXISTS media_assets(");
   const end = schema.indexOf("\n);", start);
   assert.ok(start >= 0 && end > start, "media_assets schema must exist");
