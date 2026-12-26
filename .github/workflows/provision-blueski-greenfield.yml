@@ -10,6 +10,7 @@ on:
       - .github/workflows/provision-blueski-greenfield.yml
       - worker/schema.sql
       - worker/migrations/20261222_dynamic_legal_documents.sql
+      - worker/migrations/20261224_bounded_comment_reply_depth.sql
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   provision:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/greenfield-cloudflare-account-d1-20261226'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/fix/greenfield-cloudflare-account-d1-20261226'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -97,14 +98,22 @@ jobs:
               echo "PASS: resumed the interrupted provisioning run after proving blueski-core has zero tables; recorded its greenfield marker."
             else
               MARKER_SQL="SELECT marker FROM blueski_provisioning_marker WHERE marker='blueski-greenfield-v1' LIMIT 1"
-              MARKER=$(curl -fsS --max-time 30 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID/query" "${AUTH[@]}" --data "$(jq -nc --arg sql "$MARKER_SQL" '{sql:$sql}')") || {
-                echo "Could not verify the ownership marker; refusing to alter the database."
+              MARKER_HTTP=$(curl -sS --max-time 30 -o /tmp/blueski-marker-response.json -w '%{http_code}' -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID/query" "${AUTH[@]}" --data "$(jq -nc --arg sql "$MARKER_SQL" '{sql:$sql}')") || MARKER_HTTP="000"
+              MARKER=$(cat /tmp/blueski-marker-response.json 2>/dev/null || printf '{}')
+              if [[ "$MARKER_HTTP" != "200" ]] || ! jq -e '.success == true and .result[0].results[0].marker == "blueski-greenfield-v1"' <<<"$MARKER" >/dev/null; then
+                echo "BLOCK: blueski-core is non-empty but its dedicated greenfield ownership marker cannot be proven."
+                echo "Marker query HTTP status: $MARKER_HTTP"
+                jq -c '{success,errors,messages}' <<<"$MARKER" || true
+                INVENTORY=$(curl -sS --max-time 30 -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID/query" "${AUTH[@]}" --data '{"sql":"SELECT name, type FROM sqlite_master WHERE type IN (\u0027table\u0027,\u0027view\u0027) AND name NOT LIKE \u0027sqlite_%\u0027 ORDER BY type, name"}') || {
+                  echo "Could not retrieve read-only SQLite object inventory; database remains untouched."
+                  exit 1
+                }
+                jq -e '.success == true' <<<"$INVENTORY" >/dev/null || { echo "Read-only inventory query failed:"; jq -c '{success,errors,messages}' <<<"$INVENTORY"; exit 1; }
+                echo "Read-only SQLite object inventory (names and types only):"
+                jq -c '[.result[0].results[]? | {name,type}]' <<<"$INVENTORY"
+                echo "No schema or account data was modified. Manual ownership resolution is required."
                 exit 1
-              }
-              jq -e '.success == true and .result[0].results[0].marker == "blueski-greenfield-v1"' <<<"$MARKER" >/dev/null || {
-                echo "BLOCK: blueski-core contains tables but has no valid Blueski greenfield ownership marker. Refusing to alter it."
-                exit 1
-              }
+              fi
               echo "Found the previously provisioned Blueski database with its ownership marker; resuming idempotent schema verification."
             fi
           else
