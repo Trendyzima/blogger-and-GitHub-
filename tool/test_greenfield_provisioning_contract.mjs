@@ -27,6 +27,8 @@ test("provisioning creates a fresh database and never reuses an existing one", (
   assert.match(provision, /is non-empty but its dedicated greenfield ownership marker cannot be proven/);
   assert.match(provision, /blueski-greenfield-v1/);
   assert.match(provision, /TABLE_COUNT.*table_count/);
+  assert.ok(provision.includes("_cf_KV"), "Cloudflare internal D1 metadata must be excluded from the greenfield emptiness check");
+  assert.ok(provision.includes("workflow_dispatch"), "the dedicated provisioning workflow must support manual recovery");
   assert.match(provision, /TABLE_COUNT.*!= "0"/);
   assert.match(provision, /worker\/schema\.sql/);
   assert.match(provision, /npm run db:init/);
