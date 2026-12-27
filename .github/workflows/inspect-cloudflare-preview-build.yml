@@ -32,9 +32,11 @@ jobs:
           WORKER_NAME: blogger-and-github
         run: |
           set -euo pipefail
-          EXPECTED_COMMIT="$(git log -1 --format=%H "$EXPECTED_HEAD_COMMIT" -- worker wrangler.toml package.json package-lock.json)"
-          [[ -n "$EXPECTED_COMMIT" ]] || EXPECTED_COMMIT="$EXPECTED_HEAD_COMMIT"
-          echo "Verifying Worker-affecting commit $EXPECTED_COMMIT from PR head $EXPECTED_HEAD_COMMIT."
+          # Cloudflare Workers Builds previews the complete PR branch snapshot.
+          # Its build metadata therefore identifies the PR HEAD, not the last
+          # historical commit that touched a Worker input. Verify the exact HEAD.
+          EXPECTED_COMMIT="$EXPECTED_HEAD_COMMIT"
+          echo "Verifying isolated Preview for exact PR head $EXPECTED_COMMIT."
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
           headers=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
           SCRIPTS="$(curl -fsS --max-time 30 "${headers[@]}" "$api/workers/scripts")"
