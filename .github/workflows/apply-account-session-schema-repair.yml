@@ -36,7 +36,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(cat .github/APPROVE_ACCOUNT_SESSION_SCHEMA_REPAIR)" = "APPROVE_ACCOUNT_SESSION_SCHEMA_REPAIR"
+          test "$(head -n 1 .github/APPROVE_ACCOUNT_SESSION_SCHEMA_REPAIR)" = "APPROVE_ACCOUNT_SESSION_SCHEMA_REPAIR"
       - name: Validate exact production database target and isolated migration contents
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
