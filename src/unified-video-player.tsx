@@ -1,5 +1,6 @@
 import * as React from "react";
 import type { VideoCaptionTrack } from "./blogger";
+import { resolveTrustedVideoEmbed } from "./video-embed";
 
 export type UnifiedVideoPlayerProps = {
   src: string;
@@ -83,6 +84,17 @@ export function UnifiedVideoPlayer({
   }, [src]);
 
   if (!src) return <div className="video-player-fallback" role="status">Video unavailable</div>;
+  const trustedEmbed = resolveTrustedVideoEmbed(src, muted, window.location.origin);
+  if (trustedEmbed) {
+    return (
+      <div className={["unified-video-embed", immersive ? "is-immersive" : ""].join(" ")}>
+        <iframe src={trustedEmbed.url} title={title} loading="lazy"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+        <a href={trustedEmbed.watchUrl} target="_blank" rel="noopener noreferrer">Open original Blogger video ↗</a>
+      </div>
+    );
+  }
 
   return (
     <video
