@@ -139,3 +139,15 @@ test("production webhook gateway remains opt-in and the canonical endpoint is no
  const names=[...webhookSource.matchAll(/"(Trendyzima\/[A-Za-z0-9._-]+)"/g)].map(match=>match[1]);
  assert.equal(new Set(names).size,10,"webhook allowlist must preserve exactly ten unique repositories");
 });
+
+test("owner-level GitHub events validate the organization identity without requiring an installation object",async()=>{
+ const {handleGitHubWebhook}=await import("../worker/github-webhook.ts");
+ const DB=makeDatabase(),env={DB,GITHUB_WEBHOOK_SECRET:gatewaySecret,GITHUB_WEBHOOK_ENABLED:"true"};
+ const body=JSON.stringify({organization:{login:"Trendyzima"},action:"created",sender:{login:"owner-admin"}});
+ const response=await handleGitHubWebhook(await signedRequest({body,deliveryId:"123e4567-e89b-12d3-a456-426614174015",event:"organization",secret:gatewaySecret}),env);
+ assert.equal(response.status,202);
+ assert.equal(DB.deliveries.size,1);
+ const metadata=JSON.parse(DB.outbox.get("123e4567-e89b-12d3-a456-426614174015").event_metadata);
+ assert.equal(metadata.repository,null);
+ assert.equal(metadata.eventName,"organization");
+});
