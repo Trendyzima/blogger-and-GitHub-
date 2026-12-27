@@ -94,7 +94,7 @@ jobs:
           sleep 5
 
           echo "Live isolated preview endpoint: $PREVIEW_URL"
-          WEBHOOK_PREVIEW_URL="$PREVIEW_URL" WEBHOOK_TEST_SECRET="$TEST_SECRET" node tool/test_live_github_webhook_preview.mjs
+          WEBHOOK_PREVIEW_URL="$PREVIEW_URL" WEBHOOK_TEST_SECRET="$TEST_SECRET" ALLOW_D1_QUOTA_FALLBACK=true node tool/test_live_github_webhook_preview.mjs
           {
             echo "db_name=$DB_NAME"
             echo "db_id=$DB_ID"
@@ -102,16 +102,100 @@ jobs:
             echo "config_path=$CONFIG"
             echo "preview_url=$PREVIEW_URL"
           } >> "$GITHUB_OUTPUT"
-          KEEP_PREVIEW=true
-          echo "Isolated preview resources retained for the independent ten-repository acknowledgement check."
+          if grep -q '^remote_quota_blocked=true
+
+      - name: Clean up isolated webhook preview resources
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DB_NAME: ${{ steps.signed.outputs.db_name }}
+          WORKER_NAME: ${{ steps.signed.outputs.worker_name }}
+          CONFIG: ${{ steps.signed.outputs.config_path }}
+        shell: bash
+        run: |
+          set +e
+          if [[ -f /tmp/blueski-webhook-local-worker.pid ]]; then kill "$(cat /tmp/blueski-webhook-local-worker.pid)" >/dev/null 2>&1 || true; fi
+          rm -f .dev.vars
+          if [[ -n "${CLOUDFLARE_API_TOKEN:-}" && -n "${CLOUDFLARE_ACCOUNT_ID:-}" && -n "${WORKER_NAME:-}" && -n "${CONFIG:-}" ]]; then
+            npx wrangler secret delete ACTIONS_RANK_DISPATCH_TOKEN --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+            npx wrangler secret delete GITHUB_WEBHOOK_SECRET --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+            npx wrangler delete --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+            if [[ -n "${DB_NAME:-}" ]]; then
+              npx wrangler d1 delete "$DB_NAME" --config "$CONFIG" --skip-confirmation >/dev/null 2>&1 || true
+            fi
+          fi
+ "$GITHUB_OUTPUT"; then
+            KEEP_PREVIEW=false
+            echo "Remote D1 daily write quota is exhausted; isolated remote resources will be removed and local D1 fallback will run."
+          else
+            KEEP_PREVIEW=true
+            echo "Isolated preview resources retained for the independent ten-repository acknowledgement check."
+          fi
+
+      - name: Run signed intake and real ten-node dispatch against local D1 when remote quota is exhausted
+        id: local
+        if: steps.signed.outputs.remote_quota_blocked == 'true'
+        shell: bash
+        env:
+          ACTIONS_RANK_DISPATCH_TOKEN: ${{ secrets.ACTIONS_RANK_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          DB_NAME="blueski-wh-local-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          CONFIG="wrangler.webhook-preview-ci.toml"
+          TEST_SECRET="$(openssl rand -hex 32)"
+          sed -e "s/database_name = \"blueski-preview\"/database_name = \"$DB_NAME\"/" wrangler.webhook-preview.toml > "$CONFIG"
+          grep -q '^binding = "DB"
+
+      - name: Clean up isolated webhook preview resources
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DB_NAME: ${{ steps.signed.outputs.db_name }}
+          WORKER_NAME: ${{ steps.signed.outputs.worker_name }}
+          CONFIG: ${{ steps.signed.outputs.config_path }}
+        shell: bash
+        run: |
+          set +e
+          if [[ -n "${CLOUDFLARE_API_TOKEN:-}" && -n "${CLOUDFLARE_ACCOUNT_ID:-}" && -n "${WORKER_NAME:-}" && -n "${CONFIG:-}" ]]; then
+            npx wrangler secret delete ACTIONS_RANK_DISPATCH_TOKEN --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+            npx wrangler secret delete GITHUB_WEBHOOK_SECRET --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+            npx wrangler delete --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+            if [[ -n "${DB_NAME:-}" ]]; then
+              npx wrangler d1 delete "$DB_NAME" --config "$CONFIG" --skip-confirmation >/dev/null 2>&1 || true
+            fi
+          fi
+ "$CONFIG"
+          npx wrangler d1 execute "$DB_NAME" --local --config "$CONFIG" --file=worker/schema.sql
+          npx wrangler d1 execute "$DB_NAME" --local --config "$CONFIG" --file=worker/migrations/20261227_github_webhook_inbox_outbox.sql
+          printf 'GITHUB_WEBHOOK_SECRET=%s\\nACTIONS_RANK_DISPATCH_TOKEN=%s\\n' "$TEST_SECRET" "$ACTIONS_RANK_DISPATCH_TOKEN" > .dev.vars
+          chmod 600 .dev.vars
+          npx wrangler dev --local --test-scheduled --config "$CONFIG" --ip 127.0.0.1 --port 8787 > /tmp/blueski-webhook-local-worker.log 2>&1 &
+          echo $! > /tmp/blueski-webhook-local-worker.pid
+          READY=false
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/api/capabilities >/dev/null; then READY=true; break; fi
+            sleep 2
+          done
+          [[ "$READY" == "true" ]] || { cat /tmp/blueski-webhook-local-worker.log; echo "::error::Local D1-bound Worker did not become ready."; exit 1; }
+          WEBHOOK_PREVIEW_URL="http://127.0.0.1:8787" WEBHOOK_ALLOW_LOCAL_HTTP=true WEBHOOK_TEST_SECRET="$TEST_SECRET" node tool/test_live_github_webhook_preview.mjs
+          {
+            echo "db_name=$DB_NAME"
+            echo "config_path=$CONFIG"
+            echo "d1_mode=local"
+          } >> "$GITHUB_OUTPUT"
+          echo "Local D1 signed intake passed; scheduled dispatch will publish a real Actions Rank event and wait for ten independent receipts."
 
       - name: Verify immutable event ledger, ten acknowledgments, and outbox completion
         env:
-          EVENT_ID: ${{ steps.signed.outputs.event_id }}
-          DELIVERY_ID: ${{ steps.signed.outputs.delivery_id }}
-          PAYLOAD_SHA256: ${{ steps.signed.outputs.payload_sha256 }}
-          DB_NAME: ${{ steps.signed.outputs.db_name }}
-          CONFIG: ${{ steps.signed.outputs.config_path }}
+          EVENT_ID: ${{ steps.signed.outputs.remote_quota_blocked == 'true' && steps.local.outputs.event_id || steps.signed.outputs.event_id }}
+          DELIVERY_ID: ${{ steps.signed.outputs.remote_quota_blocked == 'true' && steps.local.outputs.delivery_id || steps.signed.outputs.delivery_id }}
+          PAYLOAD_SHA256: ${{ steps.signed.outputs.remote_quota_blocked == 'true' && steps.local.outputs.payload_sha256 || steps.signed.outputs.payload_sha256 }}
+          DB_NAME: ${{ steps.signed.outputs.remote_quota_blocked == 'true' && steps.local.outputs.db_name || steps.signed.outputs.db_name }}
+          CONFIG: ${{ steps.signed.outputs.remote_quota_blocked == 'true' && steps.local.outputs.config_path || steps.signed.outputs.config_path }}
+          D1_MODE: ${{ steps.signed.outputs.remote_quota_blocked == 'true' && 'local' || 'remote' }}
+          WEBHOOK_SCHEDULED_URL: ${{ steps.signed.outputs.remote_quota_blocked == 'true' && 'http://127.0.0.1:8787/__scheduled?cron=*+*+*+*+*' || '' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node tool/verify_live_github_webhook_fanout.mjs
