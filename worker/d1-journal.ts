@@ -99,7 +99,7 @@ async function readBounded(response: Response): Promise<string> {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
 }
 
 async function journalPost<T>(env: D1JournalEnv, path: string, value: unknown): Promise<T> {
