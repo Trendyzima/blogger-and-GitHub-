@@ -107,7 +107,7 @@ test("webhook gateway is disabled by default and ping never enters the project o
  assert.equal(disabled.status,503);
  const ping=await (await import("../worker/github-webhook.ts")).handleGitHubWebhook(
   await signedRequest({body:"{}",deliveryId:"123e4567-e89b-12d3-a456-426614174011",event:"ping",secret:gatewaySecret}),
-  {DB,GITHUB_WEBHOOK_SECRET:gatewaySecret,GITHUB_WEBHOOK_ENABLED:"true"}
+  {DB,GITHUB_WEBHOOK_SECRET:gatewaySecret,GITHUB_WEBHOOK_ENABLED:"true",ACTIONS_RANK_DISPATCH_TOKEN:"test-dispatch-token"}
  );
  assert.equal(ping.status,200);
  assert.equal(touched,false);
@@ -151,6 +151,14 @@ test("webhook gateway rejects invalid signatures and unsupported event families 
  assert.equal((await handleGitHubWebhook(bad,env)).status,401);
  const unsupported=await handleGitHubWebhook(await signedRequest({body:gatewayPayload,deliveryId:"123e4567-e89b-12d3-a456-426614174014",event:"unknown_event",secret:gatewaySecret}),env);
  assert.equal(unsupported.status,422);
+ assert.equal(DB.deliveries.size,0);
+});
+
+test("enabled intake refuses to accept deliveries when cross-repository dispatch is unavailable",async()=>{
+ const {handleGitHubWebhook}=await import("../worker/github-webhook.ts");
+ const DB=makeDatabase(),env={DB,GITHUB_WEBHOOK_SECRET:gatewaySecret,GITHUB_WEBHOOK_ENABLED:"true"};
+ const response=await handleGitHubWebhook(await signedRequest({body:gatewayPayload,deliveryId:"123e4567-e89b-12d3-a456-426614174019",secret:gatewaySecret}),env);
+ assert.equal(response.status,503);
  assert.equal(DB.deliveries.size,0);
 });
 
