@@ -5,6 +5,8 @@ import { readFile } from "node:fs/promises";
 const worker = await readFile(new URL("../worker/index.ts", import.meta.url), "utf8");
 const audit = await readFile(new URL("./audit-account-session-schema.sh", import.meta.url), "utf8");
 const workflow = await readFile(new URL("../.github/workflows/account-session-persistence-audit.yml", import.meta.url), "utf8");
+const migration = await readFile(new URL("../worker/migrations/20261227_account_session_schema_only.sql", import.meta.url), "utf8");
+const repairWorkflow = await readFile(new URL("../.github/workflows/apply-account-session-schema-repair.yml", import.meta.url), "utf8");
 
 test("account bootstrap reports a privacy-safe failure stage for each persistence boundary", () => {
   for (const stage of [
@@ -48,4 +50,14 @@ test("schema audit runs on main changes without deploying or mutating production
   assert.match(workflow, /workflow_dispatch/);
   assert.match(workflow, /Read-only production D1 account-session schema audit/);
   assert.doesNotMatch(workflow, /wrangler deploy|d1 execute .*--file|workers\/domains/);
+});
+
+test("production repair migration creates only empty schema structures", () => {
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS blogger_onboarding/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS google_oauth_transactions/);
+  assert.match(migration, /CREATE INDEX IF NOT EXISTS idx_google_oauth_transactions_expiry/);
+  assert.doesNotMatch(migration, /^\\s*(INSERT\\s+INTO|UPDATE\\s+|DELETE\\s+FROM|REPLACE\\s+INTO|DROP\\s+|ALTER\\s+)/im);
+  assert.match(repairWorkflow, /confirm_schema_only_repair == true/);
+  assert.match(repairWorkflow, /migrations_dir = ".account-session-repair-migrations"/);
+  assert.doesNotMatch(repairWorkflow, /wrangler deploy/);
 });
