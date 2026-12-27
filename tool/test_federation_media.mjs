@@ -85,6 +85,9 @@ test("federated content is wired into shared feed, discovery, saved and profile 
   assert.match(main, /const shouldMixCommunityFeed=.*page===\"saved\"/);
   assert.match(main, /view===\"saved\"&&saved\.includes\(post\.url\)/);
   assert.ok((main.match(/federatedPosts=\{visibleFederatedDiscoveryPosts\}/g) || []).length >= 4);
+  assert.match(feedCard, /onSave: \(\) => void/);
+  assert.match(feedCard, /aria-label=\{saved \? "Remove federated bookmark" : "Save federated post"\}/);
+  assert.match(main, /saved=\{saved\.includes\(entry\.post\.url\)\} onSave=\{\(\)=>void toggle\(entry\.post\.url\)\}/);
   assert.match(main, /FederatedActorProfile actorUrl=\{selectedProfile\}/);
   assert.match(main, /FederatedWorldPulse posts=\{visibleFederatedDiscoveryPosts\}/);
 });
