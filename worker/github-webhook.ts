@@ -1,0 +1,148 @@
+export interface GitHubWebhookEnv {
+ DB: D1Database;
+ GITHUB_WEBHOOK_SECRET?: string;
+ GITHUB_WEBHOOK_ENABLED?: string;
+}
+
+const PROJECT_REPOSITORIES = new Set([
+ "Trendyzima/blogger-and-GitHub-",
+ "Trendyzima/testagram-flutter-client-",
+ "Trendyzima/testagram-api",
+ "Trendyzima/actions-rank",
+ "Trendyzima/federation",
+ "Trendyzima/cdn-",
+ "Trendyzima/the-algorithm",
+ "Trendyzima/communitynotes",
+ "Trendyzima/Testagram-backend-",
+ "Trendyzima/Testagram-data-centre-",
+]);
+
+// GitHub App event names, deliberately broader than the initial 13-event proposal.
+// Unknown events are rejected explicitly; adding an event requires adding it here
+// and documenting its consumer before subscribing to it in GitHub.
+export const GITHUB_WEBHOOK_EVENTS = [
+ "branch_protection_rule","check_run","check_suite","commit_comment","create","delete",
+ "deployment","deployment_protection_rule","deployment_status","discussion",
+ "discussion_comment","fork","gollum","installation","installation_repositories",
+ "issue_comment","issues","label","marketplace_purchase","member","membership",
+ "merge_group","milestone","organization","page_build","ping","project","project_card",
+ "project_column","projects_v2","projects_v2_item","public","pull_request",
+ "pull_request_review","pull_request_review_comment","pull_request_review_thread",
+ "push","release","repository","repository_dispatch","repository_import",
+ "repository_vulnerability_alert","secret_scanning_alert","security_advisory",
+ "status","team","team_add","watch","workflow_dispatch","workflow_job","workflow_run",
+] as const;
+
+const EVENT_SET = new Set<string>(GITHUB_WEBHOOK_EVENTS);
+const MAX_BODY_BYTES = 1_000_000;
+
+function json(body: unknown, status = 200): Response {
+ return new Response(JSON.stringify(body), { status, headers: {
+  "content-type":"application/json; charset=utf-8",
+  "cache-control":"no-store",
+  "x-content-type-options":"nosniff",
+ }});
+}
+
+function safeEqual(a: Uint8Array, b: Uint8Array): boolean {
+ if (a.length !== b.length) return false;
+ let diff = 0;
+ for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+ return diff === 0;
+}
+
+function hexBytes(value: string): Uint8Array | null {
+ if (!/^[a-f0-9]{64}$/i.test(value)) return null;
+ const out = new Uint8Array(32);
+ for (let i = 0; i < 32; i++) out[i] = Number.parseInt(value.slice(i * 2, i * 2 + 2), 16);
+ return out;
+}
+
+export async function verifyGitHubWebhookSignature(
+ rawBody: ArrayBuffer,
+ signatureHeader: string | null,
+ secret: string,
+): Promise<boolean> {
+ if (!signatureHeader?.startsWith("sha256=")) return false;
+ const supplied = hexBytes(signatureHeader.slice(7));
+ if (!supplied || !secret) return false;
+ const key = await crypto.subtle.importKey(
+  "raw", new TextEncoder().encode(secret), { name:"HMAC", hash:"SHA-256" }, false, ["sign"],
+ );
+ const expected = new Uint8Array(await crypto.subtle.sign("HMAC", key, rawBody));
+ return safeEqual(expected, supplied);
+}
+
+function repoName(payload: any): string | null {
+ const full = payload?.repository?.full_name;
+ return typeof full === "string" && full.length <= 200 ? full : null;
+}
+
+function allowedInstallation(payload: any): boolean {
+ const login = payload?.installation?.account?.login;
+ return typeof login === "string" && login.toLowerCase() === "trendyzima";
+}
+
+export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEnv): Promise<Response> {
+ if (new URL(request.url).pathname !== "/api/webhooks/github") return json({error:"Not found"},404);
+ if (request.method !== "POST") return json({error:"Method not allowed"},405);
+ if (env.GITHUB_WEBHOOK_ENABLED !== "true") return json({error:"Webhook receiver is not enabled"},503);
+ if (!env.GITHUB_WEBHOOK_SECRET || env.GITHUB_WEBHOOK_SECRET.length < 32) {
+  return json({error:"Webhook receiver secret is not configured"},503);
+ }
+ const length = Number(request.headers.get("content-length") || 0);
+ if (length > MAX_BODY_BYTES) return json({error:"Payload too large"},413);
+ const raw = await request.arrayBuffer();
+ if (raw.byteLength === 0 || raw.byteLength > MAX_BODY_BYTES) return json({error:"Invalid payload size"},413);
+ if (!await verifyGitHubWebhookSignature(raw, request.headers.get("x-hub-signature-256"), env.GITHUB_WEBHOOK_SECRET)) {
+  return json({error:"Invalid webhook signature"},401);
+ }
+ const deliveryId = request.headers.get("x-github-delivery") || "";
+ const eventName = request.headers.get("x-github-event") || "";
+ if (!/^[0-9a-f-]{20,80}$/i.test(deliveryId)) return json({error:"Invalid delivery identifier"},400);
+ if (!EVENT_SET.has(eventName)) return json({error:"Unsupported GitHub event",event:eventName},422);
+ let payload: any;
+ try { payload = JSON.parse(new TextDecoder().decode(raw)); }
+ catch { return json({error:"Invalid JSON payload"},400); }
+
+ // GitHub's ping is a handshake, not a project event.
+ if (eventName === "ping") return json({ok:true,event:"ping",gateway:"blueski-project-webhook-v1"});
+
+ const repository = repoName(payload);
+ if (repository) {
+  if (!PROJECT_REPOSITORIES.has(repository)) return json({error:"Repository is outside the Blueski project allowlist"},403);
+ } else if (!["installation","installation_repositories","marketplace_purchase","organization","team","team_add"].includes(eventName) || !allowedInstallation(payload)) {
+  return json({error:"Repository identity is required"},400);
+ }
+
+ const action = typeof payload?.action === "string" ? payload.action.slice(0,80) : null;
+ const sender = typeof payload?.sender?.login === "string" ? payload.sender.login.slice(0,100) : null;
+ const installationId = Number.isSafeInteger(payload?.installation?.id) ? payload.installation.id : null;
+ const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", raw)))
+  .map(x=>x.toString(16).padStart(2,"0")).join("");
+ const receivedAt = new Date().toISOString();
+ const normalized = JSON.stringify({
+  deliveryId,eventName,action,repository,sender,installationId,digest,receivedAt,
+ });
+ try {
+  await env.DB.batch([
+   env.DB.prepare(`INSERT OR IGNORE INTO github_webhook_deliveries
+    (delivery_id,event_name,repository,action,sender,installation_id,payload_sha256,received_at)
+    VALUES(?,?,?,?,?,?,?,?)`).bind(deliveryId,eventName,repository,action,sender,installationId,digest,receivedAt),
+   env.DB.prepare(`INSERT OR IGNORE INTO github_webhook_outbox
+    (delivery_id,event_name,repository,event_metadata,status,available_at)
+    SELECT delivery_id, event_name, repository, ?, 'pending', CURRENT_TIMESTAMP
+    FROM github_webhook_deliveries WHERE delivery_id=?`).bind(normalized,deliveryId),
+  ]);
+  const saved = await env.DB.prepare("SELECT delivery_id FROM github_webhook_deliveries WHERE delivery_id=?")
+   .bind(deliveryId).first<{delivery_id:string}>();
+  if (!saved) return json({error:"Webhook persistence failed"},503);
+  const outbox = await env.DB.prepare("SELECT status FROM github_webhook_outbox WHERE delivery_id=?")
+   .bind(deliveryId).first<{status:string}>();
+  if (!outbox) return json({error:"Webhook outbox persistence failed"},503);
+  return json({ok:true,accepted:true,duplicate:false,event:eventName,deliveryId,status:outbox.status},202);
+ } catch (error) {
+  console.error("GitHub webhook persistence failed", error instanceof Error ? error.name : "unknown");
+  return json({error:"Webhook persistence unavailable"},503);
+ }
+}
