@@ -58,21 +58,27 @@ export function UnifiedVideoPlayer({
     }, { root, rootMargin: "700px 0px 700px 0px", threshold: 0.01 });
     activeObserver.observe(node);
     preloadObserver.observe(node);
+    return () => {
+      activeObserver.disconnect();
+      preloadObserver.disconnect();
+      node.pause();
+    };
+  }, [src, immersive]);
+
+  React.useEffect(() => {
+    const node = videoRef.current;
+    if (!node) return;
     const onVisibility = () => {
-      if (document.visibilityState !== "visible") node.pause();
-      else if (active && !failed) {
+      if (document.visibilityState !== "visible") {
+        node.pause();
+      } else if (active && !failed) {
         node.muted = muted;
         void node.play().catch(() => undefined);
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      activeObserver.disconnect();
-      preloadObserver.disconnect();
-      document.removeEventListener("visibilitychange", onVisibility);
-      node.pause();
-    };
-  }, [src, immersive]);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [active, muted, failed, src]);
 
   React.useEffect(() => {
     const node = videoRef.current;
