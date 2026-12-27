@@ -115,7 +115,7 @@ export function FederatedShortVideoCard({
       <div className="short-video-media">
         <UnifiedVideoPlayer
           immersive
-          src={near ? mediaUrl : mediaUrl}
+          src={mediaUrl}
           title={post.title || "Federated video"}
           muted={muted}
           onError={() => { setFailed(true); }}
