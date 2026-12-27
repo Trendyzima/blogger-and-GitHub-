@@ -609,7 +609,7 @@ jobs:
           grep -q '^binding = "DB"$' "$CONFIG"
           npx wrangler d1 execute "$DB_NAME" --local --config "$CONFIG" --file=worker/schema.sql
           npx wrangler d1 execute "$DB_NAME" --local --config "$CONFIG" --file=worker/migrations/20261227_github_webhook_inbox_outbox.sql
-          printf 'GITHUB_WEBHOOK_SECRET=%s\\nACTIONS_RANK_DISPATCH_TOKEN=%s\\n' "$TEST_SECRET" "$ACTIONS_RANK_DISPATCH_TOKEN" > .dev.vars
+          printf 'GITHUB_WEBHOOK_SECRET=%s\nACTIONS_RANK_DISPATCH_TOKEN=%s\n' "$TEST_SECRET" "$ACTIONS_RANK_DISPATCH_TOKEN" > .dev.vars
           chmod 600 .dev.vars
           npx wrangler dev --local --test-scheduled --config "$CONFIG" --ip 127.0.0.1 --port 8787 --var "GITHUB_WEBHOOK_ENABLED:true" --var "GITHUB_WEBHOOK_CONTROLLED_TEST:true" > /tmp/blueski-webhook-local-worker.log 2>&1 &
           echo $! > /tmp/blueski-webhook-local-worker.pid
