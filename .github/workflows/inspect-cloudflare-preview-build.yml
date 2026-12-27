@@ -52,6 +52,7 @@ jobs:
       - name: Verify immutable event ledger, ten acknowledgments, and outbox completion
         env:
           EVENT_ID: ${{ steps.signed.outputs.event_id }}
+          DELIVERY_ID: ${{ steps.signed.outputs.delivery_id }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node tool/verify_live_github_webhook_fanout.mjs
