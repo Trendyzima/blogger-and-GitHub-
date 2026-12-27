@@ -1,0 +1,122 @@
+import type { D1Database } from "@cloudflare/workers-types";
+
+export interface GitHubWebhookOutboxEnv {
+ DB: D1Database;
+ ACTIONS_RANK_DISPATCH_TOKEN?: string;
+}
+
+const NODES = [
+ ["main","Trendyzima/blogger-and-GitHub-"],
+ ["flutter","Trendyzima/testagram-flutter-client-"],
+ ["api-contracts","Trendyzima/testagram-api"],
+ ["actions-rank","Trendyzima/actions-rank"],
+ ["federation","Trendyzima/federation"],
+ ["cdn-compat","Trendyzima/cdn-"],
+ ["algorithm","Trendyzima/the-algorithm"],
+ ["community-notes","Trendyzima/communitynotes"],
+ ["video-staging","Trendyzima/Testagram-backend-"],
+ ["data-centre","Trendyzima/Testagram-data-centre-"],
+] as const;
+
+type OutboxRow = { delivery_id:string; event_metadata:string; status:string; attempts:number };
+type MeshEvent = { event_id:string; event_type:string; producer:string; source_commit:string; occurred_at:string; correlation_id:string; payload_ref?:string };
+type Ack = { event_id:string; event_digest:string; node_id:string; repository:string; ack_status:string };
+
+function canonical(value:any):string {
+ if (Array.isArray(value)) return "["+value.map(canonical).join(",")+"]";
+ if (value && typeof value==="object") return "{"+Object.keys(value).sort().map(k=>JSON.stringify(k)+":"+canonical(value[k])).join(",")+"}";
+ return JSON.stringify(value);
+}
+async function sha256Hex(value:string):Promise<string> {
+ const bytes=new TextEncoder().encode(value);
+ const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+ return Array.from(digest).map(v=>v.toString(16).padStart(2,"0")).join("");
+}
+async function readJson(url:string):Promise<any|null> {
+ try {
+  const r=await fetch(url,{headers:{accept:"application/json"},signal:AbortSignal.timeout(5000),cf:{cacheTtl:0}});
+  if(!r.ok)return null;
+  return await r.json();
+ } catch { return null; }
+}
+async function publishToActionsRank(token:string,meta:any):Promise<void> {
+ const response=await fetch("https://api.github.com/repos/Trendyzima/actions-rank/dispatches",{
+  method:"POST",
+  headers:{accept:"application/vnd.github+json",authorization:"Bearer "+token,"content-type":"application/json","x-github-api-version":"2022-11-28","user-agent":"Blueski-Webhook-Outbox"},
+  body:JSON.stringify({event_type:"blueski-webhook-outbox",client_payload:{
+   delivery_id:meta.deliveryId,event_id:meta.eventId,event_name:meta.eventName,
+   repository:meta.repository,correlation_id:"blueski-webhook:"+meta.deliveryId,
+  }}),
+  signal:AbortSignal.timeout(8000),
+ });
+ if(response.status!==204)throw new Error("actions_rank_dispatch_http_"+response.status);
+}
+async function reconcileReceipts(eventId:string):Promise<"missing"|"complete"|"conflict"> {
+ if(!/^[0-9a-f-]{36}$/i.test(eventId))return "conflict";
+ const event=await readJson("https://raw.githubusercontent.com/Trendyzima/actions-rank/testagram-mesh-events/mesh/events/"+eventId+".json") as MeshEvent|null;
+ if(!event)return "missing";
+ if(event.event_id!==eventId||event.event_type!=="webhook.received"||event.producer!=="actions-rank")return "conflict";
+ const digest=await sha256Hex(canonical(event));
+ const receipts=await Promise.all(NODES.map(async([node,repository])=>{
+  const ack=await readJson("https://raw.githubusercontent.com/"+repository+"/testagram-mesh-acknowledgments/.testagram/mesh/acks/"+eventId+".json") as Ack|null;
+  if(!ack)return null;
+  if(ack.event_id!==eventId||ack.event_digest!==digest||ack.node_id!==node||ack.repository!==repository||ack.ack_status!=="accepted")return "conflict";
+  return "accepted";
+ }));
+ if(receipts.includes("conflict"))return "conflict";
+ return receipts.every(x=>x==="accepted")?"complete":"missing";
+}
+function backoffSeconds(attempt:number):number {
+ return Math.min(3600,Math.max(60,30*Math.pow(2,Math.min(attempt,6))));
+}
+export async function processGitHubWebhookOutbox(env:GitHubWebhookOutboxEnv,limit=3):Promise<{claimed:number;dispatched:number;acknowledged:number;pending:number;deadLettered:number}> {
+ const token=env.ACTIONS_RANK_DISPATCH_TOKEN;
+ if(!token)return {claimed:0,dispatched:0,acknowledged:0,pending:0,deadLettered:0};
+ const due=await env.DB.prepare(`SELECT delivery_id,event_metadata,status,attempts
+  FROM github_webhook_outbox
+  WHERE status IN ('pending','retry','dispatched') AND available_at<=CURRENT_TIMESTAMP
+   AND (lease_until IS NULL OR lease_until<CURRENT_TIMESTAMP)
+  ORDER BY created_at LIMIT ?`).bind(Math.max(1,Math.min(limit,5))).all<OutboxRow>();
+ const result={claimed:0,dispatched:0,acknowledged:0,pending:0,deadLettered:0};
+ for(const row of due.results||[]){
+  const lease=await env.DB.prepare(`UPDATE github_webhook_outbox SET lease_until=datetime('now','+2 minutes'),updated_at=CURRENT_TIMESTAMP
+   WHERE delivery_id=? AND status=? AND (lease_until IS NULL OR lease_until<CURRENT_TIMESTAMP)`).bind(row.delivery_id,row.status).run();
+  if(!(lease.meta?.changes||0))continue;
+  result.claimed++;
+  let meta:any;
+  try { meta=JSON.parse(row.event_metadata); }
+  catch { await env.DB.prepare("UPDATE github_webhook_outbox SET status='dead_letter',last_error_code='invalid_event_metadata',lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?").bind(row.delivery_id).run();result.deadLettered++;continue; }
+  if(typeof meta.eventId!=="string"||typeof meta.deliveryId!=="string"||meta.deliveryId!==row.delivery_id){
+   await env.DB.prepare("UPDATE github_webhook_outbox SET status='dead_letter',last_error_code='invalid_event_identity',lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?").bind(row.delivery_id).run();result.deadLettered++;continue;
+  }
+  try {
+   if(row.status==="pending"||row.status==="retry"){
+    await publishToActionsRank(token,meta);
+    await env.DB.prepare(`UPDATE github_webhook_outbox SET status='dispatched',attempts=attempts+1,available_at=datetime('now','+1 minute'),lease_until=NULL,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?`).bind(row.delivery_id).run();
+    result.dispatched++;
+    continue;
+   }
+   const receiptState=await reconcileReceipts(meta.eventId);
+   if(receiptState==="complete"){
+    await env.DB.prepare("UPDATE github_webhook_outbox SET status='acknowledged',lease_until=NULL,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?").bind(row.delivery_id).run();
+    result.acknowledged++;
+   } else if(receiptState==="conflict"){
+    await env.DB.prepare("UPDATE github_webhook_outbox SET status='dead_letter',lease_until=NULL,last_error_code='mesh_receipt_conflict',updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?").bind(row.delivery_id).run();
+    result.deadLettered++;
+   } else if(row.attempts>=8){
+    await env.DB.prepare("UPDATE github_webhook_outbox SET status='dead_letter',lease_until=NULL,last_error_code='mesh_event_or_receipts_timeout',updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?").bind(row.delivery_id).run();
+    result.deadLettered++;
+   } else {
+    await env.DB.prepare("UPDATE github_webhook_outbox SET available_at=datetime('now','+1 minute'),lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?").bind(row.delivery_id).run();
+    result.pending++;
+   }
+  } catch(error) {
+   const attempts=row.attempts+1;
+   const seconds=backoffSeconds(attempts);
+   await env.DB.prepare(`UPDATE github_webhook_outbox SET status='retry',attempts=attempts+1,available_at=datetime('now',?),lease_until=NULL,last_error_code='dispatch_or_reconciliation_error',updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?`).bind("+"+seconds+" seconds",row.delivery_id).run().catch(()=>undefined);
+   result.pending++;
+   console.warn("Webhook outbox processing deferred",error instanceof Error?error.name:"unknown");
+  }
+ }
+ return result;
+}
