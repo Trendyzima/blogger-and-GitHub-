@@ -407,7 +407,17 @@ function attachmentRefs(note: any) {
     const urlValue=typeof rawUrl==="string"?rawUrl:rawUrl&&typeof rawUrl.href==="string"?rawUrl.href:"";
     try {
       const url = safeRemoteUrl(urlValue, "remote attachment");
-      return [{ type: item.type, url, mediaType: String(item.mediaType || "").slice(0, 100), name: String(item.name || "").slice(0, 200) }];
+      const meta=item.meta&&typeof item.meta==="object"&&!Array.isArray(item.meta)?item.meta:{};
+      const original=meta.original&&typeof meta.original==="object"&&!Array.isArray(meta.original)?meta.original:{};
+      const dimension=(value:any)=>Number.isSafeInteger(value)&&Number(value)>0&&Number(value)<=32768?Number(value):undefined;
+      const width=dimension(item.width??rawUrl?.width??original.width);
+      const height=dimension(item.height??rawUrl?.height??original.height);
+      const blurhash=typeof item.blurhash==="string"&&item.blurhash.length<=256?item.blurhash:undefined;
+      return [{
+        type: item.type, url, mediaType: String(item.mediaType || "").slice(0, 100),
+        name: String(item.name || "").slice(0, 200),
+        ...(width?{width}:{}),...(height?{height}:{}),...(blurhash?{blurhash}:{})
+      }];
     } catch { return []; }
   });
 }
