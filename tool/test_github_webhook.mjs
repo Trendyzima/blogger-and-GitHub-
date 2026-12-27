@@ -7,8 +7,8 @@ import { GITHUB_WEBHOOK_EVENTS, readBoundedRequestBody, verifyGitHubWebhookSigna
 globalThis.crypto ??= webcrypto;
 
 test("gateway catalog covers well beyond the original 13 event families",()=>{
- assert.ok(GITHUB_WEBHOOK_EVENTS.length > 40);
- for (const event of ["push","pull_request","workflow_run","workflow_job","check_suite","deployment_status","issues","release","repository_dispatch","installation_repositories","discussion","secret_scanning_alert","merge_group"]) {
+ assert.equal(GITHUB_WEBHOOK_EVENTS.length,58);
+ for (const event of ["push","pull_request","workflow_run","workflow_job","check_suite","deployment_status","issues","release","repository_dispatch","installation_repositories","discussion","secret_scanning_alert","merge_group","projects_v2","projects_v2_item"]) {
   assert.ok(GITHUB_WEBHOOK_EVENTS.includes(event), event);
  }
 });
