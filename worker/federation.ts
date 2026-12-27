@@ -311,11 +311,9 @@ function isPublicFederationDomain(value:string):boolean{
 export type DiscoveredFederationInstance = {
   domain:string; url:string; software:string|null; version:string|null; title:string;
   description:string; users:number|null; activeMonth:number|null; statuses:number|null;
-  languages:string[]; peers:string[]; discoveredAt:string;
+  languages:string[]; peers:string[]; discoveredAt:string; healthStatus:"healthy";
 };
-/** Discover a Mastodon-compatible server from its public instance and NodeInfo endpoints.
- * This is an opt-in lookup of one domain, not an unbounded crawler or a global directory.
- */
+/** Probe one member of the fixed 15-instance directory. This is not a crawler. */
 export async function discoverFederationInstance(input:string):Promise<DiscoveredFederationInstance>{
   const raw=input.trim().replace(/^https?:\/\//i,"").replace(/\/$/,"");
   if(!raw||raw.length>253||/[\/@?#]/.test(raw))throw new TypeError("Enter an instance domain such as mastodon.social");
