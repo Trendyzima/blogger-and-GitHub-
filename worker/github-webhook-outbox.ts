@@ -1,5 +1,3 @@
-import type { D1Database } from "@cloudflare/workers-types";
-
 export interface GitHubWebhookOutboxEnv {
  DB: D1Database;
  ACTIONS_RANK_DISPATCH_TOKEN?: string;
@@ -103,11 +101,11 @@ export async function processGitHubWebhookOutbox(env:GitHubWebhookOutboxEnv,limi
    } else if(receiptState==="conflict"){
     await env.DB.prepare("UPDATE github_webhook_outbox SET status='dead_letter',lease_until=NULL,last_error_code='mesh_receipt_conflict',updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?").bind(row.delivery_id).run();
     result.deadLettered++;
-   } else if(row.attempts>=8){
+   } else if(row.attempts>=24){
     await env.DB.prepare("UPDATE github_webhook_outbox SET status='dead_letter',lease_until=NULL,last_error_code='mesh_event_or_receipts_timeout',updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?").bind(row.delivery_id).run();
     result.deadLettered++;
    } else {
-    await env.DB.prepare("UPDATE github_webhook_outbox SET available_at=datetime('now','+1 minute'),lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?").bind(row.delivery_id).run();
+    await env.DB.prepare("UPDATE github_webhook_outbox SET attempts=attempts+1,available_at=datetime('now','+1 minute'),lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?").bind(row.delivery_id).run();
     result.pending++;
    }
   } catch(error) {
