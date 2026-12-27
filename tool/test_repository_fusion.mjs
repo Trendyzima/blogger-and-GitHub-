@@ -165,7 +165,9 @@ test("project-wide GitHub webhook intake is signed, durable and disabled by defa
   const preview = read(".github/workflows/testagram-ci.yml");
   assert.ok(preview.includes("verify-webhook-gateway:")&&preview.includes("github.event.pull_request.number == 874")&&preview.includes("wrangler dev --local --test-scheduled"),"Testagram CI must automatically run the signed local-D1 gateway verification for PR 874");
   assert.ok(preview.includes('DB_NAME="blueski-wh-local-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"')&&preview.includes('npx wrangler d1 execute "$DB_NAME" --local'),"local D1 state must be isolated by run and attempt");
-  assert.ok(preview.includes("D1_MODE: local")&&preview.includes("/cdn-cgi/local/scheduled"),"fanout verification must trigger the local scheduled outbox consumer and query local D1");
+  assert.ok(preview.includes("D1_MODE: local")&&preview.includes("/cdn-cgi/local/scheduled")&&preview.includes("/api/webhooks/github/test-dispatch")&&preview.includes("WEBHOOK_TEST_CONTROL_TOKEN"),"fanout verification must trigger the local scheduled and authenticated outbox consumer and query local D1");
+  const webhookWorker = read("worker/index.ts");
+  assert.ok(webhookWorker.includes("/api/webhooks/github/test-dispatch")&&webhookWorker.includes('e.GITHUB_WEBHOOK_CONTROLLED_TEST!=="true"')&&webhookWorker.includes("processGitHubWebhookOutbox(e,5)"),"direct outbox test trigger must be disabled outside controlled preview deployments and execute the real consumer");
   assert.ok(preview.includes("Stop local Worker and remove ephemeral secrets")&&preview.includes("rm -f .dev.vars")&&preview.includes("blueski-webhook-local-worker.pid"),"local preview Worker and ephemeral secrets must be cleaned up after success or failure");
   assert.ok(!read("wrangler.toml").includes("GITHUB_WEBHOOK_ENABLED = \"true\""));
 });
