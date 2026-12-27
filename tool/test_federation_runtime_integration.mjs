@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { webcrypto } from "node:crypto";
-import { handleFederationRequest, dispatchFederationJobs, publishLocalReply, deleteLocalReply } from "../worker/federation.ts";
+import { handleFederationRequest, dispatchFederationJobs, consumeFederationDeliveryQueueBatch, publishLocalReply, deleteLocalReply } from "../worker/federation.ts";
 import { signHttpRequest, signHttpMessageRequest, verifyHttpSignature } from "@testagram/federation";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
@@ -813,6 +813,38 @@ async function main() {
     assert.ok(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total >= 7);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 11);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 3);
+
+    // Queue consumers acknowledge only the versioned wake envelope. The
+    // ActivityPub payload and recipient remain in the authoritative D1 outbox.
+    const queueConsumerEvents = [];
+    const validWake = {
+      body: { kind: "federation.delivery.wake", version: 1 },
+      ack: () => queueConsumerEvents.push("valid:ack"),
+      retry: options => queueConsumerEvents.push("valid:retry:" + options.delaySeconds)
+    };
+    const invalidWake = {
+      body: { kind: "federation.delivery.wake", version: 99, payload: "must-not-be-processed" },
+      ack: () => queueConsumerEvents.push("invalid:ack"),
+      retry: options => queueConsumerEvents.push("invalid:retry:" + options.delaySeconds)
+    };
+    const queueBatchResult = await consumeFederationDeliveryQueueBatch(
+      env, [validWake, invalidWake], async () => localKeys.privateKeyPem
+    );
+    assert.deepEqual(queueConsumerEvents, ["invalid:ack", "valid:ack"]);
+    assert.deepEqual(queueBatchResult, { accepted: 1, acknowledgedInvalid: 1, retried: 0 });
+
+    const retryEvents = [];
+    const brokenQueueMessage = {
+      body: { kind: "federation.delivery.wake", version: 1 },
+      ack: () => retryEvents.push("ack"),
+      retry: options => retryEvents.push("retry:" + options.delaySeconds)
+    };
+    const brokenD1Env = { ...env, DB: { prepare() { throw new Error("D1 unavailable"); } } };
+    const retryResult = await consumeFederationDeliveryQueueBatch(
+      brokenD1Env, [brokenQueueMessage], async () => localKeys.privateKeyPem
+    );
+    assert.deepEqual(retryEvents, ["retry:30"], "D1 outage must retry the queue wake rather than acknowledge it");
+    assert.deepEqual(retryResult, { accepted: 1, acknowledgedInvalid: 0, retried: 1 });
 
     process.stdout.write("PASS local ActivityPub lifecycle: signed inbound Follow/Create/Update/Delete/Like/Announce/Undo, duplicate suppression, blocked actor suppression, sanitized public content, followers-only visibility downgrade, signed Accept, outbound Follow retry, native post Create/stable-ID Update, Like/Announce/Undo delivery, local reply Create/Delete, remote Undo and local unfollow delivery, and Ed25519 inbox verification.\n");
     process.stdout.write("PASS SQLite D1 adapter, WebFinger host binding, NodeInfo 2.0, ActivityPub negotiation and inbox security.\n");
