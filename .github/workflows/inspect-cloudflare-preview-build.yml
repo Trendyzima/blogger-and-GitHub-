@@ -41,6 +41,10 @@ jobs:
           jq -e '.success == true' <<<"$SCRIPTS" >/dev/null
           WORKER_TAG="$(jq -r --arg name "$WORKER_NAME" '.result[]? | select(.id==$name) | .tag' <<<"$SCRIPTS" | head -n1)"
           [[ -n "$WORKER_TAG" && "$WORKER_TAG" != "null" ]] || { echo "::error::Could not resolve the Cloudflare Worker tag for $WORKER_NAME."; exit 1; }
+          SETTINGS="$(curl -fsS --max-time 30 "${headers[@]}" "$api/builds/workers/$WORKER_TAG")"
+          jq -e '.success == true' <<<"$SETTINGS" >/dev/null
+          echo "===== CLOUDFLARE WORKER BUILDS SETTINGS (NON-SECRET FIELDS) ====="
+          jq '.result | {git_repository:{provider_type:.git_repository.provider_type,provider_account_name:.git_repository.provider_account_name,repo_name:.git_repository.repo_name,branch:.git_repository.branch},previews_enabled,production_settings:{build_command:.production_settings.build_command,deploy_command:.production_settings.deploy_command,root_directory:.production_settings.root_directory,path_includes:.production_settings.path_includes,path_excludes:.production_settings.path_excludes},previews_base_config:{build_command:.previews_base_config.build_command,deploy_command:.previews_base_config.deploy_command,root_directory:.previews_base_config.root_directory}}' <<<"$SETTINGS"
           PREVIEW_ID=""
           for attempt in $(seq 1 30); do
             PREVIEWS="$(curl -fsS --max-time 30 "${headers[@]}" "$api/builds/workers/$WORKER_TAG/previews")"
