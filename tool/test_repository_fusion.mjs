@@ -162,6 +162,9 @@ test("project-wide GitHub webhook intake is signed, durable and disabled by defa
   assert.ok(outbox.includes("lease_until")&&outbox.includes("dead_letter")&&outbox.includes("reconcileReceipts"));
   assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS github_webhook_deliveries")&&migration.includes("CREATE TABLE IF NOT EXISTS github_webhook_outbox"));
   assert.ok(docs.includes("58 accepted GitHub webhook event names")&&docs.includes("No GitHub webhook registration is created or overwritten"));
+  const preview = read(".github/workflows/webhook-preview-verification.yml");
+  assert.ok(preview.includes("if: always()")&&preview.includes("wrangler secret delete ACTIONS_RANK_DISPATCH_TOKEN")&&preview.includes("wrangler delete"),"preview cleanup must remove the temporary dispatch credential and Worker even after failure");
+  assert.ok(preview.includes("DELETE FROM github_webhook_outbox")&&preview.includes("blueski-preview"),"preview cleanup must remove only its isolated test delivery metadata");
   assert.ok(!read("wrangler.toml").includes("GITHUB_WEBHOOK_ENABLED = \"true\""));
 });
 
