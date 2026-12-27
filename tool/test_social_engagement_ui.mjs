@@ -260,3 +260,18 @@ test("thread replies provide an integrated Blogger-native upload, verification a
  // For video attachments, the file selected here is not transferred to Blogger; Select the same file in Blogger's native editor.
  assert.ok(picker.includes("Open Blogger separately"));
 });
+
+test("federated feed cards support native replies delivered to the followed remote thread",()=>{
+  assert.match(federation,/path === "\/api\/federation\/replies" && request\.method === "POST"/);
+  assert.match(federation,/export async function publishReplyToRemote/);
+  assert.match(federation,/inReplyTo:parent\.object_id/);
+  assert.match(federation,/remoteThreadInboxes\(env,\[parent\.root_object_id,parent\.object_id/);
+  assert.match(federation,/local_reply\.post_key=o\.object_id/);
+  assert.match(federation,/remoteThreadInboxes\(env,\[saved\.post_key,saved\.object_id\]\)/);
+  assert.match(federatedCard,/onReply: \(content: string\) => Promise<void>/);
+  assert.match(federatedCard,/federated-reply-composer/);
+  assert.match(federatedCard,/Send reply/);
+  assert.match(app,/replyFederatedPost=async/);
+  assert.match(app,/\/api\/federation\/replies/);
+  assert.match(app,/onReply=\{content=>replyFederatedPost\(entry\.post,content\)\}/);
+});
