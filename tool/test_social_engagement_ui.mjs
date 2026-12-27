@@ -129,6 +129,11 @@ test("federated Home cards show reply, like and repost counts with real Activity
   assert.match(app, /\/api\/federation\/interactions/);
 });
 
+test("saved and actor-profile timelines scope federated posts to the member selection",()=>{
+  assert.match(app,/eligibleFederatedFeed=federatedFeedBase\.filter\(post=>\(view!=="saved"\|\|saved\.includes\(post\.url\)\)&&\(page!=="profile"\|\|!selectedProfile\|\|post\.actorUrl===selectedProfile\)\)/);
+  assert.match(app,/\[shouldMixCommunityFeed,filtered,videoTimelineBase,federatedFeedBase,feedMixWindow,view,saved,page,selectedProfile\]/);
+});
+
 test("federated discovery carries safe remote avatars and original media into the Home cards", () => {
   assert.match(federation, /o\.attachments_json/);
   assert.match(federation, /a\.avatar_url/);
