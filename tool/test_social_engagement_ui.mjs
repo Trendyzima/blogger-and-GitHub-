@@ -9,6 +9,7 @@ const styles = readFileSync("src/quality-polish.css", "utf8");
 const worker = readFileSync("worker/index.ts", "utf8");
 const schema = readFileSync("worker/schema.sql", "utf8");
 const federation = readFileSync("worker/federation.ts", "utf8");
+const federationUi = readFileSync("src/federation.tsx", "utf8");
 const federatedCard = readFileSync("src/federated-feed-card.tsx", "utf8");
 
 test("feed actions use durable server-backed reaction, repost and bookmark APIs", () => {
@@ -277,9 +278,9 @@ test("federated feed cards support native replies delivered to the followed remo
 });
 
 test("remote actor profiles reuse the full federated social card and follow controls",()=>{
-  assert.match(federation,/export function FederatedActorProfile/);
-  assert.match(federation,/<FederatedDiscoveryCard key=\{post\.url\}/);
-  assert.match(federation,/Follow on Fediverse/);
+  assert.match(federationUi,/export function FederatedActorProfile/);
+  assert.match(federationUi,/<FederatedDiscoveryCard key=\{post\.url\}/);
+  assert.match(federationUi,/Follow on Fediverse/);
   assert.match(app,/onLike=\{post=>void toggleFederatedInteraction\(post,"Like"\)\}/);
   assert.match(app,/onReply=\{\(post,content\)=>replyFederatedPost\(post,content\)\}/);
   assert.match(app,/onRepost=\{post=>void toggleFederatedInteraction\(post,"Announce"\)\}/);
