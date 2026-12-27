@@ -1005,7 +1005,10 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const federationPath=new URL(r.url).pathname;
  if(!federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimit:()=>rateLimited(r,e,"federation-inbox",60,60)});if(federationResponse)return federationResponse;}
  if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin")||"",bearerRequest=/^Bearer /i.test(r.headers.get("Authorization")||""),mobileEmailAuth=p.startsWith("/api/auth/")&&r.headers.get("X-Testagram-Client")==="mobile";if(p!=="/api/market/payments/callback"&&!p.startsWith("/api/mobile/auth/")&&!mobileEmailAuth&&!bearerRequest&&!isAllowedOrigin(origin,e.APP_ORIGIN))return json({error:"Request origin is not allowed"},403)}
- if((p==="/auth/google/start"||p==="/auth/google/mobile/start")&&await rateLimited(r,e,"oauth-start",8,600))return json({error:"Too many sign-in attempts. Please wait before trying again."},429);
+ if(p==="/auth/google/start"||p==="/auth/google/mobile/start"){
+  try{if(await rateLimited(r,e,"oauth-start",8,600))return json({error:"Too many sign-in attempts. Please wait before trying again."},429)}
+  catch(error){const diagnosticCode=safeDiagnosticCode(error),requestId=r.headers.get("cf-ray")||crypto.randomUUID();console.error("Google OAuth rate-limit persistence failed",JSON.stringify({requestId,stage:"oauth_rate_limit",diagnosticCode}));return json({error:"Testagram could not safely check sign-in rate limits. No account or OAuth transaction was changed.",diagnosticCode,failureStage:"oauth_rate_limit",requestId,retryable:true},503)}
+ }
  if(p==="/auth/google/start"||p==="/auth/google/mobile/start"||p==="/auth/google/callback"){
   const configDiagnostic=googleOidcConfigDiagnostic(e);
   if(configDiagnostic)return json({error:"Google sign-in is not configured correctly for this Testagram deployment. Contact support; your account and existing connections have not been changed.",diagnosticCode:safeDiagnosticCode(new Error(configDiagnostic)),failureStage:"google_oauth_configuration"},503);
@@ -1029,14 +1032,22 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   return new Response(null,{status:302,headers});
  }
  if(p==="/auth/google/start"){
-  const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier))),now=Math.floor(Date.now()/1000);
-  // Web OAuth must survive cross-site provider redirects and browsers that partition
-  // or discard third-party cookies. Store only a hash of state and an encrypted,
-  // ten-minute PKCE verifier; consume the transaction exactly once in the callback.
-  await e.DB.prepare("DELETE FROM google_oauth_transactions WHERE expires_at<=?").bind(now).run();
-  await e.DB.prepare("INSERT INTO google_oauth_transactions(state_hash,encrypted_code_verifier,expires_at,created_at) VALUES(?,?,?,?)").bind(await digest(state),await encrypt(verifier,e),now+600,now).run();
-  const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile",access_type:"online",prompt:"select_account",state,code_challenge:challenge,code_challenge_method:"S256"});
-  return new Response(null,{status:302,headers:{location:"https://accounts.google.com/o/oauth2/v2/auth?"+q.toString(),"cache-control":"no-store"}});
+  let stage="state_generation",requestId=r.headers.get("cf-ray")||crypto.randomUUID();
+  try{
+   const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier))),now=Math.floor(Date.now()/1000);
+   // Web OAuth must survive cross-site provider redirects and browsers that partition
+   // or discard third-party cookies. Store only a hash of state and an encrypted,
+   // ten-minute PKCE verifier; consume the transaction exactly once in the callback.
+   stage="oauth_expired_transaction_cleanup";
+   await e.DB.prepare("DELETE FROM google_oauth_transactions WHERE expires_at<=?").bind(now).run();
+   stage="oauth_pkce_verifier_encryption";
+   const encryptedVerifier=await encrypt(verifier,e);
+   stage="oauth_transaction_insert";
+   await e.DB.prepare("INSERT INTO google_oauth_transactions(state_hash,encrypted_code_verifier,expires_at,created_at) VALUES(?,?,?,?)").bind(await digest(state),encryptedVerifier,now+600,now).run();
+   stage="oauth_redirect_construction";
+   const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile",access_type:"online",prompt:"select_account",state,code_challenge:challenge,code_challenge_method:"S256"});
+   return new Response(null,{status:302,headers:{location:"https://accounts.google.com/o/oauth2/v2/auth?"+q.toString(),"cache-control":"no-store"}});
+  }catch(error){const diagnosticCode=safeDiagnosticCode(error);console.error("Google OAuth transaction persistence failed",JSON.stringify({requestId,stage,diagnosticCode}));return json({error:"Testagram could not safely create a Google sign-in transaction. No member or Blogger data was changed.",diagnosticCode,failureStage:stage,requestId,retryable:true},500)}
  }
  if(p==="/auth/blogger/start"){
   const configDiagnostic=bloggerOAuthConfigDiagnostic(e);
