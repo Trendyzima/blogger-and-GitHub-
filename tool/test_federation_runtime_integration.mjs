@@ -687,8 +687,39 @@ async function main() {
 
     // The four Like/Announce/Undo deliveries consume the refreshed domain budget window.
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 4);
-    // Reset its rolling budget so the reply assertions test payload delivery, not rate-limit exhaustion.
+    // Reset its rolling budget so remote and local reply assertions test payload delivery, not rate-limit exhaustion.
     DB.prepare("DELETE FROM federation_domain_delivery_attempts").run();
+    const remoteReplyResponse = await handleFederationRequest(new Request(apiOrigin + "/api/federation/replies", {
+      method:"POST", headers:{"content-type":"application/json"},
+      body:JSON.stringify({objectId:interactionNoteId,content:"A native reply from Testagram"})
+    }), env, services);
+    assert.equal(remoteReplyResponse.status,202,"a followed public remote object must accept a native reply");
+    const remoteReplyBody = await json(remoteReplyResponse,"remote ActivityPub reply");
+    assert.equal(remoteReplyBody.published,true);
+    assert.equal(remoteReplyBody.queued,true);
+    const remoteReplyRow = DB.prepare("SELECT object_id,post_key,activity_json FROM federation_local_replies WHERE id=?")
+      .bind(remoteReplyBody.replyId).first();
+    const remoteReplyActivity = JSON.parse(remoteReplyRow.activity_json);
+    assert.equal(remoteReplyRow.post_key,interactionNoteId,"remote replies must remain attached to their root remote object");
+    assert.equal(remoteReplyActivity.actor,localActorUrl);
+    assert.equal(remoteReplyActivity.object.inReplyTo,interactionNoteId);
+    assert.equal(remoteReplyActivity.object.attributedTo,localActorUrl);
+    assert.equal(remoteReplyActivity.object.to[0],PUBLIC);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_local_replies WHERE post_key=?").bind(interactionNoteId).first().total,1);
+    deliveryStatuses.push(202);
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    const deliveredRemoteReply = deliveries.find(activity => activity.type==="Create" && activity.object?.inReplyTo===interactionNoteId);
+    assert.ok(deliveredRemoteReply,"native remote reply Create must be signed and delivered to the originating thread");
+    assert.equal(deliveredRemoteReply.object.id,remoteReplyRow.object_id);
+    const remoteReplyDelete = await deleteLocalReply(env,localUserId,remoteReplyBody.replyId);
+    assert.equal(remoteReplyDelete.deleted,true);
+    assert.equal(remoteReplyDelete.federated,true,"deleting a remote reply must notify its originating thread participants");
+    deliveryStatuses.push(202);
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    assert.ok(deliveries.some(activity=>activity.type==="Delete"&&activity.object===remoteReplyRow.object_id),
+      "remote reply deletion must be delivered to the originating thread");
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_local_replies WHERE post_key=?").bind(interactionNoteId).first().total,0);
+
     const publishedReply = await publishLocalReply(env, localUserId, "local-comment-1", localPostKey, "A federated reply");
     assert.equal(publishedReply.published, true);
     const queuedCreate = DB.prepare("SELECT status,payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Create' AND json_extract(payload_json,'$.object.inReplyTo')=?").bind(localPostObjectId).first();
