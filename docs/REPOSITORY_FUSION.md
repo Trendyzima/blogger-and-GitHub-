@@ -10,6 +10,10 @@ The primary For You timeline is a single mixed social stream: text, images, nati
 
 The target Cloudflare control plane, ten-repository ownership map, Blogger-only binary storage boundary, D1 metadata contract, cache/privacy rules and gated deployment sequence are specified in [CLOUDFLARE_TEN_REPOSITORY_BLUEPRINT.md](CLOUDFLARE_TEN_REPOSITORY_BLUEPRINT.md). Main remains the only Cloudflare production runtime and deployment authority. Blogger remains the canonical binary origin; Cloudflare stores metadata and serves application APIs, never authored-media bytes.
 
+## Federation authority boundary
+
+Main remains the only product application runtime and owns member identity, local posts, Blogger grants, consent, moderation and product deployment. That does **not** make Cloudflare the federation core. The current Worker/D1 inbox/outbox implementation is transitional. The target is a provider-neutral federation runtime and independent durable remote-activity store owned by the Federation organ; Cloudflare supplies edge routing, rate limits, safe metadata caching and optional payload-free wake signals only. This independent federation runtime/storage cutover is not yet deployed or verified. The VPS remains temporary video-feed ingestion/staging only and is never a federation host.
+
 ## Single production authority
 
 `Trendyzima/blogger-and-GitHub-` is the only production application and runtime. It owns the web application, Worker routes, D1 schema and versioned schema changes, member identities, social graph, moderation, conversation records, Blogger integration, canonical media references, and production deployment for `blueski.top`, `www.blueski.top` and `api.blueski.top`.
@@ -32,7 +36,7 @@ Main CI checks the immutable Actions Rank v112 integration contract at `85cc133a
 
 ## Protocol library
 
-`Trendyzima/federation` is a reusable ActivityPub protocol package and conformance suite. The main application pins it to an immutable commit in both `package.json` and its CI checkout. CI tests the checked-out package before building the Worker. The current protocol pin is `2029e9f90b5f6f3f39cececf1650f2f8622a1786`, fail-closed public-only outbound Notes, validated Create activities, actor-owned Update builders, production actor/WebFinger origin and RFC9421 signature support. The Worker supplies its stored `/ap/actors/{userId}` URL directly to Actor, Note, Create and Follow serializers; it does not repair identity after serialization. Keep it immutable until a deliberate dependency update passes the complete runtime and conformance suites. It must never become a second Worker, API, database, VPS service, identity provider, or media store.
+`Trendyzima/federation` is the portable ActivityPub protocol core and conformance suite. The main application pins it to an immutable commit in both `package.json` and its CI checkout. CI tests the checked-out package before building the Worker. The current protocol pin is `2029e9f90b5f6f3f39cececf1650f2f8622a1786`, with fail-closed public-only outbound Notes, validated Create activities, actor-owned Update builders, production actor/WebFinger origin and RFC9421 signature support. The target is to extend this provider-neutral core into the independent federation runtime and remote-activity store; that runtime is not yet deployed. It must never own Main's member identity, local product permissions, Blogger grants or a competing product account API, and it must not depend on Cloudflare.
 
 ## Automation and contract guard
 
@@ -42,7 +46,7 @@ Main CI checks the immutable Actions Rank v112 integration contract at `85cc133a
 
 1. Blogger remains the canonical origin for member-authored posts and binary media; remote Fediverse attachments remain at their originating instances.
 2. The Main Testagram Worker validates ownership, visibility, publication state and explicit federation consent, and stores only bounded remote attachment metadata.
-3. D1 stores Testagram-owned identity references, social relationships, conversation mappings, moderation state, durable delivery jobs and media references—not remote media bytes.
+3. D1 currently stores Testagram-owned identity references, social relationships, conversation mappings, moderation state, transitional federation delivery jobs and media references—not remote media bytes. The target remote-activity store must be independent of Cloudflare D1.
 4. The pinned federation package builds and validates protocol activities; the main Worker signs, persists, routes and delivers them.
 5. GitHub Actions runs approved editorial scheduling and read-only operational intelligence. It never accesses private member data or writes directly to D1.
 6. The web client uses the main Testagram APIs; clients do not connect directly to the protocol package or Actions Rank.
