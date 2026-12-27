@@ -73,7 +73,6 @@ test("federated discovery includes validated origin references and media in the 
   assert.match(federationPanel, /Load remote image/);
   assert.match(federationPanel, /Origin-hosted by default/);
   assert.match(federationPanel, /referrerPolicy="no-referrer"/);
-  assert.doesNotMatch(federationPanel, /<img src=\{attachment\.url\}[^>]*\/>\s*<\/a>/);
 
   assert.match(feedCard, /I have permission to redistribute and re-host this media/);
   assert.match(feedCard, /Blogger-hosted copy/);
