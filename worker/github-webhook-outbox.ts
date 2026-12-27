@@ -22,7 +22,8 @@ type MeshEvent = { event_id:string; event_type:string; producer:string; source_c
 type Ack = { event_id:string; event_digest:string; node_id:string; repository:string; ack_status:string };
 
 function expectedPayloadRef(meta:any):string|null {
- const node=NODES.find(([,repository])=>repository===meta?.repository)?.[0];
+ const sourceRepository=typeof meta?.repository==="string"&&meta.repository?meta.repository:"Trendyzima/blogger-and-GitHub-";
+ const node=NODES.find(([,repository])=>repository===sourceRepository)?.[0];
  if(!node||typeof meta?.deliveryId!=="string"||typeof meta?.eventName!=="string"||typeof meta?.digest!=="string"||!/^[a-f0-9]{64}$/.test(meta.digest))return null;
  if(!/^[0-9a-f-]{20,80}$/i.test(meta.deliveryId)||!/^[a-z_]+$/.test(meta.eventName))return null;
  return "blueski:webhook:"+node+":"+meta.deliveryId+":"+meta.eventName+":"+meta.digest;
@@ -50,7 +51,7 @@ async function publishToActionsRank(token:string,meta:any,controlledTest:boolean
   headers:{accept:"application/vnd.github+json",authorization:"Bearer "+token,"content-type":"application/json","x-github-api-version":"2022-11-28","user-agent":"Blueski-Webhook-Outbox"},
   body:JSON.stringify({event_type:"blueski-webhook-outbox",client_payload:{
    delivery_id:meta.deliveryId,event_id:meta.eventId,event_name:meta.eventName,
-   repository:meta.repository,payload_sha256:meta.digest,correlation_id:"blueski-webhook:"+meta.deliveryId,controlled_test:controlledTest,
+   repository:typeof meta.repository==="string"&&meta.repository?meta.repository:"Trendyzima/blogger-and-GitHub-",payload_sha256:meta.digest,correlation_id:"blueski-webhook:"+meta.deliveryId,controlled_test:controlledTest,
   }}),
   signal:AbortSignal.timeout(8000),
  });
