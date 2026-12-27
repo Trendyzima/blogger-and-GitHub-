@@ -163,9 +163,9 @@ test("project-wide GitHub webhook intake is signed, durable and disabled by defa
   assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS github_webhook_deliveries")&&migration.includes("CREATE TABLE IF NOT EXISTS github_webhook_outbox"));
   assert.ok(docs.includes("58 accepted GitHub webhook event names")&&docs.includes("No GitHub webhook registration is created or overwritten"));
   const preview = read(".github/workflows/webhook-preview-verification.yml");
-  assert.ok(preview.includes("if: always()")&&preview.includes("wrangler secret delete ACTIONS_RANK_DISPATCH_TOKEN")&&preview.includes("wrangler delete"),"preview cleanup must remove the temporary dispatch credential and Worker even after failure");
-  assert.ok(preview.includes("group: blueski-webhook-preview-d1-shared")&&preview.includes("github.run_id"),"shared preview D1 migrations must be serialized and worker names isolated per run");
-  assert.ok(preview.includes("DELETE FROM github_webhook_outbox")&&preview.includes("blueski-preview"),"preview cleanup must remove only its isolated test delivery metadata");
+  assert.ok(preview.includes("trap cleanup EXIT")&&preview.includes("wrangler secret delete ACTIONS_RANK_DISPATCH_TOKEN")&&preview.includes("wrangler secret delete GITHUB_WEBHOOK_SECRET")&&preview.includes("wrangler delete"),"run-scoped preview cleanup must remove temporary credentials and Worker on success or failure");
+  assert.ok(preview.includes('SUFFIX="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"')&&preview.includes('DB_NAME="blueski-wh-preview-${SUFFIX}"')&&preview.includes('WORKER_NAME="blueski-wh-preview-${SUFFIX}"'),"preview D1 and Worker resources must be isolated by run and attempt");
+  assert.ok(preview.includes('npx wrangler d1 delete "$DB_NAME"')&&preview.includes('if [[ -n "$DB_ID" ]]'),"cleanup must delete only the D1 database created by this run");
   assert.ok(!read("wrangler.toml").includes("GITHUB_WEBHOOK_ENABLED = \"true\""));
 });
 
