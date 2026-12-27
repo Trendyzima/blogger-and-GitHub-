@@ -56,6 +56,8 @@ test("production repair migration creates only empty schema structures", () => {
   assert.match(migration, /CREATE INDEX IF NOT EXISTS idx_google_oauth_transactions_expiry/);
   assert.doesNotMatch(migration, /^\\s*(INSERT\\s+INTO|UPDATE\\s+|DELETE\\s+FROM|REPLACE\\s+INTO|DROP\\s+|ALTER\\s+)/im);
   assert.match(repairWorkflow, /confirm_schema_only_repair == true/);
+  assert.match(repairWorkflow, /APPROVE_ACCOUNT_SESSION_SCHEMA_REPAIR/);
+  assert.match(repairWorkflow, /event_name == 'push'/);
   assert.match(repairWorkflow, /migrations_dir = ".account-session-repair-migrations"/);
   assert.match(repairWorkflow, /migrations apply blueski-core --remote .*--force/);
   assert.match(repairWorkflow, /confirm_schema_only_repair == true/);
