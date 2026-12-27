@@ -36,6 +36,36 @@ export const GITHUB_WEBHOOK_EVENTS = [
 const EVENT_SET = new Set<string>(GITHUB_WEBHOOK_EVENTS);
 const MAX_BODY_BYTES = 1_000_000;
 
+export async function readBoundedRequestBody(request: Request, maxBytes = MAX_BODY_BYTES): Promise<Uint8Array | null> {
+ if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new RangeError("Invalid request body limit");
+ const reader = request.body?.getReader();
+ if (!reader) return new Uint8Array();
+ const chunks: Uint8Array[] = [];
+ let total = 0;
+ try {
+  while (true) {
+   const { done, value } = await reader.read();
+   if (done) break;
+   if (!value) continue;
+   total += value.byteLength;
+   if (total > maxBytes) {
+    await reader.cancel("request body limit exceeded").catch(() => undefined);
+    return null;
+   }
+   chunks.push(value);
+  }
+ } finally {
+  reader.releaseLock();
+ }
+ const body = new Uint8Array(total);
+ let offset = 0;
+ for (const chunk of chunks) {
+  body.set(chunk, offset);
+  offset += chunk.byteLength;
+ }
+ return body;
+}
+
 function json(body: unknown, status = 200): Response {
  return new Response(JSON.stringify(body), { status, headers: {
   "content-type":"application/json; charset=utf-8",
@@ -97,16 +127,22 @@ export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEn
  if (!env.GITHUB_WEBHOOK_SECRET || env.GITHUB_WEBHOOK_SECRET.length < 32) {
   return json({error:"Webhook receiver secret is not configured"},503);
  }
- const length = Number(request.headers.get("content-length") || 0);
- if (length > MAX_BODY_BYTES) return json({error:"Payload too large"},413);
- const raw = await request.arrayBuffer();
- if (raw.byteLength === 0 || raw.byteLength > MAX_BODY_BYTES) return json({error:"Invalid payload size"},413);
- if (!await verifyGitHubWebhookSignature(raw, request.headers.get("x-hub-signature-256"), env.GITHUB_WEBHOOK_SECRET)) {
+ const contentType = (request.headers.get("content-type") || "").split(";",1)[0].trim().toLowerCase();
+ if (contentType !== "application/json") return json({error:"Expected application/json"},415);
+ const declaredLength = request.headers.get("content-length");
+ if (declaredLength !== null) {
+  if (!/^[0-9]+$/.test(declaredLength)) return json({error:"Invalid content length"},400);
+  if (Number(declaredLength) > MAX_BODY_BYTES) return json({error:"Payload too large"},413);
+ }
+ const raw = await readBoundedRequestBody(request);
+ if (raw === null) return json({error:"Payload too large"},413);
+ if (raw.byteLength === 0) return json({error:"Invalid payload size"},400);
+ if (!await verifyGitHubWebhookSignature(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength), request.headers.get("x-hub-signature-256"), env.GITHUB_WEBHOOK_SECRET)) {
   return json({error:"Invalid webhook signature"},401);
  }
  const deliveryId = request.headers.get("x-github-delivery") || "";
  const eventName = request.headers.get("x-github-event") || "";
- if (!/^[0-9a-f-]{20,80}$/i.test(deliveryId)) return json({error:"Invalid delivery identifier"},400);
+ if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deliveryId)) return json({error:"Invalid delivery identifier"},400);
  if (!EVENT_SET.has(eventName)) return json({error:"Unsupported GitHub event",event:eventName},422);
  let payload: any;
  try { payload = JSON.parse(new TextDecoder().decode(raw)); }
