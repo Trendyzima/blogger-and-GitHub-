@@ -57,5 +57,9 @@ test("production repair migration creates only empty schema structures", () => {
   assert.doesNotMatch(migration, /^\\s*(INSERT\\s+INTO|UPDATE\\s+|DELETE\\s+FROM|REPLACE\\s+INTO|DROP\\s+|ALTER\\s+)/im);
   assert.match(repairWorkflow, /confirm_schema_only_repair == true/);
   assert.match(repairWorkflow, /migrations_dir = ".account-session-repair-migrations"/);
+  assert.match(repairWorkflow, /migrations apply blueski-core --remote .*--force/);
+  assert.match(repairWorkflow, /confirm_schema_only_repair == true/);
+  assert.match(repairWorkflow, /account-session-migrations-before/);
+  assert.match(repairWorkflow, /account-session-migrations-after/);
   assert.doesNotMatch(repairWorkflow, /wrangler deploy/);
 });
