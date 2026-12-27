@@ -56,20 +56,24 @@ function makeAck(node, repository, overrides = {}) {
 
 function fakeDb(row) {
   const statements = [];
-  return {
-    statements,
-    prepare(sql) {
+  const prepare = (sql) => ({
+    sql,
+    bind(...args) {
       return {
-        bind(...args) {
-          return {
-            all: async () => ({ results: [row] }),
-            run: async () => {
-              statements.push({ sql, args });
-              return { meta: { changes: 1 } };
-            },
-          };
+        all: async () => ({ results: [row] }),
+        run: async () => {
+          statements.push({ sql, args });
+          return { meta: { changes: 1 } };
         },
       };
+    },
+  });
+  return {
+    statements,
+    prepare,
+    batch: async (items) => {
+      for (const item of items) statements.push({ sql: item.sql, args: [] });
+      return [];
     },
   };
 }
@@ -79,6 +83,22 @@ function row(status = "pending", attempts = 0, metadataOverride = metadata) {
 function jsonResponse(value) {
   return new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
 }
+
+test("applies bounded inbox/outbox retention without deleting active work", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response(null, { status: 204 });
+  try {
+    const db = fakeDb(row());
+    await processGitHubWebhookOutbox({ DB: db, ACTIONS_RANK_DISPATCH_TOKEN: "test-token" });
+    const sql = db.statements.map(x => x.sql).join("\n");
+    assert.match(sql, /status IN \('pending','retry','dispatched','processing'\).*created_at<datetime\('now','-90 days'\)/s);
+    assert.match(sql, /status IN \('acknowledged','ignored'\).*updated_at<datetime\('now','-30 days'\)/s);
+    assert.match(sql, /status='dead_letter'.*updated_at<datetime\('now','-90 days'\)/s);
+    assert.match(sql, /NOT EXISTS \(SELECT 1 FROM github_webhook_outbox/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
 
 test("does not claim or mutate work when the cross-repository dispatch credential is absent", async () => {
   let fetched = false;
