@@ -221,3 +221,16 @@ test("dead-letters a ledger event whose source-node payload digest reference dif
     globalThis.fetch = original;
   }
 });
+
+test("bounds missing-receipt reconciliation without expiring before scheduled receiver cycles", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response(null, { status: 404 });
+  try {
+    const db = fakeDb(row("dispatched", 72));
+    const result = await processGitHubWebhookOutbox({ DB: db, ACTIONS_RANK_DISPATCH_TOKEN: "test-token" });
+    assert.deepEqual(result, { claimed: 1, dispatched: 0, acknowledged: 0, pending: 0, deadLettered: 1 });
+    assert.ok(db.statements.some(x => x.sql.includes("status='dead_letter'") && x.sql.includes("mesh_event_or_receipts_timeout")));
+  } finally {
+    globalThis.fetch = original;
+  }
+});
