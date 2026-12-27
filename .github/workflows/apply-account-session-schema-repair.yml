@@ -93,6 +93,15 @@ jobs:
             echo "::error::The isolated schema repair remains pending in the migration ledger."
             exit 1
           fi
+      - name: Diagnose Blogger onboarding table columns read-only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.toml --command="PRAGMA table_info(blogger_onboarding);"
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.toml --command="SELECT name, sql FROM sqlite_master WHERE type='table' AND name='blogger_onboarding';"
       - name: Verify all production account-session schema contracts read-only
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
