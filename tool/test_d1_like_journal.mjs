@@ -16,6 +16,9 @@ test("journal client signs the exact request and pins its private ingress host",
   assert.match(client, /redirect: "manual"/);
   assert.match(client, /AbortSignal\.timeout\(4000\)/);
   assert.match(client, /verifyD1JournalPayloadDigest/);
+  assert.match(client, /previousSequence = 0/);
+  assert.match(client, /command.sequence <= previousSequence/);
+  assert.match(client, /commandIds.has\(command.command_id\)/);
 });
 
 test("only classified D1 quota/capacity failures may queue Like or Unlike", () => {
