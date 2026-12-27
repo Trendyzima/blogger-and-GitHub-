@@ -19,6 +19,7 @@ import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidat
 import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { requestVpsVideoManifest, acknowledgeVpsVideoManifest } from "./video-ingest-vps";
+import { isD1JournalConfigured, submitD1JournalCommand, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest } from "./d1-journal";
 import { verifyGoogleIdToken } from "./google-identity";
 interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET:string;
@@ -27,6 +28,7 @@ interface Env {
  GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; YOUTUBE_PUBLIC_FEED_ENABLED?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; ACTIONS_RANK_DISPATCH_TOKEN?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
  VIDEO_INGEST_URL?:string; VIDEO_INGEST_HMAC_KEY?:string; VIDEO_INGEST_ACCESS_CLIENT_ID?:string; VIDEO_INGEST_ACCESS_CLIENT_SECRET?:string;
+ D1_JOURNAL_ENABLED?:string; D1_JOURNAL_URL?:string; D1_JOURNAL_HMAC_KEY?:string; D1_JOURNAL_ACCESS_CLIENT_ID?:string; D1_JOURNAL_ACCESS_CLIENT_SECRET?:string;
  FEDERATION_DELIVERY_QUEUE?:{send(message:FederationDeliveryWakeMessage):Promise<void>};
  TESTAGRAM_BUILD_SHA?:string; TESTAGRAM_WORKER_SOURCE_FINGERPRINT?:string;
 }
@@ -34,6 +36,11 @@ type FederationDeliveryWakeMessage={kind:"federation.delivery.wake";version:1};
 type User={id:string;google_sub:string;email:string;email_verified:number;display_name:string;avatar_url:string|null;locale:string|null};
 type RateLimitBinding={limit(input:{key:string;delta?:number}):Promise<{success:boolean}>};
 type SocialPostVisibility="visible"|"not_found"|"private";
+function isD1WriteCapacityError(error:unknown):boolean{
+ const message=String(error instanceof Error?error.message:error||"");
+ return (/D1_ERROR:\\s*7500\\b/i.test(message)&&/\\b(daily|quota|row writes?|write limit)\\b/i.test(message))||
+  (/D1_ERROR:\\s*7501\\b/i.test(message)&&/\\b(over capacity|capacity)\\b/i.test(message));
+}
 async function checkSocialPostVisibility(db:any,postKey:string,viewerId:string):Promise<SocialPostVisibility>{
  const post=await db.prepare("SELECT owner_id FROM (SELECT p.owner_id FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') WHERE p.post_key=? UNION ALL SELECT p.owner_id FROM testagram_native_posts p WHERE p.post_key=? AND p.status='published' UNION ALL SELECT p.owner_id FROM youtube_public_videos p WHERE p.canonical_url=? AND p.excluded_at IS NULL AND p.privacy_status='public' AND p.embeddable=1) LIMIT 1").bind(postKey,postKey,postKey).first() as {owner_id:string}|null;
  if(!post)return "not_found";
@@ -432,16 +439,17 @@ async function resolveBloggerOnboardingNotices(e:Env,userId:string,status:"conne
   e.DB.prepare("UPDATE notification_aggregates SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP) WHERE user_id=? AND kind=? AND entity_key='blogger_onboarding' AND read_at IS NULL").bind(userId,kind)
  ]));
 }
-async function notifyUser(e:Env,userId:string,actorId:string|null,kind:string,entityKey:string){
+async function notifyUser(e:Env,userId:string,actorId:string|null,kind:string,entityKey:string,eventIdOverride?:string){
  const pref=await e.DB.prepare("SELECT likes,comments,follows,reposts,messages,commerce FROM notification_preferences WHERE user_id=?").bind(userId).first<any>();
  const key=kind==="like"?"likes":kind==="comment"||kind.startsWith("answer")||kind==="mention"||kind==="community_post"||kind.startsWith("community_")||kind==="page_post"?"comments":kind.startsWith("follow")||kind==="page_follow"||kind==="community_join"?"follows":kind==="repost"?"reposts":kind==="message"?"messages":kind.startsWith("market_")||kind.startsWith("seller_verification_")?"commerce":"";
  if(key&&pref&&Number(pref[key])===0)return;
- const eventId=rnd(16);if(kind==="like"){
+ if(eventIdOverride&&await e.DB.prepare("SELECT 1 FROM notification_events WHERE id=?").bind(eventIdOverride).first())return;
+ const eventId=eventIdOverride||rnd(16);if(kind==="like"){
   const bucket=Math.floor(Date.now()/900000),statements=[e.DB.prepare("INSERT INTO notification_events(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(eventId,userId,actorId,kind,entityKey),e.DB.prepare("INSERT INTO notification_aggregates(id,user_id,kind,entity_key,actor_id,event_count,bucket_start) VALUES(?,?,?,?,?,1,?) ON CONFLICT(user_id,kind,entity_key,bucket_start) DO UPDATE SET actor_id=excluded.actor_id,event_count=notification_aggregates.event_count+1,updated_at=CURRENT_TIMESTAMP,created_at=CURRENT_TIMESTAMP,read_at=NULL").bind(rnd(16),userId,kind,entityKey,actorId,bucket)];if(e.VAPID_PUBLIC_KEY&&e.VAPID_PRIVATE_KEY&&e.VAPID_SUBJECT)statements.push(e.DB.prepare("INSERT INTO push_jobs(id,user_id,kind,entity_key) VALUES(?,?,?,?)").bind(eventId,userId,kind,entityKey));await e.DB.batch(statements);return;
  }
  const statements=[e.DB.prepare("INSERT INTO notification_events(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(eventId,userId,actorId,kind,entityKey),e.DB.prepare("INSERT INTO notifications(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(eventId,userId,actorId,kind,entityKey)];if(e.VAPID_PUBLIC_KEY&&e.VAPID_PRIVATE_KEY&&e.VAPID_SUBJECT)statements.push(e.DB.prepare("INSERT INTO push_jobs(id,user_id,kind,entity_key) VALUES(?,?,?,?)").bind(eventId,userId,kind,entityKey));await e.DB.batch(statements);
 }
-async function notifyPostOwner(e:Env,actorId:string,postKey:string,kind:string,entityKey:string){const owner=await e.DB.prepare("SELECT owner_id FROM blogger_post_owners WHERE post_key=? UNION ALL SELECT owner_id FROM testagram_native_posts WHERE post_key=? AND status='published' LIMIT 1").bind(postKey,postKey).first<{owner_id:string}>();if(owner&&owner.owner_id!==actorId)await notifyUser(e,owner.owner_id,actorId,kind,entityKey)}
+async function notifyPostOwner(e:Env,actorId:string,postKey:string,kind:string,entityKey:string,eventIdOverride?:string){const owner=await e.DB.prepare("SELECT owner_id FROM blogger_post_owners WHERE post_key=? UNION ALL SELECT owner_id FROM testagram_native_posts WHERE post_key=? AND status='published' LIMIT 1").bind(postKey,postKey).first<{owner_id:string}>();if(owner&&owner.owner_id!==actorId)await notifyUser(e,owner.owner_id,actorId,kind,entityKey,eventIdOverride)}
 async function communityQuestionVisibleTo(e:Env,questionId:string,userId:string){const restricted=await e.DB.prepare("SELECT 1 FROM community_question_links l JOIN communities c ON c.id=l.community_id WHERE l.question_id=? AND c.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?) LIMIT 1").bind(questionId,userId).first();return !restricted}
 async function notifyMentions(e:Env,actorId:string,body:string,entityKey:string){const handles=Array.from(new Set(Array.from(body.matchAll(/(?:^|[^A-Za-z0-9_])@([A-Za-z0-9_]{3,24})/g),m=>m[1].toLowerCase()))).slice(0,10);if(!handles.length)return;const rows=await e.DB.prepare("SELECT u.id FROM testagram_member_profiles p JOIN users u ON u.id=p.user_id WHERE lower(p.username) IN ("+handles.map(()=>"?").join(",")+") AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=u.id AND b.blocked_id=?) OR (b.blocker_id=? AND b.blocked_id=u.id)) AND NOT EXISTS(SELECT 1 FROM community_posts cp JOIN communities cm ON cm.id=cp.community_id WHERE cp.id=? AND cm.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=cm.id AND m.user_id=u.id)) AND NOT EXISTS(SELECT 1 FROM answers a JOIN community_question_links l ON l.question_id=a.question_id JOIN communities cm ON cm.id=l.community_id WHERE a.id=? AND cm.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=cm.id AND m.user_id=u.id)) AND NOT EXISTS(SELECT 1 FROM answer_comments ac JOIN answers a ON a.id=ac.answer_id JOIN community_question_links l ON l.question_id=a.question_id JOIN communities cm ON cm.id=l.community_id WHERE ac.id=? AND cm.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=cm.id AND m.user_id=u.id))").bind(...handles,actorId,actorId,entityKey,entityKey,entityKey).all<{id:string}>();for(const row of rows.results||[])if(row.id!==actorId)await notifyUser(e,row.id,actorId,"mention",entityKey)}
 async function postCreatorPaymentJournal(e:Env,payment:any,receipt:string,callbackSummary:string){
