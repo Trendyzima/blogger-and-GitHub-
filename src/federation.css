@@ -79,3 +79,18 @@
 .federated-world-pulse-grid article>div:last-child{display:flex;justify-content:space-between;gap:8px;align-items:center}
 .federated-world-pulse-grid article>div:last-child a{font-size:.78rem;color:var(--accent,#6658e8);font-weight:700}
 @media(max-width:720px){.federated-actor-hero{grid-template-columns:64px minmax(0,1fr)}.federated-actor-avatar{width:64px;height:64px}.federated-actor-hero>.member-follow{grid-column:1/-1}.federated-world-pulse-grid{grid-template-columns:1fr}.federated-world-pulse>header{flex-direction:column}.federation-instance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Native public replies to followed ActivityPub conversations. */
+.federated-reply-composer{display:grid;gap:10px;margin:12px 0 4px;padding:12px;border:1px solid var(--line,#2b3545);border-radius:14px;background:var(--surface-soft,#111827)}
+.federated-reply-composer label{display:grid;gap:7px;font-size:13px;font-weight:650}
+.federated-reply-composer textarea{width:100%;min-height:76px;resize:vertical;border:1px solid var(--line,#344054);border-radius:10px;padding:10px;background:var(--surface,#0b1220);color:inherit;font:inherit;line-height:1.45}
+.federated-reply-meta,.federated-reply-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.federated-reply-meta{font-size:11px;opacity:.78}
+.federated-reply-actions button{border:0;border-radius:999px;padding:8px 14px;font-weight:700;cursor:pointer}
+.federated-reply-actions button[type=submit]{background:var(--accent,#5b8cff);color:#fff}
+.federated-reply-actions button:disabled{opacity:.5;cursor:not-allowed}
+.federated-reply-actions .federation-secondary{background:transparent;border:1px solid var(--line,#344054);color:inherit}
+.federated-reply-error{margin:0;color:var(--danger,#ef6b73);font-size:12px}
+.federated-video-reply-composer{position:relative;z-index:5;margin:10px 12px;background:#101827f2;color:#fff;border-color:#ffffff30}
+.federated-video-reply-composer textarea{background:#080d16;color:#fff;border-color:#ffffff30}
