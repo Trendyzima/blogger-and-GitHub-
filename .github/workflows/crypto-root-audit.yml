@@ -107,6 +107,17 @@ jobs:
               echo "Live Worker cryptographic health did not prove the existing root (HTTP $HEALTH_STATUS); no replacement will be generated."
             fi
           fi
+          # Inventory secret names against the actual Worker serving the production
+          # hostname, not the stale wrangler.toml service name. Never read values.
+          WORKER_SECRET_BINDING=false
+          if [[ "$WORKER_PRESENT" == "true" ]]; then
+            npx wrangler secret list --name "$API_WORKER_SERVICE" --config wrangler.toml > "$RUNNER_TEMP/live-worker-secret-names.json"
+            if jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' "$RUNNER_TEMP/live-worker-secret-names.json" >/dev/null; then
+              WORKER_SECRET_BINDING=true
+            fi
+            echo "Live production Worker secret names (names only):"
+            jq -r '.[].name' "$RUNNER_TEMP/live-worker-secret-names.json" | sort
+          fi
           CONFIG_MATCH=false
           if [[ "$API_WORKER_SERVICE" == "blueski-api" ]]; then CONFIG_MATCH=true; fi
           {
@@ -116,7 +127,8 @@ jobs:
             printf '%s\n' "- Reviewed deployment target blueski-api matches live service: $CONFIG_MATCH"
             printf '%s\n' "- Live API Worker exists in the verified account: $WORKER_PRESENT"
             printf '%s\n' "- Live API Worker effective cryptographic root: $WORKER_ROOT (verified by HMAC/AES/HKDF health operation)"
-            printf '%s\n' "- GitHub repository APP_CRYPTO_SECRET available: $REPOSITORY_ROOT (not required to validate the already-working live root; value not printed)"
+            printf '%s\n' "- Live production Worker APP_CRYPTO_SECRET secret binding: $WORKER_SECRET_BINDING (name only; value never read)"
+            printf '%s\n' "- GitHub repository APP_CRYPTO_SECRET available: $REPOSITORY_ROOT (value not printed)"
             printf '%s\n' "- Operation: read-only inventory; no secret or route was changed."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "worker_present=$WORKER_PRESENT" >> "$GITHUB_OUTPUT"
