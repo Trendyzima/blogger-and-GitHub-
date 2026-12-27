@@ -54,3 +54,46 @@ No production routes, secrets, webhook endpoints, D1 schemas, Blogger ownership 
 The shortlist is seeded from public directory activity snapshots (FediDB server statistics and Fediverse Census instance listings). These are candidate-selection inputs, not a substitute for the live NodeInfo/instance probe performed at discovery time:
 - https://fedidb.org/
 - https://fediverse.observer/
+
+
+## Ten-repository ownership and integration map
+
+The ten repositories are one product with explicit boundaries, not ten competing backends. Main is the only production product/runtime authority. Each supporting repository contributes a capability through versioned contracts and signed, idempotent events.
+
+| Repository | Owns | Must not own |
+|---|---|---|
+| Trendyzima/blogger-and-GitHub- (Main) | Web app, production Worker, D1, local account identity, authorization, visibility, moderation decisions, canonical local object index, feed composition, federation runtime and delivery state | Remote server authority, Blogger-owned binary media, duplicate identity stores |
+| Trendyzima/testagram-flutter-client- | Android UX, local presentation state, authenticated API consumption, accessible mobile federation/profile/feed surfaces | Direct D1 writes, signing keys, independent authorization or a second federation runtime |
+| Trendyzima/testagram-api | Versioned API schemas, event envelopes, generated SDK/contracts and compatibility rules | A competing production database, identity service or independently deployed business logic |
+| Trendyzima/actions-rank | GitHub Actions orchestration, cross-repository contract checks, CI fan-out and bounded automation | Request-time social API, identity, moderation or federation state |
+| Trendyzima/federation | ActivityPub/WebFinger/ActivityStreams protocol primitives, serializers, validators and interoperability fixtures | Production actor ownership, member permissions, durable inbox/outbox state or a separate runtime |
+| Trendyzima/cdn- | CDN/media-delivery compatibility for eligible platform-owned static assets and non-sensitive delivery metadata | Blogger or remote ActivityPub media bytes; rewriting opaque Blogger player URLs; remote-media mirroring |
+| Trendyzima/the-algorithm | Ranking and recommendation algorithms over Main-authorized normalized feed envelopes | Privacy, moderation, block/mute or visibility decisions; fabricated engagement |
+| Trendyzima/communitynotes | Context, provenance and correction signals for trust workflows | Unilateral account suspension, visibility overrides or a separate moderation authority |
+| Trendyzima/Testagram-backend- | Temporary video-feed ingestion/injection and staging only, with strict quotas, short TTL and cleanup | General backend, login, durable media origin, ActivityPub endpoints, signing keys, permanent queue or member data |
+| Trendyzima/Testagram-data-centre- | Supporting infrastructure/data coordination, observability and integration contracts | A competing production database, account system or alternate source of truth |
+
+### End-to-end data paths
+
+1. **Local publishing:** Flutter/Web → Main authorization and policy → member's connected Blogger blog for canonical media → Main stores post metadata and ownership references → Main composes feeds.
+2. **Inbound federation:** remote ActivityPub server → Main Worker signature/digest/replay checks → protocol validation via the Federation library → Main moderation/visibility gate → metadata-only D1 persistence → normalized feed envelope.
+3. **Outbound federation:** Main-owned public object → explicit member opt-in and per-post visibility gate → Federation protocol serializer → Main durable outbox → signed HTTPS delivery to remote inboxes. Cloudflare is the hosting/runtime layer, not the social-network authority.
+4. **Ranking:** Main filters visibility, blocks, mutes and moderation first → Algorithm may rank eligible items → Main renders the same attributed envelope in web and Flutter clients.
+5. **Trust signals:** Community Notes supplies evidence/context → Main applies its moderation policy and audit trail → feed and federation visibility reflect Main's decision.
+6. **Temporary video discovery:** Main may dispatch bounded metadata-only work to the optional staging VPS → candidate metadata is verified against the member-owned Blogger source → accepted metadata returns to Main. The VPS never stores durable media bytes and is not on playback or federation paths.
+
+### Cross-repository event contract
+
+- Main is the producer of canonical business events. Consumers receive an immutable event ID, schema version, event type, occurred-at timestamp, trace ID, idempotency key, opaque actor/object references and the minimum visibility-safe payload.
+- Events are signed and delivered over the already-approved webhook contract. Consumers acknowledge only after durable acceptance; duplicate IDs are idempotent; retries are bounded and failed deliveries are observable through the existing dead-letter mechanism.
+- Do not register duplicate webhook endpoints, overwrite existing endpoint configuration, or send media bytes, OAuth tokens, signing keys, session cookies or private profile content in webhook payloads.
+- API owns the schema contract; Actions Rank validates repository compatibility; Main owns runtime delivery and business state. Federation and CDN consume only the events needed for their explicitly assigned capabilities.
+- Cross-repository automation must not silently deploy production, change DNS/Worker routes, alter secrets, migrate existing accounts or modify Blogger ownership.
+
+### Shared feed and profile contract
+
+Every feed-capable surface consumes the same normalized envelope: source (local, blogger or federation), stable object ID, canonical URL, actor identity, originating domain, publication time, visibility, moderation state and validated attachment references. Main filters first; ranking is a later, optional transformation. Home, Following, Latest, Explore, Search, Hashtags, Trending, custom feeds, Social Desk, saved timelines and creator timelines must not become separate federation silos.
+
+A local profile exposes its stable ActivityPub handle and actor URL only when the member explicitly enables federation and the profile is public. A remote actor remains a remote identity with canonical actor URL and instance attribution. Follow, Like, Announce, reply, media and profile-tab controls are enabled only where the corresponding API operation exists and succeeds; no local account conversion or simulated interactions are permitted.
+
+The 15-instance discovery directory is a curated product surface only. It is not an allowlist for actor resolution, follower delivery or the Fediverse as a whole. The Worker enforces the exact same 15-domain set as the UI; each candidate is labelled reachable only after its live metadata probe succeeds. A failed probe changes discovery health, not existing follows, remote actors or stored posts.
