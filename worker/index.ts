@@ -2123,6 +2123,10 @@ if(p==="/api/post-interactions"&&r.method==="GET"){
   const visibility=await checkSocialPostVisibility(e.DB,b.postKey,me.id);
   if(visibility!=="visible")return json({error:visibility==="private"?"This account is private":"Post not found",code:visibility==="private"?"PRIVATE_ACCOUNT":"POST_NOT_FOUND"},visibility==="private"?403:404);
   const existed=!!(await e.DB.prepare("SELECT 1 FROM reactions WHERE user_id=? AND post_key=?").bind(me.id,b.postKey).first());
+  if(existed===liked){
+   const count=await e.DB.prepare("SELECT COUNT(*) AS count FROM reactions WHERE post_key=? AND reaction='like'").bind(b.postKey).first<{count:number}>();
+   return json({liked,count:count?.count||0});
+  }
   let countBefore=0;
   if(isD1JournalConfigured(e)){
    const count=await e.DB.prepare("SELECT COUNT(*) AS count FROM reactions WHERE post_key=? AND reaction='like'").bind(b.postKey).first<{count:number}>();
@@ -2142,7 +2146,7 @@ if(p==="/api/post-interactions"&&r.method==="GET"){
    const command={command_id:crypto.randomUUID(),operation:"reaction.set.v1" as const,actor_id:me.id,post_key:b.postKey,liked,created_at:created,expires_at:created+86400};
    try{
     const accepted=await submitD1JournalCommand(e,command);
-    return json({liked,count:countBefore,pending:true,commandId:accepted.command_id},202);
+    return json({liked,count:Math.max(0,countBefore+(liked?1:-1)),pending:true,commandId:accepted.command_id},202);
    }catch(journalError){
     console.error("D1 journal rejected continuity command",journalError instanceof Error?journalError.message:"unknown");
     return json({error:"Like updates are temporarily unavailable",code:"D1_WRITE_AND_JOURNAL_UNAVAILABLE"},503);
