@@ -201,6 +201,8 @@ export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEn
   return json({ok:true,accepted:true,duplicate,event:eventName,deliveryId,eventId:persistedMetadata.eventId,status:outbox.status},202);
  } catch (error) {
   const message = error instanceof Error ? error.message.toLowerCase().replace(/\s+/g," ").trim() : "";
+  // D1 daily row-write exhaustion is distinct from a schema or binding
+  // defect. Keep a stable code for preview fallback and operator diagnostics.
   const diagnosticCode =
    /no such table/.test(message) ? "schema_table_missing" :
    /no such column/.test(message) ? "schema_column_missing" :
