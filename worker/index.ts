@@ -38,7 +38,10 @@ type RateLimitBinding={limit(input:{key:string;delta?:number}):Promise<{success:
 type SocialPostVisibility="visible"|"not_found"|"private";
 function isD1WriteCapacityError(error:unknown):boolean{
  const message=String(error instanceof Error?error.message:error||"");
- return (/D1_ERROR:\s*7500\b/i.test(message)&&/\b(daily|quota|row writes?|write limit)\b/i.test(message))||
+ // Exact observed Cloudflare free-tier daily row-write failure, plus the
+ // documented numeric quota/capacity variants. Generic D1 errors never queue.
+ return /D1_ERROR:\s*Your account has exceeded D1's free tier daily row write limit\b/i.test(message)||
+  (/D1_ERROR:\s*7500\b/i.test(message)&&/\b(daily|quota|row writes?|write limit)\b/i.test(message))||
   (/D1_ERROR:\s*7501\b/i.test(message)&&/\b(over capacity|capacity)\b/i.test(message));
 }
 async function checkSocialPostVisibility(db:any,postKey:string,viewerId:string):Promise<SocialPostVisibility>{
