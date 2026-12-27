@@ -32,7 +32,11 @@ test("web Google OAuth uses an encrypted, expiring, single-use server-side PKCE 
   const bloggerStart = worker.indexOf('if(p==="/auth/blogger/start")', start);
   const webStart = worker.slice(start, bloggerStart);
   const callback = worker.slice(worker.indexOf('if(p==="/auth/google/callback"){'), worker.indexOf('if(p==="/auth/youtube/start"', worker.indexOf('if(p==="/auth/google/callback"){')));
-  assert.match(webStart, /DELETE FROM google_oauth_transactions WHERE expires_at<=\?/);
+  assert.doesNotMatch(webStart, /DELETE FROM google_oauth_transactions WHERE expires_at<=\?/,
+    "interactive OAuth start must not spend an extra D1 write on expired-row cleanup");
+  const scheduled = worker.slice(worker.indexOf("async scheduled("));
+  assert.match(scheduled, /DELETE FROM google_oauth_transactions WHERE expires_at<=\?/,
+    "scheduled maintenance must reclaim expired web PKCE transactions");
   assert.match(webStart, /INSERT INTO google_oauth_transactions\(state_hash,encrypted_code_verifier,expires_at,created_at\)/);
   assert.match(webStart, /const encryptedVerifier=await encrypt\(verifier,e\)/);
   assert.match(webStart, /await digest\(state\),encryptedVerifier,now\+600/);
