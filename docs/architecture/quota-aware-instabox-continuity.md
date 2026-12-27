@@ -60,32 +60,26 @@ Use one persisted controller/state machine for the platform rather than creating
 
 Persist each transition with resource, reason, metric sample, threshold, timestamp, controller version and unique transition ID. Transitions must be idempotent, fenced against concurrent controllers, and protected against flapping. The observer/controller must have an independently reachable control path and a bounded local durable state store on the VPS.
 
-## Same-domain ingress continuity: prefer Cloudflare's native route fail-open
+## Worker quota continuity without turning Instabox into a general API origin
 
-Cloudflare documents a native Workers Route failure mode for the daily request quota: when a Worker exceeds the Free-plan daily request limit (Error 1027), a route configured as **Fail open** bypasses the Worker and lets the request behave as if no Worker were configured. This can provide automatic quota takeover without a DNS mutation at the moment of exhaustion, but only when a real origin already exists behind the route. Cloudflare's route API exposes the per-route `request_limit_fail_open` setting (false by default). It must be explicitly enabled and verified by reading the route back; do not assume deployment defaults are safe. Cloudflare's public route schema omits this field even though the API response exposes it and the API accepts it in route updates, so test the exact account/API behaviour before automation. The dashboard also exposes a route Failure mode control. Do not confuse this with generic Worker exception handling or assume it covers every monthly spending-limit error.
+Cloudflare documents Workers Route Fail Open for the daily request quota (Error 1027): the Worker is bypassed and the request behaves as if no Worker were configured. This only works when a real origin already exists behind a normal Worker Route. It is not a universal bypass for CPU/memory limits, monthly spending-limit exhaustion or D1 failures.
 
-For Blueski, the current authoritative `wrangler.toml` config binds `api.blueski.top` as a Worker Custom Domain (`custom_domain = true`). A Custom Domain makes the Worker the origin and Cloudflare creates DNS records for it; there is no VPS origin for a fail-open route to fall through to. The preferred target topology is therefore:
+The current production api.blueski.top binding is a Worker Custom Domain (custom_domain = true), where the Worker itself is the origin. There is no external API origin behind it.
 
-1. Build and verify a separate Blueski API origin on Instabox VPS, distinct from the bounded metadata-only video-ingestion worker.
-2. Ensure that origin can safely serve the required API contract, with authentication, authorization, TLS, request limits, abuse protection, logs, and the existing D1 journal/cached-read degradation paths.
-3. Establish a normal proxied DNS origin for `api.blueski.top` pointing to the verified VPS origin.
-4. Convert the API Worker attachment from Custom Domain to a normal Worker Route (`api.blueski.top/*`) in front of that origin, preserving the existing Worker as the primary handler.
-5. Enable and verify the route's request-limit fail-open mode. When the daily Worker request quota is exhausted, Cloudflare should bypass the Worker and send the request to the VPS origin automatically.
-6. Test in an isolated staging hostname: normal requests hit the Worker; simulated quota exhaustion bypasses it; the VPS origin handles the same host/path; VPS failure is reported safely; quota refresh restores Worker handling without duplicate state or DNS races.
+**Architecture boundary:** Instabox remains a bounded continuity partner for the explicitly approved D1 command journal and temporary metadata/video-ingestion staging. Do not turn it into a general-purpose Blueski API origin or repurpose the metadata-only video-ingestion container. A general API origin would materially expand the VPS role and requires an explicit architecture change from the user.
 
-Do not change the production `api.blueski.top` Custom Domain, DNS record, Worker routes or certificate configuration until the VPS API origin is implemented and the staging fail-open path passes end-to-end. Do not repurpose the video-ingestion container as the API origin.
+Therefore:
+- Worker daily request quota (Error 1027): use verified Cloudflare account entitlement/plan, request budgeting, admission controls and graceful degraded behaviour. Do not claim VPS API takeover under the current VPS boundary. If full API fail-open is required, it needs a separately approved origin outside the bounded VPS role or explicit user approval to broaden that role.
+- Worker CPU/memory errors: classify separately (for example Error 1102 is a memory-limit outcome). Native daily request Fail Open is not a general CPU/memory escape hatch. Reduce per-request work, bound payloads and degrade nonessential operations.
+- Worker monthly spending limit / Error 1103: treat as a separate account billing/plan state. Billable Usage is updated daily and cannot be treated as a real-time signal. Use provider-confirmed account configuration and budget alerts; do not invent a monthly request limit.
+- D1 daily row-read/row-write exhaustion: these are application-level D1 failures while the Worker is executing. Use the explicitly scoped, signed, idempotent D1 command-journal protocol for eligible writes, and safe-read degradation for reads. The journal contract is currently documentation only; its implementation remains outstanding.
+- Cloudflare-wide/DNS/edge outage: this is a different failure domain. Do not claim Instabox can preserve the same public hostname without a separately designed and approved ingress path.
 
-### Other exhaustion classes
-
-- Worker daily request quota: native route fail-open is the preferred takeover mechanism once a real VPS origin is behind a normal route.
-- Worker monthly spending limit / Error 1103: Cloudflare documents that spending limits can block new invocations, but the exact route fail-open behaviour for this case must be tested; do not assume it is identical to Error 1027.
-- Worker CPU/memory runtime limits: route fail-open behaviour must be tested separately; do not treat an ordinary application exception or a 1102 response as a daily quota event.
-- D1 daily row-read/row-write limits: these are application-level D1 errors while the Worker is executing. Reuse PR #879 for eligible writes and the existing safe-read/cache policy; route fail-open does not itself make D1 available.
-- Cloudflare Billable Usage API data is updated daily, so it is not a real-time signal for monthly spend-limit takeover. A fresh explicit edge rejection signal is required for immediate classification.
+Do not change the production api.blueski.top Custom Domain, DNS record, Worker routes or certificate configuration as part of this work.
 
 ## Reuse existing continuity contracts
 
-- D1 write journal, command allowlist, replay and consistency: PR #879.
+- D1 command-journal protocol contract: PR #879 (documentation only; endpoint, durable journal, replay and D1 acknowledgement are not implemented yet).
 - Ingestion VPS readiness admission: PR #878.
 - Bounded metadata-ingestion /readyz implementation: backend PR #760.
 
@@ -96,8 +90,8 @@ Extend those implementations only where their current contracts are insufficient
 1. Inventory current production Cloudflare bindings and product usage telemetry sources; record actual limits/reset metadata only when provider evidence exists.
 2. Inventory existing VPS deployment, ingress, firewall, disk and service capacity using the approved non-browser deployment channel. Do not assume access or invent host facts.
 3. Implement one independent quota observer and one persisted controller, with tests for stale metrics, provider API errors, contradictory samples, thresholds, hysteresis and concurrent transitions.
-4. Connect the existing D1 journal to the controller without duplicating its command protocol; test D1-write quota separately from Worker execution exhaustion.
-5. Design and test the separate ingress adapter required for Worker request/CPU exhaustion.
+4. Implement the D1 journal described by PR #879 as a separate bounded command service; do not build a generic SQL mirror or general API origin.
+5. Keep Worker request/CPU exhaustion on the Cloudflare plan/admission/degradation path unless the user explicitly approves a separate API origin and expanded VPS role.
 6. Add product-specific adapters only for confirmed production dependencies.
 7. Test daily and monthly refresh using controlled simulated provider samples and isolated quota/error injection. Never exhaust a live production quota as a test.
 8. Enable production takeover only after end-to-end evidence and explicit authorization.
@@ -109,7 +103,7 @@ Extend those implementations only where their current contracts are insufficient
 - A resource-specific event cannot trigger unrelated service failover.
 - Takeover targets have independent reachability, verified readiness and bounded capacity.
 - D1 writes use the existing signed, idempotent journal contract; accepted commands are never silently dropped.
-- Worker request/CPU continuity is proven through an independent ingress path, not inferred from D1 journaling or VPS readiness.
+- Worker request/CPU exhaustion is not represented as covered by the D1 journal; full API continuity requires a separately approved origin and independently proven ingress.
 - Daily and monthly recovery is based on provider-confirmed refresh and successful health/reconciliation probes.
 - No production DNS, routes, secrets, accounts, credentials, Blogger grants or user data are changed without explicit approval.
 
