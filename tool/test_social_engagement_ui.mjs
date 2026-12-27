@@ -9,6 +9,8 @@ const styles = readFileSync("src/quality-polish.css", "utf8");
 const worker = readFileSync("worker/index.ts", "utf8");
 const schema = readFileSync("worker/schema.sql", "utf8");
 const federation = readFileSync("worker/federation.ts", "utf8");
+const federationUi = readFileSync("src/federation.tsx", "utf8");
+const federatedCard = readFileSync("src/federated-feed-card.tsx", "utf8");
 const federatedCard = readFileSync("src/federated-feed-card.tsx", "utf8");
 
 test("feed actions use durable server-backed reaction, repost and bookmark APIs", () => {
@@ -259,4 +261,23 @@ test("thread replies provide an integrated Blogger-native upload, verification a
  assert.ok(picker.includes("pending.mediaType"));
  // For video attachments, the file selected here is not transferred to Blogger; Select the same file in Blogger's native editor.
  assert.ok(picker.includes("Open Blogger separately"));
+});
+
+
+test("followed Fediverse posts expose native reply composers in feeds, Reels and remote profiles",()=>{
+  assert.match(federation,/path === "\/api\/federation\/replies" && request\.method === "POST"/);
+  assert.match(federation,/export async function publishReplyToRemote/);
+  assert.match(federation,/readBoundedRequestBody\(request,16\*1024\)/);
+  assert.match(federation,/if\(!acceptedFollow\)return \{published:false,reason:"remote-post-unavailable"\}/);
+  assert.doesNotMatch(federation,/!acceptedFollow && !curatedInstance/);
+  assert.match(federation,/inReplyTo:parent\.object_id/);
+  assert.match(federatedCard,/onReply: \(content: string\) => Promise<void>/);
+  assert.match(federatedCard,/federated-reply-composer/);
+  assert.match(federatedCard,/Send reply/);
+  assert.match(app,/replyFederatedPost=async/);
+  assert.match(app,/\/api\/federation\/replies/);
+  assert.match(app,/onReply=\{content=>replyFederatedPost\(entry\.post,content\)\}/);
+  assert.match(app,/onReply=\{content=>replyFederatedPost\(federated,content\)\}/);
+  assert.match(federationUi,/<FederatedDiscoveryCard key=\{post\.url\}/);
+  assert.match(app,/onReply=\{\(post,content\)=>replyFederatedPost\(post,content\)\}/);
 });
