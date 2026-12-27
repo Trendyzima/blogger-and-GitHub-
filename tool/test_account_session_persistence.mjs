@@ -57,7 +57,7 @@ test("production repair migration creates only empty schema structures", () => {
   assert.match(migration, /CREATE TABLE IF NOT EXISTS blogger_onboarding/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS google_oauth_transactions/);
   assert.match(migration, /CREATE INDEX IF NOT EXISTS idx_google_oauth_transactions_expiry/);
-  assert.doesNotMatch(migration, /^\\s*(INSERT\\s+INTO|UPDATE\\s+|DELETE\\s+FROM|REPLACE\\s+INTO|DROP\\s+|ALTER\\s+)/im);
+  assert.doesNotMatch(migration, /^\s*(INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|REPLACE\s+INTO|DROP\s+|ALTER\s+)/im);
   assert.match(repairWorkflow, /confirm_schema_only_repair == true/);
   assert.match(repairWorkflow, /APPROVE_ACCOUNT_SESSION_SCHEMA_REPAIR/);
   assert.match(repairWorkflow, /event_name == 'push'/);
@@ -72,7 +72,7 @@ test("production repair migration creates only empty schema structures", () => {
 test("Blogger Google identity schema repair is additive and does not backfill legacy grants", () => {
   assert.match(bloggerIdentityMigration, /ALTER TABLE blogger_onboarding ADD COLUMN google_sub TEXT/);
   assert.match(bloggerIdentityMigration, /ALTER TABLE blogger_onboarding ADD COLUMN google_email TEXT/);
-  assert.doesNotMatch(bloggerIdentityMigration, /^\\s*(INSERT\\s+INTO|UPDATE\\s+|DELETE\\s+FROM|REPLACE\\s+INTO|DROP\\s+)/im);
+  assert.doesNotMatch(bloggerIdentityMigration, /^\s*(INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|REPLACE\s+INTO|DROP\s+)/im);
   assert.match(repairWorkflow, /20261227_blogger_onboarding_google_identity_columns\\.sql/);
   assert.match(repairWorkflow, /only the single isolated Blogger identity-column repair/);
 });
