@@ -19,7 +19,7 @@ const NODES = [
 
 type OutboxRow = { delivery_id:string; event_metadata:string; status:string; attempts:number };
 type MeshEvent = { event_id:string; event_type:string; producer:string; source_commit:string; occurred_at:string; correlation_id:string; payload_ref?:string };
-type Ack = { event_id:string; event_digest:string; node_id:string; repository:string; ack_status:string };
+type Ack = { schema_version:number; event_id:string; event_digest:string; node_id:string; repository:string; ack_status:string; received_at:string; source_commit:string; receiver_commit:string; verifier_commit:string; correlation_id:string; rejection_code?:string };
 
 function expectedPayloadRef(meta:any):string|null {
  const sourceRepository=typeof meta?.repository==="string"&&meta.repository?meta.repository:"Trendyzima/blogger-and-GitHub-";
@@ -67,7 +67,7 @@ async function reconcileReceipts(eventId:string,meta:any):Promise<"missing"|"com
  const receipts=await Promise.all(NODES.map(async([node,repository])=>{
   const ack=await readJson("https://raw.githubusercontent.com/"+repository+"/testagram-mesh-acknowledgments/.testagram/mesh/acks/"+eventId+".json") as Ack|null;
   if(!ack)return null;
-  if(ack.event_id!==eventId||ack.event_digest!==digest||ack.node_id!==node||ack.repository!==repository||ack.ack_status!=="accepted")return "conflict";
+  if(ack.schema_version!==1||ack.event_id!==eventId||ack.event_digest!==digest||ack.node_id!==node||ack.repository!==repository||ack.ack_status!=="accepted"||ack.source_commit!==event.source_commit||ack.correlation_id!==event.correlation_id||!/^[a-f0-9]{40}$/.test(ack.receiver_commit)||!/^[a-f0-9]{40}$/.test(ack.verifier_commit)||typeof ack.received_at!=="string"||!Number.isFinite(Date.parse(ack.received_at))||"rejection_code" in ack)return "conflict";
   return "accepted";
  }));
  if(receipts.includes("conflict"))return "conflict";
