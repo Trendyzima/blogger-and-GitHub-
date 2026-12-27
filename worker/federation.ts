@@ -972,7 +972,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     // The curated directory is deliberately separate from protocol interoperability:
     // explicit WebFinger/actor resolution and delivery to existing followers remain
     // independent, but this public discovery surface can probe only these 15 domains.
-    if(!CURATED_FEDERATION_INSTANCE_DOMAINS.has(domain))return json({error:"Instance discovery is limited to the 15 curated Fediverse candidates"},403);
+    if(!CURATED_FEDERATION_INSTANCE_DOMAINS.has(domain))return json({error:"Instance discovery is limited to the 15 curated worldwide candidates"},403);
     try{return json({instance:await discoverFederationInstance(domain)});}
     catch(error){return json({error:error instanceof Error?error.message:"This instance could not be discovered"},422);}
   }
