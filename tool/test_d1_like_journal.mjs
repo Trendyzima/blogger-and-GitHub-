@@ -20,7 +20,7 @@ test("journal client signs the exact request and pins its private ingress host",
 
 test("only classified D1 quota/capacity failures may queue Like or Unlike", () => {
   assert.match(worker, /function isD1WriteCapacityError/);
-  assert.match(worker, /D1_ERROR:\\s*7500/);
+  assert.match(worker, /D1_ERROR:\s*7500/);
   assert.match(worker, /daily\|quota\|row writes\?/);
   assert.match(worker, /if\(!isD1WriteCapacityError\(err\)\)throw err/);
   assert.match(worker, /submitD1JournalCommand\(e,command\)/);
