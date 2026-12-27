@@ -9,6 +9,7 @@ const styles = readFileSync("src/quality-polish.css", "utf8");
 const worker = readFileSync("worker/index.ts", "utf8");
 const schema = readFileSync("worker/schema.sql", "utf8");
 const federation = readFileSync("worker/federation.ts", "utf8");
+const federationUi = readFileSync("src/federation.tsx", "utf8");
 const federatedCard = readFileSync("src/federated-feed-card.tsx", "utf8");
 
 test("feed actions use durable server-backed reaction, repost and bookmark APIs", () => {
@@ -122,7 +123,7 @@ test("federated Home cards show reply, like and repost counts with real Activity
   assert.match(federatedCard, /onClick=\{onRepost\}/);
   assert.match(federatedCard, /onShare: \(\) => void/);
   assert.match(federatedCard, /onClick=\{onShare\}/);
-  assert.match(federatedCard, /Reply on origin/);
+  assert.match(federatedCard, /delivered to the originating instance and thread participants/);
   assert.match(app, /shareFederatedPost=async/);
   assert.match(app, /onShare=\{\(\)=>void shareFederatedPost\(entry\.post\)\}/);
   assert.match(app, /toggleFederatedInteraction=async/);
@@ -143,6 +144,8 @@ test("federated discovery carries safe remote avatars and original media into th
   assert.match(readFileSync("src/organic-feed.ts", "utf8"), /avatarUrl\?:\s*string/);
   const federatedCard = readFileSync("src/federated-feed-card.tsx", "utf8");
   assert.match(federatedCard, /const avatarUrl = safeHttpsUrl\(post\.avatarUrl \|\| ""\)/);
+  assert.ok(federatedCard.includes('/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host)'), "IPv4 literals must be rejected as remote media hosts");
+  assert.ok(federationUi.includes('/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host)'), "Federation panel must reject IPv4 literal URLs");
   assert.match(federatedCard, /federated-post-avatar.*src=\{avatarUrl\}/s);
   assert.match(federatedCard, /title="Remote avatar not loaded"/);
   assert.match(federatedCard, /src=\{avatarUrl\}/);
@@ -259,4 +262,23 @@ test("thread replies provide an integrated Blogger-native upload, verification a
  assert.ok(picker.includes("pending.mediaType"));
  // For video attachments, the file selected here is not transferred to Blogger; Select the same file in Blogger's native editor.
  assert.ok(picker.includes("Open Blogger separately"));
+});
+
+
+test("followed Fediverse posts expose native reply composers in feeds, Reels and remote profiles",()=>{
+  assert.match(federation,/path === "\/api\/federation\/replies" && request\.method === "POST"/);
+  assert.match(federation,/export async function publishReplyToRemote/);
+  assert.match(federation,/readBoundedRequestBody\(request,16\*1024\)/);
+  assert.match(federation,/if\(!acceptedFollow\)return \{published:false,reason:"remote-post-unavailable"\}/);
+  assert.doesNotMatch(federation,/!acceptedFollow && !curatedInstance/);
+  assert.match(federation,/inReplyTo:parent\.object_id/);
+  assert.match(federatedCard,/onReply: \(content: string\) => Promise<void>/);
+  assert.match(federatedCard,/federated-reply-composer/);
+  assert.match(federatedCard,/Send reply/);
+  assert.match(app,/replyFederatedPost=async/);
+  assert.match(app,/\/api\/federation\/replies/);
+  assert.match(app,/onReply=\{content=>replyFederatedPost\(entry\.post,content\)\}/);
+  assert.match(app,/onReply=\{content=>replyFederatedPost\(federated,content\)\}/);
+  assert.match(federationUi,/<FederatedDiscoveryCard key=\{post\.url\}/);
+  assert.match(app,/onReply=\{\(post,content\)=>replyFederatedPost\(post,content\)\}/);
 });
