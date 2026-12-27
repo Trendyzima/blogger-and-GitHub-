@@ -66,6 +66,7 @@ test("the discovery directory contains exactly fifteen candidates and is enforce
 });
 
 test("federated posts and remote actor profiles are integrated across the product", () => {
+  assert.doesNotMatch(main, /importFederatedMedia/);
   assert.match(main, /FederatedWorldPulse/);
   assert.match(main, /FederatedActorProfile/);
   assert.match(main, /onOpenActor=\{openProfile\}/);
