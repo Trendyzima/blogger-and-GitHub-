@@ -277,7 +277,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(mediaImportUiTest.includes("return json") && mediaImportUiTest.includes("410"));
   assert.doesNotMatch(federatedCard, /Import media to Blogger|rightsConfirmed/);
   assert.ok(mediaImportUiTest.includes("assert.doesNotMatch(card, /Import media to Blogger/)"));
-  assert.ok(federationMediaTest.includes("backend and UI discovery shortlist are identical"));
+  assert.ok(federationMediaTest.includes("assert.deepEqual(backendDomains, uiDomains);"));
   assert.equal(contract.universal_media_orchestration_policy.binary_ingestion, "Mail2Blogger-images; Blogger-native-editor-videos");
   assert.equal(contract.universal_media_orchestration_policy.testagram_file_byte_transfer, true);
   assert.equal(contract.universal_media_orchestration_policy.delivered_image_limit_bytes, 3145728);
