@@ -25,6 +25,9 @@ test("Blogger OAuth entry points validate configuration before authenticated wor
   assert.ok(mobileStart >= 0 && mobileConfig > mobileStart && mobileCurrent > mobileConfig);
   assert.match(worker, /diagnosticCode:safeDiagnosticCode/);
   assert.match(worker, /crypto_configuration_error/);
+  for (const diagnostic of ["database_busy", "schema_table_missing", "schema_column_missing", "database_read_only", "sql_variable_limit", "database_constraint"]) {
+    assert.ok(worker.includes(diagnostic), "missing precise D1 persistence diagnostic: " + diagnostic);
+  }
 });
 
 test("web Google OAuth uses an encrypted, expiring, single-use server-side PKCE transaction instead of browser cookies", () => {
