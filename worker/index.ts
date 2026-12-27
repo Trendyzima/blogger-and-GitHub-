@@ -457,10 +457,6 @@ async function replayD1Journal(e:Env){
  for(const command of lease.commands){
   try{
    const now=Math.floor(Date.now()/1000);
-   if(command.expires_at<=now){
-    await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","command_expired");
-    continue;
-   }
    if(!await verifyD1JournalPayloadDigest(command)){
     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","payload_digest_mismatch");
     continue;
@@ -472,6 +468,10 @@ async function replayD1Journal(e:Env){
    }
    let shouldNotify=!!applied&&Number(applied.notify_like)===1;
    if(!applied){
+    if(command.expires_at<=now){
+     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","command_expired");
+     continue;
+    }
     // A command whose D1 ledger already committed must finish its notification
     // and journal acknowledgement even if permissions changed after the commit.
     const actor=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(command.actor_id).first<{id:string}>();
