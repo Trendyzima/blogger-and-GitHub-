@@ -65,13 +65,13 @@ The ten repositories are one product with explicit boundaries, not ten competing
 | Trendyzima/blogger-and-GitHub- (Main) | Web app, production Worker, D1, local account identity, authorization, visibility, moderation decisions, canonical local object index, feed composition, federation runtime and delivery state | Remote server authority, Blogger-owned binary media, duplicate identity stores |
 | Trendyzima/testagram-flutter-client- | Android UX, local presentation state, authenticated API consumption, accessible mobile federation/profile/feed surfaces | Direct D1 writes, signing keys, independent authorization or a second federation runtime |
 | Trendyzima/testagram-api | Versioned API schemas, event envelopes, generated SDK/contracts and compatibility rules | A competing production database, identity service or independently deployed business logic |
-| Trendyzima/actions-rank | GitHub Actions orchestration, cross-repository contract checks, CI fan-out and bounded automation | Request-time social API, identity, moderation or federation state |
+| Trendyzima/actions-rank | GitHub Actions control plane, cross-repository CI, immutable metadata-only ledger, receiver acknowledgments, resource-policy checks and offline evaluation | Production ingestion, request-time social API, identity, moderation or federation state |
 | Trendyzima/federation | ActivityPub/WebFinger/ActivityStreams protocol primitives, serializers, validators and interoperability fixtures | Production actor ownership, member permissions, durable inbox/outbox state or a separate runtime |
-| Trendyzima/cdn- | CDN/media-delivery compatibility for eligible platform-owned static assets and non-sensitive delivery metadata | Blogger or remote ActivityPub media bytes; rewriting opaque Blogger player URLs; remote-media mirroring |
-| Trendyzima/the-algorithm | Ranking and recommendation algorithms over Main-authorized normalized feed envelopes | Privacy, moderation, block/mute or visibility decisions; fabricated engagement |
-| Trendyzima/communitynotes | Context, provenance and correction signals for trust workflows | Unilateral account suspension, visibility overrides or a separate moderation authority |
+| Trendyzima/cdn- | Blogger-origin media compatibility fixtures, HTTP range and playback conformance tests | Storage origin, API, media-byte cache/proxy, rewriting opaque Blogger player URLs or remote-media mirroring |
+| Trendyzima/the-algorithm | Ranking research, deterministic components and offline evaluation; Main owns execution over already-authorized feed envelopes | Independent public ranking runtime, privacy/moderation/block/mute or visibility decisions; fabricated engagement |
+| Trendyzima/communitynotes | Notes methodology, scoring research and offline evaluation; Main owns note records, authorization and moderation state | Unilateral account suspension, visibility overrides or a separate moderation authority |
 | Trendyzima/Testagram-backend- | Temporary video-feed ingestion/injection and staging only, with strict quotas, short TTL and cleanup | General backend, login, durable media origin, ActivityPub endpoints, signing keys, permanent queue or member data |
-| Trendyzima/Testagram-data-centre- | Supporting infrastructure/data coordination, observability and integration contracts | A competing production database, account system or alternate source of truth |
+| Trendyzima/Testagram-data-centre- | Data lifecycle, retention, expiry, deletion, recovery, privacy and resource-boundary conformance | Production runtime, database/media storage or alternate source of truth |
 
 ### End-to-end data paths
 
@@ -85,9 +85,9 @@ The ten repositories are one product with explicit boundaries, not ten competing
 ### Cross-repository event contract
 
 - Main is the producer of canonical business events. Consumers receive an immutable event ID, schema version, event type, occurred-at timestamp, trace ID, idempotency key, opaque actor/object references and the minimum visibility-safe payload.
-- Events are signed and delivered over the already-approved webhook contract. Consumers acknowledge only after durable acceptance; duplicate IDs are idempotent; retries are bounded and failed deliveries are observable through the existing dead-letter mechanism.
-- Do not register duplicate webhook endpoints, overwrite existing endpoint configuration, or send media bytes, OAuth tokens, signing keys, session cookies or private profile content in webhook payloads.
-- API owns the schema contract; Actions Rank validates repository compatibility; Main owns runtime delivery and business state. Federation and CDN consume only the events needed for their explicitly assigned capabilities.
+- The current ten-node mesh is a CI control plane: metadata-only immutable repository-change envelopes, cross-repository checks and receiver acknowledgments. Its registry explicitly records production runtime event transport as not implemented/disabled. Ten-of-ten CI receipts are not proof of production webhook delivery or business-event acknowledgment.
+- Do not create production event dispatch or register duplicate webhook endpoints or overwrite existing endpoint configurations as part of this federation change. Before enabling any production business-event transport, prove signed delivery, durable receiver acknowledgment, idempotency, bounded retries and dead-letter recovery against the existing approved contract.
+- Never send media bytes, OAuth tokens, signing keys, session cookies or private profile content in CI envelopes or webhook payloads. API owns schemas; Actions Rank orchestrates CI and offline evaluation; Main owns product runtime and business state. Federation and CDN consume only their explicitly assigned contract outputs.
 - Cross-repository automation must not silently deploy production, change DNS/Worker routes, alter secrets, migrate existing accounts or modify Blogger ownership.
 
 ### Shared feed and profile contract
