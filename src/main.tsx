@@ -1280,6 +1280,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
  saved={saved.includes(federated.url)}
  onToggleMute={()=>setVideoMuted(value=>!value)}
  onLike={()=>void toggleFederatedInteraction(federated,"Like")}
+ onReply={content=>replyFederatedPost(federated,content)}
  onRepost={()=>void toggleFederatedInteraction(federated,"Announce")}
  onShare={()=>void shareFederatedPost(federated)}
  onSave={()=>void toggle(federated.url)}
