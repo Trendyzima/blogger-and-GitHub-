@@ -48,7 +48,7 @@ class FederationUpdateInteropTests(unittest.TestCase):
         self.assertIn('storage:"blogger",storagePolicy:"member-owned-copy",importRequired:false', self.runtime)
         self.assertIn('referrerPolicy="no-referrer"', self.ui)
         self.assertIn(r'attachment.type==="Document"&&/^image\//i.test(attachment.mediaType)', self.ui)
-        self.assertIn("loadedRemoteMedia[attachment.url]", self.ui)
+        self.assertIn("loadedRemoteMedia[remoteUrl]", self.ui)
         self.assertIn("Load remote image", self.ui)
 
     def test_public_note_update_refreshes_content_and_attachments(self):
