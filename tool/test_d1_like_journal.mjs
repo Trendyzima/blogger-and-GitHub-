@@ -29,6 +29,8 @@ test("only classified D1 quota/capacity failures may queue Like or Unlike", () =
   assert.match(worker, /daily|quota|row writes?/);
   assert.match(worker, /if\\(!isD1WriteCapacityError\\(err\\)\\)throw err/);
   assert.match(worker, /submitD1JournalCommand\\(e,command\\)/);
+  assert.match(worker, /if\\(existed===liked\\)/);
+  assert.match(worker, /Math\\.max\\(0,countBefore\\+\\(liked\\?1:-1\\)\\)/);
   assert.match(worker, /pending:true/);
   assert.match(worker, /D1_WRITE_AND_JOURNAL_UNAVAILABLE/);
 });
