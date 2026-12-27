@@ -5,6 +5,8 @@ import { extractBloggerMediaAttachments, isBloggerMediaUrl } from "../worker/fed
 
 const worker = readFileSync("worker/federation.ts", "utf8");
 const feedCard = readFileSync("src/federated-feed-card.tsx", "utf8");
+const federationPanel = readFileSync("src/federation.tsx", "utf8");
+const mediaPolicy = readFileSync("worker/federated-media-ingestion.ts", "utf8");
 const feedTypes = readFileSync("src/organic-feed.ts", "utf8");
 const appStyles = readFileSync("src/x-social-experience.css", "utf8");
 
@@ -49,7 +51,9 @@ test("outbound media attachments are deduplicated and bounded", () => {
 test("federated discovery includes validated origin references and media in the Home card", () => {
   assert.match(worker, /o\.attachments_json/);
   assert.match(worker, /attachmentRefs\(\{attachment:rawAttachments\}\)/);
-  assert.match(worker, /storage:"remote-reference",importRequired:true/);
+  assert.match(worker, /federatedMediaReference\(item\)/);
+  assert.match(mediaPolicy, /importRequired: false/);
+  assert.match(mediaPolicy, /storagePolicy: "remote-origin" as const/);
   assert.match(feedTypes, /attachments\?: Array/);
   assert.match(feedCard, /federated-discovery-attachments/);
   assert.match(feedCard, /const bloggerUrl = item\.bloggerUrl/);
@@ -65,6 +69,12 @@ test("federated discovery includes validated origin references and media in the 
   assert.match(feedCard, /referrerPolicy="no-referrer"/);
   assert.match(feedCard, /Load remote \{item.kind\}/);
   assert.match(feedCard, /Import eligible attachments into your connected Blogger blog/);
+  assert.match(federationPanel, /loadedRemoteMedia\[attachment.url\]/);
+  assert.match(federationPanel, /Load remote image/);
+  assert.match(federationPanel, /Origin-hosted by default/);
+  assert.match(federationPanel, /referrerPolicy="no-referrer"/);
+  assert.doesNotMatch(federationPanel, /<img src=\{attachment\.url\}[^>]*\/>\s*<\/a>/);
+
   assert.match(feedCard, /I have permission to redistribute and re-host this media/);
   assert.match(feedCard, /Blogger-hosted copy/);
   assert.match(worker, /loadVerifiedImportedMedia/);
