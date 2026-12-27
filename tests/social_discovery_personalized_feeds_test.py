@@ -18,7 +18,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn('"local" | "federated"', self.app)
         self.assertIn('view==="local"', self.app)
         self.assertIn('view==="federated"', self.app)
-        self.assertIn('(view==="latest"||(view==="following"&&post.personalized)||view==="federated")&&(label==="All"', self.app)
+        self.assertIn('(view==="latest"||(view==="following"&&post.personalized)||view==="federated"||(view==="saved"&&saved.includes(post.url)))&&(label==="All"', self.app)
         self.assertIn('return combined.filter(entry=>entry.source==="blogger")', self.app)
         self.assertIn('return combined.filter(entry=>entry.source==="federation")', self.app)
         self.assertIn('>Testagram</button>', self.app)
@@ -287,7 +287,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn('followedAuthors:followingProfiles', self.app)
         self.assertIn('followedTopics:topics.filter(topic=>topic.following)', self.app)
         self.assertIn('if(view!=="latest"||(page!=="home"&&page!=="desk")||(activeCustomFeed&&activeCustomFeed.sort==="latest"))return mixedFeed', self.app)
-        self.assertIn('const shouldMixCommunityFeed=(page==="home"||page==="posts"||page==="desk")', self.app)
+        self.assertIn('const shouldMixCommunityFeed=(page==="home"||page==="posts"||page==="desk"||page==="saved"||(page==="profile"&&!!selectedProfile))', self.app)
         self.assertIn('explainSocialFeedItem', self.app)
         self.assertIn('view==="following"?sortCommunityFeedChronologically(combined):combined', self.app)
 

@@ -6,6 +6,8 @@ Instance discovery is implemented by the authoritative Worker in `Trendyzima/blo
 
 The current feature is an explicit, per-domain lookup. It is not a complete global instance directory, an unbounded peer crawler, or automatic account following. A discovered peer is only a candidate domain; Testagram must resolve an account independently through WebFinger and validate its ActivityPub actor document before a Follow is queued.
 
+The discovery directory is intentionally restricted to exactly 15 curated candidates, enforced by the Main Worker as well as the UI: mastodon.social, pixelfed.social, pixelfed.tokyo, lemmy.world, infosec.exchange, mstdn.jp, mstdn.social, mas.to, hachyderm.io, misskey.io, fosstodon.org, piaille.fr, social.vivaldi.net, fedibird.com and wirtube.de. Each candidate is only labelled reachable after its live metadata probe succeeds. A static shortlist entry is not proof of current health. This directory restriction applies only to the discovery-directory endpoint; explicit WebFinger/actor resolution by handle and delivery to existing followers remain independent and are not limited to these 15 domains.
+
 ## Discovery flow
 
 Signed-in members can submit a domain to:
@@ -39,7 +41,7 @@ Hostname validation is not a substitute for DNS-level egress controls. The Worke
 
 After discovery, members may enter `@username@instance` or a remote profile URL. The existing WebFinger flow resolves the `self` ActivityPub link; the Worker validates the actor ID, actor type, key ownership and same-origin inbox/shared inbox before saving the remote actor and queueing a signed Follow.
 
-Inbound activities continue through the signed ActivityPub inbox. Only public, current, non-deleted, non-moderated objects enter public discovery and member feeds. A remote attachment URL remains an attributed origin reference until a member explicitly imports eligible media to their own connected Blogger blog and the exact Blogger-hosted result is verified.
+Inbound activities continue through the signed ActivityPub inbox. Only public, current, non-deleted, non-moderated objects enter public discovery and member feeds. A remote attachment URL remains an attributed origin reference. Normal federation discovery and rendering never download, import, proxy, cache, or re-host remote media bytes; the browser requests an approved HTTPS resource directly from its originating server only when the member chooses to display it.
 
 Outbound publication remains explicit per post. Testagram publishes stable actor/object IDs and queues signed Create/Update/Delete delivery to accepted followers. Discovery of a server does not automatically export posts to it.
 

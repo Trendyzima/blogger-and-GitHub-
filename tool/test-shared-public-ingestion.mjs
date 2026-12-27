@@ -46,7 +46,7 @@ assert.ok(deploy.includes("20261218_blogger_sync_lease_retry.sql")&&JSON.parse(r
 
 const meRoute=worker.slice(worker.indexOf('if(p==="/api/me")'),worker.indexOf('if(p==="/api/videos/sync"'));
 const creatorSync=worker.slice(worker.indexOf("async function syncPublicCreatorContent"),worker.indexOf("export default"));
-const ownedDestinationChecks=(worker.match(/SELECT blog_id FROM connected_blogs WHERE blog_id=\? AND user_id=\? AND blog_id<>\?/g)||[]).length;
+const ownedDestinationChecks=(worker.match(/SELECT blog_id FROM connected_blogs WHERE blog_id=\? AND user_id=\? AND blog_id<>\? AND upper\(role\) IN \(\x27ADMIN\x27,\x27AUTHOR\x27\)/g)||[]).length;
 assert.ok(worker.includes("function platformBloggerBlogId(e:Env)")&&!meRoute.includes("configuredPreferredBlogId"),"the platform Blogger blog must never become a user's implicit publishing destination");
 assert.ok(meRoute.includes("blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY name,blog_id")&&meRoute.includes("const preferredBlogId=String((blogs.results||[])[0]?.blog_id||\"\")"),"the account panel must expose only the user's own non-platform blogs and choose from that owned list");
 assert.ok(!meRoute.includes("DELETE FROM connected_blogs")&&!meRoute.includes("ON CONFLICT(user_id) DO UPDATE SET status="),"the account read endpoint must not mutate Blogger connections or onboarding state on every request");
@@ -62,7 +62,8 @@ assert.ok(app.includes('response.status===409&&data.onboardingStatus==="authoriz
 assert.ok(worker.includes("notifyBloggerOnboarding")&&worker.includes('if(status==="blogger_setup_required")await notifyBloggerOnboarding(e,me.id,"blogger_setup_required")'),"members with no Blogger blogs must receive an idempotent onboarding notice without blocking native Testagram use");
 assert.ok(worker.includes("nativeTextPublishing:true")&&worker.includes('if(p==="/api/posts"&&r.method==="POST")')&&worker.includes('(payload as Record<string,unknown>).provider==="testagram"'),"the central API must advertise and authenticate the native Testagram text-publishing route");
 assert.equal((worker.match(/blog.id!==platformBlogId/g)||[]).length,1,"the shared account-blog persistence filter must exclude the platform Blogger blog for OAuth, recovery and refresh");
-assert.ok(ownedDestinationChecks>=10,"publishing, media upload, draft synchronization and Blogger settings must re-check user ownership and reject the platform blog");
+assert.ok(ownedDestinationChecks>=9,"all active member-owned publishing, media upload, draft synchronization and Blogger settings paths must re-check user ownership and reject the platform blog");
+assert.ok(!worker.includes("deliverFederatedImageToBlogger")&&!worker.includes("dispatchFederatedMediaImportJobs"),"remote Fediverse media must never be re-hosted through member Blogger uploads");
 assert.ok(creatorSync.includes("cb.blog_id<>?")&&creatorSync.includes("PARTITION BY cb.user_id")&&creatorSync.includes("creator_rank<=4")&&creatorSync.includes("LIMIT 12")&&creatorSync.includes("onlyUserId||null"),"scheduled shared ingestion must fairly process up to four blogs per creator and twelve globally per tick, with an immediate member-scoped refresh path, while excluding the platform Blogger account");
 assert.ok(worker.includes("syncPublicCreatorContent(e,me.id,true)")&&worker.includes("syncQueued:!!owned"),"successful Blogger authorization and explicit blog refresh must queue immediate ingestion for that member instead of waiting for the next global cron tick");
 assert.ok(manual.includes("syncPublicCreatorContent(e,me.id,true)")&&scheduled.includes("blog_id<>?")&&scheduled.includes("platformBloggerBlogId(e)"),"manual and scheduled sync must share the member-owned blog filter and never scan the platform Blogger account");

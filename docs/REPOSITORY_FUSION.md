@@ -2,7 +2,7 @@
 
 ## Current contract and historical notes
 
-The platform consists of exactly ten integrated repositories: Main, Flutter, API, Actions Rank, Federation, CDN compatibility, The Algorithm, Community Notes and `Testagram-backend-`, the optional bounded temporary video-feed ingestion/staging worker. Main is the sole production application/runtime and deploy authority. Actions Rank v110 at `f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f` is the current read-only contract pin. The central API contract repository is pinned at `6a7c8624e4c7f7da3f24b29dfb2c915ab4fa7ddc` and owns OpenAPI, schemas, SDKs and cross-repository compatibility gates; it does not host the production API runtime. The Algorithm is ranking research/offline evaluation only, and Community Notes is note/scoring research/offline evaluation only; neither is a standalone production service. `Testagram-data-centre-` is the tenth integrated organ and owns supporting greenfield conformance; it is included in the ten-organ platform but is not an independent product runtime. `Testagram-backend-` is repository nine and an optional bounded temporary video-feed ingestion/staging lane with short retention; it is not a durable media origin or general-purpose backend. Sections labelled v47, v55 or v72 below are historical implementation milestones; they do not override the current ownership, media or source-pin contract.
+The platform consists of exactly ten integrated repositories: Main, Flutter, API, Actions Rank, Federation, CDN compatibility, The Algorithm, Community Notes and `Testagram-backend-`, the optional bounded temporary video-feed ingestion/staging worker. Main is the sole production application/runtime and deploy authority. Actions Rank v112 at `d7c25fa2f197d0ea3e870e53d9c63311b42e1ddc` is the current read-only contract pin. The central API contract repository is pinned at `68c99291487ebcf2d54faa0c158c292f3ad43fec` and owns OpenAPI, schemas, SDKs and cross-repository compatibility gates; it does not host the production API runtime. The Algorithm is ranking research/offline evaluation only, and Community Notes is note/scoring research/offline evaluation only; neither is a standalone production service. `Testagram-data-centre-` is the tenth integrated organ and owns supporting greenfield conformance; it is included in the ten-organ platform but is not an independent product runtime. `Testagram-backend-` is repository nine and an optional bounded temporary video-feed ingestion/staging lane with short retention; it is not a durable media origin or general-purpose backend. Sections labelled v47, v55 or v72 below are historical implementation milestones; they do not override the current ownership, media or source-pin contract.
 
 The primary For You timeline is a single mixed social stream: text, images, native Blogger videos and eligible public federated posts compete in one candidate pool. Provider and media type are attribution/context, never fixed allocation quotas. The deterministic Main ranker applies freshness, explicit follows, topic affinity, capped real engagement, creator/topic diversity, exposure cooldown, user feedback and duplicate suppression. Following is strictly chronological. Gemini adds cached public-content topic annotations as weak evidence; Actions Rank evaluates algorithm quality asynchronously through GitHub Actions and never owns live ranking or production member data.
 
@@ -16,7 +16,7 @@ The target Cloudflare control plane, ten-repository ownership map, Blogger-only 
 
 ## Actions Rank integration contract
 
-Main CI checks the immutable Actions Rank v110 integration contract at `f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f` against all ten pinned source repositories. It validates the Blogger binary origin, Cloudflare D1 metadata-only boundary, image upload transport, direct playback, API schemas, privacy, publishing and federation; Main hosts the reusable ten-node GitHub event orchestrator; Actions Rank supplies its pinned event verifier and offline evaluation, not a product runtime.
+Main CI checks the immutable Actions Rank v112 integration contract at `85cc133a74ee2246e8ac6282f29408f8e8f0c7ea` against all ten pinned source repositories. It validates the Blogger binary origin, Cloudflare D1 metadata-only boundary, image upload transport, direct playback, API schemas, privacy, publishing and federation; Main hosts the reusable ten-node GitHub event orchestrator; Actions Rank supplies its pinned event verifier and offline evaluation, not a product runtime.
 
 ## Algorithm integration boundary
 
@@ -28,7 +28,7 @@ Main CI checks the immutable Actions Rank v110 integration contract at `f97f1d2e
 
 ## Blogger media delivery compatibility
 
-`Trendyzima/cdn-` is pinned at `686fb68b2c98c7a8b0543f14b39d8d5a16465183` as a compatibility test suite only. Main CI checks its Go tests against the Blogger-origin range, token-preservation and cache-isolation rules. It is not a CDN runtime, media origin, proxy, HLS service or binary store. Its legacy containers and storage adapters are not deployed or published for Testagram.
+`Trendyzima/cdn-` is pinned at `6c5ff3624db07385f1f5b04c8918f1c997f66a1e` as a static-asset compatibility test suite only. Main CI checks its Go tests for the CSS/JS/font/WASM allowlist, explicit public visibility, compatible origin MIME, bounded cache behavior and rejection of all member/federated media before origin access or cache writes. It is not a member-media proxy, media origin, HLS service or binary store. Its legacy containers and storage adapters are not deployed or published for Testagram.
 
 ## Protocol library
 
@@ -36,13 +36,13 @@ Main CI checks the immutable Actions Rank v110 integration contract at `f97f1d2e
 
 ## Automation and contract guard
 
-`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank v110 contract at `f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f` and validates the exact Worker, media-attachment, privacy, publishing, federation and API integration tokens against Main's implementation. The Main and non-Main fusion adapters are being advanced together to the released Actions Rank v110 reusable verifier pin. YouTube is read-only metadata discovery only; Blogger remains the only Testagram-authored video destination and native playback provider. Actions Rank must not host a second publisher, runtime, API, database, or production credentials.
+`Trendyzima/actions-rank` is a GitHub-Actions-only contract and validation companion. It checks out the authoritative application read-only and verifies its scheduled editorial, discovery, health and intelligence integration. The main application's CI checks out the immutable Actions Rank v112 contract at `85cc133a74ee2246e8ac6282f29408f8e8f0c7ea` and validates the exact Worker, media-attachment, privacy, publishing, federation and API integration tokens against Main's implementation. The Main and non-Main fusion adapters are being advanced together to the released Actions Rank v112 reusable verifier pin. YouTube is read-only metadata discovery only; Blogger remains the only Testagram-authored video destination and native playback provider. Actions Rank must not host a second publisher, runtime, API, database, or production credentials.
 
 ## Data and event flow
 
-1. Blogger remains the canonical origin for published blog posts and binary media.
-2. The main Testagram Worker validates ownership, visibility, publication state and explicit federation consent.
-3. D1 stores Testagram-owned identity references, social relationships, conversation mappings, moderation state, durable delivery jobs and media metadata.
+1. Blogger remains the canonical origin for member-authored posts and binary media; remote Fediverse attachments remain at their originating instances.
+2. The Main Testagram Worker validates ownership, visibility, publication state and explicit federation consent, and stores only bounded remote attachment metadata.
+3. D1 stores Testagram-owned identity references, social relationships, conversation mappings, moderation state, durable delivery jobs and media references—not remote media bytes.
 4. The pinned federation package builds and validates protocol activities; the main Worker signs, persists, routes and delivers them.
 5. GitHub Actions runs approved editorial scheduling and read-only operational intelligence. It never accesses private member data or writes directly to D1.
 6. The web client uses the main Testagram APIs; clients do not connect directly to the protocol package or Actions Rank.
