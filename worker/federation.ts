@@ -1451,6 +1451,19 @@ export async function handleFederationRequest(request: Request, env: FederationE
     await env.DB.prepare("DELETE FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?").bind(user.id,actorId).run();
     return json({ blocked:false });
   }
+  if (path === "/api/federation/replies" && request.method === "POST") {
+    const user = await services.current(); if (!user) return json({error:"Sign in required"},401);
+    if (services.rateLimitScoped && await services.rateLimitScoped("federation-replies:"+user.id,10,60)) return json({error:"Federated replies are being sent too quickly. Please wait a moment."},429);
+    let body:{objectId?:string;content?:string};
+    try { body = await request.json() as {objectId?:string;content?:string}; }
+    catch { return json({error:"A valid JSON reply is required"},400); }
+    const objectId = typeof body.objectId === "string" ? safeRemoteUrl(body.objectId,"remote reply target") : "";
+    const content = typeof body.content === "string" ? body.content.trim() : "";
+    if (!objectId || !content || content.length > 5000) return json({error:"A followed public remote post and a reply of 1–5000 characters are required"},400);
+    const result = await publishReplyToRemote(env,user.id,objectId,content);
+    if (!result.published) return json({error:result.reason==="remote-post-unavailable"?"Remote post is unavailable, blocked, or not from an account you follow":result.reason==="federation-disabled"?"Enable federation on a public profile first":result.reason==="invalid-content"?"Reply text must contain 1–5000 characters":"The reply could not be queued"},result.reason==="remote-post-unavailable"?404:409);
+    return json(result,202);
+  }
   if (path === "/api/federation/interactions" && (request.method === "POST" || request.method === "DELETE")) {
     const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
     const account = await localAccount(env,user.id); if (!account?.enabled || account.is_private) return json({ error:"Enable federation on a public profile first" },409);
@@ -1482,7 +1495,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
         a.display_name,a.preferred_username,a.domain,
         EXISTS(SELECT 1 FROM federation_follows mine WHERE mine.local_user_id=? AND mine.remote_actor_url=o.actor_url AND mine.direction='outbound' AND mine.status='accepted') AS personalized,
         (SELECT COUNT(*) FROM federation_remote_likes l WHERE l.object_id=o.object_id)+(SELECT COUNT(*) FROM federation_local_interactions i WHERE i.object_id=o.object_id AND i.interaction_type='Like') AS likes,
-        (SELECT COUNT(*) FROM federation_objects reply WHERE reply.in_reply_to IN (o.object_id,COALESCE(NULLIF(o.canonical_url,''),o.object_id)) AND reply.deleted=0 AND reply.visibility='public') AS replies,
+        (SELECT COUNT(*) FROM federation_objects reply WHERE reply.in_reply_to IN (o.object_id,COALESCE(NULLIF(o.canonical_url,''),o.object_id)) AND reply.deleted=0 AND reply.visibility='public')+(SELECT COUNT(*) FROM federation_local_replies local_reply WHERE local_reply.post_key=o.object_id) AS replies,
         (SELECT COUNT(*) FROM federation_remote_announces announce WHERE announce.object_id=o.object_id)+(SELECT COUNT(*) FROM federation_local_interactions i WHERE i.object_id=o.object_id AND i.interaction_type='Announce') AS reposts,
         EXISTS(SELECT 1 FROM federation_local_interactions mine WHERE mine.local_user_id=? AND mine.object_id=o.object_id AND mine.interaction_type='Like') AS liked,
         EXISTS(SELECT 1 FROM federation_local_interactions mine WHERE mine.local_user_id=? AND mine.object_id=o.object_id AND mine.interaction_type='Announce') AS boosted,
@@ -1561,6 +1574,59 @@ export async function publishLocalReply(env: FederationEnv, userId: string, comm
   return { published: Number(saved.meta?.changes || 0) === 1, objectId };
 }
 
+export async function publishReplyToRemote(env: FederationEnv, userId: string, remoteObjectId: string, body: string) {
+  const account = await localAccount(env, userId);
+  if (!account || !account.enabled || account.is_private) return { published:false, reason:"federation-disabled" };
+  const text = String(body || "").trim();
+  if (!text || text.length > 5000) return { published:false, reason:"invalid-content" };
+  const target = safeRemoteUrl(remoteObjectId, "remote reply target");
+  if (!target) return { published:false, reason:"invalid-target" };
+  const parent = await env.DB.prepare("WITH RECURSIVE chain(object_id,actor_url,canonical_url,in_reply_to,depth) AS (\n" +
+      "SELECT o.object_id,o.actor_url,o.canonical_url,o.in_reply_to,0 FROM federation_objects o " +
+      "JOIN federation_remote_actors a ON a.actor_url=o.actor_url " +
+      "JOIN federation_follows f ON f.remote_actor_url=o.actor_url AND f.local_user_id=? AND f.direction='outbound' AND f.status='accepted' " +
+      "WHERE o.object_id=? AND o.deleted=0 AND o.visibility='public' " +
+      "AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url) " +
+      "UNION ALL SELECT p.object_id,p.actor_url,p.canonical_url,p.in_reply_to,chain.depth+1 " +
+      "FROM federation_objects p JOIN chain ON p.object_id=chain.in_reply_to OR p.canonical_url=chain.in_reply_to " +
+      "WHERE chain.depth<12 AND p.deleted=0 AND p.visibility='public' " +
+      "AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=p.actor_url)) " +
+      "SELECT chain.object_id,chain.actor_url,chain.canonical_url,a.inbox_url, " +
+      "COALESCE((SELECT object_id FROM chain WHERE in_reply_to IS NULL ORDER BY depth DESC LIMIT 1),chain.object_id) AS root_object_id " +
+      "FROM chain JOIN federation_remote_actors a ON a.actor_url=chain.actor_url WHERE chain.depth=0")
+    .bind(userId,target,userId,userId).first<{object_id:string;actor_url:string;canonical_url:string|null;inbox_url:string;root_object_id:string}>();
+  if (!parent) return { published:false, reason:"remote-post-unavailable" };
+  const replyId = id("reply");
+  const objectId = origin(env) + "/ap/objects/" + replyId;
+  const activity = {
+    "@context":"https://www.w3.org/ns/activitystreams",
+    id:origin(env)+"/ap/activities/"+id("create"),
+    type:"Create",
+    actor:account.actor_url,
+    to:[PUBLIC],
+    cc:[account.actor_url+"/followers",parent.actor_url],
+    object:{
+      id:objectId,
+      type:"Note",
+      attributedTo:account.actor_url,
+      content:text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\n/g,"<br>"),
+      mediaType:"text/html",
+      published:new Date().toISOString(),
+      inReplyTo:parent.object_id,
+      url:objectId,
+      to:[PUBLIC],
+      cc:[account.actor_url+"/followers",parent.actor_url]
+    }
+  };
+  const saved=await env.DB.prepare("INSERT OR IGNORE INTO federation_local_replies(id,object_id,user_id,post_key,activity_json) VALUES(?,?,?,?,?)")
+    .bind(replyId,objectId,userId,parent.root_object_id,JSON.stringify(activity)).run();
+  if(Number(saved.meta?.changes||0)!==1)return {published:false,reason:"duplicate"};
+  await deliverToFollowers(env,userId,activity);
+  const participants=await remoteThreadInboxes(env,[parent.root_object_id,parent.object_id,parent.canonical_url||""]);
+  for(const inbox of new Set([parent.inbox_url,...participants]))await enqueue(env,userId,activity,inbox);
+  return {published:true,replyId,objectId,rootObjectId:parent.root_object_id,queued:true};
+}
+
 export async function deleteLocalReply(env: FederationEnv, userId: string, commentId: string) {
   const saved = await env.DB.prepare("SELECT object_id,post_key FROM federation_local_replies WHERE id=? AND user_id=?").bind(commentId,userId).first<{object_id:string;post_key:string}>();
   if (!saved) return { deleted:false, federated:false };
@@ -1568,7 +1634,7 @@ export async function deleteLocalReply(env: FederationEnv, userId: string, comme
   if (account) {
     const activity = { "@context":"https://www.w3.org/ns/activitystreams",id:origin(env)+"/ap/activities/"+id("delete"),type:"Delete",actor:account.actor_url,object:saved.object_id,to:[PUBLIC] };
     const followerRecipients = await deliverToFollowers(env,userId,activity);
-    const participants = await remoteThreadInboxes(env,[saved.object_id]);
+    const participants = await remoteThreadInboxes(env,[saved.post_key,saved.object_id]);
     for (const inbox of participants) await enqueue(env,userId,activity,inbox);
     await env.DB.prepare("DELETE FROM federation_local_replies WHERE id=? AND user_id=?").bind(commentId,userId).run();
     return { deleted:true, federated:followerRecipients+participants.length>0 };
