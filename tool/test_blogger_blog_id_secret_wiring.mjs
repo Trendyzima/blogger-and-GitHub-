@@ -77,7 +77,7 @@ test('Blogger OAuth is mandatory while Gemini and VAPID remain optional Worker c
   assert.ok(source.indexOf('Google rejected BLOGGER_CLIENT_ID/BLOGGER_CLIENT_SECRET (invalid_client). Deployment stopped') < source.indexOf('Validate and stage approved Worker secrets'), 'OAuth client validation must happen before staging or deployment');
   assert.ok(source.includes('--secrets-file /tmp/testagram-worker-secrets.json'), 'code and configured secrets must deploy in one version');
   assert.ok(!source.includes('npx wrangler secret put '), 'individual secret puts would deploy partial intermediate versions');
-  const deployAt = source.indexOf('npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json');
+  const deployAt = source.indexOf('npx wrangler deploy --name "$PRODUCTION_WORKER_SERVICE" --secrets-file /tmp/testagram-worker-secrets.json');
   const verifyAt = source.indexOf('Verify all required Worker runtime secrets after atomic deployment');
   assert.ok(deployAt >= 0 && verifyAt > deployAt, 'required runtime secret names must be verified after deployment, not before');
   assert.ok(source.includes('APP_CRYPTO_SECRET'), 'the existing encryption root must remain independently required');
