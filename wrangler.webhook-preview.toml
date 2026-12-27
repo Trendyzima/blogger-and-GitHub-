@@ -19,3 +19,6 @@ binding = "DB"
 database_name = "blueski-preview"
 database_id = "4b49b0f6-323c-4e7f-8589-81f353bc0790"
 migrations_dir = "worker/migrations"
+
+[triggers]
+crons = ["*/1 * * * *"]
