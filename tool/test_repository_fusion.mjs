@@ -871,3 +871,18 @@ test("Cloudflare blueprint remains a greenfield build with no legacy data transf
   assert.match(blueprint, /supporting greenfield conformance organ/);
   assert.doesNotMatch(blueprint, /Backend migration source|Release and migration gates|Cut traffic only/);
 });
+
+test("Cloudflare remains supporting infrastructure, not the federation core or durable authority",()=>{
+  const runtime=read("docs/FEDERATION_RUNTIME.md");
+  const product=read("docs/FEDERATION_PRODUCT_INTEGRATION.md");
+  const blueprint=read("docs/CLOUDFLARE_TEN_REPOSITORY_BLUEPRINT.md");
+  const fusion=read("docs/REPOSITORY_FUSION.md");
+  assert.match(runtime,/transitional deployment fact, not the target federation architecture/);
+  assert.match(runtime,/must run independently of Cloudflare/);
+  assert.match(product,/Cloudflare is supporting edge infrastructure only/);
+  assert.match(product,/independent federation runtime and remote-activity store/);
+  assert.match(blueprint,/does not make Cloudflare the federation core/);
+  assert.match(blueprint,/target provider-neutral federation runtime/);
+  assert.match(fusion,/Cloudflare supplies edge routing, rate limits, safe metadata caching and optional payload-free wake signals only/);
+  assert.match(fusion,/independent durable remote-activity store/);
+});
