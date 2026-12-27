@@ -14,6 +14,7 @@ assert.match(card, /does not import, proxy, cache or re-host these bytes/);
 assert.doesNotMatch(card, /onImportMedia/);
 assert.doesNotMatch(card, /Import media to Blogger/);
 assert.doesNotMatch(card, /rightsConfirmed/);
+assert.doesNotMatch(app, /importFederatedMedia/);
 assert.doesNotMatch(app, /onImportMedia=/);
 assert.doesNotMatch(app, /onImportStatus=/);
 assert.doesNotMatch(app, /onVerifyNativeMedia=/);
