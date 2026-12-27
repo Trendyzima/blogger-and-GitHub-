@@ -35,6 +35,10 @@
 .short-video-media { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background: #05070c; }
 .short-video-media > .autoplay-video-shell,
 .short-video-media > .embedded-video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.short-video-media > .unified-video-embed { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.short-video-media .unified-video-player { display: block; width: 100%; height: 100%; max-height: none; object-fit: contain; background: #05070c; touch-action: pan-y; }
+.unified-video-embed iframe { display: block; width: 100%; height: 100%; max-height: none; border: 0; object-fit: contain; background: #05070c; }
+.unified-video-embed > a { position: absolute; z-index: 3; left: 12px; bottom: 14px; padding: 7px 10px; border-radius: 999px; background: #101827d9; color: #fff; font-size: 12px; }
 .short-video-media video,
 .short-video-media iframe { display: block; width: 100%; height: 100%; max-height: none; border: 0; object-fit: contain; background: #05070c; }
 .short-video-media .immersive-video-player video { object-fit: contain; cursor: pointer; }
