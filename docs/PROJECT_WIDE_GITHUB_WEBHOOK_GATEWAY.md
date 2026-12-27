@@ -9,7 +9,7 @@ The canonical receiver path is `POST /api/webhooks/github` on the existing API W
 - HMAC SHA-256 verification uses the exact raw request bytes and `X-Hub-Signature-256`, before JSON parsing.
 - GitHub delivery IDs are unique in D1. Inbox and outbox inserts are idempotent; reusing a delivery ID with a different body digest returns HTTP 409.
 - The repository allowlist is the ten named Blueski repositories. Installation-scoped events must identify the Trendyzima account.
-- Raw webhook bodies are never stored. The durable record contains a normalized metadata envelope, stable event UUID, and SHA-256 digest only.
+- Raw webhook bodies are never stored. The durable record contains a normalized metadata envelope, stable event UUID, and SHA-256 digest only. The exact raw-request digest is carried in the immutable ledger event reference so the ten receipts can be traced back to the signed bytes.
 - Payload size is capped at 1 MB. Unsupported events and out-of-scope repositories are rejected.
 - `ping` is a signed handshake and does not create a mesh event.
 
