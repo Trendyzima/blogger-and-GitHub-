@@ -1,5 +1,9 @@
 name: Apply isolated account-session schema repair
 on:
+  push:
+    branches: [fix/account-session-persistence-current-main]
+    paths:
+      - ".github/APPROVE_ACCOUNT_SESSION_SCHEMA_REPAIR"
   workflow_dispatch:
     inputs:
       confirm_schema_only_repair:
@@ -14,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   apply:
-    if: github.ref == 'refs/heads/main' && inputs.confirm_schema_only_repair == true
+    if: (github.event_name == 'workflow_dispatch' && inputs.confirm_schema_only_repair == true) || (github.event_name == 'push' && github.ref == 'refs/heads/fix/account-session-persistence-current-main')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -27,6 +31,12 @@ jobs:
           cache: npm
       - name: Install repository-pinned Wrangler
         run: npm ci --no-audit --no-fund
+      - name: Validate explicit approval marker for push-triggered repair
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(cat .github/APPROVE_ACCOUNT_SESSION_SCHEMA_REPAIR)" = "APPROVE_ACCOUNT_SESSION_SCHEMA_REPAIR"
       - name: Validate exact production database target and isolated migration contents
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
