@@ -6,6 +6,7 @@ const worker = await readFile(new URL("../worker/index.ts", import.meta.url), "u
 const audit = await readFile(new URL("./audit-account-session-schema.sh", import.meta.url), "utf8");
 const workflow = await readFile(new URL("../.github/workflows/account-session-persistence-audit.yml", import.meta.url), "utf8");
 const migration = await readFile(new URL("../worker/migrations/20261227_account_session_schema_only.sql", import.meta.url), "utf8");
+const bloggerIdentityMigration = await readFile(new URL("../worker/migrations/20261227_blogger_onboarding_google_identity_columns.sql", import.meta.url), "utf8");
 const repairWorkflow = await readFile(new URL("../.github/workflows/apply-account-session-schema-repair.yml", import.meta.url), "utf8");
 
 test("account bootstrap reports a privacy-safe failure stage for each persistence boundary", () => {
@@ -38,6 +39,7 @@ test("production D1 audit checks schema only and does not select member records"
   assert.match(audit, /SELECT id_hash,user_id,expires_at,created_at FROM sessions LIMIT 0/);
   assert.match(audit, /SELECT id,user_id,email,is_primary,verified_at,source FROM testagram_email_identities LIMIT 0/);
   assert.match(audit, /SELECT user_id,handle,bio FROM testagram_profiles LIMIT 0/);
+  assert.match(audit, /SELECT user_id,status,last_error_code,google_sub,google_email,google_identity_verified_at,updated_at FROM blogger_onboarding LIMIT 0/);
   assert.match(audit, /SELECT user_id,username,bio,blogger_profile_url FROM testagram_member_profiles LIMIT 0/);
   assert.match(audit, /no such table\|no such column\|no such view/);
   assert.match(audit, /no member rows or Blogger records are read or changed/);
@@ -65,4 +67,12 @@ test("production repair migration creates only empty schema structures", () => {
   assert.match(repairWorkflow, /account-session-migrations-before/);
   assert.match(repairWorkflow, /account-session-migrations-after/);
   assert.doesNotMatch(repairWorkflow, /wrangler deploy/);
+});
+
+test("Blogger Google identity schema repair is additive and does not backfill legacy grants", () => {
+  assert.match(bloggerIdentityMigration, /ALTER TABLE blogger_onboarding ADD COLUMN google_sub TEXT/);
+  assert.match(bloggerIdentityMigration, /ALTER TABLE blogger_onboarding ADD COLUMN google_email TEXT/);
+  assert.doesNotMatch(bloggerIdentityMigration, /^\\s*(INSERT\\s+INTO|UPDATE\\s+|DELETE\\s+FROM|REPLACE\\s+INTO|DROP\\s+)/im);
+  assert.match(repairWorkflow, /20261227_blogger_onboarding_google_identity_columns\\.sql/);
+  assert.match(repairWorkflow, /only the single isolated Blogger identity-column repair/);
 });
