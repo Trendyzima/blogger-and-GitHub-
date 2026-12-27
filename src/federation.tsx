@@ -166,7 +166,7 @@ export function FederatedLocalIdentityCard(){
  const enabled=Boolean(settings?.enabled&&actorUrl&&handle);
  return <section className="federated-local-identity" aria-label="Your Fediverse identity">
   <div className="federated-local-identity__heading"><span>YOUR FEDIVERSE IDENTITY</span><b>{status==="loading"?"Checking identity":status==="unavailable"?"Status unavailable":enabled?"Discoverable":"Not enabled"}</b></div>
-  {enabled?<><strong>{handle}</strong><p>People on Mastodon, Misskey, Pixelfed, Lemmy and PeerTube can find you with this address.</p><a href={actorUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open ActivityPub profile</a></>:<p>{status==="unavailable"?"Your federation identity could not be loaded right now.":"Enable federation in Settings to publish a Blueski identity across the Fediverse."} Your own media remains on your Blogger blog.</p>}
+  {enabled?<><strong>{handle}</strong><p>People on Mastodon, Misskey, Pixelfed, Lemmy and PeerTube can find you with this address.</p><a href={actorUrl||undefined} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open ActivityPub profile</a></>:<p>{status==="unavailable"?"Your federation identity could not be loaded right now.":"Enable federation in Settings to publish a Blueski identity across the Fediverse."} Your own media remains on your Blogger blog.</p>}
   <small>Manage identity and follow-request settings in Settings → Federation.</small>
  </section>;
 }
