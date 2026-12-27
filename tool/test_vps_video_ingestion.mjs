@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
 import {
   acknowledgeVpsVideoManifest,
+  assertVpsVideoIngestReady,
   requestVpsVideoManifest,
   signVpsIngestRequest,
   validateVpsVideoManifest
@@ -56,8 +57,13 @@ const env = {
 const originalFetch = globalThis.fetch;
 let captured;
 try {
+  const observed = [];
   globalThis.fetch = async (url, init) => {
     captured = { url: new URL(String(url)), init };
+    observed.push(captured);
+    if (init.method === "GET") {
+      return new Response(JSON.stringify({ ready: true, role: "metadata-ingest", spool_bytes: 0 }), { status: 200 });
+    }
     return new Response(JSON.stringify(manifest), { status: 200, headers: { "content-type": "application/json" } });
   };
   const received = await requestVpsVideoManifest(env, {
@@ -67,6 +73,10 @@ try {
     last_modified: new Date(now - 10_000).toUTCString()
   });
   assert.equal(received.job_id, manifest.job_id);
+  assert.equal(observed.length, 2);
+  assert.equal(observed[0].url.pathname, "/readyz");
+  assert.equal(observed[0].init.method, "GET");
+  assert.equal(observed[0].init.headers["CF-Access-Client-Id"], "access-client-id");
   assert.equal(captured.url.origin, "https://ingest.blueski.top");
   assert.equal(captured.url.pathname, "/v1/jobs");
   assert.equal(captured.init.method, "POST");
@@ -84,6 +94,12 @@ try {
   assert.equal(captured.url.pathname, "/v1/jobs/" + manifest.job_id);
   assert.equal(captured.init.method, "DELETE");
   assert.equal(captured.init.headers["X-Testagram-Signature"].length, 64);
+  globalThis.fetch = async () => new Response(JSON.stringify({ ready: false, role: "metadata-ingest" }), { status: 503 });
+  await assert.rejects(assertVpsVideoIngestReady(env), /not_ready/);
+  await assert.rejects(requestVpsVideoManifest(env, {
+    job_id: manifest.job_id, blog_id: manifest.blog_id
+  }), /not_ready/);
+
 } finally {
   globalThis.fetch = originalFetch;
 }

@@ -170,11 +170,39 @@ export function validateVpsVideoManifest(
   };
 }
 
+export async function assertVpsVideoIngestReady(env: VpsVideoIngestEnv): Promise<void> {
+  const url = endpoint(env, "/readyz");
+  const response = await fetch(url, {
+    method: "GET",
+    headers: {
+      accept: "application/json",
+      "CF-Access-Client-Id": env.VIDEO_INGEST_ACCESS_CLIENT_ID!,
+      "CF-Access-Client-Secret": env.VIDEO_INGEST_ACCESS_CLIENT_SECRET!
+    },
+    redirect: "manual",
+    cache: "no-store",
+    signal: AbortSignal.timeout(5_000)
+  });
+  if (response.status !== 200) {
+    await response.body?.cancel().catch(() => {});
+    throw new Error("vps_ingest_not_ready");
+  }
+  const raw = await boundedText(response, 4 * 1024);
+  let status: unknown;
+  try { status = JSON.parse(raw); }
+  catch { throw new Error("vps_ingest_readiness_invalid"); }
+  if (!status || typeof status !== "object" || (status as Record<string, unknown>).ready !== true ||
+      (status as Record<string, unknown>).role !== "metadata-ingest") {
+    throw new Error("vps_ingest_not_ready");
+  }
+}
+
 export async function requestVpsVideoManifest(
   env: VpsVideoIngestEnv,
   input: { job_id: string; blog_id: string; etag?: string | null; last_modified?: string | null }
 ): Promise<VpsVideoManifest> {
   if (!JOB_ID.test(input.job_id) || !BLOG_ID.test(input.blog_id)) throw new Error("vps_ingest_job_identity_invalid");
+  await assertVpsVideoIngestReady(env);
   const url = endpoint(env, "/v1/jobs");
   const body = JSON.stringify({
     job_id: input.job_id,
