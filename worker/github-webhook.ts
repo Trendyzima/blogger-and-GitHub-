@@ -200,7 +200,7 @@ export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEn
   const persistedMetadata = JSON.parse(outbox.event_metadata) as {eventId?:string};
   return json({ok:true,accepted:true,duplicate,event:eventName,deliveryId,eventId:persistedMetadata.eventId,status:outbox.status},202);
  } catch (error) {
-  const message = error instanceof Error ? error.message.toLowerCase().replace(/\\s+/g," ").trim() : "";
+  const message = error instanceof Error ? error.message.toLowerCase().replace(/\s+/g," ").trim() : "";
   const diagnosticCode =
    /no such table/.test(message) ? "schema_table_missing" :
    /no such column/.test(message) ? "schema_column_missing" :
