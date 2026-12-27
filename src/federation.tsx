@@ -1,4 +1,5 @@
 import React from "react";
+import type { FederatedDiscoveryPost } from "./organic-feed";
 import "./federation.css";
 
 const API_BASE = import.meta.env.VITE_FLIXNET_API_URL || "";
@@ -138,5 +139,37 @@ export function FederationPanel({signedIn,onOpenPostByKey,focusObjectId}:{signed
    <div className="federation-follow-requests"><h4>Incoming follow requests <span>{requests.length}</span></h4>{requests.length?requests.map(r=><article key={r.remote_actor_url}><div><b>{r.display_name||r.preferred_username||"Remote member"}</b><small>@{r.preferred_username}@{r.domain}</small></div><button type="button" disabled={busy} onClick={()=>void decide(r.remote_actor_url,"accept")}>Accept</button><button type="button" className="federation-secondary" disabled={busy} onClick={()=>void decide(r.remote_actor_url,"reject")}>Decline</button></article>):<p className="federation-empty">No pending remote follow requests.</p>}</div>
    <div className="federation-feed"><div className="federation-feed-heading"><div><span className="federation-kicker">YOUR REMOTE TIMELINE</span><h4>Following · Fediverse posts</h4></div><span>{posts.length} posts loaded</span></div>{posts.length?posts.map(p=><article className="federation-post" data-federation-object={p.object_id} key={p.kind==="boost"?p.object_id+":"+(p.boost_activity_id||p.boosted_by||"boost"):p.object_id+":post"}>{p.kind==="boost"&&<small>Boosted by {p.boosted_by||"a followed account"} · {ago(p.boosted_at||p.published_at)}</small>}<div className="federation-post-byline"><b>{p.display_name||p.preferred_username}</b><small>@{p.preferred_username}@{p.domain} · {ago(p.published_at)}</small></div><p>{p.content_text||"Shared a federated post."}</p>{p.in_reply_to&&<small>Reply to a conversation</small>}{p.attachments?.length>0&&<div className="federation-attachments">{p.attachments.map((attachment,index)=><div className="federation-attachment" key={attachment.url||String(index)}>{(attachment.type==="Image"||(attachment.type==="Document"&&/^image\//i.test(attachment.mediaType)))&&attachment.url?<a href={attachment.url} target="_blank" rel="noreferrer" aria-label={attachment.name||"Open remote image"}><img src={attachment.url} alt={attachment.name||"Federated image"} loading="lazy" referrerPolicy="no-referrer"/></a>:<a href={attachment.url} target="_blank" rel="noreferrer">Open {attachment.type.toLowerCase()} attachment ↗</a>}</div>)}<small className="federation-remote-media-note">REMOTE MEDIA · Origin-hosted preview · Not yet imported into Blogger</small></div>}{p.canonical_url&&<a href={p.canonical_url} target="_blank" rel="noreferrer">Open original post ↗</a>}<div className="federation-post-actions"><button type="button" disabled={busy} aria-pressed={!!p.liked} onClick={()=>void interact(p.object_id,"Like",!!p.liked)}>{p.liked?"Liked":"Like"} · {p.likes||0}</button><button type="button" disabled={busy} aria-pressed={!!p.boosted} onClick={()=>void interact(p.object_id,"Announce",!!p.boosted)}>{p.boosted?"Boosted":"Boost"}</button><button type="button" className="federation-secondary" disabled={busy} onClick={()=>void block(p.actor_url)}>Block remote account</button></div></article>):<div className="federation-empty-state"><span>✦</span><b>Your federated timeline starts here</b><p>Follow a Mastodon or other ActivityPub account. Its public posts will enter this timeline after the remote server accepts your follow and sends activities to Testagram.</p></div>}</div>
   </>}
+ </section>;
+}
+
+
+/** A remote actor is presented as a federated identity, never as a local member row. */
+export function FederatedActorProfile({actorUrl,posts,signedIn,onSignIn}:{actorUrl:string;posts:FederatedDiscoveryPost[];signedIn:boolean;onSignIn:()=>void}) {
+ const [busy,setBusy]=React.useState(false);
+ const [message,setMessage]=React.useState("");
+ const [error,setError]=React.useState("");
+ const [tab,setTab]=React.useState<"posts"|"media">("posts");
+ const actorPosts=React.useMemo(()=>posts.filter(post=>post.actorUrl===actorUrl).sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)),[posts,actorUrl]);
+ const first=actorPosts[0];
+ let domain="";
+ try{const url=new URL(actorUrl);if(url.protocol==="https:"&&!url.username&&!url.password)domain=url.hostname.toLowerCase()}catch{}
+ async function followActor(){
+  if(!signedIn){onSignIn();return}
+  setBusy(true);setError("");setMessage("");
+  try{await api("/api/federation/follow",{method:"POST",body:JSON.stringify({actorUrl})});setMessage("Follow request sent to the remote server. The account remains a remote identity; it has not been converted into a local Testagram account.")}
+  catch(e){setError(e instanceof Error?e.message:"Could not send the remote follow request")}
+  finally{setBusy(false)}
+ }
+ const visible=tab==="media"?actorPosts.filter(post=>post.attachments?.length):actorPosts;
+ return <section className="directory-panel federated-actor-profile">
+  <header className="federated-actor-hero">
+   <div className="federated-actor-avatar">{first?.avatarUrl?<img src={first.avatarUrl} alt="" loading="lazy" referrerPolicy="no-referrer"/>:<span>{(first?.author||first?.handle||"@").slice(0,1).toUpperCase()}</span>}</div>
+   <div className="federated-actor-identity"><span className="federation-kicker">REMOTE ACTIVITYPUB IDENTITY</span><h2>{first?.author||first?.handle||"Federated account"}</h2><p>{first?.handle||"Remote actor"}{domain?" · "+domain:""}</p><small>Canonical actor: <a href={actorUrl} target="_blank" rel="noopener noreferrer">{actorUrl}</a></small><p>This profile is hosted by its originating instance. Blueski displays attributed public activity without creating a local account or copying remote media.</p></div>
+   <button type="button" className="member-follow" disabled={busy} onClick={()=>void followActor()}>{busy?"Sending…":"＋ Follow on Fediverse"}</button>
+  </header>
+  {error&&<p role="alert" className="federation-error">{error}</p>}{message&&<p role="status" className="federation-message">{message}</p>}
+  <div className="federated-actor-tabs" role="tablist" aria-label="Remote profile content"><button type="button" role="tab" aria-selected={tab==="posts"} className={tab==="posts"?"active":""} onClick={()=>setTab("posts")}>Posts</button><button type="button" role="tab" aria-selected={tab==="media"} className={tab==="media"?"active":""} onClick={()=>setTab("media")}>Media</button></div>
+  {visible.length?visible.map(post=><article className="post-card federated-post-card" key={post.url}><div className="post-byline"><b>{post.author||post.handle}</b><small>{post.handle} · {ago(post.published)} · {domain}</small></div><p>{post.title}</p>{post.attachments?.slice(0,8).map((attachment,index)=><a key={attachment.url+index} className="federated-remote-media-link" href={attachment.url} target="_blank" rel="noopener noreferrer">Open original {attachment.type.toLowerCase()} attachment ↗</a>)}<a href={post.url} target="_blank" rel="noopener noreferrer">Open original post ↗</a></article>):<div className="federation-empty-state"><b>No cached public posts from this actor</b><p>Follow the actor or open the canonical profile on its home instance. Remote content will appear when the server delivers eligible activities.</p></div>}
+  <button type="button" className="back-link" onClick={()=>window.history.back()}>← Back</button>
  </section>;
 }
