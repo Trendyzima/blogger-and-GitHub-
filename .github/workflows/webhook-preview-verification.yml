@@ -84,7 +84,7 @@ jobs:
           echo "Deploying isolated preview Worker: $WORKER_NAME"
           npx wrangler deploy --config "$CONFIG" --name "$WORKER_NAME" --var "GITHUB_WEBHOOK_ENABLED:true" 2>&1 | tee /tmp/blueski-webhook-preview-deploy.log
           grep -F 'env.DB (' /tmp/blueski-webhook-preview-deploy.log || { echo "::error::Deployed Worker does not expose the required env.DB D1 binding."; exit 1; }
-          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\\.workers\\.dev' /tmp/blueski-webhook-preview-deploy.log | tail -n1 || true)"
+          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' /tmp/blueski-webhook-preview-deploy.log | tail -n1 || true)"
           [[ -n "$PREVIEW_URL" ]] || { echo "::error::Wrangler did not report a workers.dev URL."; exit 1; }
 
           printf "%s" "$TEST_SECRET" | npx wrangler secret put GITHUB_WEBHOOK_SECRET --config "$CONFIG" --name "$WORKER_NAME"
