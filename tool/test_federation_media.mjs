@@ -52,7 +52,12 @@ test("federated media import and rehosting endpoints are disabled without deleti
 test("the discovery directory contains exactly fifteen candidates and is enforced server-side", () => {
   const candidates = federationUi.match(/const CURATED_INSTANCE_CANDIDATES = (\[[^;]+\]) as const/);
   assert.ok(candidates);
-  assert.equal(JSON.parse(candidates[1]).length, 15);
+  const uiDomains = JSON.parse(candidates[1]).map(item => item.domain);
+  const backendCandidates = worker.match(/const CURATED_FEDERATION_INSTANCE_DOMAINS = new Set\((\[[^;]+\])\);/);
+  assert.ok(backendCandidates);
+  const backendDomains = JSON.parse(backendCandidates[1]);
+  assert.equal(uiDomains.length, 15);
+  assert.deepEqual(backendDomains, uiDomains);
   assert.match(federationUi, /CURATED_INSTANCE_DOMAINS/);
   assert.match(federationUi, /Choose one of the 15 curated instances/);
   assert.match(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS/);
