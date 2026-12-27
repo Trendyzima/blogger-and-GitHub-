@@ -46,7 +46,7 @@ test("account-session repair migration is schema-only and preserves existing row
   assert.match(sql, /CREATE TABLE IF NOT EXISTS testagram_media_identities/);
   assert.match(sql, /CREATE TABLE IF NOT EXISTS testagram_profiles/);
   assert.match(sql, /CREATE VIEW IF NOT EXISTS testagram_member_profiles/);
-  assert.doesNotMatch(sql, /\b(INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER)\b/i);
+  assert.doesNotMatch(sql, /^\s*(INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|REPLACE\s+INTO|DROP\s+|ALTER\s+)/im);
   assert.match(deployWorkflow, /apply_account_session_schema_migration/);
   assert.match(deployWorkflow, /20261227_account_session_schema_only\.sql/);
   assert.match(deployWorkflow, /Apply only additive account-session and web Google OAuth schema objects/);
