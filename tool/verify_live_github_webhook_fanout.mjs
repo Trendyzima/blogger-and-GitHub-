@@ -74,7 +74,14 @@ while (Date.now() < deadline && verified.size < nodes.length) {
     assert.equal(ack.event_digest, expectedDigest, "receipt digest mismatch for " + nodeId);
     assert.equal(ack.node_id, nodeId, "receipt node ID mismatch for " + nodeId);
     assert.equal(ack.repository, repository, "receipt repository mismatch for " + nodeId);
+    assert.equal(ack.schema_version, 1, "ack schema mismatch for " + nodeId);
     assert.equal(ack.ack_status, "accepted", "receiver rejected event: " + nodeId);
+    assert.equal(ack.source_commit, event.source_commit, "source commit mismatch for " + nodeId);
+    assert.equal(ack.correlation_id, event.correlation_id, "correlation mismatch for " + nodeId);
+    assert.match(ack.receiver_commit, /^[a-f0-9]{40}$/, "receiver commit is not immutable for " + nodeId);
+    assert.match(ack.verifier_commit, /^[a-f0-9]{40}$/, "verifier commit is not immutable for " + nodeId);
+    assert.ok(Number.isFinite(Date.parse(ack.received_at)), "ack timestamp invalid for " + nodeId);
+    assert.equal(Object.prototype.hasOwnProperty.call(ack, "rejection_code"), false, "accepted ack carries rejection code for " + nodeId);
     return [nodeId, repository];
   }));
   for (const receipt of receipts) if (receipt) verified.set(receipt[0], receipt[1]);
