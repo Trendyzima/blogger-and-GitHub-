@@ -1,5 +1,16 @@
 name: Verify signed GitHub webhook preview
 on:
+  push:
+    branches: [feat/project-wide-webhook-gateway-rebased-20261227]
+    paths:
+      - "worker/**"
+      - "wrangler.toml"
+      - "wrangler.webhook-preview.toml"
+      - "package.json"
+      - "package-lock.json"
+      - "tool/test_live_github_webhook_preview.mjs"
+      - "tool/verify_live_github_webhook_fanout.mjs"
+      - ".github/workflows/webhook-preview-verification.yml"
   pull_request:
     branches: [main]
     paths:
