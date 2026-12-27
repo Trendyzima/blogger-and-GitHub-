@@ -6,10 +6,6 @@ on:
     paths:
       - "worker/**"
       - "wrangler.toml"
-      - "wrangler.webhook-preview.toml"
-      - "tool/test_live_github_webhook_preview.mjs"
-      - "tool/verify_live_github_webhook_fanout.mjs"
-      - ".github/workflows/inspect-cloudflare-preview-build.yml"
       - "package.json"
       - "package-lock.json"
     types: [opened, synchronize, reopened]
