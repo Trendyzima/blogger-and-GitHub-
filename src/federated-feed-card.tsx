@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { FederatedDiscoveryPost } from "./organic-feed";
 import { RichText } from "./social-rich-text";
 
@@ -9,6 +10,7 @@ type Props = {
   onOpenActor: (actorUrl: string) => void;
   feedReason?: string[];
   onLike: () => void;
+  onReply: (content: string) => Promise<void>;
   onRepost: () => void;
   onShare: () => void;
   saved: boolean;
@@ -28,7 +30,11 @@ function safeHttpsUrl(value: string): string {
   }
 }
 
-export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, onOpenActor, feedReason, onLike, onRepost, onShare, saved, onSave }: Props) {
+export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, onOpenActor, feedReason, onLike, onReply, onRepost, onShare, saved, onSave }: Props) {
+  const [replyOpen,setReplyOpen]=useState(false);
+  const [replyText,setReplyText]=useState("");
+  const [replyBusy,setReplyBusy]=useState(false);
+  const [replyError,setReplyError]=useState("");
   const postUrl = safeHttpsUrl(post.url);
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const avatarUrl = safeHttpsUrl(post.avatarUrl || "");
@@ -71,12 +77,26 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, on
       {!!post.labels.length && <div className="post-tags">{post.labels.slice(0,5).map(tag => <button key={tag} onClick={() => onHashtag(tag)}>#{tag}</button>)}</div>}
       <div className="post-actions federated-post-actions" aria-label="Federated post engagement">
         <button type="button" className={post.liked ? "action-on" : ""} aria-pressed={!!post.liked} onClick={onLike} aria-label={post.liked ? "Unlike federated post" : "Like federated post"}>♡ <span>{Number(post.likes||0).toLocaleString()} Like</span></button>
-        <a href={postUrl} target="_blank" rel="noopener noreferrer" aria-label={Number(post.replies||0)+" replies; reply on the originating instance"}>↪ <span>{Number(post.replies||0).toLocaleString()} Reply on origin</span></a>
+        <button type="button" onClick={()=>{setReplyOpen(value=>!value);setReplyError("");}} aria-expanded={replyOpen} aria-label={"Reply to federated post; "+Number(post.replies||0)+" replies"}>↪ <span>{Number(post.replies||0).toLocaleString()} Reply</span></button>
         <button type="button" className={saved ? "action-on" : ""} aria-pressed={saved} onClick={onSave} aria-label={saved ? "Remove federated bookmark" : "Save federated post"}>▣ <span>{saved ? "Saved" : "Save"}</span></button>
         <button type="button" className={post.boosted ? "action-on" : ""} aria-pressed={!!post.boosted} onClick={onRepost} aria-label={post.boosted ? "Undo repost" : "Repost federated post"}>⇄ <span>{Number(post.reposts||0).toLocaleString()} Repost</span></button>
         <button type="button" onClick={onShare} aria-label="Share federated post">↗ <span>Share</span></button>
         <a href={postUrl} target="_blank" rel="noopener noreferrer">Original ↗</a>
       </div>
+      {replyOpen && <form className="federated-reply-composer" onSubmit={async event => {
+        event.preventDefault();
+        const content=replyText.trim();
+        if(!content||replyBusy)return;
+        setReplyBusy(true);setReplyError("");
+        try { await onReply(content);setReplyText("");setReplyOpen(false); }
+        catch(error) { setReplyError(error instanceof Error?error.message:"Could not send your federated reply."); }
+        finally { setReplyBusy(false); }
+      }}>
+        <label><span>Reply in this Fediverse conversation</span><textarea value={replyText} onChange={event=>setReplyText(event.target.value)} maxLength={5000} rows={3} placeholder="Write a public reply…" disabled={replyBusy}/></label>
+        <div className="federated-reply-meta"><small>Public reply · delivered to the originating instance and thread participants</small><span>{replyText.length}/5000</span></div>
+        {replyError&&<p className="federated-reply-error" role="alert">{replyError}</p>}
+        <div className="federated-reply-actions"><button type="submit" disabled={replyBusy||!replyText.trim()}>{replyBusy?"Sending…":"Send reply"}</button><button type="button" className="federation-secondary" disabled={replyBusy} onClick={()=>{setReplyOpen(false);setReplyError("");}}>Cancel</button></div>
+      </form>}
     </article>
   );
 }
