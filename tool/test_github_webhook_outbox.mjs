@@ -53,8 +53,8 @@ function fakeDb(row) {
     },
   };
 }
-function row(status = "pending", attempts = 0) {
-  return { delivery_id: deliveryId, event_metadata: JSON.stringify(metadata), status, attempts };
+function row(status = "pending", attempts = 0, metadataOverride = metadata) {
+  return { delivery_id: deliveryId, event_metadata: JSON.stringify(metadataOverride), status, attempts };
 }
 function jsonResponse(value) {
   return new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
@@ -100,6 +100,31 @@ test("claims a pending row and dispatches the stable event identity to Actions R
     assert.equal(payload.client_payload.repository, metadata.repository);
     assert.equal(payload.client_payload.controlled_test, true);
     assert.ok(db.statements.some(x => x.sql.includes("status='dispatched'")));
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("routes installation-scoped events through the canonical gateway node", async () => {
+  const original = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), init });
+    return new Response(null, { status: 204 });
+  };
+  try {
+    const installationMetadata = { ...metadata, eventName: "installation", repository: null };
+    const db = fakeDb(row("pending", 0, installationMetadata));
+    const result = await processGitHubWebhookOutbox({
+      DB: db,
+      ACTIONS_RANK_DISPATCH_TOKEN: "test-token",
+      GITHUB_WEBHOOK_CONTROLLED_TEST: "true",
+    });
+    assert.equal(result.dispatched, 1);
+    const payload = JSON.parse(requests[0].init.body);
+    assert.equal(payload.client_payload.event_name, "installation");
+    assert.equal(payload.client_payload.repository, "Trendyzima/blogger-and-GitHub-");
+    assert.equal(payload.client_payload.payload_sha256, metadata.digest);
   } finally {
     globalThis.fetch = original;
   }
