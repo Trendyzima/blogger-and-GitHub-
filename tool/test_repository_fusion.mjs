@@ -149,6 +149,29 @@ test("YouTube source integration remains external and policy-bounded", () => {
   assert.match(docs, /30 calendar days/);
 });
 
+
+test("project-wide GitHub webhook intake is signed, durable and disabled by default", () => {
+  const gateway = read("worker/github-webhook.ts");
+  const outbox = read("worker/github-webhook-outbox.ts");
+  const worker = read("worker/index.ts");
+  const migration = read("worker/migrations/20261227_github_webhook_inbox_outbox.sql");
+  const docs = read("docs/PROJECT_WIDE_GITHUB_WEBHOOK_GATEWAY.md");
+  assert.ok(worker.includes('if(p==="/api/webhooks/github")return handleGitHubWebhook(r,e)'));
+  assert.ok(worker.includes('if(e.GITHUB_WEBHOOK_ENABLED==="true")ctx.waitUntil(processGitHubWebhookOutbox(e)'));
+  assert.ok(gateway.includes("verifyGitHubWebhookSignature")&&gateway.includes("MAX_BODY_BYTES")&&gateway.includes("GITHUB_WEBHOOK_ENABLED !== \"true\"")&&gateway.includes("ACTIONS_RANK_DISPATCH_TOKEN"));
+  assert.ok(outbox.includes("lease_until")&&outbox.includes("dead_letter")&&outbox.includes("reconcileReceipts")&&outbox.includes("datetime('now','-90 days')")&&outbox.includes("datetime('now','-30 days')"));
+  assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS github_webhook_deliveries")&&migration.includes("CREATE TABLE IF NOT EXISTS github_webhook_outbox"));
+  assert.ok(docs.includes("58 accepted GitHub webhook event names")&&docs.includes("No GitHub webhook registration is created or overwritten"));
+  const preview = read(".github/workflows/testagram-ci.yml");
+  assert.ok(preview.includes("verify-webhook-gateway:")&&preview.includes("github.event.pull_request.number == 874")&&preview.includes("wrangler dev --local --test-scheduled"),"Testagram CI must automatically run the signed local-D1 gateway verification for PR 874");
+  assert.ok(preview.includes('DB_NAME="blueski-wh-local-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"')&&preview.includes('npx wrangler d1 execute "$DB_NAME" --local'),"local D1 state must be isolated by run and attempt");
+  assert.ok(preview.includes("D1_MODE: local")&&preview.includes("/cdn-cgi/local/scheduled")&&preview.includes("/api/webhooks/github/test-dispatch")&&preview.includes("WEBHOOK_TEST_CONTROL_TOKEN"),"fanout verification must trigger the local scheduled and authenticated outbox consumer and query local D1");
+  const webhookWorker = read("worker/index.ts");
+  assert.ok(webhookWorker.includes("/api/webhooks/github/test-dispatch")&&webhookWorker.includes('e.GITHUB_WEBHOOK_CONTROLLED_TEST!=="true"')&&webhookWorker.includes("processGitHubWebhookOutbox(e,5)"),"direct outbox test trigger must be disabled outside controlled preview deployments and execute the real consumer");
+  assert.ok(preview.includes("Stop local Worker and remove ephemeral secrets")&&preview.includes("rm -f .dev.vars")&&preview.includes("blueski-webhook-local-worker.pid"),"local preview Worker and ephemeral secrets must be cleaned up after success or failure");
+  assert.ok(!read("wrangler.toml").includes("GITHUB_WEBHOOK_ENABLED = \"true\""));
+});
+
 test("the ten-organ platform service webhook schema is pinned and privacy-bounded", () => {
   const schema = JSON.parse(read("api-contracts/contracts/events/platform-service-webhook-v1.schema.json"));
   const registry = JSON.parse(read("api-contracts/contracts/registry/ten-repository-architecture.json"));
@@ -160,7 +183,7 @@ test("the ten-organ platform service webhook schema is pinned and privacy-bounde
   assert.deepEqual(schema.properties.producer.enum, registry.platformServiceEventContract.producers);
   assert.equal(registry.platformServiceEventContract.schema, "contracts/events/platform-service-webhook-v1.schema.json");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes("Cross-organ signed service webhooks"));
-  assert.ok(read("docs/REPOSITORY_FUSION.md").includes("56cd16823d103f38fa095f1393313fcac2c7645c"));
+  assert.ok(read("docs/REPOSITORY_FUSION.md").includes("da9b4a07ad0c9a8c136093ff68015dc41835fe61"));
 });
 
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
