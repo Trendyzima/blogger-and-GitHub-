@@ -23,6 +23,7 @@ interface FederationEnv {
   FEDERATION_ORIGIN?: string;
   APP_ORIGIN?: string;
   PUBLIC_HANDLE_ORIGIN?: string;
+  FEDERATION_DELIVERY_QUEUE?: { send(message: { kind: "federation.delivery.wake"; version: 1 }): Promise<void> };
 }
 interface FederationUser { id: string; display_name: string; }
 interface FederationServices {
@@ -506,10 +507,26 @@ async function remoteFetchSignerForInbound(env:FederationEnv,request:Request,bod
   }
   return undefined;
 }
+async function wakeFederationDeliveryQueue(env: FederationEnv) {
+  if (!env.FEDERATION_DELIVERY_QUEUE) return false;
+  try {
+    // The queue carries only a wake-up hint. D1 remains the durable source of truth;
+    // no post body, actor identity, inbox URL, credential or signing material is copied.
+    await env.FEDERATION_DELIVERY_QUEUE.send({ kind: "federation.delivery.wake", version: 1 });
+    return true;
+  } catch (error) {
+    // A failed wake-up must never roll back or fail local publishing. The existing
+    // scheduled D1 sweep remains the recovery path until queue delivery resumes.
+    console.warn("Federation queue wake failed; durable D1 delivery remains queued", error instanceof Error ? error.name : "unknown");
+    return false;
+  }
+}
+
 async function enqueue(env: FederationEnv, userId: string, activity: any, inbox: string) {
   const safeInbox = safeRemoteUrl(inbox, "delivery inbox");
-  await env.DB.prepare(`INSERT OR IGNORE INTO federation_delivery_jobs(id,local_user_id,activity_id,inbox_url,payload_json,status,next_attempt_at)
+  const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO federation_delivery_jobs(id,local_user_id,activity_id,inbox_url,payload_json,status,next_attempt_at)
     VALUES(?,?,?,?,?,'pending',?)`).bind(id("fdj"), userId, activity.id, safeInbox, JSON.stringify(activity), Math.floor(Date.now()/1000)).run();
+  if (Number(inserted.meta?.changes || 0) === 1) await wakeFederationDeliveryQueue(env);
 }
 async function reserveFederationDomainSlot(env: FederationEnv, domain: string, now: number) {
   // One atomic insert enforces a true rolling 60-second budget across all
@@ -544,6 +561,7 @@ async function deliverToFollowers(env: FederationEnv, userId: string, activity: 
   for (let offset = 0; offset < statements.length; offset += 100) {
     await env.DB.batch(statements.slice(offset, offset + 100));
   }
+  await wakeFederationDeliveryQueue(env);
   return unique.length;
 }
 async function remoteThreadInboxes(env: FederationEnv, seeds: string[]) {
@@ -1666,6 +1684,7 @@ export async function deleteLocalReply(env: FederationEnv, userId: string, comme
 
 export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value: string) => Promise<string>) {
   const now = Math.floor(Date.now()/1000);
+  let claimedCount = 0;
   const due = await env.DB.prepare(`SELECT j.id,j.local_user_id,j.activity_id,j.inbox_url,j.payload_json,j.attempts,
       a.private_key_encrypted,a.key_id,a.enabled,COALESCE(c.is_private,0) AS is_private
     FROM federation_delivery_jobs j JOIN federation_accounts a ON a.user_id=j.local_user_id LEFT JOIN member_profile_controls c ON c.user_id=a.user_id
@@ -1676,6 +1695,7 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
     const claim = await env.DB.prepare(`UPDATE federation_delivery_jobs SET status='sending',attempts=attempts+1,updated_at=CURRENT_TIMESTAMP
       WHERE id=? AND ((status IN ('pending','retry') AND next_attempt_at<=?) OR (status='sending' AND updated_at<datetime('now','-5 minutes')))`).bind(job.id,now).run();
     if (Number(claim.meta?.changes||0)!==1) continue;
+    claimedCount += 1;
     let queuedActivity: any;
     try { queuedActivity = JSON.parse(job.payload_json); } catch { queuedActivity = null; }
     if ((!job.enabled || job.is_private) && !["Delete","Undo"].includes(queuedActivity?.type)) {
@@ -1728,4 +1748,8 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
   await env.DB.prepare("DELETE FROM federation_delivery_jobs WHERE status IN ('delivered','dead') AND updated_at<datetime('now','-30 days')").run();
   await env.DB.prepare("DELETE FROM federation_domain_limits WHERE updated_at<datetime('now','-7 days')").run();
   await env.DB.prepare("DELETE FROM federation_domain_delivery_attempts WHERE attempted_at<?").bind(now-86400).run();
+  // A full batch may leave more due rows. Emit another payload-free wake hint;
+  // the queue consumer and scheduled sweep both claim rows atomically in D1.
+  if (claimedCount >= 25) await wakeFederationDeliveryQueue(env);
+  return claimedCount;
 }
