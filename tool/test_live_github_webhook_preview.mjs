@@ -24,7 +24,10 @@ function signature(value) {
 }
 async function send(value, sig, id = deliveryId) {
   const url = endpoint.replace(/\/$/, "") + "/api/webhooks/github";
-  for (let attempt = 0; attempt < 8; attempt++) {
+  // Cloudflare may take over a minute to propagate a newly created
+  // workers.dev script across edge locations. Retry only the HTML platform
+  // placeholder, never an application JSON response.
+  for (let attempt = 0; attempt < 16; attempt++) {
     const response = await fetch(url, {
       method: "POST",
       headers: {
@@ -45,8 +48,8 @@ async function send(value, sig, id = deliveryId) {
       const responseText = await response.text();
       const platformNotReady = contentType.includes("text/html") &&
         (response.status === 404 || responseText.includes("Script not found"));
-      if (platformNotReady && attempt < 7) {
-        await new Promise(resolve => setTimeout(resolve, 750 * (attempt + 1)));
+      if (platformNotReady && attempt < 15) {
+        await new Promise(resolve => setTimeout(resolve, Math.min(5000, 1000 * (attempt + 1)));
         continue;
       }
       return new Response(responseText, { status: response.status, headers: response.headers });
