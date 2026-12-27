@@ -563,7 +563,8 @@ test("canonical blueski.top WebFinger and NodeInfo routes belong to Main", () =>
   assert.ok(wrangler.includes('pattern = "blueski.top/.well-known/nodeinfo*"'));
   assert.doesNotMatch(wrangler, /testagram\.site/);
   const runtime = read("docs/FEDERATION_RUNTIME.md");
-  assert.match(runtime, /canonical public discovery routes are owned by the Main Cloudflare Worker/i);
+  assert.match(runtime, /canonical public discovery routes currently terminate at the Main Cloudflare Worker as a transitional adapter/i);
+  assert.match(runtime, /target is for the independent federation core to own actor\/WebFinger\/inbox\/outbox behavior/i);
   assert.match(runtime, /acct:alice@blueski\.top/);
   const liveWorkflow = read(".github/workflows/federation-live-smoke.yml");
   assert.match(liveWorkflow, /workflow_dispatch/);
