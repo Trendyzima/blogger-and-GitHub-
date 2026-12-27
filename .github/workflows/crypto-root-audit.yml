@@ -200,7 +200,7 @@ jobs:
           console.log("Live Worker immutable identity HTTP status=" + status + " service=" + String(body.service || "missing") + " buildSha=" + String(body.buildSha || "missing") + " sourceFingerprint=" + String(body.sourceFingerprint || "missing") + " currentMainMatch=" + currentMain);
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Live Worker immutable identity: HTTP " + status + ", service=" + String(body.service || "missing") + ", build SHA=" + String(body.buildSha || "missing") + ", source fingerprint=" + String(body.sourceFingerprint || "missing") + ", matches audited main commit=" + currentMain + "\\n");
           if (!identityValid || (process.env.GITHUB_EVENT_NAME !== "pull_request" && !currentMain)) {
-            console.log("NOTICE: cryptographic health is independent of release identity; the dedicated production release gate remains responsible for blocking an unverified Worker build.");
+            console.log("NOTICE: cryptographic health is independent of release identity; the dedicated production release gate remains blocked until an approved deployment publishes and proves the immutable identity.");
             appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Worker release identity: NOT VERIFIED; production release gate must remain blocked until an approved deployment publishes and proves the immutable identity.\\n");
           } else {
             appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Worker release identity: verified.\\n");
