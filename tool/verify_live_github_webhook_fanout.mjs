@@ -25,31 +25,35 @@ const scheduledUrl = process.env.WEBHOOK_SCHEDULED_URL || "";
 const outboxTriggerUrl = process.env.WEBHOOK_OUTBOX_TRIGGER_URL || "";
 const outboxTestToken = process.env.WEBHOOK_TEST_CONTROL_TOKEN || "";
 let lastScheduleTick = 0;
+let firstOutboxClaimHandled = false;
 async function tickLocalSchedule() {
   if (Date.now() - lastScheduleTick < 20000) return;
   lastScheduleTick = Date.now();
   if (outboxTriggerUrl && outboxTestToken) {
-    try {
-      const response = await fetch(outboxTriggerUrl, {
-        method: "POST",
-        headers: { "x-blueski-webhook-test-token": outboxTestToken },
-        signal: AbortSignal.timeout(15000),
-      });
-      const body = await response.text();
-      if (!response.ok) console.warn("Local outbox trigger returned HTTP " + response.status + ": " + body.slice(0, 300));
-      else console.log("Local outbox trigger:", body.slice(0, 300));
-    } catch (error) {
-      console.warn("Local outbox trigger deferred:", error instanceof Error ? error.name : "unknown");
+    const response = await fetch(outboxTriggerUrl, {
+      method: "POST",
+      headers: { "x-blueski-webhook-test-token": outboxTestToken },
+      signal: AbortSignal.timeout(15000),
+    });
+    const bodyText = await response.text();
+    if (!response.ok) {
+      throw new Error("Local outbox trigger returned HTTP " + response.status + ": " + bodyText.slice(0, 300));
+    }
+    let result;
+    try { result = JSON.parse(bodyText); } catch { throw new Error("Local outbox trigger returned invalid JSON"); }
+    console.log("Local outbox trigger:", bodyText.slice(0, 300));
+    if (result.deadLettered > 0) throw new Error("Local webhook outbox dead-lettered an event: " + bodyText.slice(0, 300));
+    if (!firstOutboxClaimHandled && result.claimed > 0) {
+      firstOutboxClaimHandled = true;
+      if (result.dispatched === 0 && result.acknowledged === 0) {
+        throw new Error("First local outbox claim did not dispatch to Actions Rank: " + bodyText.slice(0, 300));
+      }
     }
   }
   if (scheduledUrl) {
-    try {
-      const response = await fetch(scheduledUrl, { signal: AbortSignal.timeout(10000) });
-      const body = await response.text();
-      if (!response.ok) console.warn("Local scheduled Worker returned HTTP " + response.status + ": " + body.slice(0, 300));
-    } catch (error) {
-      console.warn("Local scheduled Worker tick deferred:", error instanceof Error ? error.name : "unknown");
-    }
+    const response = await fetch(scheduledUrl, { signal: AbortSignal.timeout(10000) });
+    const body = await response.text();
+    if (!response.ok) throw new Error("Local scheduled Worker returned HTTP " + response.status + ": " + body.slice(0, 300));
   }
 }
 async function readJson(url) {
