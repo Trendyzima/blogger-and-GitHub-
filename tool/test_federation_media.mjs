@@ -61,9 +61,9 @@ test("the discovery directory contains exactly fifteen candidates and is enforce
   assert.match(federationUi, /CURATED_INSTANCE_DOMAINS/);
   assert.match(federationUi, /Choose one of the 15 curated instances/);
   assert.match(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS/);
-  assert.match(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS\\.has\\(domain\\)/);
+  assert.match(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS\.has\(domain\)/);
   assert.match(worker, /Instance discovery is limited to the 15 curated worldwide candidates/);
-  assert.match(worker, /return json\\(\\{error:.*\\},403\\)/);
+  assert.match(worker, /return json\(\{error:.*\},403\)/);
   assert.match(worker, /healthStatus:"reachable"/);
 });
 
@@ -72,6 +72,8 @@ test("federated posts and remote actor profiles are integrated across the produc
   assert.match(main, /FederatedWorldPulse/);
   assert.match(main, /FederatedActorProfile/);
   assert.match(main, /onOpenActor=\{openProfile\}/);
+  assert.match(main, /view===\"saved\"&&saved\.includes\(post\.url\)/);
+  assert.match(main, /page===\"saved\".*shouldMixCommunityFeed/);
   assert.match(federationUi, /REMOTE ACTIVITYPUB IDENTITY/);
   assert.match(federationUi, /Canonical actor:/);
   assert.match(federationUi, /Follow on Fediverse/);
