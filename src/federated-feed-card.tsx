@@ -167,7 +167,6 @@ export function FederatedShortVideoCard({
           playsInline
           loop
           preload={active ? "auto" : near ? "metadata" : "none"}
-          referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
           onLoadedData={() => setFailed(false)}
           onPlay={onPlayback}
