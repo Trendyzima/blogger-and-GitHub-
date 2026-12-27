@@ -41,7 +41,7 @@ jobs:
           TEST_SECRET="$(openssl rand -hex 32)"
           WORKER_NAME="blueski-webhook-${{ github.event.pull_request.number || github.run_id }}"
           echo "Applying migrations only to the isolated blueski-preview D1 database."
-          npx wrangler d1 migrations apply blueski-preview --remote --config wrangler.webhook-preview.toml --yes
+          npx wrangler d1 migrations apply blueski-preview --remote --config wrangler.webhook-preview.toml --force
           echo "Deploying isolated workers.dev preview Worker: $WORKER_NAME"
           npx wrangler deploy --config wrangler.webhook-preview.toml --name "$WORKER_NAME" --var "GITHUB_WEBHOOK_ENABLED:true" 2>&1 | tee /tmp/blueski-webhook-preview-deploy.log
           PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' /tmp/blueski-webhook-preview-deploy.log | tail -n1 || true)"
