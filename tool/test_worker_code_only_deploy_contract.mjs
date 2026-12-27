@@ -15,7 +15,7 @@ test("Workers Builds generates runtime identity from its injected commit SHA and
   const buildScript = join(root, "worker", "generate-build-identity.mjs");
   const workerTree = execFileSync("git", ["rev-parse", "HEAD:worker"], { cwd: root, encoding: "utf8" }).trim();
   const wranglerBlob = execFileSync("git", ["rev-parse", "HEAD:wrangler.toml"], { cwd: root, encoding: "utf8" }).trim();
-  const expectedFingerprint = createHash("sha256").update(workerTree + "\\n" + wranglerBlob + "\\n").digest("hex");
+  const expectedFingerprint = createHash("sha256").update(workerTree + "\n" + wranglerBlob + "\n").digest("hex");
   const outputDir = mkdtempSync(join(tmpdir(), "blueski-worker-identity-"));
   const outputPath = join(outputDir, "build-identity.ts");
   const commitSha = "a".repeat(40);
