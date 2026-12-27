@@ -11,7 +11,6 @@ const schema = readFileSync("worker/schema.sql", "utf8");
 const federation = readFileSync("worker/federation.ts", "utf8");
 const federationUi = readFileSync("src/federation.tsx", "utf8");
 const federatedCard = readFileSync("src/federated-feed-card.tsx", "utf8");
-const federatedCard = readFileSync("src/federated-feed-card.tsx", "utf8");
 
 test("feed actions use durable server-backed reaction, repost and bookmark APIs", () => {
   for (const route of ["/api/reactions", "/api/reposts", "/api/bookmarks"]) {
