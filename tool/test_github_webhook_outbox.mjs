@@ -100,7 +100,7 @@ test("applies bounded inbox/outbox retention without deleting active work", asyn
   }
 });
 
-test("does not claim or mutate work when the cross-repository dispatch credential is absent", async () => {
+test("does not claim or dispatch work without the credential but still prunes expired metadata", async () => {
   let fetched = false;
   const original = globalThis.fetch;
   globalThis.fetch = async () => { fetched = true; return new Response(null, { status: 500 }); };
@@ -108,7 +108,8 @@ test("does not claim or mutate work when the cross-repository dispatch credentia
     const db = fakeDb(row());
     const result = await processGitHubWebhookOutbox({ DB: db, ACTIONS_RANK_DISPATCH_TOKEN: "" });
     assert.deepEqual(result, { claimed: 0, dispatched: 0, acknowledged: 0, pending: 0, deadLettered: 0 });
-    assert.equal(db.statements.length, 0);
+    assert.ok(db.statements.some(x => x.sql.includes("datetime('now','-90 days')")));
+    assert.equal(db.statements.some(x => x.sql.includes("SET lease_until=datetime")), false);
     assert.equal(fetched, false);
   } finally {
     globalThis.fetch = original;
