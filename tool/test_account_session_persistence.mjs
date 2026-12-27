@@ -73,6 +73,6 @@ test("Blogger Google identity schema repair is additive and does not backfill le
   assert.match(bloggerIdentityMigration, /ALTER TABLE blogger_onboarding ADD COLUMN google_sub TEXT/);
   assert.match(bloggerIdentityMigration, /ALTER TABLE blogger_onboarding ADD COLUMN google_email TEXT/);
   assert.doesNotMatch(bloggerIdentityMigration, /^\s*(INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|REPLACE\s+INTO|DROP\s+)/im);
-  assert.match(repairWorkflow, /20261227_blogger_onboarding_google_identity_columns\\.sql/);
+  assert.ok(repairWorkflow.includes("20261227_blogger_onboarding_google_identity_columns.sql"));
   assert.match(repairWorkflow, /only the single isolated Blogger identity-column repair/);
 });
