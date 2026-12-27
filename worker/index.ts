@@ -1,5 +1,6 @@
 import { handleFederationRequest, dispatchFederationJobs, reconcilePrivateFederationAccounts, publishLocalReply, publishLocalActorProfileUpdate, deleteLocalReply, readBoundedRequestBody } from "./federation";
 import { deriveAppCryptoSecret } from "./app-crypto-secret";
+import { WORKER_BUILD_IDENTITY } from "./build-identity";
 import { handleEmailAuthRequest } from "./email-auth";
 import { isDailyMaintenanceWindow } from "./schedule-budget";
 import { dispatchFederatedMediaImportJobs, reconcileFederatedMediaImportJobs, type NormalizedFederatedAttachment } from "./federated-media-ingestion.ts";
@@ -1017,8 +1018,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  if(p.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method)&&await rateLimited(r,e,"write:"+p,90,60))return json({error:"Too many requests. Please slow down and try again."},429);
  const emailAuthResponse=await handleEmailAuthRequest(r,e);if(emailAuthResponse)return emailAuthResponse;
  if(federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimitScoped:(scope,limit,windowSeconds)=>rateLimited(r,e,scope,limit,windowSeconds)});if(federationResponse)return federationResponse;}
- if(p==="/health"){try{await sign("testagram-worker-health-v1",e);await aes(e);await crypto.subtle.importKey("raw",await deriveSecret(e,"dm-message-encryption"),"AES-GCM",false,["encrypt","decrypt"]);return json({ok:true,service:"blueski-api",buildSha:e.TESTAGRAM_BUILD_SHA||null,sourceFingerprint:e.TESTAGRAM_WORKER_SOURCE_FINGERPRINT||null})}catch(error){const diagnosticCode=cryptoConfigurationDiagnostic(e)||safeDiagnosticCode(error);return json({ok:false,service:"blueski-api",error:"cryptographic_configuration_unavailable",diagnosticCode},503)}}
- if(p==="/__testagram/version"&&r.method==="GET")return json({service:"blueski-api",buildSha:e.TESTAGRAM_BUILD_SHA||null,sourceFingerprint:e.TESTAGRAM_WORKER_SOURCE_FINGERPRINT||null});
+ if(p==="/health"){try{await sign("testagram-worker-health-v1",e);await aes(e);await crypto.subtle.importKey("raw",await deriveSecret(e,"dm-message-encryption"),"AES-GCM",false,["encrypt","decrypt"]);return json({ok:true,service:"blueski-api",buildSha:e.TESTAGRAM_BUILD_SHA||WORKER_BUILD_IDENTITY.buildSha||null,sourceFingerprint:e.TESTAGRAM_WORKER_SOURCE_FINGERPRINT||WORKER_BUILD_IDENTITY.sourceFingerprint||null})}catch(error){const diagnosticCode=cryptoConfigurationDiagnostic(e)||safeDiagnosticCode(error);return json({ok:false,service:"blueski-api",error:"cryptographic_configuration_unavailable",diagnosticCode},503)}}
+ if(p==="/__testagram/version"&&r.method==="GET")return json({service:"blueski-api",buildSha:e.TESTAGRAM_BUILD_SHA||WORKER_BUILD_IDENTITY.buildSha||null,sourceFingerprint:e.TESTAGRAM_WORKER_SOURCE_FINGERPRINT||WORKER_BUILD_IDENTITY.sourceFingerprint||null});
 
 
  if(p==="/auth/google/mobile/start"&&r.method==="GET"){
