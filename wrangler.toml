@@ -2,14 +2,14 @@ name = "blueski-api"
 main = "worker/index.ts"
 compatibility_date = "2026-11-01"
 workers_dev = true
-
-[build]
-command = "node worker/generate-build-identity.mjs"
 routes = [
   { pattern = "api.blueski.top", custom_domain = true },
   { pattern = "blueski.top/.well-known/webfinger*", zone_name = "blueski.top" },
   { pattern = "blueski.top/.well-known/nodeinfo*", zone_name = "blueski.top" },
 ]
+
+[build]
+command = "node worker/generate-build-identity.mjs"
 
 [vars]
 APP_ORIGIN = "https://blueski.top"
