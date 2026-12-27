@@ -146,6 +146,25 @@ export function findMatchingFederatedAttachment(
   return null;
 }
 
+/**
+ * Default frontend representation for a remote ActivityPub attachment.
+ * This is metadata only: no media bytes are fetched, copied, cached or uploaded.
+ * A member may separately request a Blogger copy through the explicit,
+ * rights-confirmed import endpoint; that opt-in never changes the source URL.
+ */
+export function federatedMediaReference(attachment: NormalizedFederatedAttachment) {
+  return {
+    type: attachment.type,
+    mediaType: attachment.mediaType,
+    url: attachment.url,
+    name: attachment.name,
+    storage: "remote-reference" as const,
+    storagePolicy: "remote-origin" as const,
+    importRequired: false,
+    canImportOnRequest: true
+  };
+}
+
 export function classifyFederatedMedia(attachment: NormalizedFederatedAttachment): FederatedMediaClass {
   if (attachment.mediaType.startsWith("image/")) return "image";
   if (attachment.mediaType.startsWith("video/")) return "video";
