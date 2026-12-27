@@ -920,7 +920,11 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   let difference=0;for(let index=0;index<expected.length;index++)difference|=supplied[index]^expected[index];
   if(difference!==0||expected.length===0)return json({error:"Unauthorized"},401);
   const result=await processGitHubWebhookOutbox(e,5);
-  return json({ok:true,...result},200);
+  const deliveryId=u.searchParams.get("delivery_id")||"";
+  const outbox=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deliveryId)
+   ? await e.DB.prepare("SELECT status,attempts,last_error_code FROM github_webhook_outbox WHERE delivery_id=?").bind(deliveryId).first<{status:string;attempts:number;last_error_code:string|null}>()
+   : null;
+  return json({ok:true,...result,outbox},200);
  }
  if((p==="/api/legal-documents/privacy"||p==="/api/legal-documents/terms"||p==="/api/legal-documents/blogger-media-policy")&&r.method==="GET"){
   const slug=p.slice("/api/legal-documents/".length);
