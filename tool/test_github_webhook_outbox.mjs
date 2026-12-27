@@ -174,7 +174,7 @@ test("keeps the delivery pending when even one repository receipt is missing", a
   const original = globalThis.fetch;
   const receipts = new Map(nodes.slice(0, 9).map(([node, repository]) => [
     repository,
-    { event_id: eventId, event_digest: digest, node_id: node, repository, ack_status: "accepted" },
+    makeAck(node, repository),
   ]));
   globalThis.fetch = async url => {
     const value = String(url);
@@ -197,7 +197,7 @@ test("dead-letters a receipt whose digest or repository identity does not match"
   const original = globalThis.fetch;
   const receipts = new Map(nodes.map(([node, repository]) => [
     repository,
-    { event_id: eventId, event_digest: digest, node_id: node, repository, ack_status: "accepted" },
+    makeAck(node, repository),
   ]));
   receipts.set("Trendyzima/communitynotes", makeAck("community-notes", "Trendyzima/communitynotes", { event_digest: "f".repeat(64) }));
   globalThis.fetch = async url => {
