@@ -57,26 +57,27 @@ function makeDatabase() {
  const deliveries=new Map(),outbox=new Map();
  return {
   deliveries,outbox,
-  async batch(statements) {
-   const delivery=statements[0].args;
-   const metadata=statements[1].args;
-   let deliveryChanges=0,outboxChanges=0;
-   if(!deliveries.has(delivery[0])) {
-    deliveries.set(delivery[0],{delivery_id:delivery[0],event_name:delivery[1],repository:delivery[2],action:delivery[3],sender:delivery[4],installation_id:delivery[5],payload_sha256:delivery[6],received_at:delivery[7]});
-    deliveryChanges=1;
-   }
-   if(!outbox.has(metadata[1])&&deliveries.has(metadata[1])) {
-    outbox.set(metadata[1],{status:"pending",event_metadata:metadata[0]});
-    outboxChanges=1;
-   }
-   return [{meta:{changes:deliveryChanges}},{meta:{changes:outboxChanges}}];
-  },
   prepare(sql) {
-   return {bind:(...args)=>({sql,args,first:async()=>{
-    if(sql.includes("SELECT delivery_id,payload_sha256"))return deliveries.get(args[0])||null;
-    if(sql.includes("SELECT status,event_metadata"))return outbox.get(args[0])||null;
-    throw new Error("Unexpected SQL in webhook test fake");
-   }})};
+   return {bind:(...args)=>({
+    sql,args,
+    run:async()=>{
+     if(sql.includes("INSERT OR IGNORE INTO github_webhook_deliveries")){
+      if(deliveries.has(args[0]))return {meta:{changes:0}};
+      deliveries.set(args[0],{delivery_id:args[0],event_name:args[1],repository:args[2],action:args[3],sender:args[4],installation_id:args[5],payload_sha256:args[6],received_at:args[7]});
+      return {meta:{changes:1}};
+     }
+     if(sql.includes("INSERT OR IGNORE INTO github_webhook_outbox")){
+      if(!outbox.has(args[1])&&deliveries.has(args[1]))outbox.set(args[1],{status:"pending",event_metadata:args[0]});
+      return {meta:{changes:outbox.has(args[1])?1:0}};
+     }
+     throw new Error("Unexpected write SQL in webhook test fake");
+    },
+    first:async()=>{
+     if(sql.includes("SELECT delivery_id,payload_sha256"))return deliveries.get(args[0])||null;
+     if(sql.includes("SELECT status,event_metadata"))return outbox.get(args[0])||null;
+     throw new Error("Unexpected read SQL in webhook test fake");
+    }
+   })};
   }
  };
 }
