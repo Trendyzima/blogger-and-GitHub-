@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS d1_journal_applied_commands (
   actor_id TEXT NOT NULL,
   post_key TEXT NOT NULL,
   liked INTEGER NOT NULL CHECK(liked IN (0,1)),
+  notify_like INTEGER NOT NULL DEFAULT 0 CHECK(notify_like IN (0,1)),
   applied_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_d1_journal_applied_commands_retention
