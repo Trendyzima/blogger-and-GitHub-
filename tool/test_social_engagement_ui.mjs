@@ -300,3 +300,8 @@ test("native remote replies enforce actor availability, public visibility, moder
   assert.match(federation,/federation_moderation m WHERE m\.object_id=p\.object_id AND m\.action='hidden'/);
   assert.match(federation,/federation_remote_blocks b WHERE b\.local_user_id=\? AND b\.actor_url=o\.actor_url/);
 });
+
+test("native replies support public objects from the fifteen curated instances without requiring an explicit follow",()=>{
+  assert.match(federation,/CURATED_FEDERATION_INSTANCE_DOMAINS\.has\(String\(parent\.domain\|\|""\)\.toLowerCase\(\)\)/);
+  assert.match(federation,/acceptedFollow \|\| !curatedInstance/);
+});
