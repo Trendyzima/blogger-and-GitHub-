@@ -33,7 +33,7 @@ test("journal replay revalidates actor and visibility, verifies digest, and ackn
   assert.match(replay, /verifyD1JournalPayloadDigest/);
   assert.match(replay, /SELECT id FROM users WHERE id=\?/);
   assert.match(replay, /checkSocialPostVisibility/);
-  assert.match(replay, /d1_journal_applied_commands/);
+  assert.match(replay, /d1_journal_applied_commands/);\n  assert.match(replay, /SELECT payload_sha256,notify_like FROM d1_journal_applied_commands/);\n  assert.match(replay, /Number\\(appliedAfter\\.notify_like\\)===1/);\n  assert.match(replay, /NOT EXISTS\\(SELECT 1 FROM reactions/);
   assert.match(replay, /await e\.DB\.batch\(statements\)/);
   assert.match(replay, /notifyPostOwner\(e,command\.actor_id/);
   assert.match(replay, /acknowledgeD1JournalCommand\(e,command\.command_id,lease\.lease_id,"applied"\)/);
