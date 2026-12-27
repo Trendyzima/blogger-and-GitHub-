@@ -46,7 +46,9 @@ test("production Worker cutover is separately approved and uses fail-closed opti
   assert.ok(deployWorkflow.includes("generativelanguage.googleapis.com/v1beta/models"));
   assert.ok(deployWorkflow.includes("unset GEMINI_API_KEY"));
   assert.ok(deployWorkflow.includes("incomplete optional VAPID pair"));
-  assert.ok(deployWorkflow.includes('OWNER" != "blogger-and-github"'));
+  assert.ok(deployWorkflow.includes('PRODUCTION_WORKER_SERVICE="blogger-and-github"'));
+  assert.ok(deployWorkflow.includes('npx wrangler deploy --name "$PRODUCTION_WORKER_SERVICE"'));
+  assert.ok(deployWorkflow.includes("No route transfer was attempted"));
   assert.ok(deployWorkflow.includes("TARGET_WORKER_EXISTS"));
   assert.ok(deployWorkflow.includes('jq \'length\' /tmp/testagram-worker-secrets.json'));
   assert.ok(!deployWorkflow.includes("configure both keys or neither before deployment"));
