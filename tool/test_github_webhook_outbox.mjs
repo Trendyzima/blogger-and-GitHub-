@@ -95,6 +95,21 @@ test("does not claim or mutate work when the cross-repository dispatch credentia
   }
 });
 
+test("dead-letters malformed event and delivery UUIDs before any external dispatch", async () => {
+  const original = globalThis.fetch;
+  let fetched = false;
+  globalThis.fetch = async () => { fetched = true; return new Response(null, { status: 204 }); };
+  try {
+    const db = fakeDb(row("pending", 0, { ...metadata, eventId: "not-a-uuid" }));
+    const result = await processGitHubWebhookOutbox({ DB: db, ACTIONS_RANK_DISPATCH_TOKEN: "test-token" });
+    assert.equal(result.deadLettered, 1);
+    assert.equal(fetched, false);
+    assert.ok(db.statements.some(x => x.sql.includes("status='dead_letter'") && x.sql.includes("invalid_event_identity")));
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test("claims a pending row and dispatches the stable event identity to Actions Rank", async () => {
   const original = globalThis.fetch;
   const requests = [];
