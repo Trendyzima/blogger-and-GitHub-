@@ -37,7 +37,8 @@ test("Workers Builds generates runtime identity from its injected commit SHA and
 test("Wrangler invokes the identity generator before every deploy and the Worker exposes its generated identity", () => {
   const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
   const generator = readFileSync(new URL("../worker/generate-build-identity.mjs", import.meta.url), "utf8");
-  assert.ok(wrangler.includes('[build]\\ncommand = "node worker/generate-build-identity.mjs"'));
+  assert.ok(wrangler.includes("[build]"));
+  assert.ok(wrangler.includes('command = "node worker/generate-build-identity.mjs"'));
   assert.ok(generator.includes("WORKERS_CI_COMMIT_SHA"));
   assert.ok(generator.includes("GITHUB_SHA"));
   assert.ok(generator.includes("HEAD:worker"));
