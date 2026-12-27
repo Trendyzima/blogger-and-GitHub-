@@ -49,7 +49,7 @@ async function send(value, sig, id = deliveryId) {
       const platformNotReady = contentType.includes("text/html") &&
         (response.status === 404 || responseText.includes("Script not found"));
       if (platformNotReady && attempt < 15) {
-        await new Promise(resolve => setTimeout(resolve, Math.min(5000, 1000 * (attempt + 1)));
+        await new Promise(resolve => setTimeout(resolve, Math.min(5000, 1000 * (attempt + 1))));
         continue;
       }
       return new Response(responseText, { status: response.status, headers: response.headers });
