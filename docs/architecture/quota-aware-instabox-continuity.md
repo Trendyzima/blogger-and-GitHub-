@@ -139,3 +139,12 @@ Official references:
 - Custom Domains create Worker-origin DNS records: https://developers.cloudflare.com/workers/configuration/routing/custom-domains/
 - Workers Routes API changelog documents the request_limit_fail_open route field: https://developers.cloudflare.com/changelog/post/2025-04-15-workers-api-fixes/
 - D1 daily read/write quota errors and midnight UTC reset: https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/
+
+
+## Verified implementation status (forensic correction, 27 December 2026)
+
+- Main PR #879 changes documentation only. It defines the D1 journal protocol but does not contain a journal HTTP handler, durable command storage, replay loop, or D1 idempotency/acknowledgement implementation.
+- Main PR #878 and backend PR #760 add a readiness-gated metadata-ingestion lane. This is not a general API service or API failover origin.
+- Backend PR #761 adds quota policy, Cloudflare telemetry client and bounded local state-store primitives. Backend CI and Go security checks passed for its current head, but the quota observer is not yet wired into the control-plane process and the control-plane is not part of the currently approved VPS Compose deployment.
+- The approved root docker-compose.yml still contains only the bounded video-feed-ingest service. The separate control-plane/Dockerfile exists, but the root production Compose does not build or run it.
+- Therefore there is currently no deployed VPS quota observer/controller, no general API origin, and no operational D1 write journal. Treat all as implementation work, not active failover.
