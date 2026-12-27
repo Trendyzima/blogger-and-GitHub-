@@ -92,7 +92,17 @@ async function main() {
   const remoteKeyId = remoteActorUrl + "#main-key";
   const localKeys = await generateKeys();
   const remoteKeys = await generateKeys();
-  const env = { DB, FEDERATION_ORIGIN: apiOrigin, APP_ORIGIN: "https://blueski.top", PUBLIC_HANDLE_ORIGIN: publicOrigin };
+  const queueWakeMessages = [];
+  let queueUnavailable = false;
+  const env = {
+    DB, FEDERATION_ORIGIN: apiOrigin, APP_ORIGIN: "https://blueski.top", PUBLIC_HANDLE_ORIGIN: publicOrigin,
+    FEDERATION_DELIVERY_QUEUE: {
+      send: async message => {
+        if (queueUnavailable) throw new Error("queue unavailable");
+        queueWakeMessages.push(message);
+      }
+    }
+  };
   let currentUserId = localUserId;
   const services = {
     current: async () => ({ id: currentUserId }),
@@ -276,6 +286,9 @@ async function main() {
       .bind(localUserId, remoteActorUrl).first();
     assert.equal(inboundFollowRow.status, "accepted");
     assert.equal(inboundFollowRow.inbox_url, remoteInboxUrl);
+    assert.equal(queueWakeMessages.length, 1, "a newly committed D1 delivery must emit one queue wake hint");
+    assert.deepEqual(queueWakeMessages[0], { kind: "federation.delivery.wake", version: 1 },
+      "queue messages must contain only a versioned wake hint, never activity or recipient data");
 
     const duplicate = await handleFederationRequest(
       await signedInboundActivity(localInboxUrl, inboundFollow, remoteKeyId, remoteKeys.privateKeyPem),
@@ -285,6 +298,7 @@ async function main() {
     assert.equal((await json(duplicate, "duplicate Follow")).duplicate, true);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs").first().total, 1,
       "duplicate inbound Follow must not enqueue another Accept");
+    assert.equal(queueWakeMessages.length, 1, "duplicate activity delivery must not emit a second queue wake");
 
     // Force the legacy POST attempt to fail so the Worker must retry with RFC 9421.
     deliveryStatuses.push(401, 202);
@@ -296,10 +310,13 @@ async function main() {
     assert.equal(deliveries.filter(activity => activity.type === "Accept").length, 1);
 
     // Outbound Follow -> retry after a remote 503 -> successful retry -> inbound signed Accept.
+    queueUnavailable = true;
     const outboundFollowResponse = await handleFederationRequest(new Request(apiOrigin + "/api/federation/follow", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorUrl: "alice@remote.social" })
     }), env, services);
+    queueUnavailable = false;
     assert.equal(outboundFollowResponse.status, 202);
+    assert.equal(queueWakeMessages.length, 1, "a queue outage must not lose the D1 outbox row or fail local follow");
     const outboundFollowRow = DB.prepare("SELECT status,follow_activity_json,inbox_url FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound'")
       .bind(localUserId, remoteActorUrl).first();
     assert.equal(outboundFollowRow.status, "pending");
