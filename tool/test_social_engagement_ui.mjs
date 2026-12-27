@@ -131,7 +131,7 @@ test("federated discovery carries safe remote avatars and original media into th
   assert.match(federation, /safeRemoteUrl\(String\(row\.avatar_url\), "remote actor avatar"\)/);
   assert.match(federation, /attachmentRefs\(\{ attachment: rawAttachments \}\)/);
   assert.match(federation, /federatedMediaReference\(item\)/);
-  assert.match(federationMediaPolicy, /storage:\s*"remote-reference",\s*storagePolicy:\s*"remote-origin",\s*importRequired:\s*false,\s*canImportOnRequest:\s*true/);
+  assert.match(federationMediaPolicy, /storage:\s*"remote-reference"\s+as const,\s*storagePolicy:\s*"remote-origin"\s+as const,\s*importRequired:\s*false,\s*canImportOnRequest:\s*true/);
   assert.match(readFileSync("src/organic-feed.ts", "utf8"), /avatarUrl\?:\s*string/);
   const federatedCard = readFileSync("src/federated-feed-card.tsx", "utf8");
   assert.match(federatedCard, /safeBloggerMediaUrl\(post\.avatarUrl/);
