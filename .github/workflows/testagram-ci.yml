@@ -578,3 +578,70 @@ jobs:
           echo "PASS: SPA root, viewport metadata, built JavaScript bundle, manifest, icon and service worker returned successfully without browser automation."
       - name: Check patch whitespace
         run: git diff --check
+
+  verify-webhook-gateway:
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 874
+    name: Signed webhook persistence and ten-repository fanout (local D1)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Checkout PR source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Install Worker dependencies
+        run: npm ci
+
+      - name: Create local D1, start isolated Worker, and verify signed intake
+        id: signed
+        shell: bash
+        env:
+          ACTIONS_RANK_DISPATCH_TOKEN: ${{ secrets.ACTIONS_RANK_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ -n "$ACTIONS_RANK_DISPATCH_TOKEN" ]] || { echo "::error::ACTIONS_RANK_DISPATCH_TOKEN is required for real ten-repository dispatch."; exit 1; }
+          DB_NAME="blueski-wh-local-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          CONFIG="wrangler.webhook-preview-ci.toml"
+          TEST_SECRET="$(openssl rand -hex 32)"
+          sed -e "s/database_name = \"blueski-preview\"/database_name = \"$DB_NAME\"/" wrangler.webhook-preview.toml > "$CONFIG"
+          grep -q '^binding = "DB"$' "$CONFIG"
+          npx wrangler d1 execute "$DB_NAME" --local --config "$CONFIG" --file=worker/schema.sql
+          npx wrangler d1 execute "$DB_NAME" --local --config "$CONFIG" --file=worker/migrations/20261227_github_webhook_inbox_outbox.sql
+          printf 'GITHUB_WEBHOOK_SECRET=%s\\nACTIONS_RANK_DISPATCH_TOKEN=%s\\n' "$TEST_SECRET" "$ACTIONS_RANK_DISPATCH_TOKEN" > .dev.vars
+          chmod 600 .dev.vars
+          npx wrangler dev --local --test-scheduled --config "$CONFIG" --ip 127.0.0.1 --port 8787 --var "GITHUB_WEBHOOK_ENABLED:true" --var "GITHUB_WEBHOOK_CONTROLLED_TEST:true" > /tmp/blueski-webhook-local-worker.log 2>&1 &
+          echo $! > /tmp/blueski-webhook-local-worker.pid
+          READY=false
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/api/capabilities >/dev/null; then READY=true; break; fi
+            sleep 2
+          done
+          [[ "$READY" == "true" ]] || { cat /tmp/blueski-webhook-local-worker.log; echo "::error::Local D1-bound Worker did not become ready."; exit 1; }
+          WEBHOOK_PREVIEW_URL="http://127.0.0.1:8787" WEBHOOK_ALLOW_LOCAL_HTTP=true WEBHOOK_TEST_SECRET="$TEST_SECRET" node tool/test_live_github_webhook_preview.mjs
+          {
+            echo "db_name=$DB_NAME"
+            echo "config_path=$CONFIG"
+            echo "d1_mode=local"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Dispatch Actions Rank and verify all ten signed acknowledgments
+        env:
+          EVENT_ID: ${{ steps.signed.outputs.event_id }}
+          DELIVERY_ID: ${{ steps.signed.outputs.delivery_id }}
+          PAYLOAD_SHA256: ${{ steps.signed.outputs.payload_sha256 }}
+          DB_NAME: ${{ steps.signed.outputs.db_name }}
+          CONFIG: ${{ steps.signed.outputs.config_path }}
+          D1_MODE: local
+          WEBHOOK_SCHEDULED_URL: http://127.0.0.1:8787/cdn-cgi/local/scheduled?cron=*+*+*+*+*&format=json
+        run: node tool/verify_live_github_webhook_fanout.mjs
+
+      - name: Stop local Worker and remove ephemeral secrets
+        if: always()
+        shell: bash
+        run: |
+          if [[ -f /tmp/blueski-webhook-local-worker.pid ]]; then
+            kill "$(cat /tmp/blueski-webhook-local-worker.pid)" >/dev/null 2>&1 || true
+          fi
+          rm -f .dev.vars
