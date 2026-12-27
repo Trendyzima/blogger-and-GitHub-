@@ -839,11 +839,11 @@ async function main() {
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_likes WHERE actor_url=? AND object_id=?")
       .bind(remoteActorUrl, nativeObjectId).first().total, 0, "Ed25519 signed Undo must remove the originating actor's Like");
 
-    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Create", "Update", "Like", "Undo", "Announce", "Undo", "Create", "Delete", "Undo"]);
+    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Create", "Update", "Like", "Undo", "Announce", "Undo", "Create", "Delete", "Create", "Delete", "Undo"]);
     assert.ok(authorizedActorFetches >= 4, "actor dereferences must use the local authorized-fetch key");
     assert.ok(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total >= 7);
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 11);
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 3);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 13);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 5);
 
     // Queue consumers acknowledge only the versioned wake envelope. The
     // ActivityPub payload and recipient remain in the authoritative D1 outbox.
