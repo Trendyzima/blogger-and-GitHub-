@@ -177,20 +177,22 @@ export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEn
   deliveryId,eventId,eventName,action,repository,sender,installationId,digest,receivedAt,
  });
  try {
-  const batchResults = await env.DB.batch([
-   env.DB.prepare(`INSERT OR IGNORE INTO github_webhook_deliveries
-    (delivery_id,event_name,repository,action,sender,installation_id,payload_sha256,received_at)
-    VALUES(?,?,?,?,?,?,?,?)`).bind(deliveryId,eventName,repository,action,sender,installationId,digest,receivedAt),
-   env.DB.prepare(`INSERT OR IGNORE INTO github_webhook_outbox
-    (delivery_id,event_name,repository,event_metadata,status,available_at)
-    SELECT delivery_id, event_name, repository, ?, 'pending', CURRENT_TIMESTAMP
-    FROM github_webhook_deliveries WHERE delivery_id=?`).bind(normalized,deliveryId),
-  ]);
+  // Persist the inbox first, then independently ensure its outbox row exists.
+  // This deliberately avoids depending on multi-statement D1 batch behavior:
+  // if the second write is interrupted, a retry reuses the immutable inbox row
+  // and safely completes the missing outbox insertion.
+  const deliveryWrite = await env.DB.prepare(`INSERT OR IGNORE INTO github_webhook_deliveries
+   (delivery_id,event_name,repository,action,sender,installation_id,payload_sha256,received_at)
+   VALUES(?,?,?,?,?,?,?,?)`).bind(deliveryId,eventName,repository,action,sender,installationId,digest,receivedAt).run();
   const saved = await env.DB.prepare("SELECT delivery_id,payload_sha256 FROM github_webhook_deliveries WHERE delivery_id=?")
    .bind(deliveryId).first<{delivery_id:string;payload_sha256:string}>();
   if (!saved) return json({error:"Webhook persistence failed"},503);
   if (saved.payload_sha256 !== digest) return json({error:"Delivery identifier was reused with a different payload"},409);
-  const duplicate = Number(batchResults[0]?.meta?.changes || 0) === 0;
+  await env.DB.prepare(`INSERT OR IGNORE INTO github_webhook_outbox
+   (delivery_id,event_name,repository,event_metadata,status,available_at)
+   SELECT delivery_id,event_name,repository,?,'pending',CURRENT_TIMESTAMP
+   FROM github_webhook_deliveries WHERE delivery_id=?`).bind(normalized,deliveryId).run();
+  const duplicate = Number(deliveryWrite.meta?.changes || 0) === 0;
   const outbox = await env.DB.prepare("SELECT status,event_metadata FROM github_webhook_outbox WHERE delivery_id=?")
    .bind(deliveryId).first<{status:string;event_metadata:string}>();
   if (!outbox) return json({error:"Webhook outbox persistence failed"},503);
