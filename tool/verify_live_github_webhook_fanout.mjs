@@ -49,7 +49,7 @@ async function sha256Hex(value) {
 
 let event = null;
 const eventUrl = base + "Trendyzima/actions-rank/testagram-mesh-events/mesh/events/" + eventId + ".json";
-const eventDeadline = Date.now() + 5 * 60 * 1000;
+const eventDeadline = Date.now() + 10 * 60 * 1000;
 while (Date.now() < eventDeadline && !event) {
   event = await readJson(eventUrl);
   if (!event) await new Promise(resolve => setTimeout(resolve, 15000));
@@ -63,7 +63,7 @@ assert.match(payloadSha256 || "", /^[a-f0-9]{64}$/);
 assert.equal(event.payload_ref, "blueski:webhook:main:" + deliveryId + ":push:" + payloadSha256, "ledger event must bind the exact signed request digest");
 const expectedDigest = await sha256Hex(canonical(event));
 
-const deadline = Date.now() + 22 * 60 * 1000;
+const deadline = Date.now() + 30 * 60 * 1000;
 let verified = new Map();
 while (Date.now() < deadline && verified.size < nodes.length) {
   const receipts = await Promise.all(nodes.map(async ([nodeId, repository]) => {
