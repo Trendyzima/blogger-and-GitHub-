@@ -115,7 +115,7 @@ test("webhook gateway is disabled by default and ping never enters the project o
 
 test("signed webhook intake is idempotent and persists metadata only",async()=>{
  const {handleGitHubWebhook}=await import("../worker/github-webhook.ts");
- const DB=makeDatabase(),env={DB,GITHUB_WEBHOOK_SECRET:gatewaySecret,GITHUB_WEBHOOK_ENABLED:"true"};
+ const DB=makeDatabase(),env={DB,GITHUB_WEBHOOK_SECRET:gatewaySecret,GITHUB_WEBHOOK_ENABLED:"true",ACTIONS_RANK_DISPATCH_TOKEN:"test-dispatch-token"};
  const first=await handleGitHubWebhook(await signedRequest({body:gatewayPayload,deliveryId:gatewayDelivery,secret:gatewaySecret}),env);
  assert.equal(first.status,202);
  assert.equal((await first.json()).duplicate,false);
@@ -134,7 +134,7 @@ test("signed webhook intake is idempotent and persists metadata only",async()=>{
 
 test("webhook gateway rejects a delivery-id body conflict and out-of-project repositories",async()=>{
  const {handleGitHubWebhook}=await import("../worker/github-webhook.ts");
- const DB=makeDatabase(),env={DB,GITHUB_WEBHOOK_SECRET:gatewaySecret,GITHUB_WEBHOOK_ENABLED:"true"};
+ const DB=makeDatabase(),env={DB,GITHUB_WEBHOOK_SECRET:gatewaySecret,GITHUB_WEBHOOK_ENABLED:"true",ACTIONS_RANK_DISPATCH_TOKEN:"test-dispatch-token"};
  await handleGitHubWebhook(await signedRequest({body:gatewayPayload,deliveryId:gatewayDelivery,secret:gatewaySecret}),env);
  const changedBody=JSON.stringify({repository:{full_name:"Trendyzima/blogger-and-GitHub-"},sender:{login:"changed"},ref:"refs/heads/other"});
  const conflict=await handleGitHubWebhook(await signedRequest({body:changedBody,deliveryId:gatewayDelivery,secret:gatewaySecret}),env);
@@ -146,7 +146,7 @@ test("webhook gateway rejects a delivery-id body conflict and out-of-project rep
 
 test("webhook gateway rejects invalid signatures and unsupported event families before persistence",async()=>{
  const {handleGitHubWebhook}=await import("../worker/github-webhook.ts");
- const DB=makeDatabase(),env={DB,GITHUB_WEBHOOK_SECRET:gatewaySecret,GITHUB_WEBHOOK_ENABLED:"true"};
+ const DB=makeDatabase(),env={DB,GITHUB_WEBHOOK_SECRET:gatewaySecret,GITHUB_WEBHOOK_ENABLED:"true",ACTIONS_RANK_DISPATCH_TOKEN:"test-dispatch-token"};
  const bad=await signedRequest({body:gatewayPayload,deliveryId:"123e4567-e89b-12d3-a456-426614174013",secret:"different-secret-that-is-also-long-enough"});
  assert.equal((await handleGitHubWebhook(bad,env)).status,401);
  const unsupported=await handleGitHubWebhook(await signedRequest({body:gatewayPayload,deliveryId:"123e4567-e89b-12d3-a456-426614174014",event:"unknown_event",secret:gatewaySecret}),env);
@@ -178,7 +178,7 @@ test("production webhook gateway remains opt-in and the canonical endpoint is no
 
 test("owner-level GitHub events validate the organization identity without requiring an installation object",async()=>{
  const {handleGitHubWebhook}=await import("../worker/github-webhook.ts");
- const DB=makeDatabase(),env={DB,GITHUB_WEBHOOK_SECRET:gatewaySecret,GITHUB_WEBHOOK_ENABLED:"true"};
+ const DB=makeDatabase(),env={DB,GITHUB_WEBHOOK_SECRET:gatewaySecret,GITHUB_WEBHOOK_ENABLED:"true",ACTIONS_RANK_DISPATCH_TOKEN:"test-dispatch-token"};
  const body=JSON.stringify({organization:{login:"Trendyzima"},action:"created",sender:{login:"owner-admin"}});
  const response=await handleGitHubWebhook(await signedRequest({body,deliveryId:"123e4567-e89b-12d3-a456-426614174015",event:"organization",secret:gatewaySecret}),env);
  assert.equal(response.status,202);
@@ -190,7 +190,7 @@ test("owner-level GitHub events validate the organization identity without requi
 
 test("marketplace and team webhooks bind to the Trendyzima account and reject foreign owners",async()=>{
  const {handleGitHubWebhook}=await import("../worker/github-webhook.ts");
- const DB=makeDatabase(),env={DB,GITHUB_WEBHOOK_SECRET:gatewaySecret,GITHUB_WEBHOOK_ENABLED:"true"};
+ const DB=makeDatabase(),env={DB,GITHUB_WEBHOOK_SECRET:gatewaySecret,GITHUB_WEBHOOK_ENABLED:"true",ACTIONS_RANK_DISPATCH_TOKEN:"test-dispatch-token"};
  const cases=[
   {event:"marketplace_purchase",payload:{marketplace_purchase:{account:{login:"Trendyzima"}}},id:"123e4567-e89b-12d3-a456-426614174016"},
   {event:"team_add",payload:{organization:{login:"Trendyzima"}},id:"123e4567-e89b-12d3-a456-426614174017"},
