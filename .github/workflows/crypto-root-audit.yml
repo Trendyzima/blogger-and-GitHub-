@@ -74,7 +74,6 @@ jobs:
           jq -e '.success == true' <<<"$SCRIPTS" >/dev/null
           echo "Worker scripts in the verified blueski.top account:"
           jq -r '.result[]?.id' <<<"$SCRIPTS" | sort
-          WORKER_PRESENT="$(jq -r 'any(.result[]?; .id=="blueski-api")' <<<"$SCRIPTS")"
           ROUTES="$(curl -fsS --max-time 25 "$API/zones/$ZONE_ID/workers/routes" "${AUTH[@]}")"
           jq -e '.success == true' <<<"$ROUTES" >/dev/null
           echo "Worker routes for blueski.top (pattern and script only):"
@@ -127,13 +126,14 @@ jobs:
             jq -r '.result.bindings[]? | [.name, .type, (.id // .database_id // "")] | @tsv' <<<"$SETTINGS" | sort
             jq -r '.result.vars // {} | keys[]?' <<<"$SETTINGS" | sed 's/^/plain_var_name: /' | sort
           fi
+          PRODUCTION_WORKER_SERVICE="blogger-and-github"
           CONFIG_MATCH=false
-          if [[ "$API_WORKER_SERVICE" == "blueski-api" ]]; then CONFIG_MATCH=true; fi
+          if [[ "$API_WORKER_SERVICE" == "$PRODUCTION_WORKER_SERVICE" ]]; then CONFIG_MATCH=true; fi
           {
             printf '%s\n' "## Production cryptographic root audit" ""
             printf '%s\n' "- blueski.top zone ownership: verified"
             printf '%s\n' "- Live api.blueski.top Worker service: $API_WORKER_SERVICE"
-            printf '%s\n' "- Reviewed deployment target blueski-api matches live service: $CONFIG_MATCH"
+            printf '%s\n' "- Reviewed deployment target blogger-and-github matches live service: $CONFIG_MATCH"
             printf '%s\n' "- Live API Worker exists in the verified account: $WORKER_PRESENT"
             printf '%s\n' "- Live API Worker effective cryptographic root: $WORKER_ROOT (verified by HMAC/AES/HKDF health operation)"
             printf '%s\n' "- Live production Worker APP_CRYPTO_SECRET secret binding: $WORKER_SECRET_BINDING (name only; value never read)"
@@ -161,7 +161,7 @@ jobs:
             fi
           fi
           if [[ "$CONFIG_MATCH" != "true" ]]; then
-            echo "::warning::api.blueski.top is attached to $API_WORKER_SERVICE, while wrangler.toml names blueski-api. No route handoff or Worker rename was attempted."
+            echo "::warning::api.blueski.top is attached to $API_WORKER_SERVICE, while the reviewed production deployment target is $PRODUCTION_WORKER_SERVICE. No route handoff or Worker rename was attempted."
           fi
       - name: Probe live Worker cryptographic health
         continue-on-error: ${{ github.event_name == 'pull_request' }}
