@@ -73,8 +73,16 @@ jobs:
           migrations_dir = ".account-session-repair-migrations"
           TOML
           echo "Remote migration preview (only the single isolated repair file is in this directory):"
-          npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.account-session-repair.toml
+          npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.account-session-repair.toml | tee "$RUNNER_TEMP/account-session-migrations-before.txt"
+          [[ "$(find .account-session-repair-migrations -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq 1 ]]
+          [[ "$(grep -oE '[0-9]{8}_[A-Za-z0-9_]+\\.sql' "$RUNNER_TEMP/account-session-migrations-before.txt" | sort -u | wc -l)" -eq 1 ]]
+          grep -Fq "20261227_account_session_schema_only.sql" "$RUNNER_TEMP/account-session-migrations-before.txt"
           npx wrangler d1 migrations apply blueski-core --remote --config ./wrangler.account-session-repair.toml --force
+          npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.account-session-repair.toml | tee "$RUNNER_TEMP/account-session-migrations-after.txt"
+          if grep -Fq "20261227_account_session_schema_only.sql" "$RUNNER_TEMP/account-session-migrations-after.txt"; then
+            echo "::error::The isolated schema repair remains pending in the migration ledger."
+            exit 1
+          fi
       - name: Verify all production account-session schema contracts read-only
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
