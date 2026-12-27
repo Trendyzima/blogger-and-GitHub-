@@ -79,7 +79,8 @@ test("Social Desk is lazy-loaded and excluded from the single-column post render
   assert.match(app, /page==="desk"&&[\s\S]*?<SocialDesk/);
   assert.match(app, /page!=="desk"/);
   assert.match(directory, /page: "desk", label: "Social Desk"/, "Social Desk must be discoverable in Explore without interrupting Home");
-  assert.match(app, /const shouldMixCommunityFeed=\(page==="home"\|\|page==="posts"\|\|page==="desk"\)/, "Social Desk must use the unified Blogger and Fediverse feed mixer");
+  assert.match(app, /const shouldMixCommunityFeed=\(page==="home"\|\|page==="posts"\|\|page==="desk"\|\|page==="saved"/, "Social Desk must use the unified Blogger and Fediverse feed mixer");
+  assert.match(app, /\(page==="profile"&&!!selectedProfile\)/, "Creator profiles must retain their own mixed federation timeline");
   assert.match(app, /page!=="home"&&page!=="desk"/, "Social Desk must use the same home feed ranking path");
 });
 
