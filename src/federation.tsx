@@ -152,6 +152,25 @@ export function FederationPanel({signedIn,onOpenPostByKey,focusObjectId}:{signed
 
 
 /** A remote actor is presented as a federated identity, never as a local member row. */
+export function FederatedLocalIdentityCard(){
+ const [settings,setSettings]=React.useState<FederationSettings|null>(null);
+ const [status,setStatus]=React.useState<"loading"|"ready"|"unavailable">("loading");
+ React.useEffect(()=>{
+  let active=true;
+  api<FederationSettings>("/api/federation/settings").then(value=>{if(active){setSettings(value);setStatus("ready");}}).catch(()=>{if(active)setStatus("unavailable");});
+  return ()=>{active=false;};
+ },[]);
+ const actorUrl=safeFederationHttpsUrl(settings?.actorUrl||"");
+ const rawHandle=String(settings?.webfingerHandle||"").trim();
+ const handle=rawHandle?(rawHandle.startsWith("@")?rawHandle:`@${rawHandle}`):"";
+ const enabled=Boolean(settings?.enabled&&actorUrl&&handle);
+ return <section className="federated-local-identity" aria-label="Your Fediverse identity">
+  <div className="federated-local-identity__heading"><span>YOUR FEDIVERSE IDENTITY</span><b>{status==="loading"?"Checking identity":status==="unavailable"?"Status unavailable":enabled?"Discoverable":"Not enabled"}</b></div>
+  {enabled?<><strong>{handle}</strong><p>People on Mastodon, Misskey, Pixelfed, Lemmy and PeerTube can find you with this address.</p><a href={actorUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open ActivityPub profile</a></>:<p>{status==="unavailable"?"Your federation identity could not be loaded right now.":"Enable federation in Settings to publish a Blueski identity across the Fediverse."} Your own media remains on your Blogger blog.</p>}
+  <small>Manage identity and follow-request settings in Settings → Federation.</small>
+ </section>;
+}
+
 export function FederatedActorProfile({actorUrl,posts,signedIn,onSignIn}:{actorUrl:string;posts:FederatedDiscoveryPost[];signedIn:boolean;onSignIn:()=>void}) {
  const [busy,setBusy]=React.useState(false);
  const [message,setMessage]=React.useState("");
