@@ -28,7 +28,7 @@ Main CI checks the immutable Actions Rank v112 integration contract at `85cc133a
 
 ## Blogger media delivery compatibility
 
-`Trendyzima/cdn-` is pinned at `6c5ff3624db07385f1f5b04c8918f1c997f66a1e` as a compatibility test suite only. Main CI checks its Go tests against the Blogger-origin range, token-preservation and cache-isolation rules. It is not a CDN runtime, media origin, proxy, HLS service or binary store. Its legacy containers and storage adapters are not deployed or published for Testagram.
+`Trendyzima/cdn-` is pinned at `6c5ff3624db07385f1f5b04c8918f1c997f66a1e` as a static-asset compatibility test suite only. Main CI checks its Go tests for the CSS/JS/font/WASM allowlist, explicit public visibility, compatible origin MIME, bounded cache behavior and rejection of all member/federated media before origin access or cache writes. It is not a member-media proxy, media origin, HLS service or binary store. Its legacy containers and storage adapters are not deployed or published for Testagram.
 
 ## Protocol library
 
@@ -40,9 +40,9 @@ Main CI checks the immutable Actions Rank v112 integration contract at `85cc133a
 
 ## Data and event flow
 
-1. Blogger remains the canonical origin for published blog posts and binary media.
-2. The main Testagram Worker validates ownership, visibility, publication state and explicit federation consent.
-3. D1 stores Testagram-owned identity references, social relationships, conversation mappings, moderation state, durable delivery jobs and media metadata.
+1. Blogger remains the canonical origin for member-authored posts and binary media; remote Fediverse attachments remain at their originating instances.
+2. The Main Testagram Worker validates ownership, visibility, publication state and explicit federation consent, and stores only bounded remote attachment metadata.
+3. D1 stores Testagram-owned identity references, social relationships, conversation mappings, moderation state, durable delivery jobs and media references—not remote media bytes.
 4. The pinned federation package builds and validates protocol activities; the main Worker signs, persists, routes and delivers them.
 5. GitHub Actions runs approved editorial scheduling and read-only operational intelligence. It never accesses private member data or writes directly to D1.
 6. The web client uses the main Testagram APIs; clients do not connect directly to the protocol package or Actions Rank.
