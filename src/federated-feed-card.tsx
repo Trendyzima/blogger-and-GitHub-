@@ -52,6 +52,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const avatarUrl = safeBloggerMediaUrl(post.avatarUrl || "");
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [loadedRemoteMedia, setLoadedRemoteMedia] = useState<Record<string, boolean>>({});
   const [importBusy, setImportBusy] = useState(false);
   const [importQueued, setImportQueued] = useState(false);
   const [importMessage, setImportMessage] = useState("");
@@ -161,7 +162,11 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
             : bloggerUrl && item.kind === "video" && isNativeBloggerVideoUrl(bloggerUrl) ? <iframe src={bloggerUrl} title={item.name||"Verified Blogger-hosted video"} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/>
             : bloggerUrl && item.kind === "video" ? <video src={bloggerUrl} controls playsInline preload="metadata" aria-label={item.name||"Verified Blogger-hosted video"}/>
             : bloggerUrl && item.kind === "audio" ? <audio src={bloggerUrl} controls preload="none" aria-label={item.name||"Verified Blogger-hosted audio"}/>
-            : remoteUrl ? <a className="federated-remote-media-link" href={remoteUrl} target="_blank" rel="noopener noreferrer">Remote {item.kind} not loaded · Open original ↗</a>
+            : remoteUrl && loadedRemoteMedia[remoteUrl] && item.kind === "image" ? <img src={remoteUrl} alt={item.name || "Remote federated image"} loading="lazy" referrerPolicy="no-referrer"/>
+            : remoteUrl && loadedRemoteMedia[remoteUrl] && item.kind === "video" ? <video src={remoteUrl} controls playsInline preload="metadata" referrerPolicy="no-referrer" aria-label={item.name || "Remote federated video"}/>
+            : remoteUrl && loadedRemoteMedia[remoteUrl] && item.kind === "audio" ? <audio src={remoteUrl} controls preload="none" referrerPolicy="no-referrer" aria-label={item.name || "Remote federated audio"}/>
+            : remoteUrl && ["image","video","audio"].includes(item.kind) ? <div className="federated-remote-media-consent"><button type="button" className="federated-remote-media-link" onClick={() => setLoadedRemoteMedia(current => ({...current,[remoteUrl]:true}))}>Load remote {item.kind}</button><a href={remoteUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original ↗</a><small>Loading requests media directly from its originating server; Blueski does not store a copy.</small></div>
+            : remoteUrl ? <a className="federated-remote-media-link" href={remoteUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original attachment ↗</a>
             : <small>Remote attachment unavailable.</small>}
             {bloggerUrl && sourceUrl && <small className="federated-media-source">Blogger-hosted copy · <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Original media source</a></small>}
           </div>;
