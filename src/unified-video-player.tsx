@@ -41,6 +41,7 @@ export function UnifiedVideoPlayer({
   React.useEffect(() => {
     const node = videoRef.current;
     if (!node) return;
+    node.setAttribute("referrerpolicy", "no-referrer");
     const root = immersive ? node.closest<HTMLElement>(".short-video-feed") : null;
     if (typeof IntersectionObserver === "undefined") {
       setNear(true);
