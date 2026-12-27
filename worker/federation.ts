@@ -311,7 +311,7 @@ function isPublicFederationDomain(value:string):boolean{
 export type DiscoveredFederationInstance = {
   domain:string; url:string; software:string|null; version:string|null; title:string;
   description:string; users:number|null; activeMonth:number|null; statuses:number|null;
-  languages:string[]; peers:string[]; discoveredAt:string; healthStatus:"healthy";
+  languages:string[]; peers:string[]; discoveredAt:string; healthStatus:"reachable";
 };
 /** Probe one member of the fixed 15-instance directory. This is not a crawler. */
 export async function discoverFederationInstance(input:string):Promise<DiscoveredFederationInstance>{
@@ -361,7 +361,7 @@ export async function discoverFederationInstance(input:string):Promise<Discovere
     description,users:Number.isFinite(Number(stats.user_count))?Number(stats.user_count):null,
     activeMonth:activeMonth!==undefined&&activeMonth!==null&&Number.isFinite(Number(activeMonth))?Number(activeMonth):null,
     statuses:Number.isFinite(Number(stats.status_count))?Number(stats.status_count):null,
-    languages,peers,discoveredAt:new Date().toISOString(),healthStatus:"healthy"
+    languages,peers,discoveredAt:new Date().toISOString(),healthStatus:"reachable"
   };
 }
 
