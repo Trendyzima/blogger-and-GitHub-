@@ -76,9 +76,25 @@ async function reconcileReceipts(eventId:string,meta:any):Promise<"missing"|"com
 function backoffSeconds(attempt:number):number {
  return Math.min(3600,Math.max(60,30*Math.pow(2,Math.min(attempt,6))));
 }
+async function pruneWebhookRecords(env:GitHubWebhookOutboxEnv):Promise<void> {
+ await env.DB.batch([
+  env.DB.prepare(`UPDATE github_webhook_outbox SET status='dead_letter',last_error_code='retention_timeout',lease_until=NULL,updated_at=CURRENT_TIMESTAMP
+   WHERE status IN ('pending','retry','dispatched','processing') AND created_at<datetime('now','-90 days')`),
+  env.DB.prepare(`DELETE FROM github_webhook_deliveries
+   WHERE EXISTS (
+    SELECT 1 FROM github_webhook_outbox o WHERE o.delivery_id=github_webhook_deliveries.delivery_id
+     AND ((o.status IN ('acknowledged','ignored') AND o.updated_at<datetime('now','-30 days'))
+       OR (o.status='dead_letter' AND o.updated_at<datetime('now','-90 days')))
+   )
+   OR (github_webhook_deliveries.created_at<datetime('now','-90 days')
+    AND NOT EXISTS (SELECT 1 FROM github_webhook_outbox o WHERE o.delivery_id=github_webhook_deliveries.delivery_id))`)
+ ]);
+}
+
 export async function processGitHubWebhookOutbox(env:GitHubWebhookOutboxEnv,limit=3):Promise<{claimed:number;dispatched:number;acknowledged:number;pending:number;deadLettered:number}> {
  const token=env.ACTIONS_RANK_DISPATCH_TOKEN;
  if(!token || token.length > 512)return {claimed:0,dispatched:0,acknowledged:0,pending:0,deadLettered:0};
+ await pruneWebhookRecords(env);
  const due=await env.DB.prepare(`SELECT delivery_id,event_metadata,status,attempts
   FROM github_webhook_outbox
   WHERE status IN ('pending','retry','dispatched') AND available_at<=CURRENT_TIMESTAMP
