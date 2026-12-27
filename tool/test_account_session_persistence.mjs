@@ -8,6 +8,11 @@ const workflow = await readFile(new URL("../.github/workflows/account-session-pe
 
 test("account bootstrap reports a privacy-safe failure stage for each persistence boundary", () => {
   for (const stage of [
+    "oauth_rate_limit",
+    "oauth_expired_transaction_cleanup",
+    "oauth_pkce_verifier_encryption",
+    "oauth_transaction_insert",
+    "oauth_redirect_construction",
     "session_lookup",
     "email_identity_write",
     "media_identity_write",
@@ -28,6 +33,7 @@ test("account bootstrap reports a privacy-safe failure stage for each persistenc
 
 test("production D1 audit checks schema only and does not select member records", () => {
   assert.match(audit, /SELECT state_hash,encrypted_code_verifier,expires_at,created_at FROM google_oauth_transactions LIMIT 0/);
+  assert.match(audit, /SELECT bucket_key,window_start,hits FROM rate_limits LIMIT 0/);
   assert.match(audit, /SELECT id_hash,user_id,expires_at,created_at FROM sessions LIMIT 0/);
   assert.match(audit, /SELECT id,user_id,email,is_primary,verified_at,source FROM testagram_email_identities LIMIT 0/);
   assert.match(audit, /SELECT user_id,handle,bio FROM testagram_profiles LIMIT 0/);
