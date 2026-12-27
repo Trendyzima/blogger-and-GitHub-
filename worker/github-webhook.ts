@@ -211,7 +211,7 @@ export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEn
    /too many sql variables/.test(message) ? "sql_variable_limit" :
    /constraint/.test(message) ? "constraint_violation" : "persistence_error";
   const errorName = error instanceof Error ? error.name : "unknown";
-  const errorMessage = error instanceof Error ? error.message.slice(0,240).replace(/[\\r\\n\\t]/g," ") : "non_error_throwable";
+  const errorMessage = error instanceof Error ? error.message.slice(0,240).replace(/[\r\n\t]/g," ") : "non_error_throwable";
   console.error("GitHub webhook persistence failed", JSON.stringify({
    errorName,
    diagnosticCode,
