@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const client = readFileSync(new URL("../worker/d1-journal.ts", import.meta.url), "utf8");
+const migration = readFileSync(new URL("../worker/migrations/20261227_d1_like_journal.sql", import.meta.url), "utf8");
+
+test("journal client signs the exact request and pins its private ingress host", () => {
+  assert.match(client, /D1_JOURNAL_ENABLED !== "true"/);
+  assert.match(client, /JOURNAL_HOST = "ingest\.blueski\.top"/);
+  assert.match(client, /X-Testagram-Timestamp/);
+  assert.match(client, /X-Testagram-Nonce/);
+  assert.match(client, /X-Testagram-Signature/);
+  assert.match(client, /crypto\.subtle\.sign\("HMAC"/);
+  assert.match(client, /redirect: "manual"/);
+  assert.match(client, /AbortSignal\.timeout\(4000\)/);
+  assert.match(client, /verifyD1JournalPayloadDigest/);
+});
+
+test("only classified D1 quota/capacity failures may queue Like or Unlike", () => {
+  assert.match(worker, /function isD1WriteCapacityError/);
+  assert.match(worker, /D1_ERROR:\\s\*7500/);
+  assert.match(worker, /daily\|quota\|row writes\?/);
+  assert.match(worker, /if\(!isD1WriteCapacityError\(err\)\)throw err/);
+  assert.match(worker, /submitD1JournalCommand\(e,command\)/);
+  assert.match(worker, /pending:true/);
+  assert.match(worker, /D1_WRITE_AND_JOURNAL_UNAVAILABLE/);
+});
+
+test("journal replay revalidates actor and visibility, verifies digest, and acknowledges after D1", () => {
+  const replay = worker.slice(worker.indexOf("async function replayD1Journal"), worker.indexOf("async function communityQuestionVisibleTo"));
+  assert.match(replay, /verifyD1JournalPayloadDigest/);
+  assert.match(replay, /SELECT id FROM users WHERE id=\?/);
+  assert.match(replay, /checkSocialPostVisibility/);
+  assert.match(replay, /d1_journal_applied_commands/);
+  assert.match(replay, /await e\.DB\.batch\(statements\)/);
+  assert.match(replay, /notifyPostOwner\(e,command\.actor_id/);
+  assert.match(replay, /acknowledgeD1JournalCommand\(e,command\.command_id,lease\.lease_id,"applied"\)/);
+  assert.ok(replay.indexOf("await e.DB.batch(statements)") < replay.indexOf(',"applied")'));
+});
+
+test("D1 ledger is metadata-only and command ID is unique", () => {
+  assert.match(migration, /command_id TEXT PRIMARY KEY/);
+  assert.match(migration, /payload_sha256 TEXT NOT NULL/);
+  assert.match(migration, /liked INTEGER NOT NULL CHECK\(liked IN \(0,1\)\)/);
+  assert.doesNotMatch(migration, /CREATE TABLE.*reactions/i);
+  assert.doesNotMatch(migration, /CREATE TABLE.*users/i);
+});
+
+test("scheduled replay is disabled unless the explicit feature flag and ingress credentials exist", () => {
+  assert.match(worker, /if\(isD1JournalConfigured\(e\)\)ctx\.waitUntil\(replayD1Journal\(e\)\)/);
+});
