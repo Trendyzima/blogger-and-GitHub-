@@ -120,8 +120,12 @@ type FederatedShortVideoProps = {
 
 export function FederatedShortVideoCard({
   post, videoUrl, muted, following, saved, onToggleMute,
-  onLike, onRepost, onShare, onSave, onFollow, onOpenActor, onPlayback
+  onLike, onReply, onRepost, onShare, onSave, onFollow, onOpenActor, onPlayback
 }: FederatedShortVideoProps) {
+  const [replyOpen,setReplyOpen]=React.useState(false);
+  const [replyText,setReplyText]=React.useState("");
+  const [replyBusy,setReplyBusy]=React.useState(false);
+  const [replyError,setReplyError]=React.useState("");
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const sourceUrl = safeHttpsUrl(post.url);
   const mediaUrl = safeHttpsUrl(videoUrl);
