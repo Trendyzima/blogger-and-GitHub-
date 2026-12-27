@@ -43,7 +43,7 @@ function makeDatabase() {
    return [{meta:{changes:deliveryChanges}},{meta:{changes:outboxChanges}}];
   },
   prepare(sql) {
-   return {bind:(...args)=>({first:async()=>{
+   return {bind:(...args)=>({sql,args,first:async()=>{
     if(sql.includes("SELECT delivery_id,payload_sha256"))return deliveries.get(args[0])||null;
     if(sql.includes("SELECT status,event_metadata"))return outbox.get(args[0])||null;
     throw new Error("Unexpected SQL in webhook test fake");
