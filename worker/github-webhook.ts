@@ -137,7 +137,8 @@ export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEn
  const raw = await readBoundedRequestBody(request);
  if (raw === null) return json({error:"Payload too large"},413);
  if (raw.byteLength === 0) return json({error:"Invalid payload size"},400);
- if (!await verifyGitHubWebhookSignature(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength), request.headers.get("x-hub-signature-256"), env.GITHUB_WEBHOOK_SECRET)) {
+ const rawBuffer = raw.slice().buffer as ArrayBuffer;
+ if (!await verifyGitHubWebhookSignature(rawBuffer, request.headers.get("x-hub-signature-256"), env.GITHUB_WEBHOOK_SECRET)) {
   return json({error:"Invalid webhook signature"},401);
  }
  const deliveryId = request.headers.get("x-github-delivery") || "";
@@ -161,7 +162,7 @@ export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEn
  const action = typeof payload?.action === "string" ? payload.action.slice(0,80) : null;
  const sender = typeof payload?.sender?.login === "string" ? payload.sender.login.slice(0,100) : null;
  const installationId = Number.isSafeInteger(payload?.installation?.id) ? payload.installation.id : null;
- const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", raw)))
+ const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", rawBuffer)))
   .map(x=>x.toString(16).padStart(2,"0")).join("");
  const receivedAt = new Date().toISOString();
  const eventId = crypto.randomUUID();
