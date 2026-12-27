@@ -1461,7 +1461,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const content = typeof body.content === "string" ? body.content.trim() : "";
     if (!objectId || !content || content.length > 5000) return json({error:"A followed public remote post and a reply of 1–5000 characters are required"},400);
     const result = await publishReplyToRemote(env,user.id,objectId,content);
-    if (!result.published) return json({error:result.reason==="remote-post-unavailable"?"Remote post is unavailable, blocked, or not from an account you follow":result.reason==="federation-disabled"?"Enable federation on a public profile first":result.reason==="invalid-content"?"Reply text must contain 1–5000 characters":"The reply could not be queued"},result.reason==="remote-post-unavailable"?404:409);
+    if (!result.published) return json({error:result.reason==="remote-post-unavailable"?"Remote post is unavailable, blocked, or not from a curated or followed instance":result.reason==="federation-disabled"?"Enable federation on a public profile first":result.reason==="invalid-content"?"Reply text must contain 1–5000 characters":"The reply could not be queued"},result.reason==="remote-post-unavailable"?404:409);
     return json(result,202);
   }
   if (path === "/api/federation/interactions" && (request.method === "POST" || request.method === "DELETE")) {
@@ -1584,7 +1584,6 @@ export async function publishReplyToRemote(env: FederationEnv, userId: string, r
   const parent = await env.DB.prepare("WITH RECURSIVE chain(object_id,actor_url,canonical_url,in_reply_to,depth) AS (\n" +
       "SELECT o.object_id,o.actor_url,o.canonical_url,o.in_reply_to,0 FROM federation_objects o " +
       "JOIN federation_remote_actors a ON a.actor_url=o.actor_url AND a.disabled=0 " +
-      "JOIN federation_follows f ON f.remote_actor_url=o.actor_url AND f.local_user_id=? AND f.direction='outbound' AND f.status='accepted' " +
       "WHERE o.object_id=? AND o.deleted=0 AND o.visibility='public' " +
       "AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden') " +
       "AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url) " +
@@ -1594,11 +1593,15 @@ export async function publishReplyToRemote(env: FederationEnv, userId: string, r
       "WHERE chain.depth<12 AND p.deleted=0 AND p.visibility='public' " +
       "AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=p.object_id AND m.action='hidden') " +
       "AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=p.actor_url)) " +
-      "SELECT chain.object_id,chain.actor_url,chain.canonical_url,a.inbox_url, " +
+      "SELECT chain.object_id,chain.actor_url,chain.canonical_url,a.inbox_url,a.domain, " +
       "COALESCE((SELECT object_id FROM chain WHERE in_reply_to IS NULL ORDER BY depth DESC LIMIT 1),chain.object_id) AS root_object_id " +
       "FROM chain JOIN federation_remote_actors a ON a.actor_url=chain.actor_url WHERE chain.depth=0")
-    .bind(userId,target,userId,userId).first<{object_id:string;actor_url:string;canonical_url:string|null;inbox_url:string;root_object_id:string}>();
+    .bind(target,userId,userId).first<{object_id:string;actor_url:string;canonical_url:string|null;inbox_url:string;domain:string;root_object_id:string}>();
   if (!parent) return { published:false, reason:"remote-post-unavailable" };
+  const acceptedFollow = await env.DB.prepare("SELECT 1 AS accepted FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound' AND status='accepted' LIMIT 1")
+    .bind(userId,parent.actor_url).first();
+  const curatedInstance = CURATED_FEDERATION_INSTANCE_DOMAINS.has(String(parent.domain||"").toLowerCase());
+  if (!acceptedFollow && !curatedInstance) return { published:false, reason:"remote-post-unavailable" };
   const replyId = id("reply");
   const objectId = origin(env) + "/ap/objects/" + replyId;
   const activity = {
