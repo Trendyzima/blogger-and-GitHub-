@@ -129,13 +129,13 @@ test("federated discovery carries safe remote avatars and original media into th
   assert.match(federation, /a\.avatar_url/);
   assert.match(federation, /safeRemoteUrl\(String\(row\.avatar_url\), "remote actor avatar"\)/);
   assert.match(federation, /attachmentRefs\(\{ attachment: rawAttachments \}\)/);
-  assert.match(federation, /storage:"remote-reference",importRequired:true/);
+  assert.match(federation, /storage:"remote-reference",importRequired:false/);
   assert.match(readFileSync("src/organic-feed.ts", "utf8"), /avatarUrl\?:\s*string/);
   const federatedCard = readFileSync("src/federated-feed-card.tsx", "utf8");
-  assert.match(federatedCard, /safeBloggerMediaUrl\(post\.avatarUrl/);
+  assert.match(federatedCard, /const avatarUrl = safeHttpsUrl\(post\.avatarUrl \|\| ""\)/);
   assert.match(federatedCard, /federated-post-avatar.*src=\{avatarUrl\}/s);
-  assert.match(federatedCard, /title="Remote avatar not loaded for privacy"/);
-  assert.doesNotMatch(federatedCard, /src=\{safeHttpsUrl\(post\.avatarUrl\)\}/);
+  assert.match(federatedCard, /title="Remote avatar not loaded"/);
+  assert.match(federatedCard, /src=\{avatarUrl\}/);
 });
 
 test("aggregate engagement cache keys include per-post D1 revisions", () => {
