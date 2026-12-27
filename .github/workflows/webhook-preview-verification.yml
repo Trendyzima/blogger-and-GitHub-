@@ -65,8 +65,14 @@ jobs:
           [[ -n "$DB_ID" ]] || { echo "::error::Could not extract the isolated D1 database ID."; exit 1; }
           sed -e "s/database_name = \"blueski-preview\"/database_name = \"$DB_NAME\"/" -e "s/database_id = \"[^\"]*\"/database_id = \"$DB_ID\"/" wrangler.webhook-preview.toml > "$CONFIG"
 
-          echo "Applying the complete migration history to fresh isolated D1."
-          npx wrangler d1 migrations apply "$DB_NAME" --remote --config "$CONFIG" --force
+          echo "Bootstrapping the preview database from the canonical current schema."
+          # This repository's deployment path seeds schema.sql before applying
+          # selected forward migrations. The complete historical migration
+          # directory is not a linear empty-database bootstrap: some migrations
+          # intentionally depend on baseline tables such as saved_posts.
+          npx wrangler d1 execute "$DB_NAME" --remote --config "$CONFIG" --file=worker/schema.sql
+          echo "Applying the webhook inbox/outbox migration under test."
+          npx wrangler d1 execute "$DB_NAME" --remote --config "$CONFIG" --file=worker/migrations/20261227_github_webhook_inbox_outbox.sql
           echo "Deploying isolated preview Worker: $WORKER_NAME"
           npx wrangler deploy --config "$CONFIG" --name "$WORKER_NAME" --var "GITHUB_WEBHOOK_ENABLED:true" 2>&1 | tee /tmp/blueski-webhook-preview-deploy.log
           PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' /tmp/blueski-webhook-preview-deploy.log | tail -n1 || true)"
