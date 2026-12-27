@@ -1,0 +1,55 @@
+name: Verify Blueski production API Worker
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/verify-production-api-worker.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "*/30 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blueski-production-api-health
+  cancel-in-progress: true
+
+jobs:
+  health:
+    name: Verify live api.blueski.top health and Worker identity
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Probe production API health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+          status="$(curl --silent --show-error --fail --location --max-time 20 \
+            --output "$body" --write-out '%{http_code}' \
+            https://api.blueski.top/health)"
+          [[ "$status" == "200" ]]
+          jq -e '
+            .ok == true and
+            .service == "blueski-api" and
+            (.buildSha | type == "string" and test("^[a-f0-9]{40}$")) and
+            (.sourceFingerprint | type == "string" and length >= 16)
+          ' "$body" >/dev/null
+          build_sha="$(jq -r '.buildSha' "$body")"
+          fingerprint="$(jq -r '.sourceFingerprint' "$body")"
+          echo "PASS: api.blueski.top health returned HTTP 200 with cryptographic self-checks and build identity."
+          echo "Production Worker build SHA: $build_sha"
+          echo "Production Worker source fingerprint: $fingerprint"
+      - name: Cross-check the version identity endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          health="$(curl --silent --show-error --fail --location --max-time 20 https://api.blueski.top/health)"
+          version="$(curl --silent --show-error --fail --location --max-time 20 https://api.blueski.top/__testagram/version)"
+          test "$(jq -r '.service' <<<"$version")" = "blueski-api"
+          test "$(jq -r '.buildSha' <<<"$version")" = "$(jq -r '.buildSha' <<<"$health")"
+          test "$(jq -r '.sourceFingerprint' <<<"$version")" = "$(jq -r '.sourceFingerprint' <<<"$health")"
+          echo "PASS: production health and version endpoints report the same immutable Worker identity."
