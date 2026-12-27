@@ -12,11 +12,10 @@ on:
       - "tool/verify_live_github_webhook_fanout.mjs"
       - ".github/workflows/webhook-preview-verification.yml"
     types: [opened, synchronize, reopened]
-  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: blueski-webhook-preview-d1-shared
+  group: blueski-webhook-preview-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: false
 jobs:
   verify-preview:
@@ -25,9 +24,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - name: Deploy isolated preview and verify signed webhook intake
+      - name: Create isolated D1, deploy preview, and verify signed intake
         id: signed
         shell: bash
         env:
@@ -39,30 +38,44 @@ jobs:
           npm ci
           [[ -n "$CLOUDFLARE_API_TOKEN" && -n "$CLOUDFLARE_ACCOUNT_ID" ]] || { echo "::error::Cloudflare deployment credentials are unavailable."; exit 1; }
           [[ -n "$ACTIONS_RANK_DISPATCH_TOKEN" ]] || { echo "::error::ACTIONS_RANK_DISPATCH_TOKEN repository secret is required to verify real outbox fan-out."; exit 1; }
+
+          SUFFIX="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          DB_NAME="blueski-wh-preview-${SUFFIX}"
+          WORKER_NAME="blueski-wh-preview-${SUFFIX}"
+          CONFIG="wrangler.webhook-preview-ci.toml"
           TEST_SECRET="$(openssl rand -hex 32)"
-          WORKER_NAME="blueski-webhook-${{ github.event.pull_request.number || github.run_id }}"
-          echo "Applying migrations only to the isolated blueski-preview D1 database."
-          # The production deploy path already conditionally applies this legacy
-          # reply-parent migration. Preview D1 may have the column from a prior
-          # schema bootstrap, so retain every migration statement but omit only
-          # the redundant ALTER when the column is already present.
-          if npx wrangler d1 execute blueski-preview --remote --config wrangler.webhook-preview.toml --command="SELECT parent_reply_id FROM social_comment_replies LIMIT 0" >/dev/null 2>&1; then
-            mkdir -p /tmp/blueski-preview-migrations
-            cp worker/migrations/*.sql /tmp/blueski-preview-migrations/
-            sed -i '/^ALTER TABLE social_comment_replies$/,/^ ADD COLUMN parent_reply_id.*;$/d' /tmp/blueski-preview-migrations/20261208_recursive_social_comment_replies.sql
-            sed 's#^migrations_dir = "worker/migrations"$#migrations_dir = "/tmp/blueski-preview-migrations"#' wrangler.webhook-preview.toml > wrangler.webhook-preview-ci.toml
-            npx wrangler d1 migrations apply blueski-preview --remote --config wrangler.webhook-preview-ci.toml --force
-          else
-            npx wrangler d1 migrations apply blueski-preview --remote --config wrangler.webhook-preview.toml --force
-          fi
-          echo "Deploying isolated workers.dev preview Worker: $WORKER_NAME"
-          npx wrangler deploy --config wrangler.webhook-preview.toml --name "$WORKER_NAME" --var "GITHUB_WEBHOOK_ENABLED:true" 2>&1 | tee /tmp/blueski-webhook-preview-deploy.log
+          DB_ID=""
+          cleanup() {
+            set +e
+            if [[ -n "$CLOUDFLARE_API_TOKEN" && -n "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+              npx wrangler secret delete ACTIONS_RANK_DISPATCH_TOKEN --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+              npx wrangler secret delete GITHUB_WEBHOOK_SECRET --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+              npx wrangler delete --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+              if [[ -n "$DB_ID" ]]; then
+                npx wrangler d1 delete "$DB_NAME" --config "$CONFIG" --skip-confirmation >/dev/null 2>&1 || true
+              fi
+            fi
+          }
+          trap cleanup EXIT
+
+          echo "Creating run-scoped D1 database: $DB_NAME"
+          CREATE_OUTPUT="$(npx wrangler d1 create "$DB_NAME" --config wrangler.webhook-preview.toml 2>&1)"
+          printf '%s\n' "$CREATE_OUTPUT"
+          DB_ID="$(printf '%s\n' "$CREATE_OUTPUT" | grep -Eo '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | tail -n1)"
+          [[ -n "$DB_ID" ]] || { echo "::error::Could not extract the isolated D1 database ID."; exit 1; }
+          sed -e "s/database_name = \"blueski-preview\"/database_name = \"$DB_NAME\"/" -e "s/database_id = \"[^\"]*\"/database_id = \"$DB_ID\"/" wrangler.webhook-preview.toml > "$CONFIG"
+
+          echo "Applying the complete migration history to fresh isolated D1."
+          npx wrangler d1 migrations apply "$DB_NAME" --remote --config "$CONFIG" --force
+          echo "Deploying isolated preview Worker: $WORKER_NAME"
+          npx wrangler deploy --config "$CONFIG" --name "$WORKER_NAME" --var "GITHUB_WEBHOOK_ENABLED:true" 2>&1 | tee /tmp/blueski-webhook-preview-deploy.log
           PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' /tmp/blueski-webhook-preview-deploy.log | tail -n1 || true)"
-          [[ -n "$PREVIEW_URL" ]] || { echo "::error::Wrangler did not report a workers.dev URL for the isolated preview Worker."; exit 1; }
-          printf "%s" "$TEST_SECRET" | npx wrangler secret put GITHUB_WEBHOOK_SECRET --config wrangler.webhook-preview.toml --name "$WORKER_NAME"
-          printf "%s" "$ACTIONS_RANK_DISPATCH_TOKEN" | npx wrangler secret put ACTIONS_RANK_DISPATCH_TOKEN --config wrangler.webhook-preview.toml --name "$WORKER_NAME"
+          [[ -n "$PREVIEW_URL" ]] || { echo "::error::Wrangler did not report a workers.dev URL."; exit 1; }
+          printf "%s" "$TEST_SECRET" | npx wrangler secret put GITHUB_WEBHOOK_SECRET --config "$CONFIG" --name "$WORKER_NAME"
+          printf "%s" "$ACTIONS_RANK_DISPATCH_TOKEN" | npx wrangler secret put ACTIONS_RANK_DISPATCH_TOKEN --config "$CONFIG" --name "$WORKER_NAME"
           echo "Live isolated preview endpoint: $PREVIEW_URL"
           WEBHOOK_PREVIEW_URL="$PREVIEW_URL" WEBHOOK_TEST_SECRET="$TEST_SECRET" node tool/test_live_github_webhook_preview.mjs
+
       - name: Verify immutable event ledger, ten acknowledgments, and outbox completion
         env:
           EVENT_ID: ${{ steps.signed.outputs.event_id }}
@@ -71,26 +84,3 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node tool/verify_live_github_webhook_fanout.mjs
-
-      - name: Remove isolated preview Worker, credentials and test delivery rows
-        if: always()
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          DELIVERY_ID: ${{ steps.signed.outputs.delivery_id }}
-          WORKER_SUFFIX: ${{ github.event.pull_request.number || github.run_id }}
-        shell: bash
-        run: |
-          set +e
-          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
-            echo "Preview cleanup skipped because Cloudflare credentials are unavailable."
-            exit 0
-          fi
-          WORKER_NAME="blueski-webhook-$WORKER_SUFFIX"
-          npx wrangler secret delete ACTIONS_RANK_DISPATCH_TOKEN --config wrangler.webhook-preview.toml --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
-          npx wrangler secret delete GITHUB_WEBHOOK_SECRET --config wrangler.webhook-preview.toml --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
-          npx wrangler delete --config wrangler.webhook-preview.toml --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
-          if [[ -n "$DELIVERY_ID" ]]; then
-            npx wrangler d1 execute blueski-preview --remote --config wrangler.webhook-preview.toml --command "DELETE FROM github_webhook_outbox WHERE delivery_id='$DELIVERY_ID'" >/dev/null 2>&1 || true
-            npx wrangler d1 execute blueski-preview --remote --config wrangler.webhook-preview.toml --command "DELETE FROM github_webhook_deliveries WHERE delivery_id='$DELIVERY_ID'" >/dev/null 2>&1 || true
-          fi
