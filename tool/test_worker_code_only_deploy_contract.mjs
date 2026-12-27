@@ -13,7 +13,7 @@ test("Worker deployment preserves existing Cloudflare secrets by default", () =>
   assert.match(workflow, /BLOGGER_BLOG_ID_ARGS=\(\)/, "the platform editorial Blogger destination must remain optional");
   assert.match(workflow, /Preflight existing Worker secrets without changing them/);
   assert.match(workflow, /APP_CRYPTO_SECRET/);
-  assert.match(workflow, /Cannot deploy blueski-api: its persistent APP_CRYPTO_SECRET root is absent/);
+  assert.match(workflow, /Cannot deploy to \$PRODUCTION_WORKER_SERVICE: its persistent APP_CRYPTO_SECRET root is absent/);
   assert.match(workflow, /DEPLOY_WORKER: \$\{\{ inputs\.deploy_worker \}\}/);
   assert.match(workflow, /Cannot deploy blueski-api: its persistent APP_CRYPTO_SECRET root is absent/);
   assert.match(workflow, /for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do/);
