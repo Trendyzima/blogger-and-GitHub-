@@ -303,5 +303,5 @@ test("native remote replies enforce actor availability, public visibility, moder
 
 test("native replies support public objects from the fifteen curated instances without requiring an explicit follow",()=>{
   assert.match(federation,/CURATED_FEDERATION_INSTANCE_DOMAINS\.has\(String\(parent\.domain\|\|""\)\.toLowerCase\(\)\)/);
-  assert.match(federation,/acceptedFollow \|\| !curatedInstance/);
+  assert.match(federation,/!acceptedFollow && !curatedInstance/);
 });
