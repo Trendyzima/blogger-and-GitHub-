@@ -1,6 +1,6 @@
 # Actions Rank — fused into the authoritative Testagram repository
 
-**Machine-readable contract version: 110** — the only Testagram-authored video destination is each member's own Blogger blog. Members upload video through Blogger's native editor; Main synchronizes and verifies the exact owner-scoped post before publishing. Direct verified Blogger CDN files use native HTML5/Android playback with byte-range support; opaque Blogger `video.g` tokens remain in Blogger's own player. YouTube/Vimeo upload, embed and playback fallbacks are disabled. Optional read-only external metadata never becomes Testagram-authored media. Main does not relay video bytes; tokenized native-player responses are `no-store` and never enter Worker or CDN caches.
+**Machine-readable contract version: 111** — the only Testagram-authored video destination is each member's own Blogger blog. Members upload video through Blogger's native editor; Main synchronizes and verifies the exact owner-scoped post before publishing. Direct verified Blogger CDN files use native HTML5/Android playback with byte-range support; opaque Blogger `video.g` tokens remain in Blogger's own player. YouTube/Vimeo upload, embed and playback fallbacks are disabled. Optional read-only external metadata never becomes Testagram-authored media. Main does not relay video bytes; tokenized native-player responses are `no-store` and never enter Worker or CDN caches.
 
 The implementation lives in this repository, `Trendyzima/blogger-and-GitHub-`. The separate [`actions-rank` repository](https://github.com/Trendyzima/actions-rank) is a companion contract and contributor-check repository, not a second runtime.
 
@@ -132,3 +132,8 @@ The Social Desk Notifications column is independently refreshed through Main's e
 ## Repository nine VPS boundary
 
 Actions Rank does not run on or depend on a VPS. The separately scoped repository-nine ingestion worker may stage only short-lived Blogger feed metadata for Main; it does not store video bytes or participate in ranking, federation, identity, or feed delivery. Main remains the sole production runtime and validates every candidate before D1 promotion. The VPS has a four-hour maximum metadata TTL and deletes accepted items immediately after Main acknowledges durable D1 acceptance.
+
+
+## Federated media: remote-origin by default
+
+Remote ActivityPub attachments remain on their originating instance and are represented in Main by an HTTPS source reference plus bounded display metadata. The unified feed and Federation panel load remote images/video/audio only after an explicit viewer action; the browser requests the original host directly. Blueski does not mirror or proxy these media bytes. The only exception is a member-initiated, rights-confirmed copy into that member's own Blogger blog. ActivityPub payloads remain standard and are not wrapped in a Blueski-only media format.
