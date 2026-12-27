@@ -4,11 +4,11 @@ Status: implementation contract for the global federation surface. This document
 
 ## One product, explicit ownership
 
-- Main (Worker + D1 + web UI) is the only product/runtime authority. It owns local accounts, stable local profile URLs, privacy and visibility decisions, moderation, the durable local content index, feed composition, and authorization for all local mutations.
+- Main (web UI + current Worker/D1 application runtime) owns local accounts, stable local profile URLs, privacy and visibility decisions, moderation, the durable local content index, feed composition, Blogger ownership and authorization for all local mutations. Its current federation routes/D1 remote state are transitional, not the target federation authority.
 - Blogger is an optional member-owned publishing connector and the canonical binary origin for media published by a member through that member's connected blog. Blogger is not the identity provider for the Testagram social graph.
-- Federation is a protocol library. It owns ActivityPub/WebFinger vocabulary, parsing, serialization, validation and interoperability fixtures. It does not own production actor identities, durable inbox/outbox state, delivery queues, member permissions or a separate runtime.
+- Federation owns the provider-neutral ActivityPub/WebFinger protocol core, parsing, serialization, validation and interoperability fixtures. It is the intended home of the independent federation runtime and remote-activity store; that runtime is not yet deployed. It does not own Main's member identity, local permissions or Blogger ownership.
 - CDN is compatibility and conformance tooling. It must never cache, store, proxy or rewrite Blogger-owned media bytes. It must not become an origin for federated media.
-- Cloudflare Workers/D1 are Main's product runtime and metadata/state layer. Cloudflare is not a central Fediverse authority; remote servers remain independently addressable and federation continues through ordinary HTTPS ActivityPub delivery.
+- Cloudflare Workers/D1 currently host Main's application and transitional federation adapter. For federation, Cloudflare is supporting edge infrastructure only: it may route, rate-limit, cache safe metadata and send payload-free wake hints, but it is not the federation core or durable authority. Remote servers remain independently addressable through ordinary HTTPS ActivityPub delivery.
 - The optional VPS worker is not in the federation request path and has no authority over identities, remote content, media bytes or federation delivery.
 
 ## Canonical content and media rules
@@ -62,11 +62,11 @@ The ten repositories are one product with explicit boundaries, not ten competing
 
 | Repository | Owns | Must not own |
 |---|---|---|
-| Trendyzima/blogger-and-GitHub- (Main) | Web app, production Worker, D1, local account identity, authorization, visibility, moderation decisions, canonical local object index, feed composition, federation runtime and delivery state | Remote server authority, Blogger-owned binary media, duplicate identity stores |
+| Trendyzima/blogger-and-GitHub- (Main) | Web app, current production Worker, local account identity, authorization, visibility, moderation decisions, canonical local object index and feed composition; current federation adapter only | Remote server authority, target federation core/durable remote state, Blogger-owned binary media, duplicate identity stores |
 | Trendyzima/testagram-flutter-client- | Android UX, local presentation state, authenticated API consumption, accessible mobile federation/profile/feed surfaces | Direct D1 writes, signing keys, independent authorization or a second federation runtime |
 | Trendyzima/testagram-api | Versioned API schemas, event envelopes, generated SDK/contracts and compatibility rules | A competing production database, identity service or independently deployed business logic |
 | Trendyzima/actions-rank | GitHub Actions control plane, cross-repository CI, immutable metadata-only ledger, receiver acknowledgments, resource-policy checks and offline evaluation | Production ingestion, request-time social API, identity, moderation or federation state |
-| Trendyzima/federation | ActivityPub/WebFinger/ActivityStreams protocol primitives, serializers, validators and interoperability fixtures | Production actor ownership, member permissions, durable inbox/outbox state or a separate runtime |
+| Trendyzima/federation | Provider-neutral ActivityPub/WebFinger/ActivityStreams core, serializers, validators, interoperability fixtures and target independent federation runtime/store | Main member identity, local product permissions, Blogger ownership, Cloudflare dependency or a competing product API |
 | Trendyzima/cdn- | Blogger-origin media compatibility fixtures, HTTP range and playback conformance tests | Storage origin, API, media-byte cache/proxy, rewriting opaque Blogger player URLs or remote-media mirroring |
 | Trendyzima/the-algorithm | Ranking research, deterministic components and offline evaluation; Main owns execution over already-authorized feed envelopes | Independent public ranking runtime, privacy/moderation/block/mute or visibility decisions; fabricated engagement |
 | Trendyzima/communitynotes | Notes methodology, scoring research and offline evaluation; Main owns note records, authorization and moderation state | Unilateral account suspension, visibility overrides or a separate moderation authority |
@@ -76,8 +76,8 @@ The ten repositories are one product with explicit boundaries, not ten competing
 ### End-to-end data paths
 
 1. **Local publishing:** Flutter/Web → Main authorization and policy → member's connected Blogger blog for canonical media → Main stores post metadata and ownership references → Main composes feeds.
-2. **Inbound federation:** remote ActivityPub server → Main Worker signature/digest/replay checks → protocol validation via the Federation library → Main moderation/visibility gate → metadata-only D1 persistence → normalized feed envelope.
-3. **Outbound federation:** Main-owned public object → explicit member opt-in and per-post visibility gate → Federation protocol serializer → Main durable outbox → signed HTTPS delivery to remote inboxes. Cloudflare is the hosting/runtime layer, not the social-network authority.
+2. **Inbound federation:** remote ActivityPub server → independent federation core signature/digest/replay checks → protocol validation → Main consent/moderation/visibility gate → provider-neutral remote-activity persistence → virtual feed envelope. Current Worker/D1 performs this path only as a transitional adapter.
+3. **Outbound federation:** Main-owned public object → explicit member opt-in and per-post visibility gate → Federation protocol core → provider-neutral durable outbox → signed HTTPS delivery to remote inboxes. Cloudflare may accelerate routing and send payload-free wake hints, but it is not the social-network authority or durable store.
 4. **Ranking:** Main filters visibility, blocks, mutes and moderation first → Algorithm may rank eligible items → Main renders the same attributed envelope in web and Flutter clients.
 5. **Trust signals:** Community Notes supplies evidence/context → Main applies its moderation policy and audit trail → feed and federation visibility reflect Main's decision.
 6. **Temporary video discovery:** Main may dispatch bounded metadata-only work to the optional staging VPS → candidate metadata is verified against the member-owned Blogger source → accepted metadata returns to Main. The VPS never stores durable media bytes and is not on playback or federation paths.
