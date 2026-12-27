@@ -1,0 +1,84 @@
+name: Apply isolated account-session schema repair
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_schema_only_repair:
+        description: "Explicitly approve creating only the two missing empty account-session tables and the OAuth expiry index in production D1. No account rows are backfilled and no Worker is deployed."
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: blueski-account-session-schema-repair
+  cancel-in-progress: false
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_schema_only_repair == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install repository-pinned Wrangler
+        run: npm ci --no-audit --no-fund
+      - name: Validate exact production database target and isolated migration contents
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]
+          python3 - <<'PY'
+          import tomllib
+          with open("wrangler.toml", "rb") as f:
+              cfg = tomllib.load(f)
+          db = cfg.get("d1_databases", [])
+          if cfg.get("name") != "blueski-api" or len(db) != 1:
+              raise SystemExit("Unexpected production Worker or D1 binding configuration.")
+          if db[0].get("binding") != "DB" or db[0].get("database_name") != "blueski-core" or db[0].get("database_id") != "bf37d9ab-a645-45dd-9a36-b6b7d7218dce":
+              raise SystemExit("Production D1 binding does not match the audited blueski-core database.")
+          PY
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+          const sql = await readFile("worker/migrations/20261227_account_session_schema_only.sql", "utf8");
+          if (/^\s*(INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|REPLACE\s+INTO|DROP\s+|ALTER\s+)/im.test(sql)) throw new Error("Repair migration contains a data mutation or destructive DDL.");
+          for (const name of ["blogger_onboarding","google_oauth_transactions","idx_google_oauth_transactions_expiry"]) if (!sql.includes(name)) throw new Error("Repair migration is missing " + name);
+          console.log("PASS: isolated migration contains only additive table/index creation.");
+          NODE
+      - name: Apply only the isolated schema repair migration
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .account-session-repair-migrations
+          trap 'rm -rf .account-session-repair-migrations wrangler.account-session-repair.toml' EXIT
+          cp worker/migrations/20261227_account_session_schema_only.sql .account-session-repair-migrations/
+          cat > wrangler.account-session-repair.toml <<'TOML'
+          name = "blueski-api-account-session-repair"
+          compatibility_date = "2026-11-01"
+          [[d1_databases]]
+          binding = "DB"
+          database_name = "blueski-core"
+          database_id = "bf37d9ab-a645-45dd-9a36-b6b7d7218dce"
+          migrations_dir = ".account-session-repair-migrations"
+          TOML
+          echo "Remote migration preview (only the single isolated repair file is in this directory):"
+          npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.account-session-repair.toml
+          npx wrangler d1 migrations apply blueski-core --remote --config ./wrangler.account-session-repair.toml --yes
+      - name: Verify all production account-session schema contracts read-only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash tool/audit-account-session-schema.sh
+      - name: Confirm no Worker deployment occurred
+        run: echo "Schema-only repair complete. No Worker deployment, account migration, Blogger data mutation, or post mutation was performed."
