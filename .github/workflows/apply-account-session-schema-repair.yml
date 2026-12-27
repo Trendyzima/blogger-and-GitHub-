@@ -4,10 +4,12 @@ on:
     branches: [fix/account-session-persistence-current-main]
     paths:
       - ".github/APPROVE_ACCOUNT_SESSION_SCHEMA_REPAIR"
+      - ".github/workflows/apply-account-session-schema-repair.yml"
+      - "worker/migrations/20261227_blogger_onboarding_google_identity_columns.sql"
   workflow_dispatch:
     inputs:
       confirm_schema_only_repair:
-        description: "Explicitly approve creating only the two missing empty account-session tables and the OAuth expiry index in production D1. No account rows are backfilled and no Worker is deployed."
+        description: "Explicitly approve additive account-session schema repair only. No member/account rows are backfilled or modified and no Worker is deployed."
         required: true
         default: false
         type: boolean
@@ -58,10 +60,10 @@ jobs:
           PY
           node --input-type=module <<'NODE'
           import { readFile } from "node:fs/promises";
-          const sql = await readFile("worker/migrations/20261227_account_session_schema_only.sql", "utf8");
+          const sql = await readFile("worker/migrations/20261227_blogger_onboarding_google_identity_columns.sql", "utf8");
           if (/^\s*(INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|REPLACE\s+INTO|DROP\s+|ALTER\s+)/im.test(sql)) throw new Error("Repair migration contains a data mutation or destructive DDL.");
-          for (const name of ["blogger_onboarding","google_oauth_transactions","idx_google_oauth_transactions_expiry"]) if (!sql.includes(name)) throw new Error("Repair migration is missing " + name);
-          console.log("PASS: isolated migration contains only additive table/index creation.");
+          for (const name of ["ALTER TABLE blogger_onboarding ADD COLUMN google_sub TEXT","ALTER TABLE blogger_onboarding ADD COLUMN google_email TEXT"]) if (!sql.includes(name)) throw new Error("Repair migration is missing " + name);
+          console.log("PASS: isolated migration contains only two additive nullable-column operations and no data writes.");
           NODE
       - name: Apply only the isolated schema repair migration
         env:
@@ -72,7 +74,7 @@ jobs:
           set -euo pipefail
           mkdir -p .account-session-repair-migrations
           trap 'rm -rf .account-session-repair-migrations wrangler.account-session-repair.toml' EXIT
-          cp worker/migrations/20261227_account_session_schema_only.sql .account-session-repair-migrations/
+          cp worker/migrations/20261227_blogger_onboarding_google_identity_columns.sql .account-session-repair-migrations/
           cat > wrangler.account-session-repair.toml <<'TOML'
           name = "blueski-api-account-session-repair"
           compatibility_date = "2026-11-01"
@@ -82,10 +84,10 @@ jobs:
           database_id = "bf37d9ab-a645-45dd-9a36-b6b7d7218dce"
           migrations_dir = ".account-session-repair-migrations"
           TOML
-          echo "Remote migration preview (only the single isolated repair file is in this directory):"
+          echo "Remote migration preview (only the single isolated Blogger identity-column repair is in this directory):"
           npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.account-session-repair.toml | tee "$RUNNER_TEMP/account-session-migrations-before.txt"
           [[ "$(find .account-session-repair-migrations -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq 1 ]]
-          if grep -Fq "20261227_account_session_schema_only.sql" "$RUNNER_TEMP/account-session-migrations-before.txt"; then
+          if grep -Fq "20261227_blogger_onboarding_google_identity_columns.sql" "$RUNNER_TEMP/account-session-migrations-before.txt"; then
             [[ "$(grep -oE '[0-9]{8}_[A-Za-z0-9_]+\.sql' "$RUNNER_TEMP/account-session-migrations-before.txt" | sort -u | wc -l)" -eq 1 ]]
             npx wrangler d1 migrations apply blueski-core --remote --config ./wrangler.account-session-repair.toml --force
           elif grep -Fq "No migrations to apply!" "$RUNNER_TEMP/account-session-migrations-before.txt"; then
