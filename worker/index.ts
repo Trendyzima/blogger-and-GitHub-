@@ -475,22 +475,23 @@ async function replayD1Journal(e:Env){
     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected",visibility==="private"?"post_no_longer_visible":"post_unavailable");
     continue;
    }
-   const applied=await e.DB.prepare("SELECT payload_sha256 FROM d1_journal_applied_commands WHERE command_id=?").bind(command.command_id).first<{payload_sha256:string}>();
+   const applied=await e.DB.prepare("SELECT payload_sha256,notify_like FROM d1_journal_applied_commands WHERE command_id=?").bind(command.command_id).first<{payload_sha256:string;notify_like:number}>();
    if(applied&&applied.payload_sha256!==command.payload_sha256){
     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","applied_digest_conflict");
     continue;
    }
-   let shouldNotify=!!applied&&command.liked;
+   let shouldNotify=!!applied&&Number(applied.notify_like)===1;
    if(!applied){
-    const alreadyLiked=!!(await e.DB.prepare("SELECT 1 FROM reactions WHERE user_id=? AND post_key=?").bind(command.actor_id,command.post_key).first());
     await e.DB.batch([
-     e.DB.prepare("INSERT OR IGNORE INTO d1_journal_applied_commands(command_id,payload_sha256,actor_id,post_key,liked,applied_at) VALUES(?,?,?,?,?,?)").bind(command.command_id,command.payload_sha256,command.actor_id,command.post_key,command.liked?1:0,now),
+     e.DB.prepare("INSERT OR IGNORE INTO d1_journal_applied_commands(command_id,payload_sha256,actor_id,post_key,liked,notify_like,applied_at) SELECT ?,?,?,?,?,CASE WHEN ?=1 AND NOT EXISTS(SELECT 1 FROM reactions WHERE user_id=? AND post_key=? AND reaction='like') THEN 1 ELSE 0 END,?").bind(command.command_id,command.payload_sha256,command.actor_id,command.post_key,command.liked?1:0,command.liked?1:0,command.actor_id,command.post_key,now),
      command.liked
       ?e.DB.prepare("INSERT OR IGNORE INTO reactions(user_id,post_key,reaction) VALUES(?,?,'like')").bind(command.actor_id,command.post_key)
       :e.DB.prepare("DELETE FROM reactions WHERE user_id=? AND post_key=?").bind(command.actor_id,command.post_key),
      e.DB.prepare("INSERT INTO feed_engagement_versions(post_key,version) VALUES(?,1) ON CONFLICT(post_key) DO UPDATE SET version=version+1,updated_at=CURRENT_TIMESTAMP").bind(command.post_key)
     ]);
-    shouldNotify=command.liked&&!alreadyLiked;
+    const appliedAfter=await e.DB.prepare("SELECT payload_sha256,notify_like FROM d1_journal_applied_commands WHERE command_id=?").bind(command.command_id).first<{payload_sha256:string;notify_like:number}>();
+    if(!appliedAfter||appliedAfter.payload_sha256!==command.payload_sha256)throw new Error("d1_journal_apply_ledger_missing");
+    shouldNotify=Number(appliedAfter.notify_like)===1;
    }
    if(shouldNotify)await notifyPostOwner(e,command.actor_id,command.post_key,"like",command.post_key,"d1j_"+command.command_id);
    await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"applied");
