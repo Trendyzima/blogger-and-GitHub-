@@ -163,10 +163,10 @@ test("project-wide GitHub webhook intake is signed, durable and disabled by defa
   assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS github_webhook_deliveries")&&migration.includes("CREATE TABLE IF NOT EXISTS github_webhook_outbox"));
   assert.ok(docs.includes("58 accepted GitHub webhook event names")&&docs.includes("No GitHub webhook registration is created or overwritten"));
   const preview = read(".github/workflows/testagram-ci.yml");
-  assert.ok(preview.includes("verify-webhook-gateway:")&&preview.includes("github.event.pull_request.number == 874")&&preview.includes("trap cleanup EXIT")&&preview.includes("wrangler secret delete ACTIONS_RANK_DISPATCH_TOKEN")&&preview.includes("wrangler secret delete GITHUB_WEBHOOK_SECRET")&&preview.includes("wrangler delete"),"active Testagram CI must run signed webhook verification for PR 874 and clean up temporary credentials and Worker");
-  assert.ok(preview.includes('SUFFIX="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"')&&preview.includes('DB_NAME="blueski-wh-preview-${SUFFIX}"')&&preview.includes('WORKER_NAME="blueski-wh-preview-${SUFFIX}"'),"preview D1 and Worker resources must be isolated by run and attempt");
-  assert.ok(preview.includes('npx wrangler d1 delete "$DB_NAME"')&&preview.includes('if [[ -n "$DB_ID" ]]'),"cleanup must delete only the D1 database created by this run");
-  assert.ok(preview.includes("wrangler dev --local --test-scheduled")&&preview.includes("D1_MODE:")&&preview.includes("/cdn-cgi/local/scheduled"),"D1 quota fallback must exercise the local Worker schedule and real dispatch path");
+  assert.ok(preview.includes("verify-webhook-gateway:")&&preview.includes("github.event.pull_request.number == 874")&&preview.includes("wrangler dev --local --test-scheduled"),"Testagram CI must automatically run the signed local-D1 gateway verification for PR 874");
+  assert.ok(preview.includes('DB_NAME="blueski-wh-local-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"')&&preview.includes('npx wrangler d1 execute "$DB_NAME" --local'),"local D1 state must be isolated by run and attempt");
+  assert.ok(preview.includes("D1_MODE: local")&&preview.includes("/cdn-cgi/local/scheduled"),"fanout verification must trigger the local scheduled outbox consumer and query local D1");
+  assert.ok(preview.includes("Stop local Worker and remove ephemeral secrets")&&preview.includes("rm -f .dev.vars")&&preview.includes("blueski-webhook-local-worker.pid"),"local preview Worker and ephemeral secrets must be cleaned up after success or failure");
   assert.ok(!read("wrangler.toml").includes("GITHUB_WEBHOOK_ENABLED = \"true\""));
 });
 
