@@ -149,6 +149,22 @@ test("YouTube source integration remains external and policy-bounded", () => {
   assert.match(docs, /30 calendar days/);
 });
 
+
+test("project-wide GitHub webhook intake is signed, durable and disabled by default", () => {
+  const gateway = read("worker/github-webhook.ts");
+  const outbox = read("worker/github-webhook-outbox.ts");
+  const worker = read("worker/index.ts");
+  const migration = read("worker/migrations/20261227_github_webhook_inbox_outbox.sql");
+  const docs = read("docs/PROJECT_WIDE_GITHUB_WEBHOOK_GATEWAY.md");
+  assert.ok(worker.includes('if(p==="/api/webhooks/github")return handleGitHubWebhook(r,e)'));
+  assert.ok(worker.includes('if(e.GITHUB_WEBHOOK_ENABLED==="true")ctx.waitUntil(processGitHubWebhookOutbox(e)'));
+  assert.ok(gateway.includes("verifyGitHubWebhookSignature")&&gateway.includes("MAX_BODY_BYTES")&&gateway.includes("GITHUB_WEBHOOK_ENABLED !== \"true\""));
+  assert.ok(outbox.includes("lease_until")&&outbox.includes("dead_letter")&&outbox.includes("reconcileReceipts"));
+  assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS github_webhook_deliveries")&&migration.includes("CREATE TABLE IF NOT EXISTS github_webhook_outbox"));
+  assert.ok(docs.includes("58 accepted GitHub webhook event names")&&docs.includes("No GitHub webhook registration is created or overwritten"));
+  assert.ok(!read("wrangler.toml").includes("GITHUB_WEBHOOK_ENABLED = \"true\""));
+});
+
 test("the ten-organ platform service webhook schema is pinned and privacy-bounded", () => {
   const schema = JSON.parse(read("api-contracts/contracts/events/platform-service-webhook-v1.schema.json"));
   const registry = JSON.parse(read("api-contracts/contracts/registry/ten-repository-architecture.json"));
