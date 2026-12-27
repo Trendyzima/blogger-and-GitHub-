@@ -9,6 +9,7 @@ routes = [
 ]
 
 [build]
+# Workers Builds injects WORKERS_CI_COMMIT_SHA; Wrangler runs this before bundling.
 command = "node worker/generate-build-identity.mjs"
 
 [vars]
