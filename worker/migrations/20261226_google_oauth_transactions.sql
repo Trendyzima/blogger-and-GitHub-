@@ -1,5 +1,5 @@
 -- Web Google OAuth state is server-side, hashed, encrypted and single-use.
--- Rows expire after ten minutes; start and callback paths also prune expired rows.
+-- Rows expire after ten minutes; scheduled maintenance prunes expired rows and the callback consumes matching state exactly once.
 CREATE TABLE IF NOT EXISTS google_oauth_transactions (
  state_hash TEXT PRIMARY KEY,
  encrypted_code_verifier TEXT NOT NULL,
