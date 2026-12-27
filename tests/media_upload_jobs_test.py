@@ -270,7 +270,7 @@ class BloggerMediaUploadJobLedgerTests(unittest.TestCase):
         self.assertIn("SELECT provider_marker,media_kind,mime_type,filename,bytes,alt_text FROM media_upload_jobs LIMIT 0", workflow)
         schema_step = workflow.index("--file=worker/schema.sql")
         guard_step = workflow.index("--file=worker/migrations/20261209_blogger_media_upload_fingerprint_guard.sql")
-        deploy_step = workflow.index("npx wrangler deploy --secrets-file")
+        deploy_step = workflow.index('npx wrangler deploy --name "$PRODUCTION_WORKER_SERVICE" --secrets-file')
         self.assertLess(schema_step, guard_step)
         self.assertLess(guard_step, deploy_step)
 
