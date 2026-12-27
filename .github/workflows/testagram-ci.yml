@@ -173,7 +173,7 @@ jobs:
           npx wrangler deploy --dry-run --config wrangler.blueski.toml --outdir /tmp/blueski-worker-dry-run
       - name: Check bounded public-feed benchmark syntax
         run: node --check tool/benchmark_public_feed.mjs
-      - name: Test nine-core production ownership plus supporting Data Centre contract
+      - name: Test ten-repository production ownership plus supporting Data Centre role
         run: node --experimental-strip-types tool/test_repository_fusion.mjs
       - name: Test ten-node fusion mesh and event safety
         run: node --test tool/test_repository_fusion_mesh.mjs
