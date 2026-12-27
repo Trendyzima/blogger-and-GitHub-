@@ -1769,7 +1769,10 @@ export async function consumeFederationDeliveryQueueBatch(
 ) {
   const accepted = messages.filter(message => {
     const body = message.body as { kind?: unknown; version?: unknown } | null;
-    return !!body && body.kind === "federation.delivery.wake" && body.version === 1;
+    if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+    const keys = Object.keys(body);
+    return keys.length === 2 && keys.includes("kind") && keys.includes("version") &&
+      body.kind === "federation.delivery.wake" && body.version === 1;
   });
   for (const message of messages) if (!accepted.includes(message)) message.ack();
   if (!accepted.length) return { accepted: 0, acknowledgedInvalid: messages.length, retried: 0 };
