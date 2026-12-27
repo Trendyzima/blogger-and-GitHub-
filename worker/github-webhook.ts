@@ -208,10 +208,19 @@ export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEn
    /database is locked|busy/.test(message) ? "database_busy" :
    /too many sql variables/.test(message) ? "sql_variable_limit" :
    /constraint/.test(message) ? "constraint_violation" : "persistence_error";
+  const errorName = error instanceof Error ? error.name : "unknown";
+  const errorMessage = error instanceof Error ? error.message.slice(0,240).replace(/[\\r\\n\\t]/g," ") : "non_error_throwable";
   console.error("GitHub webhook persistence failed", JSON.stringify({
-   errorName: error instanceof Error ? error.name : "unknown",
+   errorName,
    diagnosticCode,
+   errorMessage,
   }));
-  return json({error:"Webhook persistence unavailable",code:diagnosticCode},503);
+  // The preview-only controlled test receives a bounded diagnostic to pinpoint
+  // D1/Worker binding failures. Production responses never expose internals.
+  return json({
+   error:"Webhook persistence unavailable",
+   code:diagnosticCode,
+   ...(env.GITHUB_WEBHOOK_CONTROLLED_TEST === "true" ? { diagnostic: { errorName, errorMessage } } : {}),
+  },503);
  }
 }
