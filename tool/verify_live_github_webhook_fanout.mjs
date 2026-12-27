@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 
 const eventId = process.env.EVENT_ID;
 const deliveryId = process.env.DELIVERY_ID;
+const payloadSha256 = process.env.PAYLOAD_SHA256;
 assert.match(eventId || "", /^[0-9a-f-]{36}$/i, "EVENT_ID must be a UUID");
 
 const nodes = [
@@ -58,6 +59,8 @@ assert.equal(event.event_id, eventId);
 assert.equal(event.event_type, "webhook.received");
 assert.equal(event.producer, "actions-rank");
 assert.match(event.source_commit, /^[a-f0-9]{40}$/);
+assert.match(payloadSha256 || "", /^[a-f0-9]{64}$/);
+assert.equal(event.payload_ref, "blueski:webhook:" + deliveryId + ":push:" + payloadSha256, "ledger event must bind the exact signed request digest");
 const expectedDigest = await sha256Hex(canonical(event));
 
 const deadline = Date.now() + 22 * 60 * 1000;
