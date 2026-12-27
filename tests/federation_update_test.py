@@ -9,6 +9,7 @@ class FederationUpdateInteropTests(unittest.TestCase):
     def setUpClass(cls):
         cls.runtime = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
         cls.ui = (ROOT / "src" / "federation.tsx").read_text(encoding="utf-8")
+        cls.media_policy = (ROOT / "worker" / "federated-media-ingestion.ts").read_text(encoding="utf-8")
         cls.protocol = cls.runtime
 
     def test_webfinger_profile_queries_join_optional_branding_table(self):
@@ -37,12 +38,18 @@ class FederationUpdateInteropTests(unittest.TestCase):
         self.assertIn("if (!isPublicAddressed(note))", self.runtime)
         self.assertIn("visibility='followers',content_html='',content_text='',attachments_json='[]'", self.runtime)
 
-    def test_remote_media_urls_reach_the_ui_for_safe_origin_previews(self):
-        self.assertIn('storage:"remote-reference",importRequired:true', self.runtime)
+    def test_remote_media_stays_on_origin_and_loads_only_after_member_consent(self):
+        self.assertIn("federatedMediaReference(item)", self.runtime)
         self.assertIn("applyVerifiedImportedMedia", self.runtime)
-        self.assertIn('storage:"blogger",importRequired:false,importStatus:"verified"', self.runtime)
+        self.assertIn('storage: "remote-reference" as const', self.media_policy)
+        self.assertIn('storagePolicy: "remote-origin" as const', self.media_policy)
+        self.assertIn("importRequired: false", self.media_policy)
+        self.assertIn("canImportOnRequest: true", self.media_policy)
+        self.assertIn('storage:"blogger",storagePolicy:"member-owned-copy",importRequired:false', self.runtime)
         self.assertIn('referrerPolicy="no-referrer"', self.ui)
         self.assertIn(r'attachment.type==="Document"&&/^image\//i.test(attachment.mediaType)', self.ui)
+        self.assertIn("loadedRemoteMedia[attachment.url]", self.ui)
+        self.assertIn("Load remote image", self.ui)
 
     def test_public_note_update_refreshes_content_and_attachments(self):
         self.assertIn("content_html=?,content_text=?,canonical_url=COALESCE(?,canonical_url),in_reply_to=COALESCE(?,in_reply_to),visibility='public',attachments_json=?,deleted=0", self.runtime)
