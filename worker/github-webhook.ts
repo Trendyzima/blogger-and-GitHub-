@@ -78,9 +78,16 @@ function repoName(payload: any): string | null {
  return typeof full === "string" && full.length <= 200 ? full : null;
 }
 
-function allowedInstallation(payload: any): boolean {
- const login = payload?.installation?.account?.login;
- return typeof login === "string" && login.toLowerCase() === "trendyzima";
+function allowedProjectAccount(payload: any): boolean {
+ // GitHub owner-level events do not all include an installation object.
+ // Validate the canonical owner identity from the event's documented envelope.
+ const candidates = [
+  payload?.installation?.account?.login,
+  payload?.organization?.login,
+  payload?.marketplace_purchase?.account?.login,
+  payload?.account?.login,
+ ];
+ return candidates.some(login => typeof login === "string" && login.toLowerCase() === "trendyzima");
 }
 
 export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEnv): Promise<Response> {
@@ -111,7 +118,7 @@ export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEn
  const repository = repoName(payload);
  if (repository) {
   if (!PROJECT_REPOSITORIES.has(repository)) return json({error:"Repository is outside the Blueski project allowlist"},403);
- } else if (!["installation","installation_repositories","marketplace_purchase","organization","team","team_add"].includes(eventName) || !allowedInstallation(payload)) {
+ } else if (!["installation","installation_repositories","marketplace_purchase","organization","team","team_add"].includes(eventName) || !allowedProjectAccount(payload)) {
   return json({error:"Repository identity is required"},400);
  }
 
