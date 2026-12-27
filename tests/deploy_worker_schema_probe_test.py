@@ -252,7 +252,13 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
 
     def test_worker_release_uses_the_current_ten_repository_api_contract_pin(self):
         worker_workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
-        self.assertIn("ref: 6a7c8624e4c7f7da3f24b29dfb2c915ab4fa7ddc", worker_workflow)
+        main_workflow = (ROOT / ".github" / "workflows" / "testagram-ci.yml").read_text(encoding="utf-8")
+        pin_pattern = r"repository: Trendyzima/testagram-api\s+ref: ([a-f0-9]{40})"
+        main_pin = re.search(pin_pattern, main_workflow)
+        worker_pin = re.search(pin_pattern, worker_workflow)
+        self.assertIsNotNone(main_pin, "Main CI must pin the central ten-repository API contract immutably")
+        self.assertIsNotNone(worker_pin, "Worker release must pin the central ten-repository API contract immutably")
+        self.assertEqual(worker_pin.group(1), main_pin.group(1), "Production Worker and Main CI must use the same API contract revision")
         self.assertNotIn("ref: 31e7ab5049fd4067aee2532a0243c65bfee8c5a5", worker_workflow)
 
 if __name__ == "__main__":

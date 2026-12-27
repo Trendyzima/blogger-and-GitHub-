@@ -46,3 +46,36 @@
 .federated-native-video-verify label{display:grid;gap:5px;min-width:0;font-size:.85rem}
 .federated-native-video-verify input{width:100%;min-width:0}
 @media(max-width:560px){.federated-native-video-verify{grid-template-columns:1fr}}
+
+
+.federation-instance-intro{max-width:760px;color:var(--muted,#68738a);line-height:1.6}
+.federation-instance-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:16px 0}
+.federation-instance-choice{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-height:92px;padding:13px 14px;border:1px solid var(--line,#dce2ec);border-radius:15px;background:var(--surface,#fff);color:inherit;text-align:left;cursor:pointer;transition:border-color .18s ease,transform .18s ease,box-shadow .18s ease}
+.federation-instance-choice:hover,.federation-instance-choice.selected{border-color:var(--accent,#6658e8);box-shadow:0 8px 24px rgba(35,42,70,.08);transform:translateY(-1px)}
+.federation-instance-choice b{font-size:.92rem;overflow-wrap:anywhere}
+.federation-instance-choice span,.federation-instance-choice small{font-size:.76rem;color:var(--muted,#68738a)}
+.federated-actor-profile{display:grid;gap:18px}
+.federated-actor-hero{display:grid;grid-template-columns:84px minmax(0,1fr) auto;gap:18px;align-items:center;padding:clamp(18px,3vw,30px);border:1px solid var(--line,#dce2ec);border-radius:22px;background:linear-gradient(135deg,var(--surface,#fff),var(--surface-soft,#f5f6fb))}
+.federated-actor-avatar{width:84px;height:84px;overflow:hidden;border-radius:50%;display:grid;place-items:center;background:var(--surface-soft,#edf0f7);font-size:2rem;font-weight:800}
+.federated-actor-avatar img{width:100%;height:100%;object-fit:cover}
+.federated-actor-identity h2{margin:4px 0;font-size:clamp(1.45rem,3vw,2.2rem)}
+.federated-actor-identity p{margin:6px 0;color:var(--muted,#68738a)}
+.federated-actor-identity small{display:block;overflow-wrap:anywhere;color:var(--muted,#68738a)}
+.federated-actor-identity a{color:var(--accent,#6658e8)}
+.federated-actor-tabs{display:flex;gap:8px;border-bottom:1px solid var(--line,#dce2ec);padding-bottom:10px}
+.federated-actor-tabs button{padding:9px 15px;border:0;border-radius:999px;background:transparent;color:inherit}
+.federated-actor-tabs button.active{background:var(--surface-soft,#edf0f7);font-weight:700}
+.federated-world-pulse{margin:24px 0 12px;padding:18px;border:1px solid var(--line,#dce2ec);border-radius:20px;background:var(--surface,#fff)}
+.federated-world-pulse>header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:14px}
+.federated-world-pulse>header h3{margin:4px 0;font-size:1.12rem}
+.federated-world-pulse>header p{margin:0;color:var(--muted,#68738a);font-size:.86rem}
+.federated-world-pulse>header>a{white-space:nowrap;color:var(--accent,#6658e8);font-weight:700;font-size:.86rem}
+.federated-world-pulse-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.federated-world-pulse-grid article{min-width:0;padding:13px;border:1px solid var(--line,#e4e8f0);border-radius:15px;background:var(--surface-soft,#fafbfe)}
+.federated-world-pulse-byline{display:flex;flex-direction:column;gap:3px}
+.federated-world-pulse-byline button{align-self:flex-start;border:0;background:none;padding:0;color:inherit;font-weight:750;text-align:left}
+.federated-world-pulse-byline small,.federated-world-pulse-grid article>div:last-child span{color:var(--muted,#68738a);font-size:.75rem}
+.federated-world-pulse-grid article p{margin:9px 0;line-height:1.45;font-size:.88rem;overflow-wrap:anywhere}
+.federated-world-pulse-grid article>div:last-child{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.federated-world-pulse-grid article>div:last-child a{font-size:.78rem;color:var(--accent,#6658e8);font-weight:700}
+@media(max-width:720px){.federated-actor-hero{grid-template-columns:64px minmax(0,1fr)}.federated-actor-avatar{width:64px;height:64px}.federated-actor-hero>.member-follow{grid-column:1/-1}.federated-world-pulse-grid{grid-template-columns:1fr}.federated-world-pulse>header{flex-direction:column}.federation-instance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -1,14 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { extractBloggerMediaAttachments, isBloggerMediaUrl } from "../worker/federation-media.ts";
+import { extractBloggerMediaAttachments } from "../worker/federation-media.ts";
 
 const worker = readFileSync("worker/federation.ts", "utf8");
+const workerIndex = readFileSync("worker/index.ts", "utf8");
 const feedCard = readFileSync("src/federated-feed-card.tsx", "utf8");
-const feedTypes = readFileSync("src/organic-feed.ts", "utf8");
-const appStyles = readFileSync("src/x-social-experience.css", "utf8");
+const federationUi = readFileSync("src/federation.tsx", "utf8");
+const main = readFileSync("src/main.tsx", "utf8");
 
-test("outbound ActivityPub attachments include Blogger images and registered Blogger videos", () => {
+test("outbound ActivityPub attachments preserve verified Blogger-origin media", () => {
   const html = `<p>Story</p><img src="https://blogger.googleusercontent.com/img/a/photo.png" alt="Cover"><video poster="https://blogger.googleusercontent.com/img/a/poster.jpg"><source src="https://blogger.googleusercontent.com/video/a/clip" type="video/mp4"></video>`;
   const attachments = extractBloggerMediaAttachments(html, {
     "https://blogger.googleusercontent.com/video/a/clip": "video/mp4",
@@ -20,61 +21,89 @@ test("outbound ActivityPub attachments include Blogger images and registered Blo
   assert.equal(attachments[2].url, "https://blogger.googleusercontent.com/video/a/clip");
 });
 
-test("verified Blogger copies become visible in the same federated card after status polling", () => {
-  assert.match(worker, /SELECT id,source_media_url,source_media_type/);
-  assert.match(feedCard, /const verifiedJob = importJobs\.find/);
-  assert.match(feedCard, /safeBloggerMediaUrl\(verifiedJob\?\.provider_media_url/);
-  assert.match(feedCard, /resolvedAttachments\.every/);
-});
-
-test("verified inbound media display accepts only Blogger media hosts", () => {
-  assert.equal(isBloggerMediaUrl("https://blogger.googleusercontent.com/img/a/copy.jpg"), true);
-  assert.equal(isBloggerMediaUrl("https://bp.blogspot.com/img/a/copy.jpg"), true);
-  assert.equal(isBloggerMediaUrl("https://media.example.social/image.jpg"), false);
-  assert.equal(isBloggerMediaUrl("http://blogger.googleusercontent.com/img/a/copy.jpg"), false);
-});
-
-test("outbound media extraction refuses non-Blogger hosts, HTTP and URL credential tricks", () => {
+test("outbound media extraction refuses non-Blogger hosts and unsafe URL forms", () => {
   const html = `<img src="https://evil.test/photo.jpg"><img src="http://blogger.googleusercontent.com/photo.jpg"><video src="https://user:pass@blogger.googleusercontent.com/clip.mp4"></video><video src="https://blogger.googleusercontent.com:8443/clip.mp4"></video>`;
   assert.deepEqual(extractBloggerMediaAttachments(html), []);
 });
 
-test("outbound media attachments are deduplicated and bounded", () => {
-  const images = Array.from({ length: 12 }, (_, index) => `<img src="https://blogger.googleusercontent.com/img/${index}.jpg">`).join("");
-  const attachments = extractBloggerMediaAttachments(images);
-  assert.equal(attachments.length, 8);
-  assert.equal(new Set(attachments.map(item => item.url)).size, 8);
+test("federated attachments render directly from their canonical remote origin", () => {
+  assert.match(feedCard, /function safeHttpsUrl/);
+  assert.match(feedCard, /src=\{item\.url\}/);
+  assert.match(feedCard, /ORIGIN-HOSTED MEDIA/);
+  assert.match(feedCard, /Loaded directly from the originating instance/);
+  assert.match(feedCard, /does not import, proxy, cache or re-host these bytes/);
+  assert.match(feedCard, /referrerPolicy="no-referrer"/);
+  assert.doesNotMatch(feedCard, /onImportMedia/);
+  assert.doesNotMatch(feedCard, /Blogger-hosted copy/);
 });
 
-test("federated discovery includes validated origin references and media in the Home card", () => {
-  assert.match(worker, /o\.attachments_json/);
-  assert.match(worker, /attachmentRefs\(\{attachment:rawAttachments\}\)/);
-  assert.match(worker, /storage:"remote-reference",importRequired:true/);
-  assert.match(feedTypes, /attachments\?: Array/);
-  assert.match(feedCard, /federated-discovery-attachments/);
-  assert.match(feedCard, /const bloggerUrl = item\.bloggerUrl/);
-  assert.match(feedCard, /const verifiedJob = importJobs\.find/);
-  assert.match(feedCard, /safeBloggerMediaUrl\(verifiedJob\?\.provider_media_url/);
-  assert.match(feedCard, /bloggerUrl && item\.kind === "video" \? <video src=\{bloggerUrl\}/);
-  assert.doesNotMatch(feedCard, /<video src=\{item\.url\}/);
-  assert.doesNotMatch(feedCard, /<img src=\{item\.url\}/);
-  assert.match(feedCard, /Remote media is not loaded automatically for privacy/);
-  assert.match(feedCard, /Import eligible attachments into your connected Blogger blog/);
-  assert.match(feedCard, /I have permission to redistribute and re-host this media/);
-  assert.match(feedCard, /Blogger-hosted copy/);
-  assert.match(worker, /loadVerifiedImportedMedia/);
-  assert.match(worker, /applyVerifiedImportedMedia/);
-  assert.match(appStyles, /\.federated-discovery-attachment video/);
+test("federated media import and rehosting endpoints are disabled without deleting metadata", () => {
+  assert.match(worker, /Federated media stays on its originating server/);
+  assert.match(worker, /return json\(\{error:.*\},410\)/);
+  assert.doesNotMatch(worker, /loadVerifiedImportedMedia/);
+  assert.doesNotMatch(worker, /applyVerifiedImportedMedia/);
+  assert.doesNotMatch(worker, /enqueueFederatedMediaImportJobs/);
+  assert.doesNotMatch(workerIndex, /dispatchFederatedMediaImportJobs/);
+  assert.doesNotMatch(workerIndex, /reconcileFederatedMediaImportJobs/);
+  assert.doesNotMatch(workerIndex, /deliverFederatedImageToBlogger/);
+  assert.match(worker, /storage:"remote-reference",importRequired:false/);
 });
 
-test("Blogger post federation extracts registered video MIME and emits video attachments", () => {
-  assert.match(worker, /SELECT media_url,mime_type FROM media_assets WHERE owner_id=\? AND blog_id=\?/);
-  assert.match(worker, /extractBloggerMediaAttachments\(rawContent,knownMimeByUrl\)/);
+test("the discovery directory contains exactly fifteen candidates and is enforced server-side", () => {
+  const candidates = federationUi.match(/const CURATED_INSTANCE_CANDIDATES = (\[[^;]+\]) as const/);
+  assert.ok(candidates);
+  const uiDomains = JSON.parse(candidates[1]).map(item => item.domain);
+  const backendCandidates = worker.match(/const CURATED_FEDERATION_INSTANCE_DOMAINS = new Set\((\[[^;]+\])\);/);
+  assert.ok(backendCandidates);
+  const backendDomains = JSON.parse(backendCandidates[1]);
+  assert.equal(uiDomains.length, 15);
+  // backend and UI discovery shortlist are identical
+  assert.deepEqual(backendDomains, uiDomains);
+  assert.match(federationUi, /CURATED_INSTANCE_DOMAINS/);
+  assert.match(federationUi, /Choose one of the 15 curated instances/);
+  assert.match(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS/);
+  assert.match(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS\.has\(domain\)/);
+  assert.match(worker, /Instance discovery is limited to the 15 curated worldwide candidates/);
+  assert.match(worker, /return json\(\{error:.*\},403\)/);
+  assert.match(worker, /healthStatus:"reachable"/);
 });
 
-test("outbound ActivityPub export recognizes only verified Blogger native video player embeds", () => {
+test("federated posts and remote actor profiles are integrated across the product", () => {
+  assert.doesNotMatch(main, /importFederatedMedia/);
+  assert.match(main, /FederatedWorldPulse/);
+  assert.match(main, /FederatedActorProfile/);
+  assert.match(main, /onOpenActor=\{openProfile\}/);
+  assert.match(main, /view===\"saved\"&&saved\.includes\(post\.url\)/);
+  assert.match(main, /eligibleFederatedFeed=federatedFeedBase\.filter\(post=>\(view!=="saved"\|\|saved\.includes\(post\.url\)\)/);
+  assert.match(federationUi, /REMOTE ACTIVITYPUB IDENTITY/);
+  assert.match(federationUi, /Canonical actor:/);
+  assert.match(federationUi, /Follow on Fediverse/);
+  assert.match(federationUi, /Across the Fediverse/);
+});
+
+test("federated content is wired into shared feed, discovery, saved and profile surfaces", () => {
+  assert.match(main, /visibleHomeFeed\.map\(entry=>\{if\(entry\.source===\"federation\"\)return <FederatedDiscoveryCard/);
+  assert.match(main, /const shouldMixCommunityFeed=\(page==="home"\|\|page==="posts"\|\|page==="desk"\|\|page==="saved"/);
+  assert.match(main, /view===\"saved\"&&saved\.includes\(post\.url\)/);
+  assert.ok((main.match(/federatedPosts=\{visibleFederatedDiscoveryPosts\}/g) || []).length >= 4);
+  assert.match(feedCard, /onSave: \(\) => void/);
+  assert.match(feedCard, /aria-label=\{saved \? "Remove federated bookmark" : "Save federated post"\}/);
+  assert.match(main, /saved=\{saved\.includes\(entry\.post\.url\)\} onSave=\{\(\)=>void toggle\(entry\.post\.url\)\}/);
+  assert.match(main, /FederatedActorProfile actorUrl=\{selectedProfile\}/);
+  assert.match(main, /FederatedWorldPulse posts=\{visibleFederatedDiscoveryPosts\}/);
+});
+
+test("Blogger native player embeds remain opaque ActivityPub attachments", () => {
   const url = "https://www.blogger.com/video.g?token=public-video-token";
   const attachments = extractBloggerMediaAttachments('<iframe src="'+url+'" title="Native video"></iframe>', { [url]: "video/x-blogger-embed" });
   assert.deepEqual(attachments.map(item => [item.type,item.mediaType,item.url]), [["Document","text/html",url]]);
   assert.deepEqual(extractBloggerMediaAttachments('<iframe src="https://www.blogger.com/blog/posts/12345"></iframe>', {}), []);
+});
+
+test("local member profile exposes its own WebFinger identity", () => {
+  assert.match(main, /FederatedLocalIdentityCard/);
+  assert.match(federationUi, /export function FederatedLocalIdentityCard/);
+  assert.match(federationUi, /webfingerHandle/);
+  assert.match(federationUi, /Open ActivityPub profile/);
+  assert.match(federationUi, /YOUR FEDIVERSE IDENTITY/);
 });

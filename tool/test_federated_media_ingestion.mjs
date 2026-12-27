@@ -1,117 +1,19 @@
 import assert from "node:assert/strict";
-import {
-  BLOGGER_MAIL2BLOGGER_MAX_BYTES,
-  fetchBloggerImportImage,
-  federatedMediaFingerprint,
-  findMatchingFederatedAttachment,
-  normalizeFederatedAttachment,
-  planFederatedMediaImport
-} from "../worker/federated-media-ingestion.ts";
+import { readFileSync } from "node:fs";
 
-const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+const runtime = readFileSync("worker/federation.ts", "utf8");
+const worker = readFileSync("worker/index.ts", "utf8");
+const legacyImporter = readFileSync("worker/federated-media-ingestion.ts", "utf8");
 
-const image = normalizeFederatedAttachment({
-  type: "Image",
-  mediaType: "image/jpeg",
-  url: "https://media.example.social/files/original/abc.jpg",
-  name: "original photograph"
-});
-assert.equal(image.mediaType, "image/jpeg");
-assert.equal(image.name, "original photograph");
+assert.match(runtime, /Federated media stays on its originating server/);
+assert.match(runtime, /return json\(\{error:.*\},410\)/);
+assert.doesNotMatch(runtime, /enqueueFederatedMediaImportJobs/);
+assert.doesNotMatch(runtime, /loadVerifiedImportedMedia/);
+assert.doesNotMatch(worker, /dispatchFederatedMediaImportJobs/);
+assert.doesNotMatch(worker, /reconcileFederatedMediaImportJobs/);
+assert.doesNotMatch(worker, /deliverFederatedImageToBlogger/);
+assert.match(legacyImporter, /export async function fetchBloggerImportImage/);
+assert.match(runtime, /storage:"remote-reference",importRequired:false/);
+assert.match(runtime, /CURATED_FEDERATION_INSTANCE_DOMAINS/);
 
-const linkedImage = normalizeFederatedAttachment({
-  type: "Document",
-  mediaType: "image/png",
-  url: [{ type: "Link", href: "https://media.example.social/files/linked.png" }]
-});
-
-assert.equal(linkedImage.url, "https://media.example.social/files/linked.png");
-assert.equal(findMatchingFederatedAttachment([
-  { type: "Document", mediaType: "image/png", url: [{ type: "Link", href: "https://media.example.social/files/linked.png" }] }
-], linkedImage.url, "image/png") !== null, true);
-assert.equal(findMatchingFederatedAttachment([
-  { type: "Image", mediaType: "image/jpeg", url: "https://media.example.social/files/other.jpg" }
-], linkedImage.url, "image/png"), null);
-
-assert.throws(() => normalizeFederatedAttachment({
-  type: "Video", mediaType: "image/jpeg",
-  url: "https://media.example.social/files/wrong-type.jpg"
-}), /does not match/);
-
-for (const url of [
-  "http://media.example.social/image.jpg",
-  "https://user:pass@media.example.social/image.jpg",
-  "https://localhost/image.jpg",
-  "https://127.0.0.1/image.jpg",
-  "https://media.example.social:8443/image.jpg"
-]) {
-  assert.throws(() => normalizeFederatedAttachment({
-    type: "Image", mediaType: "image/jpeg", url
-  }));
-}
-
-assert.equal(normalizeFederatedAttachment({
-  type: "Image", mediaType: "image/jpeg", url: "https://media.example.social/image.jpg#fragment"
-}).url.includes("#"), false);
-
-const publicPlan = planFederatedMediaImport(image, {
-  visibility: "public", rightsConfirmed: true
-});
-assert.equal(publicPlan.destination, "blogger_mail2blogger");
-assert.equal(publicPlan.status, "ready_for_blogger_upload");
-
-for (const context of [
-  { visibility: "followers", rightsConfirmed: true },
-  { visibility: "private", rightsConfirmed: true },
-  { visibility: "public", rightsConfirmed: false },
-  { visibility: "public", rightsConfirmed: true, deleted: true },
-  { visibility: "public", rightsConfirmed: true, blocked: true },
-  { visibility: "public", rightsConfirmed: true, moderated: true }
-]) {
-  assert.equal(planFederatedMediaImport(image, context).status, "blocked");
-}
-
-const video = normalizeFederatedAttachment({
-  type: "Video", mediaType: "video/mp4",
-  url: "https://media.example.social/video/clip.mp4"
-});
-assert.equal(planFederatedMediaImport(video, {
-  visibility: "public", rightsConfirmed: true
-}).status, "awaiting_native_editor");
-
-const audio = normalizeFederatedAttachment({
-  type: "Audio", mediaType: "audio/mpeg",
-  url: "https://media.example.social/audio/clip.mp3"
-});
-assert.equal(planFederatedMediaImport(audio, {
-  visibility: "public", rightsConfirmed: true
-}).status, "awaiting_external_host");
-
-let redirectPolicy = "";
-const downloaded = await fetchBloggerImportImage(image, async (_url, init) => {
-  redirectPolicy = String(init?.redirect || "");
-  return new Response(jpeg, {
-    status: 200,
-    headers: { "content-type": "image/jpeg", "content-length": String(jpeg.length) }
-  });
-});
-assert.equal(redirectPolicy, "manual");
-assert.deepEqual([...downloaded], [...jpeg]);
-
-await assert.rejects(() => fetchBloggerImportImage(image, async () =>
-  new Response(jpeg, { status: 200, headers: { "content-type": "image/png" } })
-), /Content-Type/);
-
-await assert.rejects(() => fetchBloggerImportImage(image, async () =>
-  new Response(new Uint8Array(BLOGGER_MAIL2BLOGGER_MAX_BYTES + 1), {
-    status: 200, headers: { "content-type": "image/jpeg" }
-  })
-), /upload limit/);
-
-const firstFingerprint = await federatedMediaFingerprint("member-a", "https://social.example/objects/1", image);
-const sameFingerprint = await federatedMediaFingerprint("member-a", "https://social.example/objects/1", image);
-const otherOwnerFingerprint = await federatedMediaFingerprint("member-b", "https://social.example/objects/1", image);
-assert.equal(firstFingerprint, sameFingerprint);
-assert.notEqual(firstFingerprint, otherOwnerFingerprint);
-
-console.log("Fediverse media ingestion primitives: all checks passed");
+console.log("Federated media rehosting is disabled; legacy importer is inert and no longer wired into the Worker.");

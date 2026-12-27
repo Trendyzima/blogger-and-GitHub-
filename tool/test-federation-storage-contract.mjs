@@ -25,8 +25,8 @@ assert.match(worker, /Blogger API v3 does not document a supported binary media-
 assert.doesNotMatch(wrangler, /r2_buckets|bucket_name\s*=|MEDIA_BUCKET/i, 'production Worker must not bind a Cloudflare R2 media bucket');
 assert.match(federation, /INSERT OR IGNORE INTO federation_objects\(object_id,actor_url,attributed_to,content_html,content_text,canonical_url,published_at,in_reply_to,visibility,attachments_json\)/, 'inbound ActivityPub Create Notes must be persisted for feed injection');
 assert.match(federation, /FROM federation_objects o JOIN federation_remote_actors a[\s\S]*?JOIN federation_follows f ON f\.remote_actor_url=o\.actor_url/, 'following timeline must read imported remote objects from D1');
-assert.match(federation, /storage:"remote-reference",importRequired:true/, 'remote attachments must retain origin and import-required provenance');
-assert.match(settings, /REMOTE MEDIA · Origin-hosted preview · Not yet imported into Blogger/, 'UI must distinguish remote previews from Blogger-imported media');
+assert.match(federation, /storage:"remote-reference",importRequired:false/, 'remote attachments must retain origin and import-required provenance');
+assert.match(settings, /ORIGIN-HOSTED MEDIA|Loaded directly from the originating instance/, "UI must identify remote media as origin-hosted");
 assert.match(settings, /Cloudflare R2 and D1 are not media-binary destinations/, 'UI must clearly state the Blogger-only binary policy');
 assert.match(mediaDocs, /Cloudflare Cache API storage and R2 are not part of this flow/i, 'media architecture documentation must prohibit edge storage');
 assert.match(scalingDocs, /Registered Blogger images \| `no-store`/i, 'cache policy must exclude registered media binaries');

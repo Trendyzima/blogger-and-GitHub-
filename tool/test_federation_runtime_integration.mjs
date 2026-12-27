@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { webcrypto } from "node:crypto";
-import { handleFederationRequest, dispatchFederationJobs, publishLocalReply, deleteLocalReply } from "../worker/federation.ts";
+import { handleFederationRequest, dispatchFederationJobs, consumeFederationDeliveryQueueBatch, publishLocalReply, deleteLocalReply } from "../worker/federation.ts";
 import { signHttpRequest, signHttpMessageRequest, verifyHttpSignature } from "@testagram/federation";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
@@ -92,7 +92,17 @@ async function main() {
   const remoteKeyId = remoteActorUrl + "#main-key";
   const localKeys = await generateKeys();
   const remoteKeys = await generateKeys();
-  const env = { DB, FEDERATION_ORIGIN: apiOrigin, APP_ORIGIN: "https://blueski.top", PUBLIC_HANDLE_ORIGIN: publicOrigin };
+  const queueWakeMessages = [];
+  let queueUnavailable = false;
+  const env = {
+    DB, FEDERATION_ORIGIN: apiOrigin, APP_ORIGIN: "https://blueski.top", PUBLIC_HANDLE_ORIGIN: publicOrigin,
+    FEDERATION_DELIVERY_QUEUE: {
+      send: async message => {
+        if (queueUnavailable) throw new Error("queue unavailable");
+        queueWakeMessages.push(message);
+      }
+    }
+  };
   let currentUserId = localUserId;
   const services = {
     current: async () => ({ id: currentUserId }),
@@ -276,6 +286,9 @@ async function main() {
       .bind(localUserId, remoteActorUrl).first();
     assert.equal(inboundFollowRow.status, "accepted");
     assert.equal(inboundFollowRow.inbox_url, remoteInboxUrl);
+    assert.equal(queueWakeMessages.length, 1, "a newly committed D1 delivery must emit one queue wake hint");
+    assert.deepEqual(queueWakeMessages[0], { kind: "federation.delivery.wake", version: 1 },
+      "queue messages must contain only a versioned wake hint, never activity or recipient data");
 
     const duplicate = await handleFederationRequest(
       await signedInboundActivity(localInboxUrl, inboundFollow, remoteKeyId, remoteKeys.privateKeyPem),
@@ -285,6 +298,7 @@ async function main() {
     assert.equal((await json(duplicate, "duplicate Follow")).duplicate, true);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs").first().total, 1,
       "duplicate inbound Follow must not enqueue another Accept");
+    assert.equal(queueWakeMessages.length, 1, "duplicate activity delivery must not emit a second queue wake");
 
     // Force the legacy POST attempt to fail so the Worker must retry with RFC 9421.
     deliveryStatuses.push(401, 202);
@@ -296,10 +310,13 @@ async function main() {
     assert.equal(deliveries.filter(activity => activity.type === "Accept").length, 1);
 
     // Outbound Follow -> retry after a remote 503 -> successful retry -> inbound signed Accept.
+    queueUnavailable = true;
     const outboundFollowResponse = await handleFederationRequest(new Request(apiOrigin + "/api/federation/follow", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ actorUrl: "alice@remote.social" })
     }), env, services);
+    queueUnavailable = false;
     assert.equal(outboundFollowResponse.status, 202);
+    assert.equal(queueWakeMessages.length, 1, "a queue outage must not lose the D1 outbox row or fail local follow");
     const outboundFollowRow = DB.prepare("SELECT status,follow_activity_json,inbox_url FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound'")
       .bind(localUserId, remoteActorUrl).first();
     assert.equal(outboundFollowRow.status, "pending");
@@ -796,6 +813,43 @@ async function main() {
     assert.ok(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total >= 7);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 11);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 3);
+
+    // Queue consumers acknowledge only the versioned wake envelope. The
+    // ActivityPub payload and recipient remain in the authoritative D1 outbox.
+    const queueConsumerEvents = [];
+    const validWake = {
+      body: { kind: "federation.delivery.wake", version: 1 },
+      ack: () => queueConsumerEvents.push("valid:ack"),
+      retry: options => queueConsumerEvents.push("valid:retry:" + options.delaySeconds)
+    };
+    const invalidWake = {
+      body: { kind: "federation.delivery.wake", version: 99 },
+      ack: () => queueConsumerEvents.push("invalid-version:ack"),
+      retry: options => queueConsumerEvents.push("invalid-version:retry:" + options.delaySeconds)
+    };
+    const extraFieldWake = {
+      body: { kind: "federation.delivery.wake", version: 1, payload: "must-not-be-processed" },
+      ack: () => queueConsumerEvents.push("extra-field:ack"),
+      retry: options => queueConsumerEvents.push("extra-field:retry:" + options.delaySeconds)
+    };
+    const queueBatchResult = await consumeFederationDeliveryQueueBatch(
+      env, [validWake, invalidWake, extraFieldWake], async () => localKeys.privateKeyPem
+    );
+    assert.deepEqual(queueConsumerEvents, ["invalid-version:ack", "extra-field:ack", "valid:ack"]);
+    assert.deepEqual(queueBatchResult, { accepted: 1, acknowledgedInvalid: 2, retried: 0 });
+
+    const retryEvents = [];
+    const brokenQueueMessage = {
+      body: { kind: "federation.delivery.wake", version: 1 },
+      ack: () => retryEvents.push("ack"),
+      retry: options => retryEvents.push("retry:" + options.delaySeconds)
+    };
+    const brokenD1Env = { ...env, DB: { prepare() { throw new Error("D1 unavailable"); } } };
+    const retryResult = await consumeFederationDeliveryQueueBatch(
+      brokenD1Env, [brokenQueueMessage], async () => localKeys.privateKeyPem
+    );
+    assert.deepEqual(retryEvents, ["retry:30"], "D1 outage must retry the queue wake rather than acknowledge it");
+    assert.deepEqual(retryResult, { accepted: 1, acknowledgedInvalid: 0, retried: 1 });
 
     process.stdout.write("PASS local ActivityPub lifecycle: signed inbound Follow/Create/Update/Delete/Like/Announce/Undo, duplicate suppression, blocked actor suppression, sanitized public content, followers-only visibility downgrade, signed Accept, outbound Follow retry, native post Create/stable-ID Update, Like/Announce/Undo delivery, local reply Create/Delete, remote Undo and local unfollow delivery, and Ed25519 inbox verification.\n");
     process.stdout.write("PASS SQLite D1 adapter, WebFinger host binding, NodeInfo 2.0, ActivityPub negotiation and inbox security.\n");

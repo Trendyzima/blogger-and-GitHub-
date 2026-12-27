@@ -117,3 +117,12 @@ A release must demonstrate:
 5. The daily retention sweep deletes only old terminal metadata and preserves verified assets.
 6. GitHub push automation runs with read-only permissions and no application data in its event envelope.
 7. Live traffic remains on Main/Cloudflare; GitHub Actions is never a dependency for serving a user request.
+
+
+## 9. Federation provider-independence target (new decision)
+
+For the Blueski Fediverse, Cloudflare is a supporting edge provider, not the target federation runtime or durable state authority. The federation core owns ActivityPub semantics, identity/authorization, durable outbox behavior, idempotency, retry policy and remote delivery. GitHub owns repository webhooks, cross-repository CI, contract checks and batched operational automation. Blueski internal webhooks use the signed, metadata-only versioned contract in the federation repository; they are not GitHub Actions runs and do not replace standard ActivityPub requests to remote instances.
+
+**Current deployment is not yet at this target:** Main still runs on Cloudflare Workers and stores platform/federation metadata and delivery jobs in Cloudflare D1. D1 and the Worker are transitional hosting adapters until an independent origin and durable storage provider are selected, provisioned and verified. The existing temporary video-ingestion VPS is not an approved replacement origin or general-purpose backend. GitHub Actions is not an always-on server and must not be put on the live inbox/delivery path.
+
+Target Cloudflare use is optional DNS, WAF/admission protection, short-lived public metadata cache and optional wake-up acceleration. Queue/cache/rate-limit exhaustion must not lose events or prevent the independent origin from processing the durable outbox. No per-member action may trigger a GitHub workflow. Production certification requires a direct-origin test with Cloudflare Worker proxy/cache/queue features disabled.

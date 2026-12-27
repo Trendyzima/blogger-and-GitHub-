@@ -12,6 +12,7 @@ const retentionMigration = readFileSync(new URL("../worker/migrations/20261226_b
 const deployWorkflow = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const cloudflareSetup = readFileSync(new URL("../CLOUDFLARE_SETUP.md", import.meta.url), "utf8");
+const federationRuntime = readFileSync(new URL("../docs/fediverse-hybrid-runtime.md", import.meta.url), "utf8");
 const stagingConfig = readFileSync(new URL("../wrangler.blueski.toml", import.meta.url), "utf8");
 
 test("daily retention sweep runs at midnight UTC", () => {
@@ -77,6 +78,15 @@ test("public media binaries stay in member-owned Blogger and production adds no 
   assert.ok(resourceBudget.includes("at most 60 due deliveries per run"));
   assert.ok(worker.includes("binaryUploaded:false"));
   assert.ok(worker.includes("awaiting_blogger_editor_upload"));
+});
+
+test("Fediverse core is provider-neutral and Cloudflare services remain optional support", () => {
+  assert.ok(federationRuntime.includes("Cloudflare is supporting, not the federation core"));
+  assert.ok(federationRuntime.includes("The current Main production deployment still executes on Cloudflare Workers"));
+  assert.ok(federationRuntime.includes("The target is not achieved until the federation API is moved to an independently hosted origin"));
+  assert.ok(federationRuntime.includes("Do not use GitHub Actions as the replacement live server"));
+  assert.ok(federationRuntime.includes("Queue outage or quota exhaustion falls back to the durable core outbox"));
+  assert.doesNotMatch(wrangler, /^\[\[queues\.(?:producers|consumers)\]\]/m);
 });
 
 test("metadata retention is bounded without deleting verified Blogger assets", () => {

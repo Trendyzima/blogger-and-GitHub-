@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: 6a7c8624e4c7f7da3f24b29dfb2c915ab4fa7ddc
+          ref: 68c99291487ebcf2d54faa0c158c292f3ad43fec
           path: api-contracts
           persist-credentials: false
       - name: Checkout pinned federation protocol tests
@@ -36,14 +36,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f
+          ref: d7c25fa2f197d0ea3e870e53d9c63311b42e1ddc
           path: actions-rank-contract
           persist-credentials: false
       - name: Checkout pinned Blogger media delivery compatibility tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/cdn-
-          ref: 686fb68b2c98c7a8b0543f14b39d8d5a16465183
+          ref: 6c5ff3624db07385f1f5b04c8918f1c997f66a1e
           path: cdn-compat
           persist-credentials: false
       - name: Checkout pinned Flutter client contract tests

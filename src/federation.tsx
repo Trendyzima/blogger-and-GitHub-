@@ -1,9 +1,20 @@
 import React from "react";
+import type { FederatedDiscoveryPost } from "./organic-feed";
 import "./federation.css";
 
 const API_BASE = import.meta.env.VITE_FLIXNET_API_URL || "";
+function safeFederationHttpsUrl(value:string):string {
+ try {
+  const url=new URL(value),host=url.hostname.toLowerCase();
+  const privateHost=host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host)||host.startsWith("[");
+  return url.protocol==="https:"&&!url.username&&!url.password&&(!url.port||url.port==="443")&&!privateHost?url.href:"";
+ } catch { return ""; }
+}
+
+const CURATED_INSTANCE_CANDIDATES = [{"domain":"mastodon.social","region":"Global","software":"Mastodon"},{"domain":"pixelfed.social","region":"Global","software":"Pixelfed"},{"domain":"pixelfed.tokyo","region":"East Asia","software":"Pixelfed"},{"domain":"lemmy.world","region":"Global","software":"Lemmy"},{"domain":"infosec.exchange","region":"North America","software":"Mastodon"},{"domain":"mstdn.jp","region":"East Asia","software":"Mastodon"},{"domain":"mstdn.social","region":"Global","software":"Mastodon"},{"domain":"mas.to","region":"Europe","software":"Mastodon"},{"domain":"hachyderm.io","region":"North America","software":"Mastodon"},{"domain":"misskey.io","region":"East Asia","software":"Misskey"},{"domain":"fosstodon.org","region":"North America","software":"Mastodon"},{"domain":"misskey.design","region":"East Asia","software":"Misskey"},{"domain":"social.vivaldi.net","region":"Europe","software":"Mastodon"},{"domain":"fedibird.com","region":"Japan","software":"Fedibird"},{"domain":"wirtube.de","region":"Europe","software":"PeerTube"}] as const;
+const CURATED_INSTANCE_DOMAINS = new Set<string>(CURATED_INSTANCE_CANDIDATES.map(item=>item.domain));
 type FederationSettings = { enabled:boolean; acceptFollowRequests:boolean; actorUrl:string|null; webfingerHandle:string|null; mediaStorage:string; metadataStorage:string };
-type DiscoveredInstance = {domain:string;url:string;software:string|null;version:string|null;title:string;description:string;users:number|null;activeMonth:number|null;statuses:number|null;languages:string[];peers:string[];discoveredAt:string};
+type DiscoveredInstance = {domain:string;url:string;software:string|null;version:string|null;title:string;description:string;users:number|null;activeMonth:number|null;statuses:number|null;languages:string[];peers:string[];discoveredAt:string;healthStatus?:string};
 type FollowRequest = { remote_actor_url:string; display_name:string; preferred_username:string; domain:string; avatar_url:string|null; created_at:string };
 type PublishedPost = { post_key:string; object_id:string; canonical_url:string; published_at:string };
 type RemotePost = { object_id:string; actor_url:string; content_text:string; canonical_url:string|null; published_at:string; in_reply_to:string|null; likes:number; liked?:number; boosted?:number; kind?:string; boosted_by?:string; boost_activity_id?:string; boosted_at?:string; display_name:string; preferred_username:string; domain:string; attachments:Array<{type:string;mediaType:string;name:string;url:string;storage:string;importRequired:boolean}> };
@@ -85,8 +96,8 @@ export function FederationPanel({signedIn,onOpenPostByKey,focusObjectId}:{signed
   }catch(e){setError(e instanceof Error?e.message:"Could not rotate the ActivityPub signing key")}
   finally{setBusy(false)}
  }
- async function discoverInstance(){
-  const domain=instanceDomain.trim();if(!domain)return;setDiscovering(true);setError("");setMessage("");setDiscoveredInstance(null);
+ async function discoverInstance(selectedDomain=instanceDomain){
+  const domain=selectedDomain.trim().toLowerCase();if(!CURATED_INSTANCE_DOMAINS.has(domain)){setError("Choose one of the 15 curated instances.");return;}setInstanceDomain(domain);setDiscovering(true);setError("");setMessage("");setDiscoveredInstance(null);
   try{const result=await api<{instance:DiscoveredInstance}>("/api/federation/instances?domain="+encodeURIComponent(domain));setDiscoveredInstance(result.instance);setMessage("Instance discovered. You can now follow people by their @name@"+result.instance.domain+" handle.");}
   catch(e){setError(e instanceof Error?e.message:"Could not discover that instance")}
   finally{setDiscovering(false)}
@@ -125,10 +136,10 @@ export function FederationPanel({signedIn,onOpenPostByKey,focusObjectId}:{signed
    <label className="federation-toggle"><input type="checkbox" checked={settings.acceptFollowRequests} disabled={busy||!settings.enabled} onChange={e=>void save({acceptFollowRequests:e.target.checked})}/><span><b>Automatically accept follow requests</b><small>Turn this off to review incoming remote follow requests individually.</small></span></label>
    {settings.actorUrl&&<div className="federation-actor"><small>Your stable ActivityPub identity</small><code>{settings.actorUrl}</code><button type="button" onClick={()=>{void navigator.clipboard?.writeText(settings.actorUrl||"").then(()=>setMessage("Actor URL copied."))}}>Copy actor URL</button><small>Stable actor identifier. {settings.webfingerHandle ? "Share your WebFinger handle as @" + settings.webfingerHandle + "." : "Your WebFinger handle will appear after the federation Worker update is deployed."}</small></div>}
    {settings.enabled&&<div className="federation-key-rotation"><div><b>Signing key security</b><small>Rotate after a suspected key exposure. Your actor URL and follower relationships remain unchanged; remote servers receive an Update and can verify the previous key during a 30-day overlap.</small></div><button type="button" disabled={busy} onClick={()=>void rotateSigningKey()}>Rotate signing key</button></div>}
-   <div className="federation-storage" data-testid="federation-media-policy"><div className="federation-storage-title"><span>MEDIA STORAGE POLICY</span><b>One canonical media home</b></div><div className="federation-storage-grid"><div><small>MEDIA FILES</small><b> Blogger-hosted</b><span>Images and videos authored on Testagram must resolve to Blogger media URLs.</span></div><div><small>FEDERATION DATA</small><b>Cloudflare D1</b><span>Actors, follows, activity IDs, delivery jobs and remote-media references only.</span></div></div><p>Cloudflare R2 and D1 are not media-binary destinations. Remote attachments are shown as clearly attributed origin previews until a verified Blogger binary-import path is available. Testagram never labels a remote URL as an imported Blogger asset.</p></div>
+   <div className="federation-storage" data-testid="federation-media-policy"><div className="federation-storage-title"><span>MEDIA STORAGE POLICY</span><b>One canonical media home</b></div><div className="federation-storage-grid"><div><small>MEDIA FILES</small><b> Blogger-hosted</b><span>Images and videos authored on Testagram must resolve to Blogger media URLs.</span></div><div><small>FEDERATION DATA</small><b>Cloudflare D1</b><span>Actors, follows, activity IDs, delivery jobs and remote-media references only.</span></div></div><p>Cloudflare R2 and D1 are not media-binary destinations. Remote attachments remain on their originating servers and are rendered as attributed origin-hosted previews. Federation never copies, imports, caches or re-hosts remote media bytes.</p></div>
    {!settings.enabled&&<p className="federation-note">Federation is off by default. Enabling it does not publish your existing Blogger posts. You choose which posts to share.</p>}
   </>}
-   <div className="federation-follow-form federation-instance-discovery"><h4>Discover Mastodon & Fediverse instances</h4><form onSubmit={e=>{e.preventDefault();void discoverInstance()}}><input type="text" value={instanceDomain} onChange={e=>setInstanceDomain(e.target.value)} placeholder="mastodon.social or another instance domain" required/><button type="submit" disabled={busy||discovering||!instanceDomain.trim()}>{discovering?"Discovering…":"Discover instance"}</button></form><small>Checks public Mastodon instance metadata, NodeInfo software details and the server's published peer list. It does not crawl servers or automatically follow anyone.</small>{discoveredInstance&&<article className="federation-instance-result"><div><b>{discoveredInstance.title}</b><small>{discoveredInstance.domain} · {discoveredInstance.software||"ActivityPub"} {discoveredInstance.version||""}</small>{discoveredInstance.description&&<p>{discoveredInstance.description}</p>}<small>{discoveredInstance.users===null?"":discoveredInstance.users.toLocaleString()+" users"}{discoveredInstance.activeMonth===null?"":" · "+discoveredInstance.activeMonth.toLocaleString()+" active this month"}{discoveredInstance.statuses===null?"":" · "+discoveredInstance.statuses.toLocaleString()+" posts"}</small></div>{discoveredInstance.peers.length>0&&<details><summary>Known peers ({discoveredInstance.peers.length})</summary><div className="federation-instance-peers">{discoveredInstance.peers.slice(0,30).map(peer=><button type="button" key={peer} onClick={()=>setInstanceDomain(peer)}>{peer}</button>)}</div></details>}</article>}</div>
+   <div className="federation-follow-form federation-instance-discovery"><h4>15 curated Fediverse instances</h4><p className="federation-instance-intro">A focused worldwide shortlist across Mastodon-compatible servers, Misskey, Pixelfed, Lemmy and PeerTube. Choose a candidate for a live metadata reachability check; reachability is not a guarantee of uptime or full protocol health.</p><div className="federation-instance-grid" aria-label="Curated federation instances">{CURATED_INSTANCE_CANDIDATES.map(item=><button type="button" key={item.domain} className={"federation-instance-choice"+(instanceDomain===item.domain?" selected":"")} disabled={discovering||busy} onClick={()=>void discoverInstance(item.domain)}><b>{item.domain}</b><span>{item.software} · {item.region}</span><small>{discoveredInstance?.domain===item.domain?(discoveredInstance.healthStatus==="reachable"?"Reachable now":"Metadata checked"):discovering&&instanceDomain===item.domain?"Checking…":"Check live status"}</small></button>)}</div><small>Discovery is limited to these 15 candidates. Peer lists are not recursively crawled, and no account is followed automatically. Existing actor resolution and federation delivery remain independent of this curated directory.</small>{discoveredInstance&&<article className="federation-instance-result"><div><b>{discoveredInstance.title}</b><small>{discoveredInstance.domain} · {discoveredInstance.software||"ActivityPub"} {discoveredInstance.version||""}</small>{discoveredInstance.description&&<p>{discoveredInstance.description}</p>}<small>{discoveredInstance.users===null?"":discoveredInstance.users.toLocaleString()+" users"}{discoveredInstance.activeMonth===null?"":" · "+discoveredInstance.activeMonth.toLocaleString()+" active this month"}{discoveredInstance.statuses===null?"":" · "+discoveredInstance.statuses.toLocaleString()+" posts"}</small></div>{discoveredInstance.peers.length>0&&<small>Peer metadata is informational only; it is not used to expand the discovery directory.</small>}</article>}</div>
   {settings?.enabled&&<>
    <div className="federation-publish-form"><h4>Share one of your Blogger posts</h4><form onSubmit={e=>{e.preventDefault();void publish()}}><input type="url" value={postKey} onChange={e=>setPostKey(e.target.value)} placeholder="Paste your published Blogger post URL" required/><button type="submit" disabled={busy||!postKey.trim()}>Share publicly</button></form><small>Only a live post owned by your connected Blogger account can be shared. Existing posts are never exported automatically. Images remain hosted by Blogger.</small></div>
    <div className="federation-published"><h4>Your shared Blogger posts</h4>{publishedPosts.length?publishedPosts.map(p=><article key={p.post_key}><button type="button" onClick={()=>onOpenPostByKey(p.canonical_url)}>Open post in Testagram</button><small>Shared {ago(p.published_at)}</small><button type="button" disabled={busy} onClick={()=>void syncPost(p.post_key)}>Sync latest edits</button><button type="button" className="federation-secondary" disabled={busy} onClick={()=>void unpublish(p.post_key)}>Withdraw from Fediverse</button></article>):<p className="federation-empty">You have not shared any Blogger posts yet.</p>}</div>
@@ -136,5 +147,68 @@ export function FederationPanel({signedIn,onOpenPostByKey,focusObjectId}:{signed
    <div className="federation-follow-requests"><h4>Incoming follow requests <span>{requests.length}</span></h4>{requests.length?requests.map(r=><article key={r.remote_actor_url}><div><b>{r.display_name||r.preferred_username||"Remote member"}</b><small>@{r.preferred_username}@{r.domain}</small></div><button type="button" disabled={busy} onClick={()=>void decide(r.remote_actor_url,"accept")}>Accept</button><button type="button" className="federation-secondary" disabled={busy} onClick={()=>void decide(r.remote_actor_url,"reject")}>Decline</button></article>):<p className="federation-empty">No pending remote follow requests.</p>}</div>
    <div className="federation-feed"><div className="federation-feed-heading"><div><span className="federation-kicker">YOUR REMOTE TIMELINE</span><h4>Following · Fediverse posts</h4></div><span>{posts.length} posts loaded</span></div>{posts.length?posts.map(p=><article className="federation-post" data-federation-object={p.object_id} key={p.kind==="boost"?p.object_id+":"+(p.boost_activity_id||p.boosted_by||"boost"):p.object_id+":post"}>{p.kind==="boost"&&<small>Boosted by {p.boosted_by||"a followed account"} · {ago(p.boosted_at||p.published_at)}</small>}<div className="federation-post-byline"><b>{p.display_name||p.preferred_username}</b><small>@{p.preferred_username}@{p.domain} · {ago(p.published_at)}</small></div><p>{p.content_text||"Shared a federated post."}</p>{p.in_reply_to&&<small>Reply to a conversation</small>}{p.attachments?.length>0&&<div className="federation-attachments">{p.attachments.map((attachment,index)=><div className="federation-attachment" key={attachment.url||String(index)}>{(attachment.type==="Image"||(attachment.type==="Document"&&/^image\//i.test(attachment.mediaType)))&&attachment.url?<a href={attachment.url} target="_blank" rel="noreferrer" aria-label={attachment.name||"Open remote image"}><img src={attachment.url} alt={attachment.name||"Federated image"} loading="lazy" referrerPolicy="no-referrer"/></a>:<a href={attachment.url} target="_blank" rel="noreferrer">Open {attachment.type.toLowerCase()} attachment ↗</a>}</div>)}<small className="federation-remote-media-note">REMOTE MEDIA · Origin-hosted preview · Not yet imported into Blogger</small></div>}{p.canonical_url&&<a href={p.canonical_url} target="_blank" rel="noreferrer">Open original post ↗</a>}<div className="federation-post-actions"><button type="button" disabled={busy} aria-pressed={!!p.liked} onClick={()=>void interact(p.object_id,"Like",!!p.liked)}>{p.liked?"Liked":"Like"} · {p.likes||0}</button><button type="button" disabled={busy} aria-pressed={!!p.boosted} onClick={()=>void interact(p.object_id,"Announce",!!p.boosted)}>{p.boosted?"Boosted":"Boost"}</button><button type="button" className="federation-secondary" disabled={busy} onClick={()=>void block(p.actor_url)}>Block remote account</button></div></article>):<div className="federation-empty-state"><span>✦</span><b>Your federated timeline starts here</b><p>Follow a Mastodon or other ActivityPub account. Its public posts will enter this timeline after the remote server accepts your follow and sends activities to Testagram.</p></div>}</div>
   </>}
+ </section>;
+}
+
+
+/** A remote actor is presented as a federated identity, never as a local member row. */
+export function FederatedLocalIdentityCard(){
+ const [settings,setSettings]=React.useState<FederationSettings|null>(null);
+ const [status,setStatus]=React.useState<"loading"|"ready"|"unavailable">("loading");
+ React.useEffect(()=>{
+  let active=true;
+  api<FederationSettings>("/api/federation/settings").then(value=>{if(active){setSettings(value);setStatus("ready");}}).catch(()=>{if(active)setStatus("unavailable");});
+  return ()=>{active=false;};
+ },[]);
+ const actorUrl=safeFederationHttpsUrl(settings?.actorUrl||"");
+ const rawHandle=String(settings?.webfingerHandle||"").trim();
+ const handle=rawHandle?(rawHandle.startsWith("@")?rawHandle:`@${rawHandle}`):"";
+ const enabled=Boolean(settings?.enabled&&actorUrl&&handle);
+ return <section className="federated-local-identity" aria-label="Your Fediverse identity">
+  <div className="federated-local-identity__heading"><span>YOUR FEDIVERSE IDENTITY</span><b>{status==="loading"?"Checking identity":status==="unavailable"?"Status unavailable":enabled?"Discoverable":"Not enabled"}</b></div>
+  {enabled?<><strong>{handle}</strong><p>People on Mastodon, Misskey, Pixelfed, Lemmy and PeerTube can find you with this address.</p><a href={actorUrl||undefined} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open ActivityPub profile</a></>:<p>{status==="unavailable"?"Your federation identity could not be loaded right now.":"Enable federation in Settings to publish a Blueski identity across the Fediverse."} Your own media remains on your Blogger blog.</p>}
+  <small>Manage identity and follow-request settings in Settings → Federation.</small>
+ </section>;
+}
+
+export function FederatedActorProfile({actorUrl,posts,signedIn,onSignIn}:{actorUrl:string;posts:FederatedDiscoveryPost[];signedIn:boolean;onSignIn:()=>void}) {
+ const [busy,setBusy]=React.useState(false);
+ const [message,setMessage]=React.useState("");
+ const [error,setError]=React.useState("");
+ const [tab,setTab]=React.useState<"posts"|"media">("posts");
+ const safeActorUrl=safeFederationHttpsUrl(actorUrl);
+ const actorPosts=React.useMemo(()=>posts.filter(post=>post.actorUrl===actorUrl).sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)),[posts,actorUrl]);
+ const first=actorPosts[0];
+ let domain="";
+ try{if(safeActorUrl)domain=new URL(safeActorUrl).hostname.toLowerCase()}catch{}
+ async function followActor(){
+  if(!signedIn){onSignIn();return}
+  setBusy(true);setError("");setMessage("");
+  try{if(!safeActorUrl)throw new Error("Invalid remote actor URL");await api("/api/federation/follow",{method:"POST",body:JSON.stringify({actorUrl:safeActorUrl})});setMessage("Follow request sent to the remote server. The account remains a remote identity; it has not been converted into a local Testagram account.")}
+  catch(e){setError(e instanceof Error?e.message:"Could not send the remote follow request")}
+  finally{setBusy(false)}
+ }
+ const visible=tab==="media"?actorPosts.filter(post=>post.attachments?.length):actorPosts;
+ return <section className="directory-panel federated-actor-profile">
+  <header className="federated-actor-hero">
+   <div className="federated-actor-avatar">{first?.avatarUrl&&safeFederationHttpsUrl(first.avatarUrl)?<img src={safeFederationHttpsUrl(first.avatarUrl)} alt="" loading="lazy" referrerPolicy="no-referrer"/>:<span>{(first?.author||first?.handle||"@").slice(0,1).toUpperCase()}</span>}</div>
+   <div className="federated-actor-identity"><span className="federation-kicker">REMOTE ACTIVITYPUB IDENTITY</span><h2>{first?.author||first?.handle||"Federated account"}</h2><p>{first?.handle||"Remote actor"}{domain?" · "+domain:""}</p><small>Canonical actor: <a href={safeActorUrl||"#"} target="_blank" rel="noopener noreferrer">{safeActorUrl||"Unavailable"}</a></small><p>This profile is hosted by its originating instance. Blueski displays attributed public activity without creating a local account or copying remote media.</p></div>
+   <button type="button" className="member-follow" disabled={busy} onClick={()=>void followActor()}>{busy?"Sending…":"＋ Follow on Fediverse"}</button>
+  </header>
+  {error&&<p role="alert" className="federation-error">{error}</p>}{message&&<p role="status" className="federation-message">{message}</p>}
+  <div className="federated-actor-tabs" role="tablist" aria-label="Remote profile content"><button type="button" role="tab" aria-selected={tab==="posts"} className={tab==="posts"?"active":""} onClick={()=>setTab("posts")}>Posts</button><button type="button" role="tab" aria-selected={tab==="media"} className={tab==="media"?"active":""} onClick={()=>setTab("media")}>Media</button></div>
+  {visible.length?visible.map(post=><article className="post-card federated-post-card" key={post.url}><div className="post-byline"><b>{post.author||post.handle}</b><small>{post.handle} · {ago(post.published)} · {domain}</small></div><p>{post.title}</p>{post.attachments?.slice(0,8).map((attachment,index)=><a key={attachment.url+index} className="federated-remote-media-link" href={attachment.url} target="_blank" rel="noopener noreferrer">Open original {attachment.type.toLowerCase()} attachment ↗</a>)}<a href={post.url} target="_blank" rel="noopener noreferrer">Open original post ↗</a></article>):<div className="federation-empty-state"><b>No cached public posts from this actor</b><p>Follow the actor or open the canonical profile on its home instance. Remote content will appear when the server delivers eligible activities.</p></div>}
+  <button type="button" className="back-link" onClick={()=>window.history.back()}>← Back</button>
+ </section>;
+}
+
+function actorDomain(value:string){const safe=safeFederationHttpsUrl(value);try{return safe?new URL(safe).hostname:"Remote instance"}catch{return "Remote instance"}}
+
+export function FederatedWorldPulse({posts,onOpenActor}:{posts:FederatedDiscoveryPost[];onOpenActor:(actorUrl:string)=>void}) {
+ const items=React.useMemo(()=>[...posts].sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)).slice(0,3),[posts]);
+ if(!items.length)return null;
+ return <section className="federated-world-pulse" aria-label="Conversations from across the Fediverse">
+  <header><div><span className="federation-kicker">ONE CONNECTED WORLD</span><h3>Across the Fediverse</h3><p>Public conversations from independent servers, alongside your current page.</p></div><a href="#/federation">Explore federation →</a></header>
+  <div className="federated-world-pulse-grid">{items.map(post=><article key={post.url}><div className="federated-world-pulse-byline"><button type="button" disabled={!safeFederationHttpsUrl(post.actorUrl)} onClick={()=>{const actor=safeFederationHttpsUrl(post.actorUrl);if(actor)onOpenActor(actor)}}>{post.author||post.handle}</button><small>{post.handle}</small></div><p>{post.title.length>180?post.title.slice(0,177)+"…":post.title}</p><div><span>{actorDomain(post.actorUrl)}</span><a href={post.url} target="_blank" rel="noopener noreferrer">Original ↗</a></div></article>)}</div>
  </section>;
 }

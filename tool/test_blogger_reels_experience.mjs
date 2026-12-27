@@ -47,3 +47,11 @@ test("Reels Follow uses member IDs when a Blogger profile URL is unavailable", (
   assert.match(main, /const authorId=new URLSearchParams\(hashQuery\)\.get\("author"\)/);
   assert.match(main, /const target=authorId\?\{userId:authorId\}:\{profileUrl\}/);
 });
+
+test("Reels supports attributed video-response remixes through the creator's own Blogger blog", () => {
+  const main = read("../src/main.tsx");
+  assert.match(main, /const remixVideo=\(p:SocialPost\)=>/);
+  assert.match(main, /setQuotedPost\(\{url:p\.url,title:p\.title\.slice\(0,300\),author:p\.author\.slice\(0,160\),authorImage:p\.authorImage\}\);setDraftType\("video"\)/);
+  assert.match(main, /onClick=\{\(\)=>remixVideo\(p\)\} aria-label="Remix video"/);
+  assert.match(main, /publish from your connected Blogger blog/);
+});

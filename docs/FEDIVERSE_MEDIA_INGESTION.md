@@ -1,3 +1,5 @@
+> **Superseded on 2026-12-27:** This document describes a retired opt-in Blogger re-hosting experiment. It is historical reference only. The active Main Worker no longer enqueues or processes federated media imports; import/status/complete endpoints return HTTP 410. Remote attachments remain origin-hosted and are rendered directly by the client. No remote media bytes are copied into Blogger, D1, R2, CDN or the VPS. Existing metadata tables/rows are retained untouched and are not part of the active federation pipeline. See docs/FEDERATION_PRODUCT_INTEGRATION.md for the current contract.
+
 # Fediverse media ingestion and external-hosting policy
 
 ## Objective

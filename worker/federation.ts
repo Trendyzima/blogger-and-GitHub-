@@ -1,5 +1,4 @@
-import { extractBloggerMediaAttachments, isBloggerMediaUrl } from "./federation-media.ts";
-import { enqueueFederatedMediaImportJobs } from "./federated-media-ingestion.ts";
+import { extractBloggerMediaAttachments } from "./federation-media.ts";
 import {
   ACTIVITYSTREAMS_PUBLIC,
   buildActor,
@@ -15,6 +14,8 @@ import {
   requireHttpsUrl
 } from "@testagram/federation";
 
+const CURATED_FEDERATION_INSTANCE_DOMAINS = new Set(["mastodon.social","pixelfed.social","pixelfed.tokyo","lemmy.world","infosec.exchange","mstdn.jp","mstdn.social","mas.to","hachyderm.io","misskey.io","fosstodon.org","misskey.design","social.vivaldi.net","fedibird.com","wirtube.de"]);
+
 interface FederationEnv {
   DB: D1Database;
   BLOGGER_CLIENT_ID: string;
@@ -23,6 +24,12 @@ interface FederationEnv {
   FEDERATION_ORIGIN?: string;
   APP_ORIGIN?: string;
   PUBLIC_HANDLE_ORIGIN?: string;
+  FEDERATION_DELIVERY_QUEUE?: { send(message: { kind: "federation.delivery.wake"; version: 1 }): Promise<void> };
+}
+interface FederationDeliveryQueueMessage {
+  body: unknown;
+  ack: () => void;
+  retry: (options?: { delaySeconds?: number }) => void;
 }
 interface FederationUser { id: string; display_name: string; }
 interface FederationServices {
@@ -310,17 +317,16 @@ function isPublicFederationDomain(value:string):boolean{
 export type DiscoveredFederationInstance = {
   domain:string; url:string; software:string|null; version:string|null; title:string;
   description:string; users:number|null; activeMonth:number|null; statuses:number|null;
-  languages:string[]; peers:string[]; discoveredAt:string;
+  languages:string[]; peers:string[]; discoveredAt:string; healthStatus:"reachable";
 };
-/** Discover a Mastodon-compatible server from its public instance and NodeInfo endpoints.
- * This is an opt-in lookup of one domain, not an unbounded crawler or a global directory.
- */
+/** Probe one member of the fixed 15-instance directory. This is not a crawler. */
 export async function discoverFederationInstance(input:string):Promise<DiscoveredFederationInstance>{
   const raw=input.trim().replace(/^https?:\/\//i,"").replace(/\/$/,"");
   if(!raw||raw.length>253||/[\/@?#]/.test(raw))throw new TypeError("Enter an instance domain such as mastodon.social");
   const base=safeRemoteUrl("https://"+raw,"Fediverse instance");
   const parsed=new URL(base),domain=parsed.hostname.toLowerCase();
   if(!isPublicFederationDomain(domain)||parsed.pathname!=="/"||parsed.port&&parsed.port!=="443")throw new TypeError("Enter a valid public instance domain without a path or port");
+  if(!CURATED_FEDERATION_INSTANCE_DOMAINS.has(domain))throw new TypeError("Instance discovery is limited to the 15 curated worldwide candidates.");
   let instance:any=null;
   for(const endpoint of [base+"api/v2/instance",base+"api/v1/instance"]){
     try{instance=await fetchJson(endpoint,131072);if(instance&&typeof instance==="object"&&(instance.domain||instance.title||instance.stats))break;instance=null}catch{}
@@ -348,11 +354,11 @@ export async function discoverFederationInstance(input:string):Promise<Discovere
   let peers:string[]=[];
   try{
     const rawPeers=await fetchJson(base+"api/v1/instance/peers",65536);
-    if(Array.isArray(rawPeers))peers=Array.from(new Set(rawPeers.filter((x:any)=>typeof x==="string"&&isPublicFederationDomain(x)).map((x:string)=>x.toLowerCase()))).slice(0,500);
+    if(Array.isArray(rawPeers))peers=Array.from(new Set(rawPeers.filter((x:any)=>typeof x==="string"&&isPublicFederationDomain(x)&&CURATED_FEDERATION_INSTANCE_DOMAINS.has(x.toLowerCase())).map((x:string)=>x.toLowerCase()))).slice(0,15);
   }catch{}
-  if(!instance&&!nodeInfo&&!peers.length)throw new Error("The server did not publish supported Mastodon or NodeInfo discovery metadata");
+  if(!instance&&!nodeInfo)throw new Error("The server did not publish reachable Mastodon or NodeInfo metadata; it is not marked as a healthy discovery candidate");
   const stats=instance?.stats||{};
-  const activeMonth=stats.active_month??instance?.usage?.users?.active_month;
+  const activeMonth=stats.active_month??instance?.usage?.users?.active_month??nodeInfo?.usage?.users?.activeMonth;
   const description=String(instance?.description||instance?.short_description||nodeInfo?.metadata?.description||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,1000);
   const languages=Array.isArray(instance?.languages)?instance.languages.filter((x:any)=>typeof x==="string").slice(0,20):[];
   return {
@@ -361,7 +367,7 @@ export async function discoverFederationInstance(input:string):Promise<Discovere
     description,users:Number.isFinite(Number(stats.user_count))?Number(stats.user_count):null,
     activeMonth:activeMonth!==undefined&&activeMonth!==null&&Number.isFinite(Number(activeMonth))?Number(activeMonth):null,
     statuses:Number.isFinite(Number(stats.status_count))?Number(stats.status_count):null,
-    languages,peers,discoveredAt:new Date().toISOString()
+    languages,peers,discoveredAt:new Date().toISOString(),healthStatus:"reachable"
   };
 }
 
@@ -412,36 +418,6 @@ function attachmentRefs(note: any) {
   });
 }
 
-async function loadVerifiedImportedMedia(env:FederationEnv,userId:string,objectIds:string[]) {
-  const map=new Map<string,{provider_media_url:string;source_media_type:string}>();
-  const unique=Array.from(new Set(objectIds.filter(Boolean))).slice(0,100);
-  for(let offset=0;offset<unique.length;offset+=80){
-    const batch=unique.slice(offset,offset+80),placeholders=batch.map(()=>"?").join(",");
-    const rows=await env.DB.prepare(`SELECT j.object_id,j.source_media_url,j.source_media_type,j.provider_media_url
-      FROM federated_media_import_jobs j
-      JOIN media_assets a ON a.owner_id=j.owner_id AND a.blog_id=j.blog_id AND a.media_url=j.provider_media_url
-      WHERE j.owner_id=? AND j.status='verified'
-        AND j.provider_media_url IS NOT NULL AND j.object_id IN (${placeholders}) ORDER BY j.updated_at DESC`)
-      .bind(userId,...batch).all<any>();
-    for(const row of rows.results||[]){
-      if(!isBloggerMediaUrl(String(row.provider_media_url||"")))continue;
-      const key=String(row.object_id)+"\\u0000"+String(row.source_media_url);
-      if(!map.has(key))map.set(key,{
-        provider_media_url:String(row.provider_media_url),source_media_type:String(row.source_media_type)
-      });
-    }
-  }
-  return map;
-}
-function applyVerifiedImportedMedia(attachments:any[],objectId:string,imported:Map<string,{provider_media_url:string;source_media_type:string}>) {
-  return attachments.map(item=>{
-    const match=imported.get(objectId+"\\u0000"+String(item.url||""));
-    if(match&&match.source_media_type===String(item.mediaType||"").split(";",1)[0].toLowerCase()){
-      return {...item,sourceUrl:item.url,url:match.provider_media_url,storage:"blogger",importRequired:false,importStatus:"verified"};
-    }
-    return {...item,storage:"remote-reference",importRequired:true};
-  });
-}
 async function localProfile(env: FederationEnv, username: string): Promise<LocalProfile | null> {
   return env.DB.prepare(`SELECT u.id AS user_id,p.username,u.display_name,p.bio,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,COALESCE(c.is_private,0) AS is_private,
     COALESCE(f.enabled,0) AS enabled,COALESCE(f.actor_url,'') AS actor_url,COALESCE(f.public_key_pem,'') AS public_key_pem,
@@ -506,10 +482,26 @@ async function remoteFetchSignerForInbound(env:FederationEnv,request:Request,bod
   }
   return undefined;
 }
+async function wakeFederationDeliveryQueue(env: FederationEnv) {
+  if (!env.FEDERATION_DELIVERY_QUEUE) return false;
+  try {
+    // The queue carries only a wake-up hint. D1 remains the durable source of truth;
+    // no post body, actor identity, inbox URL, credential or signing material is copied.
+    await env.FEDERATION_DELIVERY_QUEUE.send({ kind: "federation.delivery.wake", version: 1 });
+    return true;
+  } catch (error) {
+    // A failed wake-up must never roll back or fail local publishing. The existing
+    // scheduled D1 sweep remains the recovery path until queue delivery resumes.
+    console.warn("Federation queue wake failed; durable D1 delivery remains queued", error instanceof Error ? error.name : "unknown");
+    return false;
+  }
+}
+
 async function enqueue(env: FederationEnv, userId: string, activity: any, inbox: string) {
   const safeInbox = safeRemoteUrl(inbox, "delivery inbox");
-  await env.DB.prepare(`INSERT OR IGNORE INTO federation_delivery_jobs(id,local_user_id,activity_id,inbox_url,payload_json,status,next_attempt_at)
+  const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO federation_delivery_jobs(id,local_user_id,activity_id,inbox_url,payload_json,status,next_attempt_at)
     VALUES(?,?,?,?,?,'pending',?)`).bind(id("fdj"), userId, activity.id, safeInbox, JSON.stringify(activity), Math.floor(Date.now()/1000)).run();
+  if (Number(inserted.meta?.changes || 0) === 1) await wakeFederationDeliveryQueue(env);
 }
 async function reserveFederationDomainSlot(env: FederationEnv, domain: string, now: number) {
   // One atomic insert enforces a true rolling 60-second budget across all
@@ -541,10 +533,13 @@ async function deliverToFollowers(env: FederationEnv, userId: string, activity: 
   const statements = unique.map(inbox => env.DB.prepare(`INSERT OR IGNORE INTO federation_delivery_jobs
     (id,local_user_id,activity_id,inbox_url,payload_json,status,next_attempt_at)
     VALUES(?,?,?,?,?,'pending',?)`).bind(id("fdj"), userId, activity.id, safeRemoteUrl(inbox, "delivery inbox"), payload, now));
+  let insertedCount = 0;
   for (let offset = 0; offset < statements.length; offset += 100) {
-    await env.DB.batch(statements.slice(offset, offset + 100));
+    const results = await env.DB.batch(statements.slice(offset, offset + 100));
+    insertedCount += results.reduce((total, result) => total + Number(result.meta?.changes || 0), 0);
   }
-  return unique.length;
+  if (insertedCount > 0) await wakeFederationDeliveryQueue(env);
+  return insertedCount;
 }
 async function remoteThreadInboxes(env: FederationEnv, seeds: string[]) {
   const uniqueSeeds = Array.from(new Set(seeds.filter(Boolean))).slice(0, 8);
@@ -997,8 +992,12 @@ export async function handleFederationRequest(request: Request, env: FederationE
   if (path === "/api/federation/instances" && request.method === "GET") {
     const user=await services.current();if(!user)return json({error:"Sign in required"},401);
     if(services.rateLimitScoped&&await services.rateLimitScoped("federation-instance-discovery:"+user.id,8,60))return json({error:"Instance discovery is refreshing too quickly. Please wait a moment."},429);
-    const domain=(url.searchParams.get("domain")||"").trim();
-    if(!domain)return json({error:"Enter a Mastodon or ActivityPub instance domain"},400);
+    const domain=(url.searchParams.get("domain")||"").trim().toLowerCase();
+    if(!domain)return json({error:"Choose one of the 15 curated Fediverse instances"},400);
+    // The curated directory is deliberately separate from protocol interoperability:
+    // explicit WebFinger/actor resolution and delivery to existing followers remain
+    // independent, but this public discovery surface can probe only these 15 domains.
+    if(!CURATED_FEDERATION_INSTANCE_DOMAINS.has(domain))return json({error:"Instance discovery is limited to the 15 curated worldwide candidates"},403);
     try{return json({instance:await discoverFederationInstance(domain)});}
     catch(error){return json({error:error instanceof Error?error.message:"This instance could not be discovered"},422);}
   }
@@ -1188,92 +1187,8 @@ export async function handleFederationRequest(request: Request, env: FederationE
       webfingerHandle:updated?.enabled ? updated.username + "@" + new URL(publicOrigin(env)).hostname : null,
       acceptFollowRequests:updated?!!updated.accept_follow_requests:true, mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
   }
-  if (path === "/api/federation/media/import-status" && request.method === "GET") {
-    const user=await services.current();
-    if(!user)return json({error:"Sign in required"},401);
-    const objectId=(url.searchParams.get("objectId")||"").trim().slice(0,2048);
-    if(!objectId)return json({error:"objectId is required"},400);
-    const rows=await env.DB.prepare(`SELECT id,source_media_url,source_media_type,source_media_name,status,destination_provider,
-      provider_media_url,last_error_code,updated_at
-      FROM federated_media_import_jobs WHERE owner_id=? AND object_id=? ORDER BY created_at ASC LIMIT 20`)
-      .bind(user.id,objectId).all<any>();
-    return json({objectId,jobs:rows.results||[]});
-  }
-  if (path === "/api/federation/media/import" && request.method === "POST") {
-    const user = await services.current();
-    if (!user) return json({ error:"Sign in required" },401);
-    if (services.rateLimitScoped && await services.rateLimitScoped("federation-media-import:"+user.id,3,60)) {
-      return json({ error:"Fediverse media imports are temporarily rate limited" },429);
-    }
-    let body:{objectId?:string;blogId?:string;rightsConfirmed?:boolean;rightsBasis?:string};
-    try {
-      const raw=await readBoundedRequestBody(request,16*1024);
-      body=JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(raw)) as typeof body;
-    } catch { return json({error:"Invalid or oversized import request"},400); }
-    const objectId=String(body.objectId||"").trim(),blogId=String(body.blogId||"").trim();
-    if(!objectId||objectId.length>2048||!/^\d{5,30}$/.test(blogId))return json({error:"A remote object ID and connected Blogger blog are required"},400);
-    if(body.rightsConfirmed!==true)return json({error:"Confirm that you have permission to redistribute these public attachments before importing them"},412);
-    const blog=await env.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=?").bind(blogId,user.id).first();
-    if(!blog)return json({error:"The selected Blogger blog is not connected to this account"},403);
-    const source=await env.DB.prepare(`SELECT o.object_id,o.actor_url,o.attachments_json,o.visibility,o.deleted,a.disabled
-      FROM federation_objects o JOIN federation_remote_actors a ON a.actor_url=o.actor_url
-      WHERE o.object_id=? AND o.visibility='public' AND o.deleted=0 AND a.disabled=0
-        AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)
-        AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden')
-    `).bind(objectId,user.id).first<any>();
-    if(!source)return json({error:"This Fediverse post is unavailable, restricted, blocked, moderated or no longer followed"},404);
-    let attachments:any[]=[];
-    try{attachments=JSON.parse(String(source.attachments_json||"[]"))}catch{return json({error:"The remote attachment metadata is invalid"},422)}
-    if(!attachments.length)return json({error:"This post has no eligible media attachments"},422);
-    const hasAutomatedImage=attachments.some(item=>["image/jpeg","image/png","image/gif"].includes(String(item?.mediaType||"").split(";",1)[0].toLowerCase()));
-    if(hasAutomatedImage){
-      const settings=await env.DB.prepare("SELECT draft_mode_confirmed_at FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(user.id,blogId).first<{draft_mode_confirmed_at:string}>();
-      const grant=await env.DB.prepare("SELECT granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(user.id).first<{granted_scopes:string}>();
-      if(!settings?.draft_mode_confirmed_at||!String(grant?.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send")){
-        return json({error:"Configure Blogger Post using email and authorize Gmail sending before importing images"},412);
-      }
-    }
-    const jobs=await enqueueFederatedMediaImportJobs(env,{
-      ownerId:user.id,blogId,objectId:source.object_id,actorUrl:source.actor_url,
-      attachments,visibility:"public",rightsConfirmed:true,
-      rightsBasis:String(body.rightsBasis||"member-confirmed").slice(0,120)
-    });
-    if(!jobs.length)return json({error:"No supported media attachments were found for import."},422);
-    return json({accepted:true,objectId,blogId,jobs,queued:jobs.filter(job=>job.status==="queued").length,
-      awaitingNativeEditor:jobs.filter(job=>job.status==="awaiting_native_editor").length,
-      awaitingExternalHost:jobs.filter(job=>job.status==="awaiting_external_host").length},202);
-  }
-  if (path === "/api/federation/media/complete" && request.method === "POST") {
-    const user=await services.current();
-    if(!user)return json({error:"Sign in required"},401);
-    if(services.rateLimitScoped&&await services.rateLimitScoped("federation-media-complete:"+user.id,10,60))return json({error:"Blogger media verification is temporarily rate limited"},429);
-    let body:{jobId?:string;providerMediaUrl?:string};
-    try{const raw=await readBoundedRequestBody(request,8192);body=JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(raw)) as typeof body}
-    catch{return json({error:"Invalid or oversized media verification request"},400)}
-    const jobId=String(body.jobId||"").trim(),providerUrl=String(body.providerMediaUrl||"").trim();
-    if(!/^fmi_[a-f0-9]{32}$/.test(jobId)||!isBloggerMediaUrl(providerUrl))return json({error:"A valid import job and Blogger-hosted media URL are required"},400);
-    const job=await env.DB.prepare(`SELECT id,blog_id,object_id,actor_url,source_media_type,media_class,destination_provider,status,rights_confirmed_at,provider_media_url
-      FROM federated_media_import_jobs WHERE id=? AND owner_id=? LIMIT 1`).bind(jobId,user.id).first<any>();
-    if(!job)return json({error:"Media import job not found"},404);
-    if(job.status==="verified"&&String(job.provider_media_url||"")===providerUrl)return json({verified:true,alreadyVerified:true,providerMediaUrl:providerUrl});
-    if(job.status!=="awaiting_native_editor"||job.destination_provider!=="blogger_native_editor"||job.media_class!=="video"||!job.rights_confirmed_at)return json({error:"This import job is not awaiting a Blogger native video upload"},409);
-    const source=await env.DB.prepare(`SELECT o.visibility,o.deleted,a.disabled FROM federation_objects o
-      JOIN federation_remote_actors a ON a.actor_url=o.actor_url WHERE o.object_id=? AND o.actor_url=? LIMIT 1`)
-      .bind(job.object_id,job.actor_url).first<any>();
-    const blocked=await env.DB.prepare("SELECT 1 FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=? LIMIT 1").bind(user.id,job.actor_url).first();
-    const hidden=await env.DB.prepare("SELECT 1 FROM federation_moderation WHERE object_id=? AND action='hidden' LIMIT 1").bind(job.object_id).first();
-    if(!source||source.visibility!=="public"||Number(source.deleted)!==0||Number(source.disabled)!==0||blocked||hidden)return json({error:"The original Fediverse post is no longer eligible for public import"},409);
-    const blog=await env.DB.prepare("SELECT 1 FROM connected_blogs WHERE blog_id=? AND user_id=? LIMIT 1").bind(job.blog_id,user.id).first();
-    if(!blog)return json({error:"The destination Blogger blog is no longer connected to this account"},403);
-    const asset=await env.DB.prepare("SELECT media_url,mime_type FROM media_assets WHERE owner_id=? AND blog_id=? AND media_url=? AND storage_provider='blogger' LIMIT 1")
-      .bind(user.id,job.blog_id,providerUrl).first<{media_url:string;mime_type:string}>();
-    if(!asset||!isBloggerMediaUrl(asset.media_url))return json({error:"That URL is not yet verified in your connected Blogger media library. Synchronize the Blogger post first."},409);
-    const sourceMime=String(job.source_media_type||"").split(";",1)[0].trim().toLowerCase(),assetMime=String(asset.mime_type||"").split(";",1)[0].trim().toLowerCase();
-    if(!sourceMime.startsWith("video/")||!(assetMime==="video/x-blogger-embed"||sourceMime===assetMime&&["video/mp4","video/webm","video/ogg"].includes(assetMime)))return json({error:"The Blogger video player or file MIME type does not match the original attachment"},409);
-    const updated=await env.DB.prepare(`UPDATE federated_media_import_jobs SET status='verified',provider_media_url=?,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP
-      WHERE id=? AND owner_id=? AND status='awaiting_native_editor'`).bind(asset.media_url,jobId,user.id).run();
-    if(Number(updated.meta?.changes||0)!==1)return json({error:"Media import status changed; refresh and try again"},409);
-    return json({verified:true,providerMediaUrl:asset.media_url});
+  if ((path === "/api/federation/media/import-status" && request.method === "GET") || (path === "/api/federation/media/import" && request.method === "POST") || (path === "/api/federation/media/complete" && request.method === "POST")) {
+    return json({error:"Federated media stays on its originating server. Importing or re-hosting remote media is disabled."},410);
   }
   if (path === "/api/federation/discovery" && request.method === "GET") {
     const user = await services.current();
@@ -1352,7 +1267,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
         if (row.avatar_url) { try { avatarUrl = safeRemoteUrl(String(row.avatar_url), "remote actor avatar"); } catch { avatarUrl = ""; } }
         let rawAttachments:any[] = [];
         try { rawAttachments = JSON.parse(String(row.attachments_json || "[]")); } catch { rawAttachments = []; }
-        const attachments = attachmentRefs({ attachment: rawAttachments }).map((item:any) => ({ ...item, storage:"remote-reference", importRequired:true }));
+        const attachments = attachmentRefs({ attachment: rawAttachments }).map((item:any) => ({ ...item, storage:"remote-reference", importRequired:false }));
         return [{
           id: String(row.id || remoteUrl),
           title,
@@ -1583,12 +1498,11 @@ export async function handleFederationRequest(request: Request, env: FederationE
         AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)
     )
     SELECT * FROM candidates WHERE actor_rank<=4 AND domain_rank<=20 AND duplicate_rank=1 ORDER BY published_at DESC LIMIT ?`).bind(user.id,user.id,user.id,user.id,limit).all<any>();
-    const importedMedia=await loadVerifiedImportedMedia(env,user.id,(rows.results||[]).map(row=>String(row.object_id)));
     const posts=(rows.results||[]).map(x=>{
       const text=String(x.content_text||"").slice(0,5000);
       const labels=Array.from(new Set(Array.from(text.matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{2,40})/gu),m=>m[1]))).slice(0,12);
       let rawAttachments:any[]=[];try{rawAttachments=JSON.parse(String(x.attachments_json||"[]"))}catch{}
-      const attachments=applyVerifiedImportedMedia(attachmentRefs({attachment:rawAttachments}),String(x.object_id),importedMedia);
+      const attachments=attachmentRefs({attachment:rawAttachments}).map((item:any)=>({...item,storage:"remote-reference",importRequired:false}));
       return {title:text,labels,published:x.published_at,personalized:!!x.personalized,source:"federation",actorUrl:x.actor_url,author:x.display_name||x.preferred_username,handle:"@"+x.preferred_username+"@"+x.domain,url:x.canonical_url||x.object_id,objectId:x.object_id,likes:Number(x.likes||0),replies:Number(x.replies||0),reposts:Number(x.reposts||0),liked:!!x.liked,boosted:!!x.boosted,attachments};
     });
     return json({posts});
@@ -1605,10 +1519,9 @@ export async function handleFederationRequest(request: Request, env: FederationE
       JOIN federation_follows f ON f.remote_actor_url=o.actor_url AND f.local_user_id=? AND f.direction='outbound' AND f.status='accepted'
       WHERE o.deleted=0 AND o.visibility='public' AND a.disabled=0 AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden') AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url) AND (?='' OR o.object_id=?) ORDER BY o.published_at DESC LIMIT ?`).bind(user.id,user.id,user.id,user.id,objectId,objectId,limit).all<any>();
     const boosts = await env.DB.prepare(`SELECT o.object_id,o.actor_url,o.attributed_to,o.content_text,o.canonical_url,o.published_at,o.in_reply_to,o.attachments_json,a.display_name,a.preferred_username,a.domain,r.actor_url AS boosted_by,r.activity_id AS boost_activity_id,r.created_at AS boosted_at,EXISTS(SELECT 1 FROM federation_local_interactions i WHERE i.local_user_id=? AND i.object_id=o.object_id AND i.interaction_type='Like') AS liked,EXISTS(SELECT 1 FROM federation_local_interactions i WHERE i.local_user_id=? AND i.object_id=o.object_id AND i.interaction_type='Announce') AS boosted FROM federation_remote_announces r JOIN federation_objects o ON o.object_id=r.object_id JOIN federation_remote_actors a ON a.actor_url=o.actor_url JOIN federation_follows f ON f.remote_actor_url=r.actor_url AND f.local_user_id=? AND f.direction='outbound' AND f.status='accepted' WHERE o.deleted=0 AND o.visibility='public' AND (?='' OR o.object_id=?) AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden') AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND (b.actor_url=o.actor_url OR b.actor_url=r.actor_url)) ORDER BY r.created_at DESC LIMIT ?`).bind(user.id,user.id,user.id,user.id,objectId,objectId,limit).all<any>();
-    const importedMedia=await loadVerifiedImportedMedia(env,user.id,[...(rows.results||[]),...(boosts.results||[])].map(row=>String(row.object_id)));
     const mapAttachments=(row:any)=>{
       let raw:any[]=[];try{raw=JSON.parse(String(row.attachments_json||"[]"))}catch{}
-      return applyVerifiedImportedMedia(attachmentRefs({attachment:raw}),String(row.object_id),importedMedia);
+      return attachmentRefs({attachment:raw}).map((item:any)=>({...item,storage:"remote-reference",importRequired:false}));
     };
     const posts = (rows.results||[]).map(x=>({...x,kind:"post",attachments:mapAttachments(x)}));
     const boosted = (boosts.results||[]).map(x=>({...x,kind:"boost",attachments:mapAttachments(x)}));
@@ -1666,6 +1579,7 @@ export async function deleteLocalReply(env: FederationEnv, userId: string, comme
 
 export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value: string) => Promise<string>) {
   const now = Math.floor(Date.now()/1000);
+  let claimedCount = 0;
   const due = await env.DB.prepare(`SELECT j.id,j.local_user_id,j.activity_id,j.inbox_url,j.payload_json,j.attempts,
       a.private_key_encrypted,a.key_id,a.enabled,COALESCE(c.is_private,0) AS is_private
     FROM federation_delivery_jobs j JOIN federation_accounts a ON a.user_id=j.local_user_id LEFT JOIN member_profile_controls c ON c.user_id=a.user_id
@@ -1676,6 +1590,7 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
     const claim = await env.DB.prepare(`UPDATE federation_delivery_jobs SET status='sending',attempts=attempts+1,updated_at=CURRENT_TIMESTAMP
       WHERE id=? AND ((status IN ('pending','retry') AND next_attempt_at<=?) OR (status='sending' AND updated_at<datetime('now','-5 minutes')))`).bind(job.id,now).run();
     if (Number(claim.meta?.changes||0)!==1) continue;
+    claimedCount += 1;
     let queuedActivity: any;
     try { queuedActivity = JSON.parse(job.payload_json); } catch { queuedActivity = null; }
     if ((!job.enabled || job.is_private) && !["Delete","Undo"].includes(queuedActivity?.type)) {
@@ -1728,4 +1643,35 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
   await env.DB.prepare("DELETE FROM federation_delivery_jobs WHERE status IN ('delivered','dead') AND updated_at<datetime('now','-30 days')").run();
   await env.DB.prepare("DELETE FROM federation_domain_limits WHERE updated_at<datetime('now','-7 days')").run();
   await env.DB.prepare("DELETE FROM federation_domain_delivery_attempts WHERE attempted_at<?").bind(now-86400).run();
+  // A full batch may leave more due rows. Emit another payload-free wake hint;
+  // the queue consumer and scheduled sweep both claim rows atomically in D1.
+  if (claimedCount >= 25) await wakeFederationDeliveryQueue(env);
+  return claimedCount;
+}
+
+/** Consume payload-free queue wake hints while keeping D1 as the delivery authority. */
+export async function consumeFederationDeliveryQueueBatch(
+  env: FederationEnv,
+  messages: ReadonlyArray<FederationDeliveryQueueMessage>,
+  decrypt: (value: string) => Promise<string>
+) {
+  const accepted = messages.filter(message => {
+    const body = message.body as { kind?: unknown; version?: unknown } | null;
+    if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+    const keys = Object.keys(body);
+    return keys.length === 2 && keys.includes("kind") && keys.includes("version") &&
+      body.kind === "federation.delivery.wake" && body.version === 1;
+  });
+  for (const message of messages) if (!accepted.includes(message)) message.ack();
+  if (!accepted.length) return { accepted: 0, acknowledgedInvalid: messages.length, retried: 0 };
+
+  try {
+    await dispatchFederationJobs(env, decrypt);
+    for (const message of accepted) message.ack();
+    return { accepted: accepted.length, acknowledgedInvalid: messages.length - accepted.length, retried: 0 };
+  } catch (error) {
+    for (const message of accepted) message.retry({ delaySeconds: 30 });
+    console.error("Federation queue consumer failed; wake messages returned for retry", error instanceof Error ? error.name : "unknown");
+    return { accepted: accepted.length, acknowledgedInvalid: messages.length - accepted.length, retried: accepted.length };
+  }
 }
