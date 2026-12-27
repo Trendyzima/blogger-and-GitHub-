@@ -140,10 +140,11 @@ export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEn
   if (!saved) return json({error:"Webhook persistence failed"},503);
   if (saved.payload_sha256 !== digest) return json({error:"Delivery identifier was reused with a different payload"},409);
   const duplicate = Number(batchResults[0]?.meta?.changes || 0) === 0;
-  const outbox = await env.DB.prepare("SELECT status FROM github_webhook_outbox WHERE delivery_id=?")
-   .bind(deliveryId).first<{status:string}>();
+  const outbox = await env.DB.prepare("SELECT status,event_metadata FROM github_webhook_outbox WHERE delivery_id=?")
+   .bind(deliveryId).first<{status:string;event_metadata:string}>();
   if (!outbox) return json({error:"Webhook outbox persistence failed"},503);
-  return json({ok:true,accepted:true,duplicate,event:eventName,deliveryId,status:outbox.status},202);
+  const persistedMetadata = JSON.parse(outbox.event_metadata) as {eventId?:string};
+  return json({ok:true,accepted:true,duplicate,event:eventName,deliveryId,eventId:persistedMetadata.eventId,status:outbox.status},202);
  } catch (error) {
   console.error("GitHub webhook persistence failed", error instanceof Error ? error.name : "unknown");
   return json({error:"Webhook persistence unavailable"},503);
