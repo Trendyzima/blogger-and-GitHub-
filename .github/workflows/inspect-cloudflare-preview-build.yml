@@ -1,45 +1,57 @@
 name: Verify Cloudflare Worker Preview Build
 on:
   pull_request:
-    branches:
-      - main
+    branches: [main]
     paths:
       - "worker/**"
       - "wrangler.toml"
       - "wrangler.webhook-preview.toml"
       - "package.json"
       - "package-lock.json"
+      - "tool/test_live_github_webhook_preview.mjs"
+      - "tool/verify_live_github_webhook_fanout.mjs"
     types: [opened, synchronize, reopened]
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: blueski-webhook-preview-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
 jobs:
   verify-preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
           persist-credentials: false
-      - name: Wait for and verify this branch's latest Worker-affecting commit
+      - name: Deploy isolated preview and verify signed webhook intake
+        id: signed
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          EXPECTED_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
-          EXPECTED_HEAD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          ACTIONS_RANK_DISPATCH_TOKEN: ${{ secrets.ACTIONS_RANK_DISPATCH_TOKEN }}
         run: |
           set -euo pipefail
+          [[ -n "$CLOUDFLARE_API_TOKEN" && -n "$CLOUDFLARE_ACCOUNT_ID" ]] || { echo "::error::Cloudflare deployment credentials are unavailable."; exit 1; }
+          [[ -n "$ACTIONS_RANK_DISPATCH_TOKEN" ]] || { echo "::error::ACTIONS_RANK_DISPATCH_TOKEN repository secret is required to verify real outbox fan-out."; exit 1; }
           npm ci
           TEST_SECRET="$(openssl rand -hex 32)"
           WORKER_NAME="blueski-webhook-pr-${{ github.event.pull_request.number || 0 }}"
           echo "Applying migrations only to the isolated blueski-preview D1 database."
           npx wrangler d1 migrations apply blueski-preview --remote --config wrangler.webhook-preview.toml --yes
-          echo "Deploying an isolated workers.dev preview Worker: $WORKER_NAME"
+          echo "Deploying isolated workers.dev preview Worker: $WORKER_NAME"
           npx wrangler deploy --config wrangler.webhook-preview.toml --name "$WORKER_NAME" --var "GITHUB_WEBHOOK_ENABLED:true" --var "GITHUB_WEBHOOK_SECRET:$TEST_SECRET" 2>&1 | tee /tmp/blueski-webhook-preview-deploy.log
           PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' /tmp/blueski-webhook-preview-deploy.log | tail -n1 || true)"
           [[ -n "$PREVIEW_URL" ]] || { echo "::error::Wrangler did not report a workers.dev URL for the isolated preview Worker."; exit 1; }
+          printf "%s" "$ACTIONS_RANK_DISPATCH_TOKEN" | npx wrangler secret put ACTIONS_RANK_DISPATCH_TOKEN --config wrangler.webhook-preview.toml --name "$WORKER_NAME"
           echo "Live isolated preview endpoint: $PREVIEW_URL"
           WEBHOOK_PREVIEW_URL="$PREVIEW_URL" WEBHOOK_TEST_SECRET="$TEST_SECRET" node tool/test_live_github_webhook_preview.mjs
+      - name: Verify immutable event ledger, ten acknowledgments, and outbox completion
+        env:
+          EVENT_ID: ${{ steps.signed.outputs.event_id }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node tool/verify_live_github_webhook_fanout.mjs
