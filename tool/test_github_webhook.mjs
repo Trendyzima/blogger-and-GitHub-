@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { GITHUB_WEBHOOK_EVENTS, verifyGitHubWebhookSignature } from "../worker/github-webhook.ts";
+import { GITHUB_WEBHOOK_EVENTS, readBoundedRequestBody, verifyGitHubWebhookSignature } from "../worker/github-webhook.ts";
 
 globalThis.crypto ??= webcrypto;
 
@@ -11,6 +11,34 @@ test("gateway catalog covers well beyond the original 13 event families",()=>{
  for (const event of ["push","pull_request","workflow_run","workflow_job","check_suite","deployment_status","issues","release","repository_dispatch","installation_repositories","discussion","secret_scanning_alert","merge_group"]) {
   assert.ok(GITHUB_WEBHOOK_EVENTS.includes(event), event);
  }
+});
+
+test("streaming request reader rejects oversized chunked bodies before full buffering",async()=>{
+ const stream=new ReadableStream({
+  start(controller){
+   controller.enqueue(new Uint8Array(700_000));
+   controller.enqueue(new Uint8Array(400_001));
+   controller.close();
+  }
+ });
+ const request=new Request("https://api.blueski.top/api/webhooks/github",{
+  method:"POST",headers:{"content-type":"application/json"},body:stream,duplex:"half"
+ });
+ assert.equal(await readBoundedRequestBody(request,1_000_000),null);
+});
+
+test("streaming request reader accepts bounded chunked bodies and joins exact bytes",async()=>{
+ const stream=new ReadableStream({
+  start(controller){
+   controller.enqueue(new Uint8Array([1,2,3]));
+   controller.enqueue(new Uint8Array([4,5]));
+   controller.close();
+  }
+ });
+ const request=new Request("https://api.blueski.top/api/webhooks/github",{
+  method:"POST",headers:{"content-type":"application/json"},body:stream,duplex:"half"
+ });
+ assert.deepEqual(Array.from(await readBoundedRequestBody(request,8)||[]),[1,2,3,4,5]);
 });
 
 test("HMAC SHA-256 accepts the exact raw body and rejects tampering",async()=>{
