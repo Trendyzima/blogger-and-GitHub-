@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { GITHUB_WEBHOOK_EVENTS, verifyGitHubWebhookSignature } from "../worker/github-webhook.ts";
 
 globalThis.crypto ??= webcrypto;
@@ -123,4 +124,18 @@ test("webhook gateway rejects invalid signatures and unsupported event families 
  const unsupported=await handleGitHubWebhook(await signedRequest({body:gatewayPayload,deliveryId:"123e4567-e89b-12d3-a456-426614174014",event:"unknown_event",secret:gatewaySecret}),env);
  assert.equal(unsupported.status,422);
  assert.equal(DB.deliveries.size,0);
+});
+
+test("production webhook gateway remains opt-in and the canonical endpoint is not duplicated",async()=>{
+ const [worker,wrangler,blueskiWrangler,webhookSource]=await Promise.all([
+  readFile(new URL("../worker/index.ts",import.meta.url),"utf8"),
+  readFile(new URL("../wrangler.toml",import.meta.url),"utf8"),
+  readFile(new URL("../wrangler.blueski.toml",import.meta.url),"utf8"),
+  readFile(new URL("../worker/github-webhook.ts",import.meta.url),"utf8")
+ ]);
+ assert.equal((worker.match(/if\(p===\"\/api\/webhooks\/github\"\)/g)||[]).length,1);
+ assert.doesNotMatch(wrangler,/GITHUB_WEBHOOK_ENABLED\s*=\s*[\"']true/);
+ assert.doesNotMatch(blueskiWrangler,/GITHUB_WEBHOOK_ENABLED\s*=\s*[\"']true/);
+ const names=[...webhookSource.matchAll(/\\"(Trendyzima\/[A-Za-z0-9._-]+)\\"/g)].map(match=>match[1]);
+ assert.equal(new Set(names).size,10,"webhook allowlist must preserve exactly ten unique repositories");
 });
