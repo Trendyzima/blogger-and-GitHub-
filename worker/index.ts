@@ -450,6 +450,53 @@ async function notifyUser(e:Env,userId:string,actorId:string|null,kind:string,en
  const statements=[e.DB.prepare("INSERT INTO notification_events(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(eventId,userId,actorId,kind,entityKey),e.DB.prepare("INSERT INTO notifications(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(eventId,userId,actorId,kind,entityKey)];if(e.VAPID_PUBLIC_KEY&&e.VAPID_PRIVATE_KEY&&e.VAPID_SUBJECT)statements.push(e.DB.prepare("INSERT INTO push_jobs(id,user_id,kind,entity_key) VALUES(?,?,?,?)").bind(eventId,userId,kind,entityKey));await e.DB.batch(statements);
 }
 async function notifyPostOwner(e:Env,actorId:string,postKey:string,kind:string,entityKey:string,eventIdOverride?:string){const owner=await e.DB.prepare("SELECT owner_id FROM blogger_post_owners WHERE post_key=? UNION ALL SELECT owner_id FROM testagram_native_posts WHERE post_key=? AND status='published' LIMIT 1").bind(postKey,postKey).first<{owner_id:string}>();if(owner&&owner.owner_id!==actorId)await notifyUser(e,owner.owner_id,actorId,kind,entityKey,eventIdOverride)}
+async function replayD1Journal(e:Env){
+ if(!isD1JournalConfigured(e))return;
+ let lease;
+ try{lease=await leaseD1JournalCommands(e,10)}catch(err){console.warn("D1 journal lease unavailable",err instanceof Error?err.message:"unknown");return}
+ for(const command of lease.commands){
+  try{
+   const now=Math.floor(Date.now()/1000);
+   if(command.expires_at<=now){
+    await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","command_expired");
+    continue;
+   }
+   if(!await verifyD1JournalPayloadDigest(command)){
+    await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","payload_digest_mismatch");
+    continue;
+   }
+   const actor=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(command.actor_id).first<{id:string}>();
+   if(!actor){
+    await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","actor_unavailable");
+    continue;
+   }
+   const visibility=await checkSocialPostVisibility(e.DB,command.post_key,command.actor_id);
+   if(visibility!=="visible"){
+    await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected",visibility==="private"?"post_no_longer_visible":"post_unavailable");
+    continue;
+   }
+   const applied=await e.DB.prepare("SELECT payload_sha256 FROM d1_journal_applied_commands WHERE command_id=?").bind(command.command_id).first<{payload_sha256:string}>();
+   if(applied&&applied.payload_sha256!==command.payload_sha256){
+    await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","applied_digest_conflict");
+    continue;
+   }
+   if(!applied){
+    await e.DB.batch([
+     e.DB.prepare("INSERT OR IGNORE INTO d1_journal_applied_commands(command_id,payload_sha256,actor_id,post_key,liked,applied_at) VALUES(?,?,?,?,?,?)").bind(command.command_id,command.payload_sha256,command.actor_id,command.post_key,command.liked?1:0,now),
+     command.liked
+      ?e.DB.prepare("INSERT OR IGNORE INTO reactions(user_id,post_key,reaction) VALUES(?,?,'like')").bind(command.actor_id,command.post_key)
+      :e.DB.prepare("DELETE FROM reactions WHERE user_id=? AND post_key=?").bind(command.actor_id,command.post_key),
+     e.DB.prepare("INSERT INTO feed_engagement_versions(post_key,version) VALUES(?,1) ON CONFLICT(post_key) DO UPDATE SET version=version+1,updated_at=CURRENT_TIMESTAMP").bind(command.post_key)
+    ]);
+   }
+   if(command.liked)await notifyPostOwner(e,command.actor_id,command.post_key,"like",command.post_key,"d1j_"+command.command_id);
+   await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"applied");
+  }catch(err){
+   console.warn("D1 journal replay paused; command remains retryable",err instanceof Error?err.message:"unknown");
+   break;
+  }
+ }
+}
 async function communityQuestionVisibleTo(e:Env,questionId:string,userId:string){const restricted=await e.DB.prepare("SELECT 1 FROM community_question_links l JOIN communities c ON c.id=l.community_id WHERE l.question_id=? AND c.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?) LIMIT 1").bind(questionId,userId).first();return !restricted}
 async function notifyMentions(e:Env,actorId:string,body:string,entityKey:string){const handles=Array.from(new Set(Array.from(body.matchAll(/(?:^|[^A-Za-z0-9_])@([A-Za-z0-9_]{3,24})/g),m=>m[1].toLowerCase()))).slice(0,10);if(!handles.length)return;const rows=await e.DB.prepare("SELECT u.id FROM testagram_member_profiles p JOIN users u ON u.id=p.user_id WHERE lower(p.username) IN ("+handles.map(()=>"?").join(",")+") AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=u.id AND b.blocked_id=?) OR (b.blocker_id=? AND b.blocked_id=u.id)) AND NOT EXISTS(SELECT 1 FROM community_posts cp JOIN communities cm ON cm.id=cp.community_id WHERE cp.id=? AND cm.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=cm.id AND m.user_id=u.id)) AND NOT EXISTS(SELECT 1 FROM answers a JOIN community_question_links l ON l.question_id=a.question_id JOIN communities cm ON cm.id=l.community_id WHERE a.id=? AND cm.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=cm.id AND m.user_id=u.id)) AND NOT EXISTS(SELECT 1 FROM answer_comments ac JOIN answers a ON a.id=ac.answer_id JOIN community_question_links l ON l.question_id=a.question_id JOIN communities cm ON cm.id=l.community_id WHERE ac.id=? AND cm.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=cm.id AND m.user_id=u.id))").bind(...handles,actorId,actorId,entityKey,entityKey,entityKey).all<{id:string}>();for(const row of rows.results||[])if(row.id!==actorId)await notifyUser(e,row.id,actorId,"mention",entityKey)}
 async function postCreatorPaymentJournal(e:Env,payment:any,receipt:string,callbackSummary:string){
