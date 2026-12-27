@@ -286,3 +286,10 @@ test("remote actor profiles reuse the full federated social card and follow cont
   assert.match(app,/onShare=\{post=>void shareFederatedPost\(post\)\}/);
   assert.match(app,/onSave=\{post=>void toggle\(post\.url\)\}/);
 });
+
+test("federated short-video cards also provide native reply composition",()=>{
+  assert.match(federatedCard,/type FederatedShortVideoProps = \{[\s\S]*?onReply: \(content: string\) => Promise<void>/);
+  assert.match(federatedCard,/federated-video-reply-composer/);
+  assert.match(federatedCard,/Reply to this federated video/);
+  assert.match(app,/onReply=\{content=>replyFederatedPost\(federated,content\)\}/);
+});
