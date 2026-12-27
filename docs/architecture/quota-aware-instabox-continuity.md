@@ -104,3 +104,21 @@ Extend those implementations only where their current contracts are insufficient
 - Worker request/CPU continuity is proven through an independent ingress path, not inferred from D1 journaling or VPS readiness.
 - Daily and monthly recovery is based on provider-confirmed refresh and successful health/reconciliation probes.
 - No production DNS, routes, secrets, accounts, credentials, Blogger grants or user data are changed without explicit approval.
+
+
+## Verified Cloudflare telemetry sources and limits (2026-12-27)
+
+- Cloudflare's published Workers Free limits currently list 100,000 requests/day and 10 ms CPU time per invocation. These are plan-specific published figures, not proof that this account is on Free or that the account has no paid overrides. Verify the account entitlement before configuring a hard limit.
+- Cloudflare's published D1 Free allowances currently list 5 million rows read/day and 100,000 rows written/day. Treat read and write budgets as separate resources. Do not convert D1 row counts into SQL query counts.
+- Cloudflare's current Billable Usage API is GET /accounts/{account_id}/billable/usage and requires Billing Read permission. Its usage records are updated daily, so it is useful for daily/monthly reconciliation and cost/usage review, but it is not a real-time hard-limit signal. The older /billing/usage endpoint is deprecated.
+- The GraphQL Analytics API exposes workersInvocationsAdaptive with request/error/CPU aggregates. It uses adaptive sampling; sampleInterval above 1 means the values are estimates. These analytics are operational indicators, not Cloudflare billing truth, and estimated samples must not authorize a hard takeover or failback.
+- Cloudflare documents Workers spending limits separately from requests/CPU limits. A spending limit can reject new invocations when its threshold is reached. Monthly spending-limit state is account-specific and must be read from account configuration/usage evidence; do not invent a monthly request quota for a Free account.
+- Immediate daily protection therefore needs two signals: (a) independent probes that classify the actual edge failure as a quota rejection for a named product/resource, and (b) fresh operational usage telemetry with its sampling/freshness recorded. Delayed billable-usage data alone cannot guarantee pre-exhaustion takeover.
+
+Official references:
+- Workers limits: https://developers.cloudflare.com/workers/platform/limits/
+- Billable Usage API: https://developers.cloudflare.com/api/billing/usage/methods/get-account-usage-v2/
+- Billable Usage API launch and daily data freshness: https://blog.cloudflare.com/billable-usage-api
+- Workers analytics: https://developers.cloudflare.com/workers/observability/metrics-and-analytics/
+- GraphQL analytics limits and sampling context: https://developers.cloudflare.com/analytics/graphql-api/limits/
+- GraphQL Analytics is not a billing measure: https://developers.cloudflare.com/analytics/graphql-api/
