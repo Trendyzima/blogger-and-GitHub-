@@ -167,9 +167,12 @@ export async function leaseD1JournalCommands(
   const result = await journalPost<{ lease_id: string; commands: D1JournalLeasedCommand[] }>(
     env, "/v1/journal/lease", { lease_id: leaseId, limit }
   );
-  if (result.lease_id !== leaseId || !Array.isArray(result.commands) || result.commands.length > limit) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 20 ||
+      result.lease_id !== leaseId || !Array.isArray(result.commands) || result.commands.length > limit) {
     throw new Error("d1_journal_lease_response_invalid");
   }
+  let previousSequence = 0;
+  const commandIds = new Set<string>();
   for (const command of result.commands) {
     if (!COMMAND_ID.test(command.command_id) ||
         command.operation !== "reaction.set.v1" ||
@@ -179,9 +182,15 @@ export async function leaseD1JournalCommands(
         !command.actor_id || command.actor_id.length > 128 ||
         !command.post_key || command.post_key.length > 2048 ||
         typeof command.liked !== "boolean" ||
-        !Number.isSafeInteger(command.sequence)) {
+        !Number.isSafeInteger(command.sequence) || command.sequence <= previousSequence ||
+        !Number.isSafeInteger(command.created_at) || !Number.isSafeInteger(command.expires_at) ||
+        command.expires_at <= command.created_at ||
+        !Number.isSafeInteger(command.lease_until) || !Number.isSafeInteger(command.attempts) ||
+        commandIds.has(command.command_id)) {
       throw new Error("d1_journal_leased_command_invalid");
     }
+    previousSequence = command.sequence;
+    commandIds.add(command.command_id);
   }
   return result;
 }
