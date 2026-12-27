@@ -60,20 +60,28 @@ Use one persisted controller/state machine for the platform rather than creating
 
 Persist each transition with resource, reason, metric sample, threshold, timestamp, controller version and unique transition ID. Transitions must be idempotent, fenced against concurrent controllers, and protected against flapping. The observer/controller must have an independently reachable control path and a bounded local durable state store on the VPS.
 
-## Same-domain ingress continuity
+## Same-domain ingress continuity: prefer Cloudflare's native route fail-open
 
-This is the largest unresolved availability gap. If Cloudflare Worker request or CPU limits prevent Worker execution, an application-level fallback inside that Worker is impossible. A second API process behind the same exhausted Worker route is not failover.
+Cloudflare documents a native Workers Route failure mode for the daily request quota: when a Worker exceeds the Free-plan daily request limit (Error 1027), a route configured as **Fail open** bypasses the Worker and lets the request behave as if no Worker were configured. This can provide automatic quota takeover without a DNS mutation at the moment of exhaustion, but only when a real origin already exists behind the route. Cloudflare's route API exposes the `request_limit_fail_open` setting in its route response. Do not confuse this with generic Worker exception handling or assume it covers every monthly spending-limit error.
 
-Design a separately reachable origin path for the existing public hostnames. Before production routing changes:
-1. Identify the current DNS/proxy and TLS termination arrangement without changing it.
-2. Define how the alternate origin is reached when Cloudflare Worker execution is exhausted, including what remains available at the DNS, proxy and certificate layers.
-3. Deploy an independently reachable, minimal health endpoint and a narrowly scoped API adapter on the VPS; do not repurpose the video-ingestion container.
-4. Verify authentication and authorization boundaries, request limits, abuse protection, TLS, secret rotation and logging.
-5. Prove direct-origin and same-hostname continuity in an isolated test domain or controlled staging route.
-6. Prove VPS failure, recovery, quota refresh and failback without changing production DNS or user traffic.
-7. Obtain explicit production-routing approval before any public DNS/route mutation.
+For Blueski, the current authoritative `wrangler.toml` config binds `api.blueski.top` as a Worker Custom Domain (`custom_domain = true`). A Custom Domain makes the Worker the origin and Cloudflare creates DNS records for it; there is no VPS origin for a fail-open route to fall through to. The preferred target topology is therefore:
 
-Do not claim Worker quota failover is complete until this end-to-end path has been demonstrated.
+1. Build and verify a separate Blueski API origin on Instabox VPS, distinct from the bounded metadata-only video-ingestion worker.
+2. Ensure that origin can safely serve the required API contract, with authentication, authorization, TLS, request limits, abuse protection, logs, and the existing D1 journal/cached-read degradation paths.
+3. Establish a normal proxied DNS origin for `api.blueski.top` pointing to the verified VPS origin.
+4. Convert the API Worker attachment from Custom Domain to a normal Worker Route (`api.blueski.top/*`) in front of that origin, preserving the existing Worker as the primary handler.
+5. Enable and verify the route's request-limit fail-open mode. When the daily Worker request quota is exhausted, Cloudflare should bypass the Worker and send the request to the VPS origin automatically.
+6. Test in an isolated staging hostname: normal requests hit the Worker; simulated quota exhaustion bypasses it; the VPS origin handles the same host/path; VPS failure is reported safely; quota refresh restores Worker handling without duplicate state or DNS races.
+
+Do not change the production `api.blueski.top` Custom Domain, DNS record, Worker routes or certificate configuration until the VPS API origin is implemented and the staging fail-open path passes end-to-end. Do not repurpose the video-ingestion container as the API origin.
+
+### Other exhaustion classes
+
+- Worker daily request quota: native route fail-open is the preferred takeover mechanism once a real VPS origin is behind a normal route.
+- Worker monthly spending limit / Error 1103: Cloudflare documents that spending limits can block new invocations, but the exact route fail-open behaviour for this case must be tested; do not assume it is identical to Error 1027.
+- Worker CPU/memory runtime limits: route fail-open behaviour must be tested separately; do not treat an ordinary application exception or a 1102 response as a daily quota event.
+- D1 daily row-read/row-write limits: these are application-level D1 errors while the Worker is executing. Reuse PR #879 for eligible writes and the existing safe-read/cache policy; route fail-open does not itself make D1 available.
+- Cloudflare Billable Usage API data is updated daily, so it is not a real-time signal for monthly spend-limit takeover. A fresh explicit edge rejection signal is required for immediate classification.
 
 ## Reuse existing continuity contracts
 
@@ -122,3 +130,12 @@ Official references:
 - Workers analytics: https://developers.cloudflare.com/workers/observability/metrics-and-analytics/
 - GraphQL analytics limits and sampling context: https://developers.cloudflare.com/analytics/graphql-api/limits/
 - GraphQL Analytics is not a billing measure: https://developers.cloudflare.com/analytics/graphql-api/
+
+
+## Native fail-open evidence references
+
+- Workers daily request limit, Error 1027 and route Fail open / Fail closed: https://developers.cloudflare.com/workers/platform/limits/
+- Workers route mode and origin-server behaviour: https://developers.cloudflare.com/workers/configuration/routing/routes/
+- Custom Domains create Worker-origin DNS records: https://developers.cloudflare.com/workers/configuration/routing/custom-domains/
+- Workers Routes API changelog documents the request_limit_fail_open route field: https://developers.cloudflare.com/changelog/post/2025-04-15-workers-api-fixes/
+- D1 daily read/write quota errors and midnight UTC reset: https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/
