@@ -33,8 +33,10 @@ async function send(value, sig, id = deliveryId) {
 }
 
 const accepted = await send(body, signature(body));
-assert.equal(accepted.status, 202, "valid signed delivery must be accepted");
-const acceptedJson = await accepted.json();
+const acceptedText = await accepted.text();
+let acceptedJson;
+try { acceptedJson = JSON.parse(acceptedText); } catch { acceptedJson = { raw: acceptedText.slice(0, 1000) }; }
+assert.equal(accepted.status, 202, `valid signed delivery must be accepted; received HTTP ${accepted.status}: ${JSON.stringify(acceptedJson)}`);
 assert.equal(acceptedJson.accepted, true);
 assert.ok(["pending", "dispatched"].includes(acceptedJson.status), "delivery must enter the durable outbox");
 assert.match(acceptedJson.eventId, /^[0-9a-f-]{36}$/i);
