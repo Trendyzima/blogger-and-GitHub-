@@ -82,6 +82,7 @@ let event = null;
 const eventUrl = base + "Trendyzima/actions-rank/testagram-mesh-events/mesh/events/" + eventId + ".json";
 const eventDeadline = Date.now() + 10 * 60 * 1000;
 while (Date.now() < eventDeadline && !event) {
+  await tickLocalSchedule();
   event = await readJson(eventUrl);
   if (!event) await new Promise(resolve => setTimeout(resolve, 15000));
 }
