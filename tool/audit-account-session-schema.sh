@@ -29,6 +29,7 @@ echo "Checking only schema metadata used by web Google OAuth start/callback and 
 echo "Every query is SELECT ... LIMIT 0; no member rows or Blogger records are read or changed."
 probe "users account identity columns" "SELECT id,google_sub,email,email_verified,display_name,avatar_url,locale FROM users LIMIT 0"
 probe "web Google OAuth transaction storage" "SELECT state_hash,encrypted_code_verifier,expires_at,created_at FROM google_oauth_transactions LIMIT 0"
+probe "database-backed OAuth start rate-limit storage" "SELECT bucket_key,window_start,hits FROM rate_limits LIMIT 0"
 probe "cookie session storage" "SELECT id_hash,user_id,expires_at,created_at FROM sessions LIMIT 0"
 probe "verified email identity" "SELECT id,user_id,email,is_primary,verified_at,source FROM testagram_email_identities LIMIT 0"
 probe "media identity" "SELECT id,user_id,identity_key,status,created_at FROM testagram_media_identities LIMIT 0"
