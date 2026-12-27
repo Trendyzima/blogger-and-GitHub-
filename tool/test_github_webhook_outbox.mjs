@@ -5,7 +5,7 @@ import { processGitHubWebhookOutbox } from "../worker/github-webhook-outbox.ts";
 
 const eventId = "123e4567-e89b-12d3-a456-426614174000";
 const deliveryId = "123e4567-e89b-12d3-a456-426614174001";
-const metadata = { eventId, deliveryId, eventName: "push", repository: "Trendyzima/blogger-and-GitHub-" };
+const metadata = { eventId, deliveryId, eventName: "push", repository: "Trendyzima/blogger-and-GitHub-", digest: "a".repeat(64) };
 const nodes = [
   ["main", "Trendyzima/blogger-and-GitHub-"],
   ["flutter", "Trendyzima/testagram-flutter-client-"],
@@ -25,6 +25,7 @@ const event = {
   source_commit: "a".repeat(40),
   occurred_at: "2026-12-27T06:00:00Z",
   correlation_id: "blueski-webhook:" + deliveryId,
+  payload_ref: "blueski:webhook:main:" + deliveryId + ":push:" + metadata.digest,
 };
 function canonical(value) {
   if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
@@ -95,6 +96,8 @@ test("claims a pending row and dispatches the stable event identity to Actions R
     assert.equal(payload.event_type, "blueski-webhook-outbox");
     assert.equal(payload.client_payload.event_id, eventId);
     assert.equal(payload.client_payload.delivery_id, deliveryId);
+    assert.equal(payload.client_payload.payload_sha256, metadata.digest);
+    assert.equal(payload.client_payload.repository, metadata.repository);
     assert.equal(payload.client_payload.controlled_test, true);
     assert.ok(db.statements.some(x => x.sql.includes("status='dispatched'")));
   } finally {
