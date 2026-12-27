@@ -136,6 +136,6 @@ test("production webhook gateway remains opt-in and the canonical endpoint is no
  assert.equal((worker.match(/if\(p===\"\/api\/webhooks\/github\"\)/g)||[]).length,1);
  assert.doesNotMatch(wrangler,/GITHUB_WEBHOOK_ENABLED\s*=\s*[\"']true/);
  assert.doesNotMatch(blueskiWrangler,/GITHUB_WEBHOOK_ENABLED\s*=\s*[\"']true/);
- const names=[...webhookSource.matchAll(/\\"(Trendyzima\/[A-Za-z0-9._-]+)\\"/g)].map(match=>match[1]);
+ const names=[...webhookSource.matchAll(/"(Trendyzima\/[A-Za-z0-9._-]+)"/g)].map(match=>match[1]);
  assert.equal(new Set(names).size,10,"webhook allowlist must preserve exactly ten unique repositories");
 });
