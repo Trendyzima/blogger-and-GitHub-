@@ -54,6 +54,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           APP_CRYPTO_SECRET: ${{ secrets.APP_CRYPTO_SECRET }}
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
         shell: bash
         run: |
@@ -93,6 +95,8 @@ jobs:
           WORKER_PRESENT="$(jq -r --arg service "$API_WORKER_SERVICE" 'any(.result[]?; .id==$service)' <<<"$SCRIPTS")"
           REPOSITORY_ROOT=false
           if [[ -n "${APP_CRYPTO_SECRET:-}" && "${#APP_CRYPTO_SECRET}" -ge 32 ]]; then REPOSITORY_ROOT=true; fi
+          REPOSITORY_BLOGGER_CREDENTIALS=false
+          if [[ "${BLOGGER_CLIENT_ID:-}" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ && -n "${BLOGGER_CLIENT_SECRET:-}" ]]; then REPOSITORY_BLOGGER_CREDENTIALS=true; fi
           # The live health handler exercises HKDF derivation, HMAC signing and AES-GCM
           # derivation using the Worker's effective runtime binding. This is stronger
           # evidence than Wrangler's secret-name inventory, which can omit bindings
@@ -134,6 +138,7 @@ jobs:
             printf '%s\n' "- Live API Worker effective cryptographic root: $WORKER_ROOT (verified by HMAC/AES/HKDF health operation)"
             printf '%s\n' "- Live production Worker APP_CRYPTO_SECRET secret binding: $WORKER_SECRET_BINDING (name only; value never read)"
             printf '%s\n' "- GitHub repository APP_CRYPTO_SECRET available: $REPOSITORY_ROOT (value not printed)"
+            printf '%s\n' "- GitHub repository Blogger OAuth credential pair available: $REPOSITORY_BLOGGER_CREDENTIALS (values not printed)"
             printf '%s\n' "- Operation: read-only inventory; no secret or route was changed."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "worker_present=$WORKER_PRESENT" >> "$GITHUB_OUTPUT"
