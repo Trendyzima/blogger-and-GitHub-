@@ -151,3 +151,19 @@ test("owner-level GitHub events validate the organization identity without requi
  assert.equal(metadata.repository,null);
  assert.equal(metadata.eventName,"organization");
 });
+
+test("marketplace and team webhooks bind to the Trendyzima account and reject foreign owners",async()=>{
+ const {handleGitHubWebhook}=await import("../worker/github-webhook.ts");
+ const DB=makeDatabase(),env={DB,GITHUB_WEBHOOK_SECRET:gatewaySecret,GITHUB_WEBHOOK_ENABLED:"true"};
+ const cases=[
+  {event:"marketplace_purchase",payload:{marketplace_purchase:{account:{login:"Trendyzima"}}},id:"123e4567-e89b-12d3-a456-426614174016"},
+  {event:"team_add",payload:{organization:{login:"Trendyzima"}},id:"123e4567-e89b-12d3-a456-426614174017"},
+ ];
+ for(const item of cases){
+  const response=await handleGitHubWebhook(await signedRequest({body:JSON.stringify(item.payload),deliveryId:item.id,event:item.event,secret:gatewaySecret}),env);
+  assert.equal(response.status,202,item.event);
+ }
+ const foreign=await handleGitHubWebhook(await signedRequest({body:JSON.stringify({organization:{login:"not-trendyzima"}}),deliveryId:"123e4567-e89b-12d3-a456-426614174018",event:"team_add",secret:gatewaySecret}),env);
+ assert.equal(foreign.status,400);
+ assert.equal(DB.deliveries.size,2);
+});
