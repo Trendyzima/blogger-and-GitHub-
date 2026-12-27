@@ -4,7 +4,11 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 
 const endpoint = process.env.WEBHOOK_PREVIEW_URL;
 const secret = process.env.WEBHOOK_TEST_SECRET;
-assert.ok(endpoint?.startsWith("https://"), "WEBHOOK_PREVIEW_URL must be HTTPS");
+assert.ok(
+  endpoint?.startsWith("https://") ||
+    (process.env.WEBHOOK_ALLOW_LOCAL_HTTP === "true" && endpoint?.startsWith("http://127.0.0.1:")),
+  "WEBHOOK_PREVIEW_URL must be HTTPS unless the explicitly enabled local D1 fallback is used",
+);
 assert.ok(secret && secret.length >= 32, "WEBHOOK_TEST_SECRET must be at least 32 characters");
 
 const deliveryId = randomUUID();
@@ -47,6 +51,22 @@ const accepted = await send(body, signature(body));
 const acceptedText = await accepted.text();
 let acceptedJson;
 try { acceptedJson = JSON.parse(acceptedText); } catch { acceptedJson = { raw: acceptedText.slice(0, 1000) }; }
+if (
+  accepted.status === 503 &&
+  acceptedJson?.code === "d1_daily_write_limit_exceeded" &&
+  process.env.ALLOW_D1_QUOTA_FALLBACK === "true"
+) {
+  if (process.env.GITHUB_OUTPUT) {
+    const fs = await import("node:fs");
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, "remote_quota_blocked=true\\n");
+  }
+  console.log(JSON.stringify({
+    endpoint: new URL(endpoint).host,
+    remoteD1: "BLOCKED_BY_DAILY_ROW_WRITE_QUOTA",
+    localD1Fallback: "REQUIRED",
+  }));
+  process.exit(0);
+}
 assert.equal(accepted.status, 202, `valid signed delivery must be accepted; received HTTP ${accepted.status}: ${JSON.stringify(acceptedJson)}`);
 assert.equal(acceptedJson.accepted, true);
 assert.ok(["pending", "dispatched"].includes(acceptedJson.status), "delivery must enter the durable outbox");
