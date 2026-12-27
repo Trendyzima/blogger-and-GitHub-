@@ -1,0 +1,144 @@
+# Quota-aware Cloudflare–Instabox continuity
+
+**Status:** quota-control-plane contract; no production takeover is enabled by this document.
+
+## Scope
+
+Prevent Blueski outages caused by Cloudflare daily/monthly product allowances being exhausted, and automatically return eligible workloads after provider-confirmed refresh. Public domains remain blueski.top, www.blueski.top, and api.blueski.top. Existing accounts, credentials, Blogger grants, ownership and data remain untouched.
+
+This document intentionally does not re-specify D1 write journaling. The dedicated D1 command-journal contract is tracked separately in PR #879 (docs/D1_WRITE_CONTINUITY_INSTABOX.md). VPS metadata-ingestion readiness is covered by PR #878 and backend PR #760. Reuse those contracts; do not create parallel endpoints, journals, health checks or readiness services.
+
+## Forensic architecture findings
+
+- D1 write exhaustion and Worker request/CPU exhaustion are different failure classes.
+- The current VPS Compose workload is a bounded metadata-only Blogger video-ingestion service (256 MiB memory, 0.5 CPU, bounded spool, loopback listener). It is not a general Blueski API origin.
+- Its /healthz and /readyz endpoints describe that ingestion service only. They do not prove alternate API readiness.
+- A D1 journal can protect explicitly approved writes after a Worker executes and identifies a classified D1 write failure. It cannot help if the request is rejected before Worker code runs.
+- Worker request/CPU quota continuity requires an independently reachable ingress path that can serve the existing public hostnames without depending on the exhausted Worker execution path. This must be proven in isolation before any DNS/route change.
+- The existing perf/upstream-quota-and-rate-limit-guard branch is 53 commits ahead and 2,659 behind current main and diverged across runtime, schema, Wrangler and workflows. Do not merge or cherry-pick it wholesale as a quota solution; review individual changes against current main if a specific fix is needed.
+
+## Resource-specific policy
+
+| Resource | Evidence required | Response |
+|---|---|---|
+| D1 writes | Classified D1 write error plus provider/account usage evidence where available | Follow the existing PR #879 journal contract only for enabled operation adapters |
+| D1 reads | Classified read failure and current usage evidence | Serve only policy-approved bounded public cache; fail closed for private or freshness-sensitive reads |
+| Worker requests / CPU | Provider usage/analytics plus externally observed request failure | Use independently reachable ingress only after the alternate origin is implemented and tested |
+| Other Cloudflare products | Product-specific usage, reset boundary and error classification | No generic fallback; add an adapter only when a concrete dependency exists |
+| Blogger API quota | Google/Blogger quota response | Backoff and defer that member's Blogger operation; do not change publishing ownership |
+| VPS capacity | Service-specific readiness, disk, memory, spool and queue-depth signals | Withdraw readiness and apply backpressure; never accept beyond configured bounds |
+
+A missing or stale metric is UNKNOWN, not spare capacity. A quota event for one product must not disable unrelated healthy products. Do not hard-code free-tier limits as permanent values.
+
+## Independent quota observer
+
+The observer must remain operational when Cloudflare Worker execution is unavailable. It must not depend solely on the Worker, D1, a Cloudflare Queue, or a Cloudflare Cron Trigger that shares the exhausted resource.
+
+Before implementing provider adapters, inventory the actual Cloudflare products used in production and verify which account-level usage/analytics endpoints, limit values, reset timestamps and alert permissions are available to the connected account. Never guess the account's plan, quotas or reset boundaries.
+
+Persist aggregate samples with:
+- provider and product identifier;
+- metric name, observed value and unit;
+- provider-reported limit when exposed;
+- usage window start/end and next reset when exposed;
+- observation timestamp, source and freshness;
+- request status/error class and observer version.
+
+Do not store user identifiers, post bodies, access tokens, Blogger credentials, private URLs or other personal payloads in telemetry.
+
+Thresholds are per resource and configurable. Use warning, critical and hard-limit states with hysteresis and consecutive observations. Keep an explicit UNKNOWN state for missing, stale or contradictory telemetry. Local request counters may warn early but cannot substitute for provider-reported account usage.
+
+## Failover controller
+
+Use one persisted controller/state machine for the platform rather than creating per-service watchdogs:
+
+- PRIMARY: Cloudflare product is healthy with sufficient verified headroom.
+- DEGRADED: threshold approached; shed nonessential work and preserve probe/recovery headroom.
+- TAKEOVER(resource): verified resource-specific exhaustion; route only to a separately implemented and tested adapter.
+- RECOVERING(resource): provider confirms refresh and primary health probes pass; reconcile pending work before returning writes.
+- SAFE_DEGRADED: no safe destination exists; return explicit retryable errors rather than false success or lost writes.
+
+Persist each transition with resource, reason, metric sample, threshold, timestamp, controller version and unique transition ID. Transitions must be idempotent, fenced against concurrent controllers, and protected against flapping. The observer/controller must have an independently reachable control path and a bounded local durable state store on the VPS.
+
+## Worker quota continuity without turning Instabox into a general API origin
+
+Cloudflare documents Workers Route Fail Open for the daily request quota (Error 1027): the Worker is bypassed and the request behaves as if no Worker were configured. This only works when a real origin already exists behind a normal Worker Route. It is not a universal bypass for CPU/memory limits, monthly spending-limit exhaustion or D1 failures.
+
+The current production api.blueski.top binding is a Worker Custom Domain (custom_domain = true), where the Worker itself is the origin. There is no external API origin behind it.
+
+**Architecture boundary:** Instabox remains a bounded continuity partner for the explicitly approved D1 command journal and temporary metadata/video-ingestion staging. Do not turn it into a general-purpose Blueski API origin or repurpose the metadata-only video-ingestion container. A general API origin would materially expand the VPS role and requires an explicit architecture change from the user.
+
+Therefore:
+- Worker daily request quota (Error 1027): use verified Cloudflare account entitlement/plan, request budgeting, admission controls and graceful degraded behaviour. Do not claim VPS API takeover under the current VPS boundary. If full API fail-open is required, it needs a separately approved origin outside the bounded VPS role or explicit user approval to broaden that role.
+- Worker CPU/memory errors: classify separately (for example Error 1102 is a memory-limit outcome). Native daily request Fail Open is not a general CPU/memory escape hatch. Reduce per-request work, bound payloads and degrade nonessential operations.
+- Worker monthly spending limit / Error 1103: treat as a separate account billing/plan state. Billable Usage is updated daily and cannot be treated as a real-time signal. Use provider-confirmed account configuration and budget alerts; do not invent a monthly request limit.
+- D1 daily row-read/row-write exhaustion: these are application-level D1 failures while the Worker is executing. Use the explicitly scoped, signed, idempotent D1 command-journal protocol for eligible writes, and safe-read degradation for reads. The journal contract is currently documentation only; its implementation remains outstanding.
+- Cloudflare-wide/DNS/edge outage: this is a different failure domain. Do not claim Instabox can preserve the same public hostname without a separately designed and approved ingress path.
+
+Do not change the production api.blueski.top Custom Domain, DNS record, Worker routes or certificate configuration as part of this work.
+
+## Reuse existing continuity contracts
+
+- D1 command-journal protocol contract: PR #879 (documentation only; endpoint, durable journal, replay and D1 acknowledgement are not implemented yet).
+- Ingestion VPS readiness admission: PR #878.
+- Bounded metadata-ingestion /readyz implementation: backend PR #760.
+
+Extend those implementations only where their current contracts are insufficient. Avoid duplicate readiness endpoints, duplicate journals, duplicate schedulers or duplicate health services. If a shared controller needs new fields, extend the existing schema and interfaces compatibly rather than creating a competing state store.
+
+## Implementation and verification sequence
+
+1. Inventory current production Cloudflare bindings and product usage telemetry sources; record actual limits/reset metadata only when provider evidence exists.
+2. Inventory existing VPS deployment, ingress, firewall, disk and service capacity using the approved non-browser deployment channel. Do not assume access or invent host facts.
+3. Implement one independent quota observer and one persisted controller, with tests for stale metrics, provider API errors, contradictory samples, thresholds, hysteresis and concurrent transitions.
+4. Implement the D1 journal described by PR #879 as a separate bounded command service; do not build a generic SQL mirror or general API origin.
+5. Keep Worker request/CPU exhaustion on the Cloudflare plan/admission/degradation path unless the user explicitly approves a separate API origin and expanded VPS role.
+6. Add product-specific adapters only for confirmed production dependencies.
+7. Test daily and monthly refresh using controlled simulated provider samples and isolated quota/error injection. Never exhaust a live production quota as a test.
+8. Enable production takeover only after end-to-end evidence and explicit authorization.
+
+## Acceptance criteria
+
+- Quota observation and state transitions continue while Cloudflare Worker execution is unavailable.
+- Each resource has a verified metric source, units, limits/reset metadata where available, freshness SLA and tested classification.
+- A resource-specific event cannot trigger unrelated service failover.
+- Takeover targets have independent reachability, verified readiness and bounded capacity.
+- D1 writes use the existing signed, idempotent journal contract; accepted commands are never silently dropped.
+- Worker request/CPU exhaustion is not represented as covered by the D1 journal; full API continuity requires a separately approved origin and independently proven ingress.
+- Daily and monthly recovery is based on provider-confirmed refresh and successful health/reconciliation probes.
+- No production DNS, routes, secrets, accounts, credentials, Blogger grants or user data are changed without explicit approval.
+
+
+## Verified Cloudflare telemetry sources and limits (2026-12-27)
+
+- Cloudflare's published Workers Free limits currently list 100,000 requests/day and 10 ms CPU time per invocation. These are plan-specific published figures, not proof that this account is on Free or that the account has no paid overrides. Verify the account entitlement before configuring a hard limit.
+- Cloudflare's published D1 Free allowances currently list 5 million rows read/day and 100,000 rows written/day. Treat read and write budgets as separate resources. Do not convert D1 row counts into SQL query counts.
+- Cloudflare's current Billable Usage API is GET /accounts/{account_id}/billable/usage and requires Billing Read permission. Its usage records are updated daily, so it is useful for daily/monthly reconciliation and cost/usage review, but it is not a real-time hard-limit signal. The older /billing/usage endpoint is deprecated.
+- The GraphQL Analytics API exposes workersInvocationsAdaptive with request/error/CPU aggregates. It uses adaptive sampling; sampleInterval above 1 means the values are estimates. These analytics are operational indicators, not Cloudflare billing truth, and estimated samples must not authorize a hard takeover or failback.
+- Cloudflare documents Workers spending limits separately from requests/CPU limits. A spending limit can reject new invocations when its threshold is reached. Monthly spending-limit state is account-specific and must be read from account configuration/usage evidence; do not invent a monthly request quota for a Free account.
+- Immediate daily protection therefore needs two signals: (a) independent probes that classify the actual edge failure as a quota rejection for a named product/resource, and (b) fresh operational usage telemetry with its sampling/freshness recorded. Delayed billable-usage data alone cannot guarantee pre-exhaustion takeover.
+
+Official references:
+- Workers limits: https://developers.cloudflare.com/workers/platform/limits/
+- Billable Usage API: https://developers.cloudflare.com/api/billing/usage/methods/get-account-usage-v2/
+- Billable Usage API launch and daily data freshness: https://blog.cloudflare.com/billable-usage-api
+- Workers analytics: https://developers.cloudflare.com/workers/observability/metrics-and-analytics/
+- GraphQL analytics limits and sampling context: https://developers.cloudflare.com/analytics/graphql-api/limits/
+- GraphQL Analytics is not a billing measure: https://developers.cloudflare.com/analytics/graphql-api/
+
+
+## Native fail-open evidence references
+
+- Workers daily request limit, Error 1027 and route Fail open / Fail closed: https://developers.cloudflare.com/workers/platform/limits/
+- Workers route mode and origin-server behaviour: https://developers.cloudflare.com/workers/configuration/routing/routes/
+- Custom Domains create Worker-origin DNS records: https://developers.cloudflare.com/workers/configuration/routing/custom-domains/
+- Workers Routes API changelog documents the request_limit_fail_open route field: https://developers.cloudflare.com/changelog/post/2025-04-15-workers-api-fixes/
+- D1 daily read/write quota errors and midnight UTC reset: https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/
+
+
+## Verified implementation status (forensic correction, 27 December 2026)
+
+- Main PR #879 changes documentation only. It defines the D1 journal protocol but does not contain a journal HTTP handler, durable command storage, replay loop, or D1 idempotency/acknowledgement implementation.
+- Main PR #878 and backend PR #760 add a readiness-gated metadata-ingestion lane. This is not a general API service or API failover origin.
+- Backend PR #761 now extracts quota policy, Cloudflare telemetry, bounded state and an advisory observer into a standalone quota-observer service that does not depend on PostgreSQL or D1. It exposes only loopback health/readiness and an authenticated aggregate status endpoint. The observer never treats Workers Analytics as authoritative hard-limit evidence. The service is source-only and is not in the approved VPS Compose deployment.
+- The approved root docker-compose.yml still contains only the bounded video-feed-ingest service. The new quota-observer image has its own Dockerfile but is not yet deployed or added to the root Compose.
+- Therefore there is currently no deployed VPS quota observer/controller, no general API origin, and no operational D1 write journal. The standalone advisory observer and internal status endpoint exist in an unmerged source branch only. Treat all as implementation work, not active failover.
