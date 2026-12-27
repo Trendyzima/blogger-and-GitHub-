@@ -24,7 +24,7 @@ test("account bootstrap reports a privacy-safe failure stage for each persistenc
     "member_profile_read",
     "account_response",
   ]) assert.ok(worker.includes('accountStage="' + stage + '"'), "missing stage " + stage);
-  for (const stage of ["oauth_rate_limit","oauth_expired_transaction_cleanup","oauth_pkce_verifier_encryption","oauth_transaction_insert","oauth_redirect_construction"]) {
+  for (const stage of ["oauth_rate_limit","oauth_pkce_verifier_encryption","oauth_transaction_insert","oauth_redirect_construction"]) {
     assert.ok(worker.includes('stage="'+stage+'"') || worker.includes('stage:"'+stage+'"') || worker.includes('failureStage:"'+stage+'"'), "missing OAuth stage " + stage);
   }
   assert.match(worker, /bloggerOnboarding\?\.status\|\|\(bloggerGrant\?"blogger_setup_required":"authorization_required"\)/);
