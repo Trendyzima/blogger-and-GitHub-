@@ -35,7 +35,7 @@ probe "verified email identity" "SELECT id,user_id,email,is_primary,verified_at,
 probe "media identity" "SELECT id,user_id,identity_key,status,created_at FROM testagram_media_identities LIMIT 0"
 probe "Blogger OAuth grant lookup" "SELECT user_id,encrypted_refresh_token FROM oauth_credentials LIMIT 0"
 probe "member-owned Blogger connections" "SELECT blog_id,user_id,name,url,role FROM connected_blogs LIMIT 0"
-probe "Blogger onboarding state" "SELECT user_id,status,last_error_code,google_email,google_identity_verified_at,updated_at FROM blogger_onboarding LIMIT 0"
+probe "Blogger onboarding state" "SELECT user_id,status,last_error_code,google_sub,google_email,google_identity_verified_at,updated_at FROM blogger_onboarding LIMIT 0"
 probe "permanent Testagram profile" "SELECT user_id,handle,bio FROM testagram_profiles LIMIT 0"
 probe "Testagram member-profile read model" "SELECT user_id,username,bio,blogger_profile_url FROM testagram_member_profiles LIMIT 0"
 probe "member profile details" "SELECT user_id,website,location,cover_url FROM member_profile_details LIMIT 0"
