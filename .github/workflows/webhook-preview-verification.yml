@@ -81,6 +81,9 @@ jobs:
           [[ -n "$PREVIEW_URL" ]] || { echo "::error::Wrangler did not report a workers.dev URL."; exit 1; }
           printf "%s" "$TEST_SECRET" | npx wrangler secret put GITHUB_WEBHOOK_SECRET --config "$CONFIG" --name "$WORKER_NAME"
           printf "%s" "$ACTIONS_RANK_DISPATCH_TOKEN" | npx wrangler secret put ACTIONS_RANK_DISPATCH_TOKEN --config "$CONFIG" --name "$WORKER_NAME"
+          echo "Re-publishing the isolated Worker after both secret bindings are installed."
+          npx wrangler deploy --config "$CONFIG" --name "$WORKER_NAME" --var "GITHUB_WEBHOOK_ENABLED:true"
+          sleep 5
           echo "Live isolated preview endpoint: $PREVIEW_URL"
           WEBHOOK_PREVIEW_URL="$PREVIEW_URL" WEBHOOK_TEST_SECRET="$TEST_SECRET" node tool/test_live_github_webhook_preview.mjs
 
