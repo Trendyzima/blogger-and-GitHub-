@@ -26,6 +26,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Typecheck frontend and Worker
         run: npm run typecheck
+      - name: Test signed GitHub webhook intake, durable outbox and ten-node acknowledgements
+        run: npm run test:github-webhook
       - name: Test dedicated Worker crypto root and fail-closed behavior
         run: npm run test:app-crypto-secret
       - name: Test secret-preserving code-only Worker deployment contract
