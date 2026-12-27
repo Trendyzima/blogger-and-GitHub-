@@ -1,86 +1,106 @@
 # Quota-aware Cloudflare–Instabox continuity
 
-**Status:** implementation contract and rollout gate. This document does not activate production failover, change DNS, change Worker routes, deploy VPS software, or modify user data.
+**Status:** quota-control-plane contract; no production takeover is enabled by this document.
 
-## Objective
+## Scope
 
-Keep Blueski available when a Cloudflare daily or monthly allowance is exhausted, and return eligible workloads to Cloudflare after capacity refreshes. The Instabox VPS is a continuity partner, not a second unrestricted platform.
+Prevent Blueski outages caused by Cloudflare daily/monthly product allowances being exhausted, and automatically return eligible workloads after provider-confirmed refresh. Public domains remain blueski.top, www.blueski.top, and api.blueski.top. Existing accounts, credentials, Blogger grants, ownership and data remain untouched.
 
-Public domains remain \`blueski.top\`, \`www.blueski.top\`, and \`api.blueski.top\`. Member-owned Blogger publishing and media ownership remain unchanged. Existing accounts, credentials, Blogger grants and records are out of scope for replication or migration.
+This document intentionally does not re-specify D1 write journaling. The dedicated D1 command-journal contract is tracked separately in PR #879 (docs/D1_WRITE_CONTINUITY_INSTABOX.md). VPS metadata-ingestion readiness is covered by PR #878 and backend PR #760. Reuse those contracts; do not create parallel endpoints, journals, health checks or readiness services.
 
-## Critical distinction: quota exhaustion is not one failure
+## Forensic architecture findings
 
-The controller must classify each resource independently:
+- D1 write exhaustion and Worker request/CPU exhaustion are different failure classes.
+- The current VPS Compose workload is a bounded metadata-only Blogger video-ingestion service (256 MiB memory, 0.5 CPU, bounded spool, loopback listener). It is not a general Blueski API origin.
+- Its /healthz and /readyz endpoints describe that ingestion service only. They do not prove alternate API readiness.
+- A D1 journal can protect explicitly approved writes after a Worker executes and identifies a classified D1 write failure. It cannot help if the request is rejected before Worker code runs.
+- Worker request/CPU quota continuity requires an independently reachable ingress path that can serve the existing public hostnames without depending on the exhausted Worker execution path. This must be proven in isolation before any DNS/route change.
+- The existing perf/upstream-quota-and-rate-limit-guard branch is 53 commits ahead and 2,659 behind current main and diverged across runtime, schema, Wrangler and workflows. Do not merge or cherry-pick it wholesale as a quota solution; review individual changes against current main if a specific fix is needed.
 
-| Resource/failure | Detect | Continuity action | Authority |
-|---|---|---|---|
-| D1 write allowance/capacity | Classified D1 write error plus independently observed usage/limit | Journal only explicitly allowlisted domain commands on VPS; acknowledge pending; replay idempotently | D1 remains canonical |
-| D1 read allowance/capacity | Classified read error and usage signal | Serve only safe, bounded cached public reads; reject private/stale-sensitive reads; do not pretend VPS is a replica | D1 remains canonical |
-| Worker request/CPU allowance | Cloudflare usage/analytics signal and externally observed edge response | Requires a request path that bypasses the exhausted Worker execution plane; VPS readiness alone cannot fix a request rejected before Worker code runs | No automatic route change until separately authorized and proven |
-| Cloudflare Queue/other product allowance | Product-specific usage and error classification | Use the existing durable outbox or bounded VPS lane only where a tested adapter exists | Product-specific |
-| Blogger API quota | Google/Blogger response classification and per-member quota telemetry | Defer and retry with jitter; do not switch Blogger ownership or impersonate another blog | Member's Blogger blog |
-| VPS capacity exhausted | VPS readiness, disk, memory, spool depth and process health | Withdraw VPS readiness; apply backpressure; keep unaffected Cloudflare workloads live | No unbounded queueing |
+## Resource-specific policy
 
-A D1 journal does \`not\` protect against a Worker request quota that prevents the Worker from executing. A VPS \`/readyz\` endpoint does \`not\` provide user traffic takeover by itself. Do not report either as full platform failover.
+| Resource | Evidence required | Response |
+|---|---|---|
+| D1 writes | Classified D1 write error plus provider/account usage evidence where available | Follow the existing PR #879 journal contract only for enabled operation adapters |
+| D1 reads | Classified read failure and current usage evidence | Serve only policy-approved bounded public cache; fail closed for private or freshness-sensitive reads |
+| Worker requests / CPU | Provider usage/analytics plus externally observed request failure | Use independently reachable ingress only after the alternate origin is implemented and tested |
+| Other Cloudflare products | Product-specific usage, reset boundary and error classification | No generic fallback; add an adapter only when a concrete dependency exists |
+| Blogger API quota | Google/Blogger quota response | Backoff and defer that member's Blogger operation; do not change publishing ownership |
+| VPS capacity | Service-specific readiness, disk, memory, spool and queue-depth signals | Withdraw readiness and apply backpressure; never accept beyond configured bounds |
 
-## Control plane and state machine
+A missing or stale metric is UNKNOWN, not spare capacity. A quota event for one product must not disable unrelated healthy products. Do not hard-code free-tier limits as permanent values.
 
-The controller must run independently of the Cloudflare Worker it is protecting. It may use the VPS agent plus an independently scheduled/observed control channel. Do not make a Cloudflare Worker the sole quota monitor or failover authority.
+## Independent quota observer
 
-States:
+The observer must remain operational when Cloudflare Worker execution is unavailable. It must not depend solely on the Worker, D1, a Cloudflare Queue, or a Cloudflare Cron Trigger that shares the exhausted resource.
 
-- \`PRIMARY\`: Cloudflare is healthy and below configured warning thresholds.
-- \`DEGRADED\`: a resource approaches its threshold; reduce nonessential work and preserve headroom.
-- \`TAKEOVER(resource)\`: a specific resource reaches a verified hard limit or sustained classified failure; route only workloads with a tested fallback adapter.
-- \`RECOVERING(resource)\`: usage has refreshed and primary health probes pass; drain/reconcile pending work before routing new writes back.
-- \`PRIMARY\`: return only after consecutive successful probes and a clean reconciliation checkpoint.
-- \`SAFE_DEGRADED\`: neither side can safely accept a workload; return explicit retryable errors rather than lose or misrepresent writes.
+Before implementing provider adapters, inventory the actual Cloudflare products used in production and verify which account-level usage/analytics endpoints, limit values, reset timestamps and alert permissions are available to the connected account. Never guess the account's plan, quotas or reset boundaries.
 
-Every transition must be persisted with reason, resource, observed value, configured threshold, timestamp, controller version and transition ID. Duplicate signals must be idempotent. Use hysteresis and consecutive samples to prevent flapping.
+Persist aggregate samples with:
+- provider and product identifier;
+- metric name, observed value and unit;
+- provider-reported limit when exposed;
+- usage window start/end and next reset when exposed;
+- observation timestamp, source and freshness;
+- request status/error class and observer version.
 
-## Quota telemetry and thresholds
+Do not store user identifiers, post bodies, access tokens, Blogger credentials, private URLs or other personal payloads in telemetry.
 
-- Read usage from the authoritative provider usage/analytics source for each product where the account exposes it; independently record API errors and telemetry freshness.
-- Use configurable warning and takeover thresholds per resource. Do not hard-code free-tier limits as permanent constants.
-- A stale/missing telemetry sample is \`UNKNOWN\`, never \`0%\` or proof of spare capacity.
-- Distinguish daily reset windows from monthly billing-cycle refreshes using provider-reported boundaries; do not assume midnight in Kenya or UTC without evidence.
-- Use local request/error counters as early-warning telemetry, not as a substitute for provider-reported account usage.
-- Emit aggregate metrics only; never put user IDs, credentials, post bodies, Blogger tokens or private media URLs in quota telemetry.
-- Keep a reserve for health probes, reconciliation and essential control-plane traffic. Do not let nonessential jobs consume the reserve.
+Thresholds are per resource and configurable. Use warning, critical and hard-limit states with hysteresis and consecutive observations. Keep an explicit UNKNOWN state for missing, stale or contradictory telemetry. Local request counters may warn early but cannot substitute for provider-reported account usage.
 
-## Instabox admission and safety
+## Failover controller
 
-The current VPS deployment contract is a tightly bounded metadata-only Blogger video-ingestion worker (256 MiB memory, 0.5 CPU, bounded spool, localhost listener behind the existing authenticated ingress). Its \`/readyz\` reports whether that specific worker can accept metadata jobs. It is not currently a general API origin or complete Blueski runtime.
+Use one persisted controller/state machine for the platform rather than creating per-service watchdogs:
 
-Before any additional continuity workload is enabled, it needs a separate reviewed service contract, capacity budget, authentication boundary, health/readiness checks, persistent storage policy, restart recovery, rate limits and end-to-end tests. Never silently broaden the existing metadata-ingest container into an identity service, unrestricted database, or permanent media origin.
+- PRIMARY: Cloudflare product is healthy with sufficient verified headroom.
+- DEGRADED: threshold approached; shed nonessential work and preserve probe/recovery headroom.
+- TAKEOVER(resource): verified resource-specific exhaustion; route only to a separately implemented and tested adapter.
+- RECOVERING(resource): provider confirms refresh and primary health probes pass; reconcile pending work before returning writes.
+- SAFE_DEGRADED: no safe destination exists; return explicit retryable errors rather than false success or lost writes.
 
-For the D1 command journal:
-- D1 remains canonical; VPS journal is bounded and temporary.
-- Store versioned, signed, allowlisted domain commands, not SQL or database snapshots.
-- Commit durably before returning a queued acknowledgement.
-- Use stable idempotency keys, entity versions, expiry, leases/fencing and replay receipts.
-- Reject authentication, OAuth, credential, account deletion, payment settlement, moderation and other security-sensitive writes until each has a dedicated reviewed protocol.
-- On disk/row/age ceiling, stop accepting fallback commands and return an explicit retryable response; never discard accepted commands.
-- Replay in bounded batches and compact only after D1 confirms commit.
+Persist each transition with resource, reason, metric sample, threshold, timestamp, controller version and unique transition ID. Transitions must be idempotent, fenced against concurrent controllers, and protected against flapping. The observer/controller must have an independently reachable control path and a bounded local durable state store on the VPS.
 
-## Required rollout order
+## Same-domain ingress continuity
 
-1. Inventory the exact Cloudflare products used by production and the account-visible daily/monthly limits, reset windows, usage APIs and alert permissions. No guessed quotas.
-2. Build the independent quota observer and persisted state machine; prove telemetry freshness and failure classification.
-3. Implement D1-write journal continuity for one allowlisted operation end-to-end, including duplicate delivery, restart, disk-full, conflict and recovery tests.
-4. Verify VPS capacity and deploy the bounded service only after the exact VPS host, credentials and deployment target are confirmed through the approved deployment channel.
-5. For Worker request/CPU quota, design and test a separate ingress bypass using the existing public domains. This is a hard dependency for same-domain takeover if the Worker cannot execute. Do not alter production DNS or routes until a reviewed fallback endpoint is deployed and the cutover is explicitly approved.
-6. Add product-specific adapters one at a time. No global failover switch.
-7. Test quota threshold, hard exhaustion, telemetry loss, false-positive signal, VPS outage, daily refresh, monthly refresh, replay and automatic failback in isolated environments before production enablement.
+This is the largest unresolved availability gap. If Cloudflare Worker request or CPU limits prevent Worker execution, an application-level fallback inside that Worker is impossible. A second API process behind the same exhausted Worker route is not failover.
+
+Design a separately reachable origin path for the existing public hostnames. Before production routing changes:
+1. Identify the current DNS/proxy and TLS termination arrangement without changing it.
+2. Define how the alternate origin is reached when Cloudflare Worker execution is exhausted, including what remains available at the DNS, proxy and certificate layers.
+3. Deploy an independently reachable, minimal health endpoint and a narrowly scoped API adapter on the VPS; do not repurpose the video-ingestion container.
+4. Verify authentication and authorization boundaries, request limits, abuse protection, TLS, secret rotation and logging.
+5. Prove direct-origin and same-hostname continuity in an isolated test domain or controlled staging route.
+6. Prove VPS failure, recovery, quota refresh and failback without changing production DNS or user traffic.
+7. Obtain explicit production-routing approval before any public DNS/route mutation.
+
+Do not claim Worker quota failover is complete until this end-to-end path has been demonstrated.
+
+## Reuse existing continuity contracts
+
+- D1 write journal, command allowlist, replay and consistency: PR #879.
+- Ingestion VPS readiness admission: PR #878.
+- Bounded metadata-ingestion /readyz implementation: backend PR #760.
+
+Extend those implementations only where their current contracts are insufficient. Avoid duplicate readiness endpoints, duplicate journals, duplicate schedulers or duplicate health services. If a shared controller needs new fields, extend the existing schema and interfaces compatibly rather than creating a competing state store.
+
+## Implementation and verification sequence
+
+1. Inventory current production Cloudflare bindings and product usage telemetry sources; record actual limits/reset metadata only when provider evidence exists.
+2. Inventory existing VPS deployment, ingress, firewall, disk and service capacity using the approved non-browser deployment channel. Do not assume access or invent host facts.
+3. Implement one independent quota observer and one persisted controller, with tests for stale metrics, provider API errors, contradictory samples, thresholds, hysteresis and concurrent transitions.
+4. Connect the existing D1 journal to the controller without duplicating its command protocol; test D1-write quota separately from Worker execution exhaustion.
+5. Design and test the separate ingress adapter required for Worker request/CPU exhaustion.
+6. Add product-specific adapters only for confirmed production dependencies.
+7. Test daily and monthly refresh using controlled simulated provider samples and isolated quota/error injection. Never exhaust a live production quota as a test.
+8. Enable production takeover only after end-to-end evidence and explicit authorization.
 
 ## Acceptance criteria
 
-- The quota observer continues running when Cloudflare Worker execution is unavailable.
-- Every monitored resource has a documented source, limit, reset boundary, freshness SLA and alert threshold.
-- A quota signal cannot trigger failover for an unrelated product.
-- Every takeover target is independently reachable and reports ready with sufficient capacity.
-- Writes are either committed by D1 or durably accepted as explicitly pending commands; no false success.
-- Replayed commands are idempotent and reconciled against D1 before failback.
-- Daily and monthly refresh are detected from provider evidence, not guessed timers.
-- Same-domain Worker quota continuity is not called complete until an isolated end-to-end ingress-bypass test proves it.
-- No production DNS, routes, secrets, accounts, credentials, Blogger grants or user data are changed by this contract.
+- Quota observation and state transitions continue while Cloudflare Worker execution is unavailable.
+- Each resource has a verified metric source, units, limits/reset metadata where available, freshness SLA and tested classification.
+- A resource-specific event cannot trigger unrelated service failover.
+- Takeover targets have independent reachability, verified readiness and bounded capacity.
+- D1 writes use the existing signed, idempotent journal contract; accepted commands are never silently dropped.
+- Worker request/CPU continuity is proven through an independent ingress path, not inferred from D1 journaling or VPS readiness.
+- Daily and monthly recovery is based on provider-confirmed refresh and successful health/reconciliation probes.
+- No production DNS, routes, secrets, accounts, credentials, Blogger grants or user data are changed without explicit approval.
