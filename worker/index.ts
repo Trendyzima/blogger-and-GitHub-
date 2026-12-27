@@ -19,6 +19,7 @@ import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidat
 import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { requestVpsVideoManifest, acknowledgeVpsVideoManifest } from "./video-ingest-vps";
+import { isD1JournalConfigured, submitD1JournalCommand, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest } from "./d1-journal";
 import { verifyGoogleIdToken } from "./google-identity";
 interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET:string;
@@ -27,6 +28,7 @@ interface Env {
  GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; YOUTUBE_PUBLIC_FEED_ENABLED?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; ACTIONS_RANK_DISPATCH_TOKEN?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
  VIDEO_INGEST_URL?:string; VIDEO_INGEST_HMAC_KEY?:string; VIDEO_INGEST_ACCESS_CLIENT_ID?:string; VIDEO_INGEST_ACCESS_CLIENT_SECRET?:string;
+ D1_JOURNAL_ENABLED?:string; D1_JOURNAL_URL?:string; D1_JOURNAL_HMAC_KEY?:string; D1_JOURNAL_ACCESS_CLIENT_ID?:string; D1_JOURNAL_ACCESS_CLIENT_SECRET?:string;
  FEDERATION_DELIVERY_QUEUE?:{send(message:FederationDeliveryWakeMessage):Promise<void>};
  TESTAGRAM_BUILD_SHA?:string; TESTAGRAM_WORKER_SOURCE_FINGERPRINT?:string;
 }
@@ -34,6 +36,14 @@ type FederationDeliveryWakeMessage={kind:"federation.delivery.wake";version:1};
 type User={id:string;google_sub:string;email:string;email_verified:number;display_name:string;avatar_url:string|null;locale:string|null};
 type RateLimitBinding={limit(input:{key:string;delta?:number}):Promise<{success:boolean}>};
 type SocialPostVisibility="visible"|"not_found"|"private";
+function isD1WriteCapacityError(error:unknown):boolean{
+ const message=String(error instanceof Error?error.message:error||"");
+ // Exact observed Cloudflare free-tier daily row-write failure, plus the
+ // documented numeric quota/capacity variants. Generic D1 errors never queue.
+ return /D1_ERROR:\s*Your account has exceeded D1's free tier daily row write limit\b/i.test(message)||
+  (/D1_ERROR:\s*7500\b/i.test(message)&&/\b(daily|quota|row writes?|write limit)\b/i.test(message))||
+  (/D1_ERROR:\s*7501\b/i.test(message)&&/\b(over capacity|capacity)\b/i.test(message));
+}
 async function checkSocialPostVisibility(db:any,postKey:string,viewerId:string):Promise<SocialPostVisibility>{
  const post=await db.prepare("SELECT owner_id FROM (SELECT p.owner_id FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') WHERE p.post_key=? UNION ALL SELECT p.owner_id FROM testagram_native_posts p WHERE p.post_key=? AND p.status='published' UNION ALL SELECT p.owner_id FROM youtube_public_videos p WHERE p.canonical_url=? AND p.excluded_at IS NULL AND p.privacy_status='public' AND p.embeddable=1) LIMIT 1").bind(postKey,postKey,postKey).first() as {owner_id:string}|null;
  if(!post)return "not_found";
@@ -432,16 +442,70 @@ async function resolveBloggerOnboardingNotices(e:Env,userId:string,status:"conne
   e.DB.prepare("UPDATE notification_aggregates SET read_at=COALESCE(read_at,CURRENT_TIMESTAMP) WHERE user_id=? AND kind=? AND entity_key='blogger_onboarding' AND read_at IS NULL").bind(userId,kind)
  ]));
 }
-async function notifyUser(e:Env,userId:string,actorId:string|null,kind:string,entityKey:string){
+async function notifyUser(e:Env,userId:string,actorId:string|null,kind:string,entityKey:string,eventIdOverride?:string){
  const pref=await e.DB.prepare("SELECT likes,comments,follows,reposts,messages,commerce FROM notification_preferences WHERE user_id=?").bind(userId).first<any>();
  const key=kind==="like"?"likes":kind==="comment"||kind.startsWith("answer")||kind==="mention"||kind==="community_post"||kind.startsWith("community_")||kind==="page_post"?"comments":kind.startsWith("follow")||kind==="page_follow"||kind==="community_join"?"follows":kind==="repost"?"reposts":kind==="message"?"messages":kind.startsWith("market_")||kind.startsWith("seller_verification_")?"commerce":"";
  if(key&&pref&&Number(pref[key])===0)return;
- const eventId=rnd(16);if(kind==="like"){
+ if(eventIdOverride&&await e.DB.prepare("SELECT 1 FROM notification_events WHERE id=?").bind(eventIdOverride).first())return;
+ const eventId=eventIdOverride||rnd(16);if(kind==="like"){
   const bucket=Math.floor(Date.now()/900000),statements=[e.DB.prepare("INSERT INTO notification_events(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(eventId,userId,actorId,kind,entityKey),e.DB.prepare("INSERT INTO notification_aggregates(id,user_id,kind,entity_key,actor_id,event_count,bucket_start) VALUES(?,?,?,?,?,1,?) ON CONFLICT(user_id,kind,entity_key,bucket_start) DO UPDATE SET actor_id=excluded.actor_id,event_count=notification_aggregates.event_count+1,updated_at=CURRENT_TIMESTAMP,created_at=CURRENT_TIMESTAMP,read_at=NULL").bind(rnd(16),userId,kind,entityKey,actorId,bucket)];if(e.VAPID_PUBLIC_KEY&&e.VAPID_PRIVATE_KEY&&e.VAPID_SUBJECT)statements.push(e.DB.prepare("INSERT INTO push_jobs(id,user_id,kind,entity_key) VALUES(?,?,?,?)").bind(eventId,userId,kind,entityKey));await e.DB.batch(statements);return;
  }
  const statements=[e.DB.prepare("INSERT INTO notification_events(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(eventId,userId,actorId,kind,entityKey),e.DB.prepare("INSERT INTO notifications(id,user_id,actor_id,kind,entity_key) VALUES(?,?,?,?,?)").bind(eventId,userId,actorId,kind,entityKey)];if(e.VAPID_PUBLIC_KEY&&e.VAPID_PRIVATE_KEY&&e.VAPID_SUBJECT)statements.push(e.DB.prepare("INSERT INTO push_jobs(id,user_id,kind,entity_key) VALUES(?,?,?,?)").bind(eventId,userId,kind,entityKey));await e.DB.batch(statements);
 }
-async function notifyPostOwner(e:Env,actorId:string,postKey:string,kind:string,entityKey:string){const owner=await e.DB.prepare("SELECT owner_id FROM blogger_post_owners WHERE post_key=? UNION ALL SELECT owner_id FROM testagram_native_posts WHERE post_key=? AND status='published' LIMIT 1").bind(postKey,postKey).first<{owner_id:string}>();if(owner&&owner.owner_id!==actorId)await notifyUser(e,owner.owner_id,actorId,kind,entityKey)}
+async function notifyPostOwner(e:Env,actorId:string,postKey:string,kind:string,entityKey:string,eventIdOverride?:string){const owner=await e.DB.prepare("SELECT owner_id FROM blogger_post_owners WHERE post_key=? UNION ALL SELECT owner_id FROM testagram_native_posts WHERE post_key=? AND status='published' LIMIT 1").bind(postKey,postKey).first<{owner_id:string}>();if(owner&&owner.owner_id!==actorId)await notifyUser(e,owner.owner_id,actorId,kind,entityKey,eventIdOverride)}
+async function replayD1Journal(e:Env){
+ if(!isD1JournalConfigured(e))return;
+ let lease;
+ try{lease=await leaseD1JournalCommands(e,10)}catch(err){console.warn("D1 journal lease unavailable",err instanceof Error?err.message:"unknown");return}
+ for(const command of lease.commands){
+  try{
+   const now=Math.floor(Date.now()/1000);
+   if(!await verifyD1JournalPayloadDigest(command)){
+    await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","payload_digest_mismatch");
+    continue;
+   }
+   const applied=await e.DB.prepare("SELECT payload_sha256,notify_like FROM d1_journal_applied_commands WHERE command_id=?").bind(command.command_id).first<{payload_sha256:string;notify_like:number}>();
+   if(applied&&applied.payload_sha256!==command.payload_sha256){
+    await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","applied_digest_conflict");
+    continue;
+   }
+   let shouldNotify=!!applied&&Number(applied.notify_like)===1;
+   if(!applied){
+    if(command.expires_at<=now){
+     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","command_expired");
+     continue;
+    }
+    // A command whose D1 ledger already committed must finish its notification
+    // and journal acknowledgement even if permissions changed after the commit.
+    const actor=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(command.actor_id).first<{id:string}>();
+    if(!actor){
+     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","actor_unavailable");
+     continue;
+    }
+    const visibility=await checkSocialPostVisibility(e.DB,command.post_key,command.actor_id);
+    if(visibility!=="visible"){
+     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected",visibility==="private"?"post_no_longer_visible":"post_unavailable");
+     continue;
+    }
+    await e.DB.batch([
+     e.DB.prepare("INSERT OR IGNORE INTO d1_journal_applied_commands(command_id,payload_sha256,actor_id,post_key,liked,notify_like,applied_at) SELECT ?,?,?,?,?,CASE WHEN ?=1 AND NOT EXISTS(SELECT 1 FROM reactions WHERE user_id=? AND post_key=? AND reaction='like') THEN 1 ELSE 0 END,?").bind(command.command_id,command.payload_sha256,command.actor_id,command.post_key,command.liked?1:0,command.liked?1:0,command.actor_id,command.post_key,now),
+     command.liked
+      ?e.DB.prepare("INSERT OR IGNORE INTO reactions(user_id,post_key,reaction) VALUES(?,?,'like')").bind(command.actor_id,command.post_key)
+      :e.DB.prepare("DELETE FROM reactions WHERE user_id=? AND post_key=?").bind(command.actor_id,command.post_key),
+     e.DB.prepare("INSERT INTO feed_engagement_versions(post_key,version) VALUES(?,1) ON CONFLICT(post_key) DO UPDATE SET version=version+1,updated_at=CURRENT_TIMESTAMP").bind(command.post_key)
+    ]);
+    const appliedAfter=await e.DB.prepare("SELECT payload_sha256,notify_like FROM d1_journal_applied_commands WHERE command_id=?").bind(command.command_id).first<{payload_sha256:string;notify_like:number}>();
+    if(!appliedAfter||appliedAfter.payload_sha256!==command.payload_sha256)throw new Error("d1_journal_apply_ledger_missing");
+    shouldNotify=Number(appliedAfter.notify_like)===1;
+   }
+   if(shouldNotify)await notifyPostOwner(e,command.actor_id,command.post_key,"like",command.post_key,"d1j_"+command.command_id);
+   await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"applied");
+  }catch(err){
+   console.warn("D1 journal replay paused; command remains retryable",err instanceof Error?err.message:"unknown");
+   break;
+  }
+ }
+}
 async function communityQuestionVisibleTo(e:Env,questionId:string,userId:string){const restricted=await e.DB.prepare("SELECT 1 FROM community_question_links l JOIN communities c ON c.id=l.community_id WHERE l.question_id=? AND c.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?) LIMIT 1").bind(questionId,userId).first();return !restricted}
 async function notifyMentions(e:Env,actorId:string,body:string,entityKey:string){const handles=Array.from(new Set(Array.from(body.matchAll(/(?:^|[^A-Za-z0-9_])@([A-Za-z0-9_]{3,24})/g),m=>m[1].toLowerCase()))).slice(0,10);if(!handles.length)return;const rows=await e.DB.prepare("SELECT u.id FROM testagram_member_profiles p JOIN users u ON u.id=p.user_id WHERE lower(p.username) IN ("+handles.map(()=>"?").join(",")+") AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=u.id AND b.blocked_id=?) OR (b.blocker_id=? AND b.blocked_id=u.id)) AND NOT EXISTS(SELECT 1 FROM community_posts cp JOIN communities cm ON cm.id=cp.community_id WHERE cp.id=? AND cm.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=cm.id AND m.user_id=u.id)) AND NOT EXISTS(SELECT 1 FROM answers a JOIN community_question_links l ON l.question_id=a.question_id JOIN communities cm ON cm.id=l.community_id WHERE a.id=? AND cm.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=cm.id AND m.user_id=u.id)) AND NOT EXISTS(SELECT 1 FROM answer_comments ac JOIN answers a ON a.id=ac.answer_id JOIN community_question_links l ON l.question_id=a.question_id JOIN communities cm ON cm.id=l.community_id WHERE ac.id=? AND cm.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=cm.id AND m.user_id=u.id))").bind(...handles,actorId,actorId,entityKey,entityKey,entityKey).all<{id:string}>();for(const row of rows.results||[])if(row.id!==actorId)await notifyUser(e,row.id,actorId,"mention",entityKey)}
 async function postCreatorPaymentJournal(e:Env,payment:any,receipt:string,callbackSummary:string){
@@ -2051,7 +2115,47 @@ if(p==="/api/post-interactions"&&r.method==="GET"){
   const items=rows.results||[];return json({items:items.slice(0,limit).map((row:any)=>({id:row.user_id,profile:{id:row.user_id,username:row.username||"",display_name:row.display_name||"",avatar_url:row.avatar_url||""},content:row.content||""})),limit,offset,hasMore:items.length>limit});
  }
  if(p==="/api/reactions"&&r.method==="GET"){const me=await current(r,e);const keys=(u.searchParams.get("postKeys")||u.searchParams.get("postKey")||"").split(",").filter(Boolean).slice(0,100);if(!keys.length)return json({reactions:{}});const keyJson=JSON.stringify(keys),counts=await e.DB.prepare("SELECT post_key,COUNT(*) AS count FROM reactions WHERE reaction='like' AND post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(keyJson).all<{post_key:string;count:number}>();let liked:string[]=[];if(me){const rows=await e.DB.prepare("SELECT post_key FROM reactions WHERE user_id=? AND post_key IN (SELECT value FROM json_each(?))").bind(me.id,keyJson).all<{post_key:string}>();liked=(rows.results||[]).map(x=>x.post_key)}const reactions:Record<string,{count:number;liked:boolean}>={};for(const key of keys)reactions[key]={count:0,liked:liked.includes(key)};for(const row of counts.results||[])reactions[row.post_key]={count:row.count,liked:liked.includes(row.post_key)};return json({reactions})}
- if(p==="/api/reactions"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {postKey?:string};if(!b.postKey||b.postKey.length>2048)return json({error:"Valid postKey required"},400);if(r.method==="POST"){const existed=await e.DB.prepare("SELECT 1 FROM reactions WHERE user_id=? AND post_key=?").bind(me.id,b.postKey).first();await e.DB.prepare("INSERT OR IGNORE INTO reactions(user_id,post_key,reaction) VALUES(?,?,'like')").bind(me.id,b.postKey).run();if(!existed)await notifyPostOwner(e,me.id,b.postKey,"like",b.postKey)}else await e.DB.prepare("DELETE FROM reactions WHERE user_id=? AND post_key=?").bind(me.id,b.postKey).run();const count=await e.DB.prepare("SELECT COUNT(*) AS count FROM reactions WHERE post_key=? AND reaction='like'").bind(b.postKey).first<{count:number}>();await invalidateFeedEngagementCounts(e,[b.postKey]);return json({liked:r.method==="POST",count:count?.count||0})}
+ if(p==="/api/reactions"&&(r.method==="POST"||r.method==="DELETE")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {postKey?:string};
+  if(!b.postKey||b.postKey.length>2048)return json({error:"Valid postKey required"},400);
+  const liked=r.method==="POST";
+  const visibility=await checkSocialPostVisibility(e.DB,b.postKey,me.id);
+  if(visibility!=="visible")return json({error:visibility==="private"?"This account is private":"Post not found",code:visibility==="private"?"PRIVATE_ACCOUNT":"POST_NOT_FOUND"},visibility==="private"?403:404);
+  const existed=!!(await e.DB.prepare("SELECT 1 FROM reactions WHERE user_id=? AND post_key=?").bind(me.id,b.postKey).first());
+  if(existed===liked){
+   const count=await e.DB.prepare("SELECT COUNT(*) AS count FROM reactions WHERE post_key=? AND reaction='like'").bind(b.postKey).first<{count:number}>();
+   return json({liked,count:count?.count||0});
+  }
+  let countBefore=0;
+  if(isD1JournalConfigured(e)){
+   const count=await e.DB.prepare("SELECT COUNT(*) AS count FROM reactions WHERE post_key=? AND reaction='like'").bind(b.postKey).first<{count:number}>();
+   countBefore=count?.count||0;
+  }
+  try{
+   await e.DB.batch([
+    liked
+     ?e.DB.prepare("INSERT OR IGNORE INTO reactions(user_id,post_key,reaction) VALUES(?,?,'like')").bind(me.id,b.postKey)
+     :e.DB.prepare("DELETE FROM reactions WHERE user_id=? AND post_key=?").bind(me.id,b.postKey),
+    e.DB.prepare("INSERT INTO feed_engagement_versions(post_key,version) VALUES(?,1) ON CONFLICT(post_key) DO UPDATE SET version=version+1,updated_at=CURRENT_TIMESTAMP").bind(b.postKey)
+   ]);
+  }catch(err){
+   if(!isD1WriteCapacityError(err))throw err;
+   if(!isD1JournalConfigured(e))return json({error:"Like updates are temporarily unavailable",code:"D1_WRITE_UNAVAILABLE"},503);
+   const created=Math.floor(Date.now()/1000);
+   const command={command_id:crypto.randomUUID(),operation:"reaction.set.v1" as const,actor_id:me.id,post_key:b.postKey,liked,created_at:created,expires_at:created+86400};
+   try{
+    const accepted=await submitD1JournalCommand(e,command);
+    return json({liked,count:Math.max(0,countBefore+(liked?1:-1)),pending:true,commandId:accepted.command_id},202);
+   }catch(journalError){
+    console.error("D1 journal rejected continuity command",journalError instanceof Error?journalError.message:"unknown");
+    return json({error:"Like updates are temporarily unavailable",code:"D1_WRITE_AND_JOURNAL_UNAVAILABLE"},503);
+   }
+  }
+  if(liked)await notifyPostOwner(e,me.id,b.postKey,"like",b.postKey);
+  const count=await e.DB.prepare("SELECT COUNT(*) AS count FROM reactions WHERE post_key=? AND reaction='like'").bind(b.postKey).first<{count:number}>();
+  return json({liked,count:count?.count||0});
+ }
  if(p==="/api/comments"&&r.method==="GET"){const key=u.searchParams.get("postKey")||"";if(!key||key.length>2048)return json({error:"Valid postKey required"},400);const me=await current(r,e);const postVisibility=await checkSocialPostVisibility(e.DB,key,me?.id||"");if(postVisibility!=="visible")return json({error:postVisibility==="private"?"This account is private":"Post not found",code:postVisibility==="private"?"PRIVATE_ACCOUNT":"POST_NOT_FOUND"},postVisibility==="private"?403:404);let bloggerSync:any={synced:false};if(me){const owned=await e.DB.prepare("SELECT 1 FROM blogger_post_owners WHERE post_key=? AND owner_id=?").bind(key,me.id).first();if(owned&&await rateLimited(r,e,"blogger:comments",10,60,me.id)){bloggerSync={synced:false,reason:"rate_limited"}}else if(owned){const now=Math.floor(Date.now()/1000);const claim=await e.DB.prepare("INSERT INTO blogger_comment_sync_state(post_key,last_attempt_at,last_success_at,status) VALUES(?,?,0,'syncing') ON CONFLICT(post_key) DO UPDATE SET last_attempt_at=excluded.last_attempt_at,status='syncing',updated_at=CURRENT_TIMESTAMP WHERE blogger_comment_sync_state.last_attempt_at<? AND blogger_comment_sync_state.last_success_at<?").bind(key,now,now-60,now-300).run();if(Number(claim.meta?.changes||0)===1){try{bloggerSync=await syncBloggerNativeComments(e,me.id,key);if(bloggerSync.synced)await e.DB.prepare("UPDATE blogger_comment_sync_state SET last_success_at=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE post_key=?").bind(now,bloggerSync.complete?"complete":"partial",key).run();else await e.DB.prepare("UPDATE blogger_comment_sync_state SET status='not_owner',updated_at=CURRENT_TIMESTAMP WHERE post_key=?").bind(key).run()}catch(error){console.error("Blogger comment reconciliation failed",error instanceof Error?error.name:"unknown");await e.DB.prepare("UPDATE blogger_comment_sync_state SET status='upstream_unavailable',updated_at=CURRENT_TIMESTAMP WHERE post_key=?").bind(key).run();bloggerSync={synced:false,reason:"upstream_unavailable"}}}else bloggerSync={synced:false,reason:"cached_or_cooldown"}}}const [local,remote,bloggerNative]=await Promise.all([e.DB.prepare("WITH RECURSIVE reply_tree(root_id,id) AS (SELECT r.parent_comment_id,r.id FROM social_comment_replies r JOIN social_comments root ON root.id=r.parent_comment_id WHERE root.post_key=? AND root.status='visible' AND r.parent_reply_id IS NULL AND r.status='visible' UNION ALL SELECT tree.root_id,child.id FROM social_comment_replies child JOIN reply_tree tree ON child.parent_reply_id=tree.id WHERE child.status='visible') SELECT c.id,c.body,c.created_at,u.id AS user_id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,'local' AS source,0 AS remote,(SELECT COUNT(*) FROM social_comment_replies direct WHERE direct.parent_comment_id=c.id AND direct.parent_reply_id IS NULL AND direct.status='visible') AS direct_replies_count,(SELECT COUNT(*) FROM reply_tree WHERE root_id=c.id) AS replies_count FROM social_comments c JOIN users u ON u.id=c.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE c.post_key=? AND c.status='visible' ORDER BY c.created_at DESC LIMIT 100").bind(key,key).all<any>(),e.DB.prepare("SELECT o.object_id AS id,o.content_text AS body,o.published_at AS created_at,'remote:'||o.actor_url AS user_id,COALESCE(a.display_name,a.preferred_username,a.domain) AS display_name,a.avatar_url,'federation' AS source,1 AS remote,o.actor_url,o.canonical_url FROM federation_objects o JOIN federation_remote_actors a ON a.actor_url=o.actor_url WHERE (o.in_reply_to=? OR o.in_reply_to IN (SELECT object_id FROM federation_local_objects WHERE post_key=? UNION SELECT canonical_url FROM federation_local_objects WHERE post_key=? UNION SELECT object_id FROM federation_local_replies WHERE post_key=?)) AND o.deleted=0 AND o.visibility='public' AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden') AND (?='' OR NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url)) ORDER BY o.published_at DESC LIMIT 100").bind(key,key,key,key,me?.id||"",me?.id||"").all<any>(),e.DB.prepare("SELECT source_id AS id,body_text AS body,published_at AS created_at,'blogger:'||blog_id AS user_id,author_name AS display_name,NULL AS avatar_url,'blogger' AS source,0 AS remote,author_url,blogger_comment_id,parent_comment_id FROM blogger_native_comments WHERE post_key=? AND source_status='published' ORDER BY published_at DESC LIMIT 100").bind(key).all<any>()]);if(bloggerSync.synced)await invalidateFeedEngagementCounts(e,[key]);const comments=[...(local.results||[]),...(remote.results||[]),...(bloggerNative.results||[])].sort((a:any,b:any)=>String(b.created_at||"").localeCompare(String(a.created_at||""))).slice(0,100);return json({comments,conversation:{postKey:key,localCount:(local.results||[]).length,remoteCount:(remote.results||[]).length,bloggerNativeCount:(bloggerNative.results||[]).length,bloggerSync}})}
  if(p==="/api/comments"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {postKey?:string;body?:string};const body=(b.body||"").trim();if(!b.postKey||b.postKey.length>2048||!body||body.length>2000)return json({error:"Post and comment (1–2,000 characters) required"},400);const postVisibility=await checkSocialPostVisibility(e.DB,b.postKey,me.id);if(postVisibility!=="visible")return json({error:postVisibility==="private"?"This account is private":"Post not found",code:postVisibility==="private"?"PRIVATE_ACCOUNT":"POST_NOT_FOUND"},postVisibility==="private"?403:404);if(!generalAudienceTextAllowed(body))return json({error:"This reply is not allowed on Testagram’s general-audience platform"},400);const id=rnd(16);await e.DB.prepare("INSERT INTO social_comments(id,user_id,post_key,body) VALUES(?,?,?,?)").bind(id,me.id,b.postKey,body).run();await invalidateFeedEngagementCounts(e,[b.postKey]);await notifyPostOwner(e,me.id,b.postKey,"comment",id);await notifyMentions(e,me.id,body,id);let federation={published:false};try{federation=await publishLocalReply(e,me.id,id,b.postKey,body)}catch(error){console.error("Federated reply queue failed",error instanceof Error?error.name:"unknown")}return json({comment:{id,body,display_name:me.display_name,avatar_url:me.avatar_url,source:"local"},created:true,federation},201)}
  if(p==="/api/push/public-key"&&r.method==="GET"){const configured=!!(e.VAPID_PUBLIC_KEY&&e.VAPID_PRIVATE_KEY&&e.VAPID_SUBJECT);return json({publicKey:configured?e.VAPID_PUBLIC_KEY:null,configured})}
@@ -4603,5 +4707,6 @@ export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return res
  e.DB.prepare("DELETE FROM blogger_vps_video_ingest_state WHERE NOT EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=blogger_vps_video_ingest_state.user_id AND cb.blog_id=blogger_vps_video_ingest_state.blog_id)"),
  e.DB.prepare("DELETE FROM media_upload_jobs WHERE id IN (SELECT id FROM media_upload_jobs WHERE status='failed' AND provider_post_id IS NULL AND provider_message_id IS NULL AND media_asset_id IS NULL AND updated_at<datetime('now','-90 days') ORDER BY updated_at ASC LIMIT 250)"),
   e.DB.prepare("DELETE FROM federated_media_import_jobs WHERE id IN (SELECT id FROM federated_media_import_jobs WHERE status IN ('permanent_failure','blocked') AND provider_upload_job_id IS NULL AND provider_asset_id IS NULL AND provider_media_url IS NULL AND updated_at<datetime('now','-90 days') ORDER BY updated_at ASC LIMIT 250)"),
- e.DB.prepare("DELETE FROM blogger_media_sources WHERE id IN (SELECT id FROM blogger_media_sources WHERE source_status='removed' AND updated_at<datetime('now','-180 days') ORDER BY updated_at ASC LIMIT 250)")
-]).catch(err=>console.warn("Expired bounded metadata retention sweep deferred",err instanceof Error?err.name:"unknown")));ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e,dailyMaintenance)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileMail2BloggerUploads(e);if(result.checked)console.log("Background member Mail2Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background member Mail2Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).then(result=>{if(result.blogs||result.failed)console.log("Scheduled shared public Blogger sync batch",JSON.stringify(result))}).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")));if(e.VIDEO_INGEST_URL&&e.VIDEO_INGEST_HMAC_KEY&&e.VIDEO_INGEST_ACCESS_CLIENT_ID&&e.VIDEO_INGEST_ACCESS_CLIENT_SECRET)ctx.waitUntil((async()=>{try{const dispatch=await dispatchVpsVideoIngestion(e);if(dispatch.dispatched)console.log("Optional VPS video-feed staging batch",JSON.stringify(dispatch))}catch(err){console.warn("Optional VPS video-feed staging unavailable",err instanceof Error?err.name:"unknown")}try{const processed=await processVpsVideoCandidates(e);if(processed.processed)console.log("VPS Blogger candidate verification batch",JSON.stringify(processed))}catch(err){console.warn("VPS Blogger candidate verification unavailable",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncConnectedYouTubeSources(e,dailyMaintenance).catch(err=>console.error("YouTube source synchronization failed",err instanceof Error?err.name:"unknown")))}};
+ e.DB.prepare("DELETE FROM blogger_media_sources WHERE id IN (SELECT id FROM blogger_media_sources WHERE source_status='removed' AND updated_at<datetime('now','-180 days') ORDER BY updated_at ASC LIMIT 250)"),
+ e.DB.prepare("DELETE FROM d1_journal_applied_commands WHERE applied_at<?").bind(now-604800)
+]).catch(err=>console.warn("Expired bounded metadata retention sweep deferred",err instanceof Error?err.name:"unknown")));ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));if(isD1JournalConfigured(e))ctx.waitUntil(replayD1Journal(e));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e,dailyMaintenance)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileMail2BloggerUploads(e);if(result.checked)console.log("Background member Mail2Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background member Mail2Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).then(result=>{if(result.blogs||result.failed)console.log("Scheduled shared public Blogger sync batch",JSON.stringify(result))}).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")));if(e.VIDEO_INGEST_URL&&e.VIDEO_INGEST_HMAC_KEY&&e.VIDEO_INGEST_ACCESS_CLIENT_ID&&e.VIDEO_INGEST_ACCESS_CLIENT_SECRET)ctx.waitUntil((async()=>{try{const dispatch=await dispatchVpsVideoIngestion(e);if(dispatch.dispatched)console.log("Optional VPS video-feed staging batch",JSON.stringify(dispatch))}catch(err){console.warn("Optional VPS video-feed staging unavailable",err instanceof Error?err.name:"unknown")}try{const processed=await processVpsVideoCandidates(e);if(processed.processed)console.log("VPS Blogger candidate verification batch",JSON.stringify(processed))}catch(err){console.warn("VPS Blogger candidate verification unavailable",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncConnectedYouTubeSources(e,dailyMaintenance).catch(err=>console.error("YouTube source synchronization failed",err instanceof Error?err.name:"unknown")))}};

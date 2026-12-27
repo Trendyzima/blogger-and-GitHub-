@@ -1,0 +1,225 @@
+export type D1JournalEnv = {
+  D1_JOURNAL_ENABLED?: string;
+  D1_JOURNAL_URL?: string;
+  D1_JOURNAL_HMAC_KEY?: string;
+  D1_JOURNAL_ACCESS_CLIENT_ID?: string;
+  D1_JOURNAL_ACCESS_CLIENT_SECRET?: string;
+};
+
+export type D1JournalCommand = {
+  command_id: string;
+  operation: "reaction.set.v1";
+  actor_id: string;
+  post_key: string;
+  liked: boolean;
+  created_at: number;
+  expires_at: number;
+};
+
+export type D1JournalLeasedCommand = D1JournalCommand & {
+  payload_sha256: string;
+  sequence: number;
+  status: "leased";
+  lease_id: string;
+  lease_until: number;
+  attempts: number;
+};
+
+const JOURNAL_HOST = "ingest.blueski.top";
+const MAX_RESPONSE_BYTES = 64 * 1024;
+const COMMAND_ID = /^[A-Za-z0-9_-]{16,96}$/;
+const SHA256 = /^[a-f0-9]{64}$/;
+
+function journalEndpoint(env: D1JournalEnv, path: string): URL {
+  if (env.D1_JOURNAL_ENABLED !== "true" ||
+      !env.D1_JOURNAL_URL ||
+      !env.D1_JOURNAL_HMAC_KEY ||
+      new TextEncoder().encode(env.D1_JOURNAL_HMAC_KEY).length < 32 ||
+      !env.D1_JOURNAL_ACCESS_CLIENT_ID ||
+      !env.D1_JOURNAL_ACCESS_CLIENT_SECRET) {
+    throw new Error("d1_journal_not_configured");
+  }
+  const base = new URL(env.D1_JOURNAL_URL);
+  if (base.protocol !== "https:" || base.hostname !== JOURNAL_HOST ||
+      base.port || base.pathname !== "/" || base.search || base.hash ||
+      base.username || base.password) {
+    throw new Error("d1_journal_endpoint_not_allowed");
+  }
+  return new URL(path, base);
+}
+
+function hex(bytes: ArrayBuffer): string {
+  return Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, "0")).join("");
+}
+
+async function signedHeaders(
+  env: D1JournalEnv,
+  method: string,
+  path: string,
+  body: string,
+  nowMs = Date.now()
+): Promise<Record<string, string>> {
+  const secret = env.D1_JOURNAL_HMAC_KEY || "";
+  if (new TextEncoder().encode(secret).length < 32) throw new Error("d1_journal_hmac_key_invalid");
+  const timestamp = String(Math.floor(nowMs / 1000));
+  const nonce = crypto.randomUUID().replaceAll("-", "");
+  const bodyDigest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
+  const canonical = [method.toUpperCase(), path, timestamp, nonce, bodyDigest].join("\n");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical)));
+  return {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+    "X-Testagram-Timestamp": timestamp,
+    "X-Testagram-Nonce": nonce,
+    "X-Testagram-Signature": signature,
+    "CF-Access-Client-Id": env.D1_JOURNAL_ACCESS_CLIENT_ID || "",
+    "CF-Access-Client-Secret": env.D1_JOURNAL_ACCESS_CLIENT_SECRET || ""
+  };
+}
+
+async function readBounded(response: Response): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    total += part.value.byteLength;
+    if (total > MAX_RESPONSE_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw new Error("d1_journal_response_too_large");
+    }
+    chunks.push(part.value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
+}
+
+async function journalPost<T>(env: D1JournalEnv, path: string, value: unknown): Promise<T> {
+  const url = journalEndpoint(env, path);
+  const body = JSON.stringify(value);
+  const headers = await signedHeaders(env, "POST", path, body);
+  const response = await fetch(url, {
+    method: "POST",
+    headers,
+    body,
+    redirect: "manual",
+    signal: AbortSignal.timeout(4000)
+  });
+  if (response.status >= 300 && response.status < 400) throw new Error("d1_journal_redirect_rejected");
+  const text = await readBounded(response);
+  if (!response.ok) {
+    const code = (() => {
+      try { return String((JSON.parse(text) as { error?: unknown }).error || "journal_request_failed"); }
+      catch { return "journal_request_failed"; }
+    })();
+    throw new Error("d1_journal_" + code);
+  }
+  try { return JSON.parse(text) as T; }
+  catch { throw new Error("d1_journal_response_invalid"); }
+}
+
+export function isD1JournalConfigured(env: D1JournalEnv): boolean {
+  try {
+    journalEndpoint(env, "/v1/journal/commands");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function submitD1JournalCommand(
+  env: D1JournalEnv,
+  command: D1JournalCommand
+): Promise<{ command_id: string; status: string; duplicate: boolean }> {
+  if (!COMMAND_ID.test(command.command_id) ||
+      command.operation !== "reaction.set.v1" ||
+      !command.actor_id || command.actor_id.length > 128 ||
+      !command.post_key || command.post_key.length > 2048 ||
+      !Number.isSafeInteger(command.created_at) ||
+      !Number.isSafeInteger(command.expires_at) ||
+      command.expires_at <= command.created_at ||
+      command.expires_at - command.created_at > 86400) {
+    throw new Error("d1_journal_command_invalid");
+  }
+  const result = await journalPost<{ command_id: string; status: string; duplicate: boolean }>(
+    env, "/v1/journal/commands", command
+  );
+  if (result.command_id !== command.command_id ||
+      !["pending", "leased", "applied", "rejected"].includes(result.status)) {
+    throw new Error("d1_journal_submit_response_invalid");
+  }
+  return result;
+}
+
+export async function leaseD1JournalCommands(
+  env: D1JournalEnv,
+  limit = 10
+): Promise<{ lease_id: string; commands: D1JournalLeasedCommand[] }> {
+  const leaseId = crypto.randomUUID();
+  const result = await journalPost<{ lease_id: string; commands: D1JournalLeasedCommand[] }>(
+    env, "/v1/journal/lease", { lease_id: leaseId, limit }
+  );
+  if (!Number.isInteger(limit) || limit < 1 || limit > 20 ||
+      result.lease_id !== leaseId || !Array.isArray(result.commands) || result.commands.length > limit) {
+    throw new Error("d1_journal_lease_response_invalid");
+  }
+  let previousSequence = 0;
+  const commandIds = new Set<string>();
+  for (const command of result.commands) {
+    if (!COMMAND_ID.test(command.command_id) ||
+        command.operation !== "reaction.set.v1" ||
+        command.status !== "leased" ||
+        command.lease_id !== leaseId ||
+        !SHA256.test(command.payload_sha256) ||
+        !command.actor_id || command.actor_id.length > 128 ||
+        !command.post_key || command.post_key.length > 2048 ||
+        typeof command.liked !== "boolean" ||
+        !Number.isSafeInteger(command.sequence) || command.sequence <= previousSequence ||
+        !Number.isSafeInteger(command.created_at) || !Number.isSafeInteger(command.expires_at) ||
+        command.expires_at <= command.created_at ||
+        !Number.isSafeInteger(command.lease_until) || !Number.isSafeInteger(command.attempts) ||
+        commandIds.has(command.command_id)) {
+      throw new Error("d1_journal_leased_command_invalid");
+    }
+    previousSequence = command.sequence;
+    commandIds.add(command.command_id);
+  }
+  return result;
+}
+
+export async function acknowledgeD1JournalCommand(
+  env: D1JournalEnv,
+  commandId: string,
+  leaseId: string,
+  status: "applied" | "rejected",
+  reason = ""
+): Promise<void> {
+  if (!COMMAND_ID.test(commandId) || !COMMAND_ID.test(leaseId) || reason.length > 128) {
+    throw new Error("d1_journal_ack_invalid");
+  }
+  await journalPost<{ status: string }>(env, "/v1/journal/ack", {
+    command_id: commandId, lease_id: leaseId, status, reason
+  });
+}
+
+export async function verifyD1JournalPayloadDigest(command: D1JournalLeasedCommand): Promise<boolean> {
+  const canonical = JSON.stringify({
+    command_id: command.command_id,
+    operation: command.operation,
+    actor_id: command.actor_id,
+    post_key: command.post_key,
+    liked: command.liked,
+    created_at: command.created_at,
+    expires_at: command.expires_at
+  });
+  const digest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical)));
+  return digest === command.payload_sha256;
+}

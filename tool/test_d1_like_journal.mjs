@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const client = readFileSync(new URL("../worker/d1-journal.ts", import.meta.url), "utf8");
+const migration = readFileSync(new URL("../worker/migrations/20261227_d1_like_journal.sql", import.meta.url), "utf8");
+const has = (source, fragment) => assert.ok(source.includes(fragment), "missing expected source fragment: " + fragment);
+
+test("journal client signs exact requests and pins its private ingress host", () => {
+  for (const value of ['D1_JOURNAL_ENABLED !== "true"', 'JOURNAL_HOST = "ingest.blueski.top"', "X-Testagram-Timestamp", "X-Testagram-Nonce", "X-Testagram-Signature", 'crypto.subtle.sign("HMAC"', 'redirect: "manual"', "AbortSignal.timeout(4000)", "verifyD1JournalPayloadDigest", "previousSequence = 0", "command.sequence <= previousSequence", "commandIds.has(command.command_id)"]) has(client, value);
+});
+
+test("only classified D1 quota/capacity failures may queue Like or Unlike", () => {
+  for (const value of ["function isD1WriteCapacityError", "Your account has exceeded D1's free tier daily row write limit", "7500", "7501", "daily", "submitD1JournalCommand", "pending:true", "D1_WRITE_AND_JOURNAL_UNAVAILABLE"]) has(worker, value);
+});
+
+test("replay verifies payload, actor, visibility, idempotency and commits before acknowledgement", () => {
+  const start = worker.indexOf("async function replayD1Journal");
+  const end = worker.indexOf("async function communityQuestionVisibleTo");
+  assert.ok(start >= 0 && end > start, "replay function boundaries found");
+  const replay = worker.slice(start, end);
+  for (const value of ["verifyD1JournalPayloadDigest", "SELECT id FROM users WHERE id=?", "checkSocialPostVisibility", "d1_journal_applied_commands", "SELECT payload_sha256,notify_like FROM d1_journal_applied_commands", "A command whose D1 ledger already committed must finish its notification", "NOT EXISTS(SELECT 1 FROM reactions", "await e.DB.batch([", "notifyPostOwner(e,command.actor_id", 'acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"applied")']) has(replay, value);
+  assert.ok(replay.indexOf("SELECT payload_sha256,notify_like") < replay.indexOf("if(command.expires_at<=now)"));
+  assert.ok(replay.indexOf("await e.DB.batch([") < replay.indexOf('"applied"'));
+});
+
+test("D1 journal ledger is metadata-only and command ID is unique", () => {
+  for (const value of ["command_id TEXT PRIMARY KEY", "payload_sha256 TEXT NOT NULL", "liked INTEGER NOT NULL CHECK(liked IN (0,1))"]) has(migration, value);
+  assert.doesNotMatch(migration, /CREATE TABLE.*reactions/i);
+  assert.doesNotMatch(migration, /CREATE TABLE.*users/i);
+});
+
+test("scheduled replay is gated by explicit journal configuration", () => {
+  has(worker, "if(isD1JournalConfigured(e))ctx.waitUntil(replayD1Journal(e))");
+});
