@@ -1,3 +1,4 @@
+// Exercise the isolated preview with signed, duplicate, tampered, and conflicting deliveries.
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 
