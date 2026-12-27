@@ -1583,13 +1583,16 @@ export async function publishReplyToRemote(env: FederationEnv, userId: string, r
   if (!target) return { published:false, reason:"invalid-target" };
   const parent = await env.DB.prepare("WITH RECURSIVE chain(object_id,actor_url,canonical_url,in_reply_to,depth) AS (\n" +
       "SELECT o.object_id,o.actor_url,o.canonical_url,o.in_reply_to,0 FROM federation_objects o " +
-      "JOIN federation_remote_actors a ON a.actor_url=o.actor_url " +
+      "JOIN federation_remote_actors a ON a.actor_url=o.actor_url AND a.disabled=0 " +
       "JOIN federation_follows f ON f.remote_actor_url=o.actor_url AND f.local_user_id=? AND f.direction='outbound' AND f.status='accepted' " +
       "WHERE o.object_id=? AND o.deleted=0 AND o.visibility='public' " +
+      "AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden') " +
       "AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=o.actor_url) " +
       "UNION ALL SELECT p.object_id,p.actor_url,p.canonical_url,p.in_reply_to,chain.depth+1 " +
-      "FROM federation_objects p JOIN chain ON p.object_id=chain.in_reply_to OR p.canonical_url=chain.in_reply_to " +
+      "FROM federation_objects p JOIN federation_remote_actors pa ON pa.actor_url=p.actor_url AND pa.disabled=0 " +
+      "JOIN chain ON p.object_id=chain.in_reply_to OR p.canonical_url=chain.in_reply_to " +
       "WHERE chain.depth<12 AND p.deleted=0 AND p.visibility='public' " +
+      "AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=p.object_id AND m.action='hidden') " +
       "AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=? AND b.actor_url=p.actor_url)) " +
       "SELECT chain.object_id,chain.actor_url,chain.canonical_url,a.inbox_url, " +
       "COALESCE((SELECT object_id FROM chain WHERE in_reply_to IS NULL ORDER BY depth DESC LIMIT 1),chain.object_id) AS root_object_id " +
