@@ -117,6 +117,11 @@ jobs:
             fi
             echo "Live production Worker secret names (names only):"
             jq -r '.[].name' "$RUNNER_TEMP/live-worker-secret-names.json" | sort
+            SETTINGS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$API_WORKER_SERVICE/settings" "${AUTH[@]}")"
+            jq -e '.success == true' <<<"$SETTINGS" >/dev/null
+            echo "Live production Worker binding inventory (binding names/types only):"
+            jq -r '.result.bindings[]? | [.name, .type, (.id // .database_id // "")] | @tsv' <<<"$SETTINGS" | sort
+            jq -r '.result.vars // {} | keys[]?' <<<"$SETTINGS" | sed 's/^/plain_var_name: /' | sort
           fi
           CONFIG_MATCH=false
           if [[ "$API_WORKER_SERVICE" == "blueski-api" ]]; then CONFIG_MATCH=true; fi
