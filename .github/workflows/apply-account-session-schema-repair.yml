@@ -61,7 +61,9 @@ jobs:
           node --input-type=module <<'NODE'
           import { readFile } from "node:fs/promises";
           const sql = await readFile("worker/migrations/20261227_blogger_onboarding_google_identity_columns.sql", "utf8");
-          if (/^\s*(INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|REPLACE\s+INTO|DROP\s+|ALTER\s+)/im.test(sql)) throw new Error("Repair migration contains a data mutation or destructive DDL.");
+          const statements = sql.replace(/^--.*$/gm, "").split(";").map((statement) => statement.trim()).filter(Boolean);
+          const expected = new Set(["ALTER TABLE blogger_onboarding ADD COLUMN google_sub TEXT", "ALTER TABLE blogger_onboarding ADD COLUMN google_email TEXT"]);
+          if (statements.length !== expected.size || statements.some((statement) => !expected.has(statement))) throw new Error("Repair migration must contain exactly the two reviewed nullable-column additions.");
           for (const name of ["ALTER TABLE blogger_onboarding ADD COLUMN google_sub TEXT","ALTER TABLE blogger_onboarding ADD COLUMN google_email TEXT"]) if (!sql.includes(name)) throw new Error("Repair migration is missing " + name);
           console.log("PASS: isolated migration contains only two additive nullable-column operations and no data writes.");
           NODE
@@ -97,7 +99,7 @@ jobs:
             exit 1
           fi
           npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.account-session-repair.toml | tee "$RUNNER_TEMP/account-session-migrations-after.txt"
-          if grep -Fq "20261227_account_session_schema_only.sql" "$RUNNER_TEMP/account-session-migrations-after.txt"; then
+          if grep -Fq "20261227_blogger_onboarding_google_identity_columns.sql" "$RUNNER_TEMP/account-session-migrations-after.txt"; then
             echo "::error::The isolated schema repair remains pending in the migration ledger."
             exit 1
           fi
