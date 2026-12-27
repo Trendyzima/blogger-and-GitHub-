@@ -178,3 +178,21 @@ test("dead-letters a receipt whose digest or repository identity does not match"
     globalThis.fetch = original;
   }
 });
+
+test("dead-letters a ledger event whose source-node payload digest reference differs from the outbox", async () => {
+  const original = globalThis.fetch;
+  const altered = { ...event, payload_ref: "blueski:webhook:main:" + deliveryId + ":push:" + "f".repeat(64) };
+  globalThis.fetch = async url => {
+    const value = String(url);
+    if (value.includes("/mesh/events/")) return jsonResponse(altered);
+    return new Response(null, { status: 404 });
+  };
+  try {
+    const db = fakeDb(row("dispatched", 1));
+    const result = await processGitHubWebhookOutbox({ DB: db, ACTIONS_RANK_DISPATCH_TOKEN: "test-token" });
+    assert.deepEqual(result, { claimed: 1, dispatched: 0, acknowledged: 0, pending: 0, deadLettered: 1 });
+    assert.ok(db.statements.some(x => x.sql.includes("status='dead_letter'") && x.sql.includes("mesh_receipt_conflict")));
+  } finally {
+    globalThis.fetch = original;
+  }
+});
