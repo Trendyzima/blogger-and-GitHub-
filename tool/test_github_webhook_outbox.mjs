@@ -19,9 +19,11 @@ const nodes = [
   ["data-centre", "Trendyzima/Testagram-data-centre-"],
 ];
 const event = {
+  schema_version: 1,
   event_id: eventId,
   event_type: "webhook.received",
   producer: "actions-rank",
+  contract_version: "v1",
   source_commit: "a".repeat(40),
   occurred_at: "2026-12-27T06:00:00Z",
   correlation_id: "blueski-webhook:" + deliveryId,
