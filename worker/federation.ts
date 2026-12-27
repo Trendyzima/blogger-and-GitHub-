@@ -967,8 +967,12 @@ export async function handleFederationRequest(request: Request, env: FederationE
   if (path === "/api/federation/instances" && request.method === "GET") {
     const user=await services.current();if(!user)return json({error:"Sign in required"},401);
     if(services.rateLimitScoped&&await services.rateLimitScoped("federation-instance-discovery:"+user.id,8,60))return json({error:"Instance discovery is refreshing too quickly. Please wait a moment."},429);
-    const domain=(url.searchParams.get("domain")||"").trim();
-    if(!domain)return json({error:"Enter a Mastodon or ActivityPub instance domain"},400);
+    const domain=(url.searchParams.get("domain")||"").trim().toLowerCase();
+    if(!domain)return json({error:"Choose one of the 15 curated Fediverse instances"},400);
+    // The curated directory is deliberately separate from protocol interoperability:
+    // explicit WebFinger/actor resolution and delivery to existing followers remain
+    // independent, but this public discovery surface can probe only these 15 domains.
+    if(!CURATED_FEDERATION_INSTANCE_DOMAINS.has(domain))return json({error:"Instance discovery is limited to the 15 curated Fediverse candidates"},403);
     try{return json({instance:await discoverFederationInstance(domain)});}
     catch(error){return json({error:error instanceof Error?error.message:"This instance could not be discovered"},422);}
   }
