@@ -1,9 +1,8 @@
-import { handleFederationRequest, dispatchFederationJobs, reconcilePrivateFederationAccounts, publishLocalReply, publishLocalActorProfileUpdate, deleteLocalReply, readBoundedRequestBody } from "./federation";
+import { handleFederationRequest, dispatchFederationJobs, consumeFederationDeliveryQueueBatch, reconcilePrivateFederationAccounts, publishLocalReply, publishLocalActorProfileUpdate, deleteLocalReply, readBoundedRequestBody } from "./federation";
 import { deriveAppCryptoSecret } from "./app-crypto-secret";
 import { WORKER_BUILD_IDENTITY } from "./build-identity";
 import { handleEmailAuthRequest } from "./email-auth";
 import { isDailyMaintenanceWindow } from "./schedule-budget";
-import { dispatchFederatedMediaImportJobs, reconcileFederatedMediaImportJobs, type NormalizedFederatedAttachment } from "./federated-media-ingestion.ts";
 
 import { extractBloggerMediaReferences, extractYouTubeVideoIds, validateBloggerPostInput, validateNativePostInput } from "./publishing";
 import { isBloggerVideoPost } from "./video-classification";
@@ -23,8 +22,6 @@ import { requestVpsVideoManifest, acknowledgeVpsVideoManifest } from "./video-in
 import { verifyGoogleIdToken } from "./google-identity";
 import { handleGitHubWebhook } from "./github-webhook";
 import { processGitHubWebhookOutbox } from "./github-webhook-outbox";
-import { handleGitHubWebhook } from "./github-webhook";
-import { processGitHubWebhookOutbox } from "./github-webhook-outbox";
 interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET:string;
  APP_ORIGIN:string; APP_BASE_PATH:string; EMAIL_AUTH_ENABLED?:string; AUTH_EMAIL_API_KEY?:string; AUTH_EMAIL_FROM?:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
@@ -33,9 +30,10 @@ interface Env {
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
  VIDEO_INGEST_URL?:string; VIDEO_INGEST_HMAC_KEY?:string; VIDEO_INGEST_ACCESS_CLIENT_ID?:string; VIDEO_INGEST_ACCESS_CLIENT_SECRET?:string;
  GITHUB_WEBHOOK_SECRET?:string; GITHUB_WEBHOOK_ENABLED?:string; GITHUB_WEBHOOK_CONTROLLED_TEST?:string;
- GITHUB_WEBHOOK_SECRET?:string; GITHUB_WEBHOOK_ENABLED?:string; GITHUB_WEBHOOK_CONTROLLED_TEST?:string;
+ FEDERATION_DELIVERY_QUEUE?:{send(message:FederationDeliveryWakeMessage):Promise<void>};
  TESTAGRAM_BUILD_SHA?:string; TESTAGRAM_WORKER_SOURCE_FINGERPRINT?:string;
 }
+type FederationDeliveryWakeMessage={kind:"federation.delivery.wake";version:1};
 type User={id:string;google_sub:string;email:string;email_verified:number;display_name:string;avatar_url:string|null;locale:string|null};
 type RateLimitBinding={limit(input:{key:string;delta?:number}):Promise<{success:boolean}>};
 type SocialPostVisibility="visible"|"not_found"|"private";
@@ -696,92 +694,6 @@ async function mail2bloggerAccessToken(userId:string,e:Env){
  mailTokenRefreshes.set(userId,refreshPromise);
  try{return await refreshPromise}finally{if(mailTokenRefreshes.get(userId)===refreshPromise)mailTokenRefreshes.delete(userId)}
 }
-async function deliverFederatedImageToBlogger(e:Env,job:any,attachment:NormalizedFederatedAttachment,bytes:Uint8Array){
- const ownerId=String(job.owner_id||""),blogId=String(job.blog_id||""),mimeType=attachment.mediaType;
- if(!ownerId||!/^\d{5,30}$/.test(blogId)||bytes.byteLength<1||bytes.byteLength>MAIL2BLOGGER_IMAGE_MAX_BYTES||
-   !["image/jpeg","image/png","image/gif"].includes(mimeType)||!bloggerMediaSignatureMatches(mimeType,bytes.subarray(0,64))){
-  throw new TypeError("Fediverse image failed Blogger ingestion validation");
- }
- const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR')").bind(blogId,ownerId,platformBloggerBlogId(e)).first();
- if(!owned)throw new TypeError("Connected Blogger destination is no longer owned by the importing member");
- const [settings,grant]=await Promise.all([
-  e.DB.prepare("SELECT encrypted_email_address,draft_mode_confirmed_at FROM blogger_mail2blogger_settings WHERE user_id=? AND blog_id=?").bind(ownerId,blogId).first<{encrypted_email_address:string;draft_mode_confirmed_at:string}>(),
-  e.DB.prepare("SELECT granted_scopes FROM blogger_mail_credentials WHERE user_id=?").bind(ownerId).first<{granted_scopes:string}>()
- ]);
- if(!settings?.draft_mode_confirmed_at||!String(grant?.granted_scopes||"").split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send")){
-  throw new Error("Blogger Mail2Blogger settings or Gmail send authorization are not configured");
- }
- let recipient="";try{recipient=normalizeMail2BloggerAddress(await decrypt(settings.encrypted_email_address,e))||""}catch{}
- if(!recipient)throw new Error("The connected Blogger Mail2Blogger address could not be decrypted");
- const contentHash=b64(await crypto.subtle.digest("SHA-256",bytes));
- const requestFingerprint=await digest(JSON.stringify([ownerId,blogId,mimeType,bytes.byteLength,contentHash]));
- const attempt=Math.max(1,Number(job.attempts||0)+1);
- const baseIdempotencyKey="fed-"+contentHash.slice(0,40);
- let idempotencyKey=baseIdempotencyKey;
- const prior=await e.DB.prepare("SELECT id,blog_id,request_fingerprint,status FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?")
-  .bind(ownerId,idempotencyKey).first<any>();
- if(prior){
-  if(prior.blog_id!==blogId||prior.request_fingerprint!==requestFingerprint)throw new Error("Fediverse upload content fingerprint collision");
-  if(prior.status!=="failed")return {uploadJobId:String(prior.id)};
-  idempotencyKey=baseIdempotencyKey+"-retry-"+attempt;
-  const retryPrior=await e.DB.prepare("SELECT id,blog_id,request_fingerprint,status FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?")
-   .bind(ownerId,idempotencyKey).first<any>();
-  if(retryPrior){
-   if(retryPrior.blog_id!==blogId||retryPrior.request_fingerprint!==requestFingerprint)throw new Error("Fediverse retry idempotency fingerprint collision");
-   if(retryPrior.status!=="failed")return {uploadJobId:String(retryPrior.id)};
-   idempotencyKey+="-"+String(job.id).slice(-6);
-  }
- }
- let mailToken:string;try{mailToken=await mail2bloggerAccessToken(ownerId,e)}catch(error){throw new Error(error instanceof Error?error.message:"Gmail authorization failed")}
- await e.DB.prepare("INSERT OR IGNORE INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active')")
-  .bind("mid_"+ownerId,ownerId,"testagram:user:"+ownerId).run();
- const identity=await e.DB.prepare("SELECT id,status FROM testagram_media_identities WHERE user_id=?")
-  .bind(ownerId).first<{id:string;status:string}>();
- if(!identity||identity.status!=="active")throw new Error("Testagram media identity is not active");
- const uploadId="mup_"+rnd(16),marker="testagram-upload-"+rnd(18);
- const filename=safeMailAttachmentFilename(attachment.name||"fediverse-image").slice(0,120);
- const inserted=await e.DB.prepare("INSERT OR IGNORE INTO media_upload_jobs(id,owner_id,media_identity_id,blog_id,idempotency_key,request_fingerprint,status,provider_marker,ingestion_method,media_kind,mime_type,filename,bytes,alt_text,error_code) VALUES(?,?,?,?,?,?,'uploading',?,'mail2blogger','image',?,?,?,?,?,'sending_fediverse_mail2blogger_email')")
-  .bind(uploadId,ownerId,identity.id,blogId,idempotencyKey,requestFingerprint,marker,mimeType,filename,bytes.byteLength,attachment.name.slice(0,300)).run();
- if(Number(inserted.meta?.changes||0)!==1){
-  const duplicate=await e.DB.prepare("SELECT id,blog_id,request_fingerprint,status FROM media_upload_jobs WHERE owner_id=? AND idempotency_key=?")
-   .bind(ownerId,idempotencyKey).first<any>();
-  if(duplicate&&duplicate.blog_id===blogId&&duplicate.request_fingerprint===requestFingerprint&&duplicate.status!=="failed")return {uploadJobId:String(duplicate.id)};
-  throw new Error("Could not claim the idempotent Blogger media upload");
- }
- let raw:string;
- try{raw=buildMail2BloggerMimeMessage({to:recipient,marker,filename,mimeType,bytes})}
- catch(error){
-  await e.DB.prepare("UPDATE media_upload_jobs SET status='failed',error_code='mail2blogger_message_invalid',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(uploadId,ownerId).run();
-  throw error;
- }
- try{
-  const sent=await fetch("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media",{
-   method:"POST",headers:{authorization:"Bearer "+mailToken,"content-type":"message/rfc822",accept:"application/json"},
-   body:raw,redirect:"manual",signal:AbortSignal.timeout(30000)
-  });
-  if(!sent.ok){
-   await sent.body?.cancel();
-   const uncertain=sent.status===408||sent.status===409||sent.status===425||sent.status===429||sent.status>=500;
-   await e.DB.prepare("UPDATE media_upload_jobs SET status=?,error_code=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'")
-    .bind(uncertain?"unknown":"failed",uncertain?"mail2blogger_send_outcome_unknown":"gmail_send_rejected_"+sent.status,uploadId,ownerId).run();
-   if(uncertain)return {uploadJobId:uploadId};
-   throw new Error("Gmail rejected the Blogger media delivery with HTTP "+sent.status);
-  }
-  const receipt=await sent.json() as {id?:string};
-  if(!receipt?.id){
-   await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='mail2blogger_send_receipt_missing',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(uploadId,ownerId).run();
-   return {uploadJobId:uploadId};
-  }
-  await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',provider_message_id=?,error_code='mail2blogger_email_sent_waiting_draft',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='uploading'")
-   .bind(String(receipt.id).slice(0,255),uploadId,ownerId).run();
-  return {uploadJobId:uploadId};
- }catch(error){
-  const existing=await e.DB.prepare("SELECT status FROM media_upload_jobs WHERE id=? AND owner_id=?").bind(uploadId,ownerId).first<{status:string}>();
-  if(existing?.status==="uploading")await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',error_code='mail2blogger_send_outcome_unknown',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(uploadId,ownerId).run();
-  if(existing?.status==="failed")throw error;
-  return {uploadJobId:uploadId};
- }
-}
 function isUnpublishedBloggerDraft(post:any){const status=String(post?.status||"").toUpperCase();return status==="DRAFT"||(!status&&(post?.published===undefined||post?.published===null));}
 async function resolveCanonicalBloggerMediaDraft(e:Env,userId:string,blogId:string,assetId:string,token:string,requireDraft=true){
  const source=await e.DB.prepare("SELECT j.provider_post_id,j.provider_marker,j.media_kind,j.status,a.media_url FROM media_upload_jobs j JOIN media_assets a ON a.id=j.media_asset_id AND a.owner_id=j.owner_id AND a.blog_id=j.blog_id WHERE j.owner_id=? AND j.blog_id=? AND j.media_asset_id=? AND j.status='verified' AND a.storage_provider='blogger'").bind(userId,blogId,assetId).first<any>();
@@ -996,7 +908,6 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
 }
 async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const u=new URL(r.url),p=u.pathname;
- if(p==="/api/webhooks/github")return handleGitHubWebhook(r,e);
  if(p==="/api/webhooks/github")return handleGitHubWebhook(r,e);
  if((p==="/api/legal-documents/privacy"||p==="/api/legal-documents/terms"||p==="/api/legal-documents/blogger-media-policy")&&r.method==="GET"){
   const slug=p.slice("/api/legal-documents/".length);
@@ -4685,13 +4596,12 @@ async function syncConnectedYouTubeSources(e:Env,purgeExpiredMetadata:boolean){
 
 function cryptoConfigurationDiagnostic(env:Env){return typeof env.APP_CRYPTO_SECRET!=="string"||!env.APP_CRYPTO_SECRET.trim()?"app_crypto_secret_missing":null}
 function safeDiagnosticCode(error:unknown){const message=error instanceof Error?error.message.toLowerCase():"";const known:Array<[RegExp,string]>=[[/accessnotconfigured|service_disabled|api has not been enabled|has not been used in project/,"blogger_api_not_enabled"],[/google_redirect_uri_missing/,"google_redirect_uri_missing"],[/redirect_uri_mismatch|google_redirect_uri_invalid/,"google_redirect_uri_mismatch"],[/invalid_client|unauthorized_client|blogger_oauth_client_(id|secret)_(missing|invalid)|google_oauth_client_id_(missing|invalid)/,"google_oauth_client_configuration"],[/invalid_scope|scope.*invalid/,"google_oauth_scope_invalid"],[/access_denied|consent.*denied/,"google_consent_denied"],[/token_exchange_failed/,"token_exchange_failed"],[/invalid_grant|invalid refresh token/,"google_invalid_grant"],[/insufficient.*(scope|permission)|scope.*missing|permission.*denied/,"blogger_scope_or_permission_denied"],[/quota|rate.?limit/,"blogger_api_quota_exceeded"],[/\b401\b|unauthorized/,"blogger_api_unauthorized"],[/\b403\b|forbidden/,"blogger_api_forbidden"],[/\b404\b|not found/,"blogger_api_not_found"],[/google http 429|\b429\b|quota|rate.?limit/,"blogger_api_quota_exceeded"],[/google http 5\d\d|\b5\d\d\b/,"blogger_provider_http_5xx"],[/timeout|timed out/,"provider_timeout"],[/fetch failed|network|connection reset|dns/,"provider_network_error"],[/database|\bd1\b|sql|constraint/,"persistence_error"],[/app_crypto_secret is required|app_crypto_secret.*missing/,"app_crypto_secret_missing"],[/app_crypto_secret|crypto secret/,"crypto_configuration_error"]];for(const [pattern,code] of known)if(pattern.test(message))return code;return error instanceof DOMException&&["AbortError","TimeoutError","NetworkError","NotFoundError","SecurityError"].includes(error.name)?error.name.toLowerCase():"unexpected_error"}
-export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){const diagnosticCode=safeDiagnosticCode(err),requestId=r.headers.get("cf-ray")||crypto.randomUUID();console.error("Unhandled Testagram API error",JSON.stringify({requestId,method:r.method,path:new URL(r.url).pathname,diagnosticCode}));const cryptoUnavailable=diagnosticCode==="app_crypto_secret_missing"||diagnosticCode==="crypto_configuration_error";const status=cryptoUnavailable?503:500;const message=cryptoUnavailable?"Account sessions are temporarily unavailable because the application cryptographic configuration is incomplete. Existing account data has not been changed.":"Internal server error";return response(json({error:message,diagnosticCode,requestId,...(cryptoUnavailable?{failureStage:"cryptographic_configuration"}:{})},status),r,e)}},async scheduled(controller:ScheduledController,e:Env,ctx:ExecutionContext){const now=Math.floor(controller.scheduledTime/1000);ctx.waitUntil(e.DB.batch([e.DB.prepare("DELETE FROM mobile_blogger_oauth_transactions WHERE expires_at<=?").bind(now),e.DB.prepare("DELETE FROM mobile_auth_codes WHERE expires_at<=?").bind(now)]).catch(err=>console.warn("Expired mobile OAuth transaction cleanup failed",err instanceof Error?err.name:"unknown")));const dailyMaintenance=isDailyMaintenanceWindow(controller.scheduledTime);if(dailyMaintenance)ctx.waitUntil(e.DB.prepare("DELETE FROM rate_limits WHERE window_start<?").bind(now-172800).run().catch(err=>console.warn("Expired rate-limit bucket cleanup failed",err instanceof Error?err.name:"unknown")));if(dailyMaintenance)ctx.waitUntil(e.DB.batch([
+export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return response(await run(r,e,ctx),r,e)}catch(err){const diagnosticCode=safeDiagnosticCode(err),requestId=r.headers.get("cf-ray")||crypto.randomUUID();console.error("Unhandled Testagram API error",JSON.stringify({requestId,method:r.method,path:new URL(r.url).pathname,diagnosticCode}));const cryptoUnavailable=diagnosticCode==="app_crypto_secret_missing"||diagnosticCode==="crypto_configuration_error";const status=cryptoUnavailable?503:500;const message=cryptoUnavailable?"Account sessions are temporarily unavailable because the application cryptographic configuration is incomplete. Existing account data has not been changed.":"Internal server error";return response(json({error:message,diagnosticCode,requestId,...(cryptoUnavailable?{failureStage:"cryptographic_configuration"}:{})},status),r,e)}},async queue(batch:MessageBatch<FederationDeliveryWakeMessage>,e:Env){
+ await consumeFederationDeliveryQueueBatch(e,batch.messages,value=>decrypt(value,e));
+},async scheduled(controller:ScheduledController,e:Env,ctx:ExecutionContext){const now=Math.floor(controller.scheduledTime/1000);ctx.waitUntil(e.DB.batch([e.DB.prepare("DELETE FROM mobile_blogger_oauth_transactions WHERE expires_at<=?").bind(now),e.DB.prepare("DELETE FROM mobile_auth_codes WHERE expires_at<=?").bind(now)]).catch(err=>console.warn("Expired mobile OAuth transaction cleanup failed",err instanceof Error?err.name:"unknown")));const dailyMaintenance=isDailyMaintenanceWindow(controller.scheduledTime);if(dailyMaintenance)ctx.waitUntil(e.DB.prepare("DELETE FROM rate_limits WHERE window_start<?").bind(now-172800).run().catch(err=>console.warn("Expired rate-limit bucket cleanup failed",err instanceof Error?err.name:"unknown")));if(dailyMaintenance)ctx.waitUntil(e.DB.batch([
  e.DB.prepare("DELETE FROM blogger_vps_video_ingest_candidates WHERE expires_at<=CURRENT_TIMESTAMP OR EXISTS(SELECT 1 FROM member_profile_controls privacy WHERE privacy.user_id=blogger_vps_video_ingest_candidates.user_id AND privacy.is_private=1) OR NOT EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=blogger_vps_video_ingest_candidates.user_id AND cb.blog_id=blogger_vps_video_ingest_candidates.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))"),
  e.DB.prepare("DELETE FROM blogger_vps_video_ingest_state WHERE NOT EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=blogger_vps_video_ingest_state.user_id AND cb.blog_id=blogger_vps_video_ingest_state.blog_id)"),
  e.DB.prepare("DELETE FROM media_upload_jobs WHERE id IN (SELECT id FROM media_upload_jobs WHERE status='failed' AND provider_post_id IS NULL AND provider_message_id IS NULL AND media_asset_id IS NULL AND updated_at<datetime('now','-90 days') ORDER BY updated_at ASC LIMIT 250)"),
- e.DB.prepare("DELETE FROM federated_media_import_jobs WHERE id IN (SELECT id FROM federated_media_import_jobs WHERE status IN ('permanent_failure','blocked') AND provider_upload_job_id IS NULL AND provider_asset_id IS NULL AND provider_media_url IS NULL AND updated_at<datetime('now','-90 days') ORDER BY updated_at ASC LIMIT 250)"),
- e.DB.prepare("DELETE FROM blogger_media_sources WHERE id IN (SELECT id FROM blogger_media_sources WHERE source_status='removed' AND updated_at<datetime('now','-180 days') ORDER BY updated_at ASC LIMIT 250)"),
- e.DB.prepare("DELETE FROM github_webhook_outbox WHERE status IN ('acknowledged','ignored') AND created_at<datetime('now','-30 days')"),
- e.DB.prepare("DELETE FROM github_webhook_outbox WHERE status='dead_letter' AND created_at<datetime('now','-90 days')"),
- e.DB.prepare("DELETE FROM github_webhook_deliveries WHERE created_at<datetime('now','-90 days') AND delivery_id NOT IN (SELECT delivery_id FROM github_webhook_outbox WHERE status IN ('pending','retry','dispatched','processing'))")
-]).catch(err=>console.warn("Expired bounded metadata retention sweep deferred",err instanceof Error?err.name:"unknown")));ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e,dailyMaintenance)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileMail2BloggerUploads(e);if(result.checked)console.log("Background member Mail2Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background member Mail2Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}try{await reconcileFederatedMediaImportJobs(e)}catch(err){console.error("Fediverse Blogger media reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await dispatchFederatedMediaImportJobs(e,(job,attachment,bytes)=>deliverFederatedImageToBlogger(e,job,attachment,bytes),{limit:2});if(result.claimed)console.log("Fediverse media import batch",JSON.stringify(result))}catch(err){console.error("Fediverse media import dispatch failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).then(result=>{if(result.blogs||result.failed)console.log("Scheduled shared public Blogger sync batch",JSON.stringify(result))}).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")));if(e.GITHUB_WEBHOOK_ENABLED==="true")ctx.waitUntil(processGitHubWebhookOutbox(e).then(result=>{if(result.claimed)console.log("GitHub webhook outbox batch",JSON.stringify(result))}).catch(err=>console.error("GitHub webhook outbox processing failed",err instanceof Error?err.name:"unknown")));if(e.GITHUB_WEBHOOK_ENABLED==="true")ctx.waitUntil(processGitHubWebhookOutbox(e).then(result=>{if(result.claimed)console.log("GitHub webhook outbox batch",JSON.stringify(result))}).catch(err=>console.error("GitHub webhook outbox processing failed",err instanceof Error?err.name:"unknown")));if(e.VIDEO_INGEST_URL&&e.VIDEO_INGEST_HMAC_KEY&&e.VIDEO_INGEST_ACCESS_CLIENT_ID&&e.VIDEO_INGEST_ACCESS_CLIENT_SECRET)ctx.waitUntil((async()=>{try{const dispatch=await dispatchVpsVideoIngestion(e);if(dispatch.dispatched)console.log("Optional VPS video-feed staging batch",JSON.stringify(dispatch))}catch(err){console.warn("Optional VPS video-feed staging unavailable",err instanceof Error?err.name:"unknown")}try{const processed=await processVpsVideoCandidates(e);if(processed.processed)console.log("VPS Blogger candidate verification batch",JSON.stringify(processed))}catch(err){console.warn("VPS Blogger candidate verification unavailable",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncConnectedYouTubeSources(e,dailyMaintenance).catch(err=>console.error("YouTube source synchronization failed",err instanceof Error?err.name:"unknown")))}};
+  e.DB.prepare("DELETE FROM federated_media_import_jobs WHERE id IN (SELECT id FROM federated_media_import_jobs WHERE status IN ('permanent_failure','blocked') AND provider_upload_job_id IS NULL AND provider_asset_id IS NULL AND provider_media_url IS NULL AND updated_at<datetime('now','-90 days') ORDER BY updated_at ASC LIMIT 250)"),
+ e.DB.prepare("DELETE FROM blogger_media_sources WHERE id IN (SELECT id FROM blogger_media_sources WHERE source_status='removed' AND updated_at<datetime('now','-180 days') ORDER BY updated_at ASC LIMIT 250)")
+]).catch(err=>console.warn("Expired bounded metadata retention sweep deferred",err instanceof Error?err.name:"unknown")));ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e,dailyMaintenance)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileMail2BloggerUploads(e);if(result.checked)console.log("Background member Mail2Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background member Mail2Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).then(result=>{if(result.blogs||result.failed)console.log("Scheduled shared public Blogger sync batch",JSON.stringify(result))}).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")));if(e.GITHUB_WEBHOOK_ENABLED==="true")ctx.waitUntil(processGitHubWebhookOutbox(e).then(result=>{if(result.claimed)console.log("GitHub webhook outbox batch",JSON.stringify(result))}).catch(err=>console.error("GitHub webhook outbox processing failed",err instanceof Error?err.name:"unknown")));if(e.VIDEO_INGEST_URL&&e.VIDEO_INGEST_HMAC_KEY&&e.VIDEO_INGEST_ACCESS_CLIENT_ID&&e.VIDEO_INGEST_ACCESS_CLIENT_SECRET)ctx.waitUntil((async()=>{try{const dispatch=await dispatchVpsVideoIngestion(e);if(dispatch.dispatched)console.log("Optional VPS video-feed staging batch",JSON.stringify(dispatch))}catch(err){console.warn("Optional VPS video-feed staging unavailable",err instanceof Error?err.name:"unknown")}try{const processed=await processVpsVideoCandidates(e);if(processed.processed)console.log("VPS Blogger candidate verification batch",JSON.stringify(processed))}catch(err){console.warn("VPS Blogger candidate verification unavailable",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncConnectedYouTubeSources(e,dailyMaintenance).catch(err=>console.error("YouTube source synchronization failed",err instanceof Error?err.name:"unknown")))}};
