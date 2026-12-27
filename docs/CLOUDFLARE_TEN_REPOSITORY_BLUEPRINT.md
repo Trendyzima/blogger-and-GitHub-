@@ -66,7 +66,7 @@ The deployed Worker name is `blueski-api`. Its production D1 binding is the dedi
 2. **Flutter — `Trendyzima/testagram-flutter-client-`:** mobile client; calls Main APIs and loads verified Blogger media directly. No Cloudflare credentials or direct D1 access.
 3. **API contracts — `Trendyzima/testagram-api`:** OpenAPI, schemas and SDKs describing Main's metadata/reference API. No runtime or database.
 4. **Actions Rank — `Trendyzima/actions-rank`:** GitHub Actions-only cross-repository contract, pinned event verifier, CI, ranking evaluation and read-only operational checks. Its existing adapter calls Main's reusable orchestrator on pushes with read-only permissions. No production credentials or private member data.
-5. **Federation — `Trendyzima/federation`:** ActivityPub/WebFinger protocol library and conformance tests. Main Worker owns routes, signing keys, D1 state, consent and delivery.
+5. **Federation — `Trendyzima/federation`:** provider-neutral ActivityPub/WebFinger core and conformance tests; intended independent federation runtime and remote-activity store (not yet deployed). Main Worker is a transitional adapter. Cloudflare is edge support only, not federation authority.
 6. **CDN compatibility — `Trendyzima/cdn-`:** tests Blogger-origin URL, range, redirect, cache isolation and native-player compatibility. Not a CDN, proxy, storage system or Worker.
 7. **Algorithm — `Trendyzima/the-algorithm`:** research and offline deterministic ranking evaluation. Main owns live ranking; license review required before reuse.
 8. **Community Notes — `Trendyzima/communitynotes`:** research and offline evaluation. Main owns records, attribution, authorization and APIs.
