@@ -173,3 +173,12 @@ export function FederatedActorProfile({actorUrl,posts,signedIn,onSignIn}:{actorU
   <button type="button" className="back-link" onClick={()=>window.history.back()}>← Back</button>
  </section>;
 }
+
+export function FederatedWorldPulse({posts,onOpenActor}:{posts:FederatedDiscoveryPost[];onOpenActor:(actorUrl:string)=>void}) {
+ const items=React.useMemo(()=>[...posts].sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)).slice(0,3),[posts]);
+ if(!items.length)return null;
+ return <section className="federated-world-pulse" aria-label="Conversations from across the Fediverse">
+  <header><div><span className="federation-kicker">ONE CONNECTED WORLD</span><h3>Across the Fediverse</h3><p>Public conversations from independent servers, alongside your current page.</p></div><a href="#/federation">Explore federation →</a></header>
+  <div className="federated-world-pulse-grid">{items.map(post=><article key={post.url}><div className="federated-world-pulse-byline"><button type="button" onClick={()=>onOpenActor(post.actorUrl)}>{post.author||post.handle}</button><small>{post.handle}</small></div><p>{post.title.length>180?post.title.slice(0,177)+"…":post.title}</p><div><span>{post.actorUrl?new URL(post.actorUrl).hostname:"Remote instance"}</span><a href={post.url} target="_blank" rel="noopener noreferrer">Original ↗</a></div></article>)}</div>
+ </section>;
+}
