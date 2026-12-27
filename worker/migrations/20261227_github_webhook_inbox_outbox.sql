@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS github_webhook_outbox (
  repository TEXT,
  event_metadata TEXT NOT NULL,
  status TEXT NOT NULL DEFAULT 'pending'
-  CHECK(status IN ('pending','processing','delivered','retry','dead_letter','ignored')),
+  CHECK(status IN ('pending','processing','dispatched','retry','acknowledged','dead_letter','ignored')),
  attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts >= 0),
  available_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  lease_until TEXT,
