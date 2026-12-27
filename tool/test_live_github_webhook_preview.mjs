@@ -26,6 +26,7 @@ async function send(value, sig, id = deliveryId) {
       "x-hub-signature-256": sig,
     },
     body: value,
+    signal: AbortSignal.timeout(10000),
   });
 }
 
@@ -34,11 +35,13 @@ assert.equal(accepted.status, 202, "valid signed delivery must be accepted");
 const acceptedJson = await accepted.json();
 assert.equal(acceptedJson.accepted, true);
 assert.equal(acceptedJson.status, "pending");
+assert.match(acceptedJson.eventId, /^[0-9a-f-]{36}$/i);
 
 const duplicate = await send(body, signature(body));
 assert.equal(duplicate.status, 202, "same signed delivery must be idempotent");
 const duplicateJson = await duplicate.json();
 assert.equal(duplicateJson.duplicate, true);
+assert.equal(duplicateJson.eventId, acceptedJson.eventId);
 
 const tampered = await send(body + " ", signature(body));
 assert.equal(tampered.status, 401, "tampered raw body must fail HMAC verification");
@@ -47,7 +50,14 @@ const changedPayload = JSON.stringify({ ...payload, ref: "refs/heads/attacker" }
 const collision = await send(changedPayload, signature(changedPayload));
 assert.equal(collision.status, 409, "reused delivery ID with a different signed payload must conflict");
 
+if (process.env.GITHUB_OUTPUT) {
+  const fs = await import("node:fs");
+  fs.appendFileSync(process.env.GITHUB_OUTPUT, "event_id=" + acceptedJson.eventId + "\n");
+  fs.appendFileSync(process.env.GITHUB_OUTPUT, "delivery_id=" + deliveryId + "\n");
+}
 console.log(JSON.stringify({
+  eventId: acceptedJson.eventId,
+  deliveryId,
   endpoint: new URL(endpoint).host,
   validSignedDelivery: "PASS",
   duplicateIdempotency: "PASS",
