@@ -1,9 +1,52 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const workflow = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
 const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+
+test("Workers Builds generates runtime identity from its injected commit SHA and exact Git source fingerprint", () => {
+  const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
+  const buildScript = join(root, "worker", "generate-build-identity.mjs");
+  const workerTree = execFileSync("git", ["rev-parse", "HEAD:worker"], { cwd: root, encoding: "utf8" }).trim();
+  const wranglerBlob = execFileSync("git", ["rev-parse", "HEAD:wrangler.toml"], { cwd: root, encoding: "utf8" }).trim();
+  const expectedFingerprint = createHash("sha256").update(workerTree + "\n" + wranglerBlob + "\n").digest("hex");
+  const outputDir = mkdtempSync(join(tmpdir(), "blueski-worker-identity-"));
+  const outputPath = join(outputDir, "build-identity.ts");
+  const commitSha = "a".repeat(40);
+  try {
+    const result = spawnSync(process.execPath, [buildScript], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, WORKERS_CI_COMMIT_SHA: commitSha, GITHUB_SHA: "", WORKER_BUILD_IDENTITY_OUTPUT: outputPath },
+    });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const generated = readFileSync(outputPath, "utf8");
+    assert.ok(generated.includes(commitSha));
+    assert.ok(generated.includes(expectedFingerprint));
+  } finally {
+    rmSync(outputDir, { recursive: true, force: true });
+  }
+});
+
+test("Wrangler invokes the identity generator before every deploy and the Worker exposes its generated identity", () => {
+  const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+  const generator = readFileSync(new URL("../worker/generate-build-identity.mjs", import.meta.url), "utf8");
+  assert.ok(wrangler.includes("[build]"));
+  assert.ok(wrangler.includes('command = "node worker/generate-build-identity.mjs"'));
+  assert.ok(generator.includes("WORKERS_CI_COMMIT_SHA"));
+  assert.ok(generator.includes("GITHUB_SHA"));
+  assert.ok(generator.includes("HEAD:worker"));
+  assert.ok(generator.includes("HEAD:wrangler.toml"));
+  assert.ok(worker.includes("WORKER_BUILD_IDENTITY"));
+  assert.ok(worker.includes("e.TESTAGRAM_BUILD_SHA||WORKER_BUILD_IDENTITY.buildSha"));
+  assert.ok(worker.includes("e.TESTAGRAM_WORKER_SOURCE_FINGERPRINT||WORKER_BUILD_IDENTITY.sourceFingerprint"));
+});
 
 test("Worker deployment preserves existing Cloudflare secrets by default", () => {
   assert.match(workflow, /sync_worker_secrets:[\s\S]*?default:\s*false/);
