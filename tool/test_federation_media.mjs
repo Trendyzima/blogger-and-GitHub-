@@ -70,7 +70,7 @@ test("federated discovery includes validated origin references and media in the 
   assert.match(feedCard, /referrerPolicy="no-referrer"/);
   assert.match(feedCard, /Load remote \{item.kind\}/);
   assert.match(feedCard, /Import eligible attachments into your connected Blogger blog/);
-  assert.match(federationPanel, /loadedRemoteMedia\[attachment.url\]/);
+  assert.match(federationPanel, /loadedRemoteMedia\[remoteUrl\]/);
   assert.match(federationPanel, /Load remote image/);
   assert.match(federationPanel, /Origin-hosted by default/);
   assert.match(federationPanel, /referrerPolicy="no-referrer"/);
