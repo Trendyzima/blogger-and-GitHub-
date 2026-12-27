@@ -19,17 +19,28 @@ function signature(value) {
   return "sha256=" + createHmac("sha256", secret).update(value).digest("hex");
 }
 async function send(value, sig, id = deliveryId) {
-  return fetch(endpoint.replace(/\/$/, "") + "/api/webhooks/github", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-github-event": "push",
-      "x-github-delivery": id,
-      "x-hub-signature-256": sig,
-    },
-    body: value,
-    signal: AbortSignal.timeout(10000),
-  });
+  const url = endpoint.replace(/\/$/, "") + "/api/webhooks/github";
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-github-event": "push",
+        "x-github-delivery": id,
+        "x-hub-signature-256": sig,
+      },
+      body: value,
+      signal: AbortSignal.timeout(10000),
+    });
+    // workers.dev can briefly return its edge-level HTML 404 immediately after
+    // a successful deployment while the new script route propagates. Retry
+    // only that platform page; application JSON errors are never hidden.
+    const contentType = response.headers.get("content-type") || "";
+    if (response.status !== 404 || !contentType.includes("text/html") || attempt === 7) return response;
+    await response.body?.cancel().catch(() => undefined);
+    await new Promise(resolve => setTimeout(resolve, 750 * (attempt + 1)));
+  }
+  throw new Error("Preview endpoint did not become reachable after deployment.");
 }
 
 const accepted = await send(body, signature(body));
