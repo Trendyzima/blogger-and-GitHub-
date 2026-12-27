@@ -92,6 +92,7 @@ export function UnifiedVideoPlayer({
       poster={poster}
       title={title}
       aria-label={title}
+      style={{ width: "100%", height: "100%", objectFit: "cover" }}
       autoPlay={active}
       muted={muted}
       playsInline
