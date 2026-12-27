@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FederatedDiscoveryPost } from "./organic-feed";
 import { RichText } from "./social-rich-text";
+import { safeFederatedMediaUrl } from "./federation-media-url";
 
 type ImportStatusJob = {
   id: string;
@@ -155,7 +156,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
       {!!attachments.length && <div className="federated-discovery-attachments" aria-label="Media attached to the original federated post">
         {resolvedAttachments.map((item,index) => {
           const bloggerUrl = item.bloggerUrl;
-          const remoteUrl = bloggerUrl ? "" : safeHttpsUrl(item.url);
+          const remoteUrl = bloggerUrl ? "" : safeFederatedMediaUrl(item.url);
           const sourceUrl = item.sourceUrl;
           return <div className="federated-discovery-attachment" key={item.url+":"+index}>
             {bloggerUrl && item.kind === "image" ? <a href={bloggerUrl} target="_blank" rel="noopener noreferrer" aria-label={item.name||"Open verified Blogger image"}><img src={bloggerUrl} alt={item.name||"Verified Blogger-hosted Fediverse image"} loading="lazy" referrerPolicy="no-referrer"/></a>
