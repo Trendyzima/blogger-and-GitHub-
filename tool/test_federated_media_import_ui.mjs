@@ -45,7 +45,7 @@ assert.match(runtime, /\/api\/federation\/media\/import-status/);
 assert.match(runtime, /\/api\/federation\/media\/import/);
 assert.match(runtime, /loadVerifiedImportedMedia/);
 assert.match(runtime, /applyVerifiedImportedMedia/);
-assert.match(runtime, /storage:"blogger",importRequired:false,importStatus:"verified"/);
+assert.match(runtime, /storage:"blogger",storagePolicy:"member-owned-copy",importRequired:false,canImportOnRequest:false,importStatus:"verified"/);
 assert.match(ingestion, /source_media_url=\? AND source_media_type=\?/);
 assert.match(ingestion, /redirect:\s*"manual"/);
 assert.match(ingestion, /BLOGGER_MAIL2BLOGGER_MAX_BYTES/);
