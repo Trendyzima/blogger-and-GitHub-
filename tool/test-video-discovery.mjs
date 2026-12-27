@@ -74,6 +74,9 @@ assert.ok(app.includes("videoFeedCursor")&&app.includes("Load more videos"),"Ree
 assert.ok(app.includes("loadFederatedVideo=page===\"videos\"&&federatedVideoHasMore")&&app.includes("/api/federation/discovery?limit=50&offset=\"+federatedVideoOffset")&&app.includes("kind:\"federated-video\"")&&app.includes("setFederatedVideoOffset")&&app.includes("setFederatedVideoHasMore(d.hasMore===true)"),"the unified Reels feed must independently paginate federated video sources alongside the all-creator Blogger video cursor");
 assert.ok(app.includes("const videoCandidates=React.useMemo(()=>[...videoFeedInventory,...federatedVideoCandidates]")&&app.includes("rankVideoFeed(items"),"Blogger and federated video candidates must converge before one shared ranking pass");
 const federatedPlayer=readFileSync(new URL("../src/federated-feed-card.tsx",import.meta.url),"utf8");
+const unifiedPlayer=readFileSync(new URL("../src/unified-video-player.tsx",import.meta.url),"utf8");
+assert.ok(app.includes('import { UnifiedVideoPlayer } from "./unified-video-player"')&&app.includes("<UnifiedVideoPlayer immersive")&&federatedPlayer.includes('import { UnifiedVideoPlayer } from "./unified-video-player"')&&federatedPlayer.includes("<UnifiedVideoPlayer"),"Blogger and ActivityPub videos must render through the exact same source-neutral player component");
+assert.ok(unifiedPlayer.includes("playsInline")&&unifiedPlayer.includes("loop")&&unifiedPlayer.includes("onPlay={onPlayback}")&&unifiedPlayer.includes("node.pause()")&&unifiedPlayer.includes("rootMargin: \"700px 0px 700px 0px\""),"the unified player must support inline looping, watch-history signals, viewport-aware playback and bounded preloading");
 assert.ok(federatedPlayer.includes("onPlay={onPlayback}")&&federatedPlayer.includes("onOpenActor, onPlayback"),"federated short-video playback must feed the shared watch-history signal");
 
 const scheduledStart=worker.indexOf("async function syncPublicCreatorContent");
