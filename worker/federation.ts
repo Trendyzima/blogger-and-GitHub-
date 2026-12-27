@@ -447,7 +447,7 @@ function applyVerifiedImportedMedia(attachments:any[],objectId:string,imported:M
   return attachments.map(item=>{
     const match=imported.get(objectId+"\\u0000"+String(item.url||""));
     if(match&&match.source_media_type===String(item.mediaType||"").split(";",1)[0].toLowerCase()){
-      return {...item,sourceUrl:item.url,url:match.provider_media_url,storage:"blogger",importRequired:false,importStatus:"verified"};
+      return {...item,sourceUrl:item.url,url:match.provider_media_url,storage:"blogger",storagePolicy:"member-owned-copy",importRequired:false,canImportOnRequest:false,importStatus:"verified"};
     }
     return federatedMediaReference(item);
   });
@@ -1164,7 +1164,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     return json({ enabled:!!account?.enabled, acceptFollowRequests:account ? !!account.accept_follow_requests : true,
       actorUrl:account?.enabled ? account.actor_url : null,
       webfingerHandle:account?.enabled ? account.username + "@" + new URL(publicOrigin(env)).hostname : null,
-      mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
+      mediaStorage:"remote-origin-by-default", optionalMediaCopy:"member-owned-blogger-opt-in", metadataStorage:"current-main-store" });
   }
   if (path === "/api/federation/settings" && request.method === "POST") {
     const user = await services.current(); if (!user) return json({ error:"Sign in required" },401);
@@ -1196,7 +1196,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const updated = await localAccount(env,user.id);
     return json({ enabled:!!updated?.enabled, actorUrl:updated?.enabled?updated.actor_url:null,
       webfingerHandle:updated?.enabled ? updated.username + "@" + new URL(publicOrigin(env)).hostname : null,
-      acceptFollowRequests:updated?!!updated.accept_follow_requests:true, mediaStorage:"blogger", metadataStorage:"cloudflare-d1" });
+      acceptFollowRequests:updated?!!updated.accept_follow_requests:true, mediaStorage:"remote-origin-by-default", optionalMediaCopy:"member-owned-blogger-opt-in", metadataStorage:"current-main-store" });
   }
   if (path === "/api/federation/media/import-status" && request.method === "GET") {
     const user=await services.current();
