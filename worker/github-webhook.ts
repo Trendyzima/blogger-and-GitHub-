@@ -121,8 +121,9 @@ export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEn
  const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", raw)))
   .map(x=>x.toString(16).padStart(2,"0")).join("");
  const receivedAt = new Date().toISOString();
+ const eventId = crypto.randomUUID();
  const normalized = JSON.stringify({
-  deliveryId,eventName,action,repository,sender,installationId,digest,receivedAt,
+  deliveryId,eventId,eventName,action,repository,sender,installationId,digest,receivedAt,
  });
  try {
   const batchResults = await env.DB.batch([
