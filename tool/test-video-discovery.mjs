@@ -71,6 +71,10 @@ assert.ok(app.includes('"/api/videos/sync"')&&app.includes("loadBloggerVideoFeed
 assert.ok(app.includes("const canRefreshOwnBlogs=")&&app.includes("accountUser?.bloggerIds?.length")&&app.includes("On-demand member Blogger video discovery deferred"),"an empty Reels inventory must trigger a bounded owner-scoped sync without changing authentication");
 assert.ok(app.includes("for(let attempt=0;attempt<3;attempt++)")&&app.includes("applyVideoPage(refreshed)")&&!app.includes("syncResult.syncQueued"),"Reels must reload its dedicated inventory after owner sync even when no blogs are newly due");
 assert.ok(app.includes("videoFeedCursor")&&app.includes("Load more videos"),"Reels pagination must use an independent video-only cursor");
+assert.ok(app.includes("loadFederatedVideo=page===\"videos\"&&federatedVideoHasMore")&&app.includes("/api/federation/discovery?limit=50&offset=\"+federatedVideoOffset")&&app.includes("kind:\"federated-video\"")&&app.includes("setFederatedVideoOffset")&&app.includes("setFederatedVideoHasMore(d.hasMore===true)"),"the unified Reels feed must independently paginate federated video sources alongside the all-creator Blogger video cursor");
+assert.ok(app.includes("const videoCandidates=React.useMemo(()=>[...videoFeedInventory,...federatedVideoCandidates]")&&app.includes("rankVideoFeed(items"),"Blogger and federated video candidates must converge before one shared ranking pass");
+const federatedPlayer=readFileSync(new URL("../src/federated-feed-card.tsx",import.meta.url),"utf8");
+assert.ok(federatedPlayer.includes("onPlay={onPlayback}")&&federatedPlayer.includes("onOpenActor, onPlayback"),"federated short-video playback must feed the shared watch-history signal");
 
 const scheduledStart=worker.indexOf("async function syncPublicCreatorContent");
 const scheduledEnd=worker.indexOf("\nexport default",scheduledStart);
