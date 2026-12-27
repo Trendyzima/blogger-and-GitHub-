@@ -70,7 +70,7 @@ function backoffSeconds(attempt:number):number {
 }
 export async function processGitHubWebhookOutbox(env:GitHubWebhookOutboxEnv,limit=3):Promise<{claimed:number;dispatched:number;acknowledged:number;pending:number;deadLettered:number}> {
  const token=env.ACTIONS_RANK_DISPATCH_TOKEN;
- if(!token)return {claimed:0,dispatched:0,acknowledged:0,pending:0,deadLettered:0};
+ if(!token || token.length > 512)return {claimed:0,dispatched:0,acknowledged:0,pending:0,deadLettered:0};
  const due=await env.DB.prepare(`SELECT delivery_id,event_metadata,status,attempts
   FROM github_webhook_outbox
   WHERE status IN ('pending','retry','dispatched') AND available_at<=CURRENT_TIMESTAMP
