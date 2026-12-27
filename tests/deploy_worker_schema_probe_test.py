@@ -253,7 +253,7 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
     def test_worker_release_uses_the_current_ten_repository_api_contract_pin(self):
         worker_workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
         main_workflow = (ROOT / ".github" / "workflows" / "testagram-ci.yml").read_text(encoding="utf-8")
-        pin_pattern = r"repository: Trendyzima/testagram-api\\n\\s+ref: ([a-f0-9]{40})"
+        pin_pattern = r"repository: Trendyzima/testagram-api\\s+ref: ([a-f0-9]{40})"
         main_pin = re.search(pin_pattern, main_workflow)
         worker_pin = re.search(pin_pattern, worker_workflow)
         self.assertIsNotNone(main_pin, "Main CI must pin the central ten-repository API contract immutably")
