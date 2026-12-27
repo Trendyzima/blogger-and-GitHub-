@@ -480,7 +480,9 @@ async function replayD1Journal(e:Env){
     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","applied_digest_conflict");
     continue;
    }
+   let shouldNotify=!!applied&&command.liked;
    if(!applied){
+    const alreadyLiked=!!(await e.DB.prepare("SELECT 1 FROM reactions WHERE user_id=? AND post_key=?").bind(command.actor_id,command.post_key).first());
     await e.DB.batch([
      e.DB.prepare("INSERT OR IGNORE INTO d1_journal_applied_commands(command_id,payload_sha256,actor_id,post_key,liked,applied_at) VALUES(?,?,?,?,?,?)").bind(command.command_id,command.payload_sha256,command.actor_id,command.post_key,command.liked?1:0,now),
      command.liked
@@ -488,8 +490,9 @@ async function replayD1Journal(e:Env){
       :e.DB.prepare("DELETE FROM reactions WHERE user_id=? AND post_key=?").bind(command.actor_id,command.post_key),
      e.DB.prepare("INSERT INTO feed_engagement_versions(post_key,version) VALUES(?,1) ON CONFLICT(post_key) DO UPDATE SET version=version+1,updated_at=CURRENT_TIMESTAMP").bind(command.post_key)
     ]);
+    shouldNotify=command.liked&&!alreadyLiked;
    }
-   if(command.liked)await notifyPostOwner(e,command.actor_id,command.post_key,"like",command.post_key,"d1j_"+command.command_id);
+   if(shouldNotify)await notifyPostOwner(e,command.actor_id,command.post_key,"like",command.post_key,"d1j_"+command.command_id);
    await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"applied");
   }catch(err){
    console.warn("D1 journal replay paused; command remains retryable",err instanceof Error?err.message:"unknown");
@@ -2114,10 +2117,6 @@ if(p==="/api/post-interactions"&&r.method==="GET"){
   const visibility=await checkSocialPostVisibility(e.DB,b.postKey,me.id);
   if(visibility!=="visible")return json({error:visibility==="private"?"This account is private":"Post not found",code:visibility==="private"?"PRIVATE_ACCOUNT":"POST_NOT_FOUND"},visibility==="private"?403:404);
   const existed=!!(await e.DB.prepare("SELECT 1 FROM reactions WHERE user_id=? AND post_key=?").bind(me.id,b.postKey).first());
-  if(existed===liked){
-   const count=await e.DB.prepare("SELECT COUNT(*) AS count FROM reactions WHERE post_key=? AND reaction='like'").bind(b.postKey).first<{count:number}>();
-   return json({liked,count:count?.count||0});
-  }
   let countBefore=0;
   if(isD1JournalConfigured(e)){
    const count=await e.DB.prepare("SELECT COUNT(*) AS count FROM reactions WHERE post_key=? AND reaction='like'").bind(b.postKey).first<{count:number}>();
@@ -2137,7 +2136,7 @@ if(p==="/api/post-interactions"&&r.method==="GET"){
    const command={command_id:crypto.randomUUID(),operation:"reaction.set.v1" as const,actor_id:me.id,post_key:b.postKey,liked,created_at:created,expires_at:created+86400};
    try{
     const accepted=await submitD1JournalCommand(e,command);
-    return json({liked,count:Math.max(0,countBefore+(liked?1:-1)),pending:true,commandId:accepted.command_id},202);
+    return json({liked,count:countBefore,pending:true,commandId:accepted.command_id},202);
    }catch(journalError){
     console.error("D1 journal rejected continuity command",journalError instanceof Error?journalError.message:"unknown");
     return json({error:"Like updates are temporarily unavailable",code:"D1_WRITE_AND_JOURNAL_UNAVAILABLE"},503);
