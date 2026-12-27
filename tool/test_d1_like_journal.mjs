@@ -41,8 +41,8 @@ test("journal replay revalidates actor and visibility, verifies digest, and ackn
   assert.ok(replay.indexOf("SELECT payload_sha256,notify_like") < replay.indexOf("if(command.expires_at<=now)"));
   assert.ok(replay.indexOf("SELECT payload_sha256,notify_like") < replay.indexOf("SELECT id FROM users"));
   assert.match(replay, /A command whose D1 ledger already committed must finish its notification/);
-  assert.match(replay, /Number\\(appliedAfter\\.notify_like\\)===1/);
-  assert.match(replay, /NOT EXISTS\\(SELECT 1 FROM reactions/);
+  assert.match(replay, /Number\(appliedAfter\.notify_like\)===1/);
+  assert.match(replay, /NOT EXISTS\(SELECT 1 FROM reactions/);
   assert.match(replay, /await e\.DB\.batch\(statements\)/);
   assert.match(replay, /notifyPostOwner\(e,command\.actor_id/);
   assert.match(replay, /acknowledgeD1JournalCommand\(e,command\.command_id,lease\.lease_id,"applied"\)/);
