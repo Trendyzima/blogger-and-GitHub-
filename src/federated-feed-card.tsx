@@ -6,6 +6,7 @@ type Props = {
   timeAgo: (value: string) => string;
   onHashtag: (tag: string) => void;
   onMention: (handle: string) => void;
+  onOpenActor: (actorUrl: string) => void;
   feedReason?: string[];
   onLike: () => void;
   onRepost: () => void;
@@ -20,7 +21,7 @@ function safeHttpsUrl(value: string): string {
   }
 }
 
-export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, feedReason, onLike, onRepost }: Props) {
+export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, onOpenActor, feedReason, onLike, onRepost }: Props) {
   const postUrl = safeHttpsUrl(post.url);
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const avatarUrl = safeHttpsUrl(post.avatarUrl || "");
@@ -44,7 +45,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, fe
           ? <img className="post-avatar federated-post-avatar" src={avatarUrl} alt="" loading="lazy" referrerPolicy="no-referrer"/>
           : <span className="post-avatar federated-post-avatar" title="Remote avatar not loaded">{(post.author || "F").slice(0,1).toUpperCase()}</span>}
         <div className="post-byline">
-          <a className="author-profile-link" href={actorUrl} target="_blank" rel="noopener noreferrer">{post.author || "Fediverse member"}</a>
+          <button type="button" className="author-profile-link" onClick={() => onOpenActor(actorUrl)}>{post.author || "Fediverse member"}</button>
           <small>{post.handle} <span>·</span> {timeAgo(post.published)} <span>·</span> {new URL(actorUrl).hostname}</small>
         </div>
         <span className="federated-source-pill">Fediverse</span>
