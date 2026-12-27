@@ -96,6 +96,7 @@ type FederatedShortVideoProps = {
   onSave: () => void;
   onFollow: () => void;
   onOpenActor: (actorUrl: string) => void;
+  onPlayback?: () => void;
 };
 
 export function FederatedShortVideoCard({
@@ -169,6 +170,8 @@ export function FederatedShortVideoCard({
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
           onLoadedData={() => setFailed(false)}
+          onPlay={onPlayback}
+          onDoubleClick={onLike}
           aria-label={post.title || "Federated video"}
         />
         {failed && <div className="video-player-status" role="alert">
