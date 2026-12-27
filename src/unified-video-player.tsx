@@ -25,6 +25,15 @@ export function UnifiedVideoPlayer({
   immersive = false, onPlayback, onError, onLoadedData, onDoubleClick, className = "",
 }: UnifiedVideoPlayerProps) {
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
+  const playedRef = React.useRef(false);
+  const lastTouchRef = React.useRef(0);
+  const handlePlay = () => { if (!playedRef.current) { playedRef.current = true; onPlayback?.(); } };
+  const handlePointerUp = (event: React.PointerEvent<HTMLVideoElement>) => {
+    if (event.pointerType !== "touch" || !onDoubleClick) return;
+    const now = Date.now();
+    if (now - lastTouchRef.current <= 300) { lastTouchRef.current = 0; onDoubleClick(); }
+    else lastTouchRef.current = now;
+  };
   const [near, setNear] = React.useState(false);
   const [active, setActive] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
@@ -75,6 +84,8 @@ export function UnifiedVideoPlayer({
 
   React.useEffect(() => {
     setFailed(false);
+    playedRef.current = false;
+    lastTouchRef.current = 0;
     setNear(false);
     setActive(false);
     if (videoRef.current) {
@@ -114,8 +125,9 @@ export function UnifiedVideoPlayer({
       disablePictureInPicture={false}
       onError={() => { setFailed(true); onError?.(); }}
       onLoadedData={() => { setFailed(false); onLoadedData?.(); }}
-      onPlay={onPlayback}
-      onDoubleClick={onDoubleClick}
+      onPlay={handlePlay}
+      onPointerUp={handlePointerUp}
+      onDoubleClick={event => { event.preventDefault(); onDoubleClick?.(); }}
     >
       {captions.slice(0, 8).map((track, index) => (
         <track key={track.src + ":" + index} kind={track.kind} src={track.src}
