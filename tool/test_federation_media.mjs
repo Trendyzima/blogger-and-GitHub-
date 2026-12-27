@@ -83,7 +83,7 @@ test("federated posts and remote actor profiles are integrated across the produc
 
 test("federated content is wired into shared feed, discovery, saved and profile surfaces", () => {
   assert.match(main, /visibleHomeFeed\.map\(entry=>\{if\(entry\.source===\"federation\"\)return <FederatedDiscoveryCard/);
-  assert.match(main, /eligibleFederatedFeed=federatedFeedBase\.filter\(post=>\(view!=="saved"\|\|saved\.includes\(post\.url\)\)/);
+  assert.match(main, /const shouldMixCommunityFeed=\(page==="home"\|\|page==="posts"\|\|page==="desk"\|\|page==="saved"/);
   assert.match(main, /view===\"saved\"&&saved\.includes\(post\.url\)/);
   assert.ok((main.match(/federatedPosts=\{visibleFederatedDiscoveryPosts\}/g) || []).length >= 4);
   assert.match(feedCard, /onSave: \(\) => void/);
