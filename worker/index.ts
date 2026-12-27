@@ -465,16 +465,6 @@ async function replayD1Journal(e:Env){
     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","payload_digest_mismatch");
     continue;
    }
-   const actor=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(command.actor_id).first<{id:string}>();
-   if(!actor){
-    await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","actor_unavailable");
-    continue;
-   }
-   const visibility=await checkSocialPostVisibility(e.DB,command.post_key,command.actor_id);
-   if(visibility!=="visible"){
-    await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected",visibility==="private"?"post_no_longer_visible":"post_unavailable");
-    continue;
-   }
    const applied=await e.DB.prepare("SELECT payload_sha256,notify_like FROM d1_journal_applied_commands WHERE command_id=?").bind(command.command_id).first<{payload_sha256:string;notify_like:number}>();
    if(applied&&applied.payload_sha256!==command.payload_sha256){
     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","applied_digest_conflict");
@@ -482,6 +472,18 @@ async function replayD1Journal(e:Env){
    }
    let shouldNotify=!!applied&&Number(applied.notify_like)===1;
    if(!applied){
+    // A command whose D1 ledger already committed must finish its notification
+    // and journal acknowledgement even if permissions changed after the commit.
+    const actor=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(command.actor_id).first<{id:string}>();
+    if(!actor){
+     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","actor_unavailable");
+     continue;
+    }
+    const visibility=await checkSocialPostVisibility(e.DB,command.post_key,command.actor_id);
+    if(visibility!=="visible"){
+     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected",visibility==="private"?"post_no_longer_visible":"post_unavailable");
+     continue;
+    }
     await e.DB.batch([
      e.DB.prepare("INSERT OR IGNORE INTO d1_journal_applied_commands(command_id,payload_sha256,actor_id,post_key,liked,notify_like,applied_at) SELECT ?,?,?,?,?,CASE WHEN ?=1 AND NOT EXISTS(SELECT 1 FROM reactions WHERE user_id=? AND post_key=? AND reaction='like') THEN 1 ELSE 0 END,?").bind(command.command_id,command.payload_sha256,command.actor_id,command.post_key,command.liked?1:0,command.liked?1:0,command.actor_id,command.post_key,now),
      command.liked
