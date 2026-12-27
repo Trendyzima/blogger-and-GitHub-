@@ -1,5 +1,5 @@
 import { extractBloggerMediaAttachments, isBloggerMediaUrl } from "./federation-media.ts";
-import { enqueueFederatedMediaImportJobs } from "./federated-media-ingestion.ts";
+import { enqueueFederatedMediaImportJobs, federatedMediaReference } from "./federated-media-ingestion.ts";
 import {
   ACTIVITYSTREAMS_PUBLIC,
   buildActor,
@@ -439,7 +439,7 @@ function applyVerifiedImportedMedia(attachments:any[],objectId:string,imported:M
     if(match&&match.source_media_type===String(item.mediaType||"").split(";",1)[0].toLowerCase()){
       return {...item,sourceUrl:item.url,url:match.provider_media_url,storage:"blogger",importRequired:false,importStatus:"verified"};
     }
-    return {...item,storage:"remote-reference",importRequired:true};
+    return federatedMediaReference(item);
   });
 }
 async function localProfile(env: FederationEnv, username: string): Promise<LocalProfile | null> {
@@ -1352,7 +1352,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
         if (row.avatar_url) { try { avatarUrl = safeRemoteUrl(String(row.avatar_url), "remote actor avatar"); } catch { avatarUrl = ""; } }
         let rawAttachments:any[] = [];
         try { rawAttachments = JSON.parse(String(row.attachments_json || "[]")); } catch { rawAttachments = []; }
-        const attachments = attachmentRefs({ attachment: rawAttachments }).map((item:any) => ({ ...item, storage:"remote-reference", importRequired:true }));
+        const attachments = attachmentRefs({ attachment: rawAttachments }).map((item:any) => federatedMediaReference(item));
         return [{
           id: String(row.id || remoteUrl),
           title,
