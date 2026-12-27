@@ -635,6 +635,8 @@ jobs:
           CONFIG: ${{ steps.signed.outputs.config_path }}
           D1_MODE: local
           WEBHOOK_SCHEDULED_URL: http://127.0.0.1:8787/cdn-cgi/local/scheduled?cron=*+*+*+*+*&format=json
+          WEBHOOK_OUTBOX_TRIGGER_URL: http://127.0.0.1:8787/api/webhooks/github/test-dispatch
+          WEBHOOK_TEST_CONTROL_TOKEN: ${{ secrets.ACTIONS_RANK_DISPATCH_TOKEN }}
         run: node tool/verify_live_github_webhook_fanout.mjs
 
       - name: Stop local Worker and remove ephemeral secrets
