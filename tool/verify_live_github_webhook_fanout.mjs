@@ -30,7 +30,9 @@ async function tickLocalSchedule() {
   if (Date.now() - lastScheduleTick < 20000) return;
   lastScheduleTick = Date.now();
   if (outboxTriggerUrl && outboxTestToken) {
-    const response = await fetch(outboxTriggerUrl, {
+    const trigger = new URL(outboxTriggerUrl);
+    trigger.searchParams.set("delivery_id", process.env.DELIVERY_ID || "");
+    const response = await fetch(trigger, {
       method: "POST",
       headers: { "x-blueski-webhook-test-token": outboxTestToken },
       signal: AbortSignal.timeout(15000),
@@ -41,12 +43,17 @@ async function tickLocalSchedule() {
     }
     let result;
     try { result = JSON.parse(bodyText); } catch { throw new Error("Local outbox trigger returned invalid JSON"); }
-    console.log("Local outbox trigger:", bodyText.slice(0, 300));
-    if (result.deadLettered > 0) throw new Error("Local webhook outbox dead-lettered an event: " + bodyText.slice(0, 300));
+    console.log("Local outbox trigger:", bodyText.slice(0, 500));
+    if (result.deadLettered > 0 || result.outbox?.status === "dead_letter") {
+      throw new Error("Local webhook outbox dead-lettered an event: " + bodyText.slice(0, 500));
+    }
+    if (result.outbox?.status === "retry" && result.outbox?.last_error_code) {
+      throw new Error("Actions Rank dispatch is retrying with " + result.outbox.last_error_code);
+    }
     if (!firstOutboxClaimHandled && result.claimed > 0) {
       firstOutboxClaimHandled = true;
       if (result.dispatched === 0 && result.acknowledged === 0) {
-        throw new Error("First local outbox claim did not dispatch to Actions Rank: " + bodyText.slice(0, 300));
+        throw new Error("First local outbox claim did not dispatch to Actions Rank: " + bodyText.slice(0, 500));
       }
     }
   }
