@@ -64,6 +64,11 @@ test("Pages release gate validates published policy versions and all three publi
     assert.ok(workflow.includes('data-policy-slug='));
   }
   assert.match(workflow, /policy-viewer\.js/);
+  assert.match(workflow, /timeout-minutes: 30/);
+  assert.ok(workflow.includes("for attempt in $(seq 1 12); do"));
+  assert.match(workflow, /Cache-Control: no-cache/);
+  assert.match(workflow, /POLICY_READY/);
+  assert.match(workflow, /sleep 10/);
 });
 test("Worker release inspects D1, applies the isolated non-overwriting migration and verifies all three live API versions", () => {
   const workerWorkflow = read("../.github/workflows/deploy-worker.yml");
