@@ -21,16 +21,16 @@ const PROJECT_REPOSITORIES = new Set([
 // Unknown events are rejected explicitly; adding an event requires adding it here
 // and documenting its consumer before subscribing to it in GitHub.
 export const GITHUB_WEBHOOK_EVENTS = [
- "branch_protection_rule","check_run","check_suite","commit_comment","create","delete",
- "deployment","deployment_protection_rule","deployment_status","discussion",
+ "branch_protection_rule","check_run","check_suite","code_scanning_alert","commit_comment","create","delete",
+ "dependabot_alert","deployment","deployment_protection_rule","deployment_status","discussion",
  "discussion_comment","fork","gollum","installation","installation_repositories",
  "issue_comment","issues","label","marketplace_purchase","member","membership",
- "merge_group","milestone","organization","page_build","ping","project","project_card",
+ "merge_group","meta","milestone","org_block","organization","package","page_build","ping","project","project_card",
  "project_column","projects_v2","projects_v2_item","public","pull_request",
  "pull_request_review","pull_request_review_comment","pull_request_review_thread",
- "push","release","repository","repository_dispatch","repository_import",
- "repository_vulnerability_alert","secret_scanning_alert","security_advisory",
- "status","team","team_add","watch","workflow_dispatch","workflow_job","workflow_run",
+ "push","registry_package","release","repository","repository_dispatch","repository_ruleset",
+ "repository_vulnerability_alert","secret_scanning_alert","security_advisory","sponsorship",
+ "star","status","team","team_add","watch","workflow_job","workflow_run",
 ] as const;
 
 const EVENT_SET = new Set<string>(GITHUB_WEBHOOK_EVENTS);
@@ -125,7 +125,7 @@ export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEn
   deliveryId,eventName,action,repository,sender,installationId,digest,receivedAt,
  });
  try {
-  await env.DB.batch([
+  const batchResults = await env.DB.batch([
    env.DB.prepare(`INSERT OR IGNORE INTO github_webhook_deliveries
     (delivery_id,event_name,repository,action,sender,installation_id,payload_sha256,received_at)
     VALUES(?,?,?,?,?,?,?,?)`).bind(deliveryId,eventName,repository,action,sender,installationId,digest,receivedAt),
@@ -134,13 +134,15 @@ export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEn
     SELECT delivery_id, event_name, repository, ?, 'pending', CURRENT_TIMESTAMP
     FROM github_webhook_deliveries WHERE delivery_id=?`).bind(normalized,deliveryId),
   ]);
-  const saved = await env.DB.prepare("SELECT delivery_id FROM github_webhook_deliveries WHERE delivery_id=?")
-   .bind(deliveryId).first<{delivery_id:string}>();
+  const saved = await env.DB.prepare("SELECT delivery_id,payload_sha256 FROM github_webhook_deliveries WHERE delivery_id=?")
+   .bind(deliveryId).first<{delivery_id:string;payload_sha256:string}>();
   if (!saved) return json({error:"Webhook persistence failed"},503);
+  if (saved.payload_sha256 !== digest) return json({error:"Delivery identifier was reused with a different payload"},409);
+  const duplicate = Number(batchResults[0]?.meta?.changes || 0) === 0;
   const outbox = await env.DB.prepare("SELECT status FROM github_webhook_outbox WHERE delivery_id=?")
    .bind(deliveryId).first<{status:string}>();
   if (!outbox) return json({error:"Webhook outbox persistence failed"},503);
-  return json({ok:true,accepted:true,duplicate:false,event:eventName,deliveryId,status:outbox.status},202);
+  return json({ok:true,accepted:true,duplicate,event:eventName,deliveryId,status:outbox.status},202);
  } catch (error) {
   console.error("GitHub webhook persistence failed", error instanceof Error ? error.name : "unknown");
   return json({error:"Webhook persistence unavailable"},503);
