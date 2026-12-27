@@ -7,6 +7,7 @@ const worker = readFileSync("worker/federation.ts", "utf8");
 const feedCard = readFileSync("src/federated-feed-card.tsx", "utf8");
 const federationPanel = readFileSync("src/federation.tsx", "utf8");
 const mediaPolicy = readFileSync("worker/federated-media-ingestion.ts", "utf8");
+const mediaUrlPolicy = readFileSync("src/federation-media-url.ts", "utf8");
 const feedTypes = readFileSync("src/organic-feed.ts", "utf8");
 const appStyles = readFileSync("src/x-social-experience.css", "utf8");
 
@@ -73,6 +74,11 @@ test("federated discovery includes validated origin references and media in the 
   assert.match(federationPanel, /Load remote image/);
   assert.match(federationPanel, /Origin-hosted by default/);
   assert.match(federationPanel, /referrerPolicy="no-referrer"/);
+  assert.match(feedCard, /safeFederatedMediaUrl\(item.url\)/);
+  assert.match(federationPanel, /safeFederatedMediaUrl\(attachment.url\)/);
+  assert.match(mediaUrlPolicy, /parsed.protocol !== "https:"/);
+  assert.match(mediaUrlPolicy, /host.includes\(":"\)/);
+  assert.match(mediaUrlPolicy, /localhost\|local\|internal\|test/);
 
   assert.match(feedCard, /I have permission to redistribute and re-host this media/);
   assert.match(feedCard, /Blogger-hosted copy/);
