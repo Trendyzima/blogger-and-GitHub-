@@ -20,6 +20,20 @@ const nodes = [
 ];
 
 const base = "https://raw.githubusercontent.com/";
+const localD1 = process.env.D1_MODE === "local";
+const scheduledUrl = process.env.WEBHOOK_SCHEDULED_URL || "";
+let lastScheduleTick = 0;
+async function tickLocalSchedule() {
+  if (!scheduledUrl || Date.now() - lastScheduleTick < 20000) return;
+  lastScheduleTick = Date.now();
+  try {
+    const response = await fetch(scheduledUrl, { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) console.warn("Local scheduled Worker returned HTTP " + response.status);
+    else await response.arrayBuffer();
+  } catch (error) {
+    console.warn("Local scheduled Worker tick deferred:", error instanceof Error ? error.name : "unknown");
+  }
+}
 async function readJson(url) {
   const retryDelays = [500, 1000, 2000, 4000];
   for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
@@ -86,6 +100,7 @@ const expectedDigest = await sha256Hex(canonical(event));
 const deadline = Date.now() + 30 * 60 * 1000;
 let verified = new Map();
 while (Date.now() < deadline && verified.size < nodes.length) {
+  await tickLocalSchedule();
   const receipts = await Promise.all(nodes.map(async ([nodeId, repository]) => {
     const url = base + repository + "/testagram-mesh-acknowledgments/.testagram/mesh/acks/" + eventId + ".json";
     const ack = await readJson(url);
@@ -124,10 +139,11 @@ let outboxStatus = null;
 const sql = "SELECT status FROM github_webhook_outbox WHERE delivery_id='" + deliveryId + "'";
 const statusDeadline = Date.now() + 3 * 60 * 1000;
 while (Date.now() < statusDeadline && outboxStatus !== "acknowledged") {
-  const raw = execFileSync("npx", [
-    "wrangler", "d1", "execute", process.env.DB_NAME, "--remote",
-    "--config", process.env.CONFIG, "--command", sql, "--json",
-  ], { encoding: "utf8", maxBuffer: 2 * 1024 * 1024 });
+  await tickLocalSchedule();
+  const args = ["wrangler", "d1", "execute", process.env.DB_NAME];
+  args.push(localD1 ? "--local" : "--remote");
+  args.push("--config", process.env.CONFIG, "--command", sql, "--json");
+  const raw = execFileSync("npx", args, { encoding: "utf8", maxBuffer: 2 * 1024 * 1024 });
   const start = Math.min(...[raw.indexOf("["), raw.indexOf("{")].filter(x => x >= 0));
   assert.ok(Number.isFinite(start), "Wrangler D1 query did not return JSON");
   const parsed = JSON.parse(raw.slice(start));
