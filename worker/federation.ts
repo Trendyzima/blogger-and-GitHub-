@@ -25,6 +25,11 @@ interface FederationEnv {
   PUBLIC_HANDLE_ORIGIN?: string;
   FEDERATION_DELIVERY_QUEUE?: { send(message: { kind: "federation.delivery.wake"; version: 1 }): Promise<void> };
 }
+interface FederationDeliveryQueueMessage {
+  body: unknown;
+  ack: () => void;
+  retry: (options?: { delaySeconds?: number }) => void;
+}
 interface FederationUser { id: string; display_name: string; }
 interface FederationServices {
   current: () => Promise<FederationUser | null>;
@@ -1754,4 +1759,28 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
   // the queue consumer and scheduled sweep both claim rows atomically in D1.
   if (claimedCount >= 25) await wakeFederationDeliveryQueue(env);
   return claimedCount;
+}
+
+/** Consume payload-free queue wake hints while keeping D1 as the delivery authority. */
+export async function consumeFederationDeliveryQueueBatch(
+  env: FederationEnv,
+  messages: FederationDeliveryQueueMessage[],
+  decrypt: (value: string) => Promise<string>
+) {
+  const accepted = messages.filter(message => {
+    const body = message.body as { kind?: unknown; version?: unknown } | null;
+    return !!body && body.kind === "federation.delivery.wake" && body.version === 1;
+  });
+  for (const message of messages) if (!accepted.includes(message)) message.ack();
+  if (!accepted.length) return { accepted: 0, acknowledgedInvalid: messages.length, retried: 0 };
+
+  try {
+    await dispatchFederationJobs(env, decrypt);
+    for (const message of accepted) message.ack();
+    return { accepted: accepted.length, acknowledgedInvalid: messages.length - accepted.length, retried: 0 };
+  } catch (error) {
+    for (const message of accepted) message.retry({ delaySeconds: 30 });
+    console.error("Federation queue consumer failed; wake messages returned for retry", error instanceof Error ? error.name : "unknown");
+    return { accepted: accepted.length, acknowledgedInvalid: messages.length - accepted.length, retried: accepted.length };
+  }
 }
