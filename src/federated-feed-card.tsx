@@ -59,8 +59,8 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, on
       {!!attachments.length && <div className="federated-discovery-attachments" aria-label="Origin-hosted media attached to the federated post">
         {attachments.map((item,index) => <div className="federated-discovery-attachment" key={item.url+":"+index}>
           {item.kind === "image" ? <a href={item.url} target="_blank" rel="noopener noreferrer" aria-label={item.name || "Open original remote image"}><img src={item.url} alt={item.name || "Federated image"} loading="lazy" decoding="async" referrerPolicy="no-referrer"/></a>
-          : item.kind === "video" ? <video src={item.url} controls playsInline preload="metadata" referrerPolicy="no-referrer" aria-label={item.name || "Federated video"}/>
-          : item.kind === "audio" ? <audio src={item.url} controls preload="none" referrerPolicy="no-referrer" aria-label={item.name || "Federated audio"}/>
+          : item.kind === "video" ? <video src={item.url} controls playsInline preload="metadata" ref={node=>{if(node)node.setAttribute("referrerpolicy","no-referrer")}} aria-label={item.name || "Federated video"}/>
+          : item.kind === "audio" ? <audio src={item.url} controls preload="none" ref={node=>{if(node)node.setAttribute("referrerpolicy","no-referrer")}} aria-label={item.name || "Federated audio"}/>
           : <a className="federated-remote-media-link" href={item.url} target="_blank" rel="noopener noreferrer">Open original attachment ↗</a>}
         </div>)}
         <small className="federated-media-source">ORIGIN-HOSTED MEDIA · Loaded directly from the originating instance. Blueski does not import, proxy, cache or re-host these bytes.</small>
