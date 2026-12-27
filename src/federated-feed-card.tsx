@@ -1,4 +1,4 @@
-import { useState } from "react";
+import * as React from "react";
 import type { FederatedDiscoveryPost } from "./organic-feed";
 import { RichText } from "./social-rich-text";
 
@@ -10,7 +10,6 @@ type Props = {
   onOpenActor: (actorUrl: string) => void;
   feedReason?: string[];
   onLike: () => void;
-  onReply: (content: string) => Promise<void>;
   onRepost: () => void;
   onShare: () => void;
   saved: boolean;
@@ -30,11 +29,7 @@ function safeHttpsUrl(value: string): string {
   }
 }
 
-export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, onOpenActor, feedReason, onLike, onReply, onRepost, onShare, saved, onSave }: Props) {
-  const [replyOpen,setReplyOpen]=useState(false);
-  const [replyText,setReplyText]=useState("");
-  const [replyBusy,setReplyBusy]=useState(false);
-  const [replyError,setReplyError]=useState("");
+export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, onOpenActor, feedReason, onLike, onRepost, onShare, saved, onSave }: Props) {
   const postUrl = safeHttpsUrl(post.url);
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const avatarUrl = safeHttpsUrl(post.avatarUrl || "");
@@ -77,26 +72,137 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, on
       {!!post.labels.length && <div className="post-tags">{post.labels.slice(0,5).map(tag => <button key={tag} onClick={() => onHashtag(tag)}>#{tag}</button>)}</div>}
       <div className="post-actions federated-post-actions" aria-label="Federated post engagement">
         <button type="button" className={post.liked ? "action-on" : ""} aria-pressed={!!post.liked} onClick={onLike} aria-label={post.liked ? "Unlike federated post" : "Like federated post"}>♡ <span>{Number(post.likes||0).toLocaleString()} Like</span></button>
-        <button type="button" onClick={()=>{setReplyOpen(value=>!value);setReplyError("");}} aria-expanded={replyOpen} aria-label={"Reply to federated post; "+Number(post.replies||0)+" replies"}>↪ <span>{Number(post.replies||0).toLocaleString()} Reply</span></button>
+        <a href={postUrl} target="_blank" rel="noopener noreferrer" aria-label={Number(post.replies||0)+" replies; reply on the originating instance"}>↪ <span>{Number(post.replies||0).toLocaleString()} Reply on origin</span></a>
         <button type="button" className={saved ? "action-on" : ""} aria-pressed={saved} onClick={onSave} aria-label={saved ? "Remove federated bookmark" : "Save federated post"}>▣ <span>{saved ? "Saved" : "Save"}</span></button>
         <button type="button" className={post.boosted ? "action-on" : ""} aria-pressed={!!post.boosted} onClick={onRepost} aria-label={post.boosted ? "Undo repost" : "Repost federated post"}>⇄ <span>{Number(post.reposts||0).toLocaleString()} Repost</span></button>
         <button type="button" onClick={onShare} aria-label="Share federated post">↗ <span>Share</span></button>
         <a href={postUrl} target="_blank" rel="noopener noreferrer">Original ↗</a>
       </div>
-      {replyOpen && <form className="federated-reply-composer" onSubmit={async event => {
-        event.preventDefault();
-        const content=replyText.trim();
-        if(!content||replyBusy)return;
-        setReplyBusy(true);setReplyError("");
-        try { await onReply(content);setReplyText("");setReplyOpen(false); }
-        catch(error) { setReplyError(error instanceof Error?error.message:"Could not send your federated reply."); }
-        finally { setReplyBusy(false); }
-      }}>
-        <label><span>Reply in this Fediverse conversation</span><textarea value={replyText} onChange={event=>setReplyText(event.target.value)} maxLength={5000} rows={3} placeholder="Write a public reply…" disabled={replyBusy}/></label>
-        <div className="federated-reply-meta"><small>Public reply · delivered to the originating instance and thread participants</small><span>{replyText.length}/5000</span></div>
-        {replyError&&<p className="federated-reply-error" role="alert">{replyError}</p>}
-        <div className="federated-reply-actions"><button type="submit" disabled={replyBusy||!replyText.trim()}>{replyBusy?"Sending…":"Send reply"}</button><button type="button" className="federation-secondary" disabled={replyBusy} onClick={()=>{setReplyOpen(false);setReplyError("");}}>Cancel</button></div>
-      </form>}
+    </article>
+  );
+}
+
+
+type FederatedShortVideoProps = {
+  post: FederatedDiscoveryPost;
+  videoUrl: string;
+  muted: boolean;
+  following: boolean;
+  saved: boolean;
+  onToggleMute: () => void;
+  onLike: () => void;
+  onRepost: () => void;
+  onShare: () => void;
+  onSave: () => void;
+  onFollow: () => void;
+  onOpenActor: (actorUrl: string) => void;
+  onPlayback?: () => void;
+};
+
+export function FederatedShortVideoCard({
+  post, videoUrl, muted, following, saved, onToggleMute,
+  onLike, onRepost, onShare, onSave, onFollow, onOpenActor
+}: FederatedShortVideoProps) {
+  const actorUrl = safeHttpsUrl(post.actorUrl);
+  const sourceUrl = safeHttpsUrl(post.url);
+  const mediaUrl = safeHttpsUrl(videoUrl);
+  const videoRef = React.useRef<HTMLVideoElement | null>(null);
+  const [active, setActive] = React.useState(false);
+  const [near, setNear] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    const node = videoRef.current;
+    if (!node) return;
+    const root = node.closest<HTMLElement>(".short-video-feed");
+    if (typeof IntersectionObserver === "undefined") {
+      setNear(true);
+      setActive(true);
+      return () => node.pause();
+    }
+    const activeObserver = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.target === node) {
+        setActive(entry.isIntersecting && entry.intersectionRatio >= 0.68);
+      }
+    }, { root, threshold: [0, 0.35, 0.68, 0.9] });
+    const preloadObserver = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.target === node) setNear(entry.isIntersecting);
+    }, { root, rootMargin: "650px 0px 650px 0px", threshold: 0.01 });
+    activeObserver.observe(node);
+    preloadObserver.observe(node);
+    const visibility = () => {
+      if (document.visibilityState !== "visible") node.pause();
+      else if (active && !muted) void node.play().catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      activeObserver.disconnect();
+      preloadObserver.disconnect();
+      document.removeEventListener("visibilitychange", visibility);
+      node.pause();
+    };
+  }, [mediaUrl]);
+
+  React.useEffect(() => {
+    const node = videoRef.current;
+    if (!node) return;
+    if (active && document.visibilityState === "visible" && !failed) {
+      node.muted = muted;
+      void node.play().catch(() => undefined);
+    } else {
+      node.pause();
+    }
+  }, [active, muted, near, failed]);
+
+  if (!actorUrl || !sourceUrl || !mediaUrl) return null;
+  const instance = new URL(actorUrl).hostname;
+  return (
+    <article className="short-video-card federated-short-video-card" data-testagram-source="federation" data-video-card={post.objectId || post.url}>
+      <div className="short-video-media">
+        <video
+          ref={videoRef}
+          src={near ? mediaUrl : undefined}
+          autoPlay={active}
+          muted={muted}
+          playsInline
+          loop
+          preload={active ? "auto" : near ? "metadata" : "none"}
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          onLoadedData={() => setFailed(false)}
+          onPlay={onPlayback}
+          onDoubleClick={onLike}
+          aria-label={post.title || "Federated video"}
+        />
+        {failed && <div className="video-player-status" role="alert">
+          <span>Video unavailable at its originating instance.</span>
+          <a href={mediaUrl} target="_blank" rel="noopener noreferrer">Open original media ↗</a>
+        </div>}
+      </div>
+      <div className="short-video-overlay">
+        <div className="short-video-copy">
+          <button type="button" className="short-video-author" onClick={() => onOpenActor(actorUrl)}>
+            {post.avatarUrl && safeHttpsUrl(post.avatarUrl)
+              ? <img src={safeHttpsUrl(post.avatarUrl)} alt="" loading="lazy" referrerPolicy="no-referrer"/>
+              : <span>{(post.author || "F").slice(0,1).toUpperCase()}</span>}
+            @{post.author || post.handle || "Fediverse member"}
+          </button>
+          <button type="button" className={"short-video-follow" + (following ? " is-following" : "")}
+            aria-pressed={following} onClick={onFollow}>{following ? "Following" : "＋ Follow"}</button>
+          <span className="short-video-provider">FEDIVERSE · {instance}</span>
+          <h3>{post.title || "Federated video"}</h3>
+          <p>{post.handle} · Origin-hosted video</p>
+          <a className="federated-video-original" href={sourceUrl} target="_blank" rel="noopener noreferrer">View original post ↗</a>
+        </div>
+        <div className="short-video-actions" aria-label="Federated video engagement">
+          <button type="button" className={post.liked ? "action-on" : ""} aria-pressed={!!post.liked} onClick={onLike}>♡<small>{Number(post.likes || 0).toLocaleString() || "Like"}</small></button>
+          <a href={sourceUrl} target="_blank" rel="noopener noreferrer" aria-label="Reply on originating instance">↪<small>{Number(post.replies || 0).toLocaleString() || "Reply"}</small></a>
+          <button type="button" className={post.boosted ? "action-on" : ""} aria-pressed={!!post.boosted} onClick={onRepost}>⇄<small>{Number(post.reposts || 0).toLocaleString() || "Boost"}</small></button>
+          <button type="button" onClick={onShare}>↗<small>Share</small></button>
+          <button type="button" className={saved ? "action-on" : ""} aria-pressed={saved} onClick={onSave}>▣<small>{saved ? "Saved" : "Save"}</small></button>
+          <button type="button" onClick={onToggleMute} aria-label={muted ? "Unmute federated video" : "Mute federated video"}>{muted ? "🔇" : "🔊"}<small>{muted ? "Sound off" : "Sound on"}</small></button>
+        </div>
+      </div>
     </article>
   );
 }
