@@ -24,6 +24,7 @@ test("journal client signs the exact request and pins its private ingress host",
 test("only classified D1 quota/capacity failures may queue Like or Unlike", () => {
   assert.match(worker, /function isD1WriteCapacityError/);
   assert.match(worker, /D1_ERROR:\s*7500/);
+  assert.match(worker, /account has exceeded D1.s free tier daily row write limit/);
   assert.match(worker, /daily|quota|row writes?/);
   assert.match(worker, /if\(!isD1WriteCapacityError\(err\)\)throw err/);
   assert.match(worker, /submitD1JournalCommand\(e,command\)/);
@@ -43,10 +44,10 @@ test("journal replay revalidates actor and visibility, verifies digest, and ackn
   assert.match(replay, /A command whose D1 ledger already committed must finish its notification/);
   assert.match(replay, /Number\(appliedAfter\.notify_like\)===1/);
   assert.match(replay, /NOT EXISTS\(SELECT 1 FROM reactions/);
-  assert.match(replay, /await e\.DB\.batch\(statements\)/);
+  assert.match(replay, /await e\.DB\.batch\(\[/);
   assert.match(replay, /notifyPostOwner\(e,command\.actor_id/);
   assert.match(replay, /acknowledgeD1JournalCommand\(e,command\.command_id,lease\.lease_id,"applied"\)/);
-  assert.ok(replay.indexOf("await e.DB.batch(statements)") < replay.indexOf(',"applied")'));
+  assert.ok(replay.indexOf("await e.DB.batch([") < replay.indexOf(',"applied")'));
 });
 
 test("D1 ledger is metadata-only and command ID is unique", () => {
