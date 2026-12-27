@@ -101,7 +101,7 @@ type FederatedShortVideoProps = {
 
 export function FederatedShortVideoCard({
   post, videoUrl, muted, following, saved, onToggleMute,
-  onLike, onRepost, onShare, onSave, onFollow, onOpenActor
+  onLike, onRepost, onShare, onSave, onFollow, onOpenActor, onPlayback
 }: FederatedShortVideoProps) {
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const sourceUrl = safeHttpsUrl(post.url);
