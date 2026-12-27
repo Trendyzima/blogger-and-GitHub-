@@ -1764,7 +1764,7 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
 /** Consume payload-free queue wake hints while keeping D1 as the delivery authority. */
 export async function consumeFederationDeliveryQueueBatch(
   env: FederationEnv,
-  messages: FederationDeliveryQueueMessage[],
+  messages: ReadonlyArray<FederationDeliveryQueueMessage>,
   decrypt: (value: string) => Promise<string>
 ) {
   const accepted = messages.filter(message => {
