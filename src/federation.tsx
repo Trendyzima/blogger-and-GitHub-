@@ -1,5 +1,6 @@
 import React from "react";
 import type { FederatedDiscoveryPost } from "./organic-feed";
+import { FederatedDiscoveryCard } from "./federated-feed-card";
 import "./federation.css";
 
 const API_BASE = import.meta.env.VITE_FLIXNET_API_URL || "";
@@ -171,7 +172,7 @@ export function FederatedLocalIdentityCard(){
  </section>;
 }
 
-export function FederatedActorProfile({actorUrl,posts,signedIn,onSignIn}:{actorUrl:string;posts:FederatedDiscoveryPost[];signedIn:boolean;onSignIn:()=>void}) {
+export function FederatedActorProfile({actorUrl,posts,signedIn,onSignIn,timeAgo,onHashtag,onMention,onOpenActor,onLike,onReply,onRepost,onShare,saved,onSave}:{actorUrl:string;posts:FederatedDiscoveryPost[];signedIn:boolean;onSignIn:()=>void;timeAgo:(value:string)=>string;onHashtag:(tag:string)=>void;onMention:(handle:string)=>void;onOpenActor:(actorUrl:string)=>void;onLike:(post:FederatedDiscoveryPost)=>void;onReply:(post:FederatedDiscoveryPost,content:string)=>Promise<void>;onRepost:(post:FederatedDiscoveryPost)=>void;onShare:(post:FederatedDiscoveryPost)=>void;saved:(post:FederatedDiscoveryPost)=>boolean;onSave:(post:FederatedDiscoveryPost)=>void}) {
  const [busy,setBusy]=React.useState(false);
  const [message,setMessage]=React.useState("");
  const [error,setError]=React.useState("");
@@ -197,7 +198,7 @@ export function FederatedActorProfile({actorUrl,posts,signedIn,onSignIn}:{actorU
   </header>
   {error&&<p role="alert" className="federation-error">{error}</p>}{message&&<p role="status" className="federation-message">{message}</p>}
   <div className="federated-actor-tabs" role="tablist" aria-label="Remote profile content"><button type="button" role="tab" aria-selected={tab==="posts"} className={tab==="posts"?"active":""} onClick={()=>setTab("posts")}>Posts</button><button type="button" role="tab" aria-selected={tab==="media"} className={tab==="media"?"active":""} onClick={()=>setTab("media")}>Media</button></div>
-  {visible.length?visible.map(post=><article className="post-card federated-post-card" key={post.url}><div className="post-byline"><b>{post.author||post.handle}</b><small>{post.handle} · {ago(post.published)} · {domain}</small></div><p>{post.title}</p>{post.attachments?.slice(0,8).map((attachment,index)=><a key={attachment.url+index} className="federated-remote-media-link" href={attachment.url} target="_blank" rel="noopener noreferrer">Open original {attachment.type.toLowerCase()} attachment ↗</a>)}<a href={post.url} target="_blank" rel="noopener noreferrer">Open original post ↗</a></article>):<div className="federation-empty-state"><b>No cached public posts from this actor</b><p>Follow the actor or open the canonical profile on its home instance. Remote content will appear when the server delivers eligible activities.</p></div>}
+  {visible.length?visible.map(post=><FederatedDiscoveryCard key={post.url} post={post} timeAgo={timeAgo} onHashtag={onHashtag} onMention={onMention} onOpenActor={onOpenActor} onLike={()=>onLike(post)} onReply={content=>onReply(post,content)} onRepost={()=>onRepost(post)} onShare={()=>onShare(post)} saved={saved(post)} onSave={()=>onSave(post)}/>):<div className="federation-empty-state"><b>No cached public posts from this actor</b><p>Follow the actor or open the canonical profile on its home instance. Remote content will appear when the server delivers eligible activities.</p></div>}
   <button type="button" className="back-link" onClick={()=>window.history.back()}>← Back</button>
  </section>;
 }
