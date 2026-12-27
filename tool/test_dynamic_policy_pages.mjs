@@ -65,7 +65,7 @@ test("Pages release gate validates published policy versions and all three publi
   }
   assert.match(workflow, /policy-viewer\.js/);
   assert.match(workflow, /timeout-minutes: 30/);
-  assert.match(workflow, /for attempt in \\$\\(seq 1 12\\)/);
+  assert.ok(workflow.includes("for attempt in $(seq 1 12); do"));
   assert.match(workflow, /Cache-Control: no-cache/);
   assert.match(workflow, /POLICY_READY/);
   assert.match(workflow, /sleep 10/);
