@@ -908,6 +908,20 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
 async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const u=new URL(r.url),p=u.pathname;
  if(p==="/api/webhooks/github")return handleGitHubWebhook(r,e);
+ // A tightly gated preview-only trigger lets CI exercise the exact durable
+ // outbox consumer without waiting for a wall-clock Cron tick. Production
+ // Workers never expose this route because the controlled-test flag is unset.
+ if(p==="/api/webhooks/github/test-dispatch"){
+  if(e.GITHUB_WEBHOOK_CONTROLLED_TEST!=="true")return json({error:"Not found"},404);
+  if(r.method!=="POST")return json({error:"Method not allowed"},405);
+  const supplied=new TextEncoder().encode(r.headers.get("x-blueski-webhook-test-token")||"");
+  const expected=new TextEncoder().encode(e.ACTIONS_RANK_DISPATCH_TOKEN||"");
+  if(supplied.length!==expected.length)return json({error:"Unauthorized"},401);
+  let difference=0;for(let index=0;index<expected.length;index++)difference|=supplied[index]^expected[index];
+  if(difference!==0||expected.length===0)return json({error:"Unauthorized"},401);
+  const result=await processGitHubWebhookOutbox(e,5);
+  return json({ok:true,...result},200);
+ }
  if((p==="/api/legal-documents/privacy"||p==="/api/legal-documents/terms"||p==="/api/legal-documents/blogger-media-policy")&&r.method==="GET"){
   const slug=p.slice("/api/legal-documents/".length);
   if(!["privacy","terms","blogger-media-policy"].includes(slug))return json({error:"Policy document not found"},404);
