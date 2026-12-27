@@ -14,7 +14,7 @@ import {
   requireHttpsUrl
 } from "@testagram/federation";
 
-const CURATED_FEDERATION_INSTANCE_DOMAINS = new Set(["mastodon.social","mastodon.world","mas.to","fosstodon.org","hachyderm.io","infosec.exchange","social.vivaldi.net","mstdn.jp","misskey.io","misskey.design","pixelfed.social","pixelfed.de","lemmy.world","peertube.social","mastodon.com.br"]);
+const CURATED_FEDERATION_INSTANCE_DOMAINS = new Set(["mastodon.social","pixelfed.social","pixelfed.tokyo","lemmy.world","infosec.exchange","mstdn.jp","mstdn.social","mas.to","hachyderm.io","mastodon.online","fosstodon.org","piaille.fr","social.vivaldi.net","fedibird.com","peertube900.pocketnet.app"]);
 
 interface FederationEnv {
   DB: D1Database;
