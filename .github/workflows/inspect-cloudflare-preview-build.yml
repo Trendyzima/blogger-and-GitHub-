@@ -43,9 +43,10 @@ jobs:
           echo "Applying migrations only to the isolated blueski-preview D1 database."
           npx wrangler d1 migrations apply blueski-preview --remote --config wrangler.webhook-preview.toml --yes
           echo "Deploying isolated workers.dev preview Worker: $WORKER_NAME"
-          npx wrangler deploy --config wrangler.webhook-preview.toml --name "$WORKER_NAME" --var "GITHUB_WEBHOOK_ENABLED:true" --var "GITHUB_WEBHOOK_SECRET:$TEST_SECRET" 2>&1 | tee /tmp/blueski-webhook-preview-deploy.log
+          npx wrangler deploy --config wrangler.webhook-preview.toml --name "$WORKER_NAME" --var "GITHUB_WEBHOOK_ENABLED:true" 2>&1 | tee /tmp/blueski-webhook-preview-deploy.log
           PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' /tmp/blueski-webhook-preview-deploy.log | tail -n1 || true)"
           [[ -n "$PREVIEW_URL" ]] || { echo "::error::Wrangler did not report a workers.dev URL for the isolated preview Worker."; exit 1; }
+          printf "%s" "$TEST_SECRET" | npx wrangler secret put GITHUB_WEBHOOK_SECRET --config wrangler.webhook-preview.toml --name "$WORKER_NAME"
           printf "%s" "$ACTIONS_RANK_DISPATCH_TOKEN" | npx wrangler secret put ACTIONS_RANK_DISPATCH_TOKEN --config wrangler.webhook-preview.toml --name "$WORKER_NAME"
           echo "Live isolated preview endpoint: $PREVIEW_URL"
           WEBHOOK_PREVIEW_URL="$PREVIEW_URL" WEBHOOK_TEST_SECRET="$TEST_SECRET" node tool/test_live_github_webhook_preview.mjs
