@@ -41,7 +41,7 @@ Hostname validation is not a substitute for DNS-level egress controls. The Worke
 
 After discovery, members may enter `@username@instance` or a remote profile URL. The existing WebFinger flow resolves the `self` ActivityPub link; the Worker validates the actor ID, actor type, key ownership and same-origin inbox/shared inbox before saving the remote actor and queueing a signed Follow.
 
-Inbound activities continue through the signed ActivityPub inbox. Only public, current, non-deleted, non-moderated objects enter public discovery and member feeds. A remote attachment URL remains an attributed origin reference until a member explicitly imports eligible media to their own connected Blogger blog and the exact Blogger-hosted result is verified.
+Inbound activities continue through the signed ActivityPub inbox. Only public, current, non-deleted, non-moderated objects enter public discovery and member feeds. A remote attachment URL remains an attributed origin reference. Normal federation discovery and rendering never download, import, proxy, cache, or re-host remote media bytes; the browser requests an approved HTTPS resource directly from its originating server only when the member chooses to display it.
 
 Outbound publication remains explicit per post. Testagram publishes stable actor/object IDs and queues signed Create/Update/Delete delivery to accepted followers. Discovery of a server does not automatically export posts to it.
 
