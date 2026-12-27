@@ -158,8 +158,8 @@ test("project-wide GitHub webhook intake is signed, durable and disabled by defa
   const docs = read("docs/PROJECT_WIDE_GITHUB_WEBHOOK_GATEWAY.md");
   assert.ok(worker.includes('if(p==="/api/webhooks/github")return handleGitHubWebhook(r,e)'));
   assert.ok(worker.includes('if(e.GITHUB_WEBHOOK_ENABLED==="true")ctx.waitUntil(processGitHubWebhookOutbox(e)'));
-  assert.ok(gateway.includes("verifyGitHubWebhookSignature")&&gateway.includes("MAX_BODY_BYTES")&&gateway.includes("GITHUB_WEBHOOK_ENABLED !== \"true\""));
-  assert.ok(outbox.includes("lease_until")&&outbox.includes("dead_letter")&&outbox.includes("reconcileReceipts"));
+  assert.ok(gateway.includes("verifyGitHubWebhookSignature")&&gateway.includes("MAX_BODY_BYTES")&&gateway.includes("GITHUB_WEBHOOK_ENABLED !== \"true\"")&&gateway.includes("ACTIONS_RANK_DISPATCH_TOKEN"));
+  assert.ok(outbox.includes("lease_until")&&outbox.includes("dead_letter")&&outbox.includes("reconcileReceipts")&&outbox.includes("datetime('now','-90 days')")&&outbox.includes("datetime('now','-30 days')"));
   assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS github_webhook_deliveries")&&migration.includes("CREATE TABLE IF NOT EXISTS github_webhook_outbox"));
   assert.ok(docs.includes("58 accepted GitHub webhook event names")&&docs.includes("No GitHub webhook registration is created or overwritten"));
   const preview = read(".github/workflows/webhook-preview-verification.yml");
