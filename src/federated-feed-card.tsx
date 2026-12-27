@@ -15,7 +15,11 @@ type Props = {
 function safeHttpsUrl(value: string): string {
   try {
     const parsed = new URL(value);
-    return parsed.protocol === "https:" && !parsed.username && !parsed.password && (!parsed.port || parsed.port === "443") ? parsed.href : "";
+    const host = parsed.hostname.toLowerCase();
+    const privateHost = host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+      /^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host) || host.startsWith("[");
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password &&
+      (!parsed.port || parsed.port === "443") && !privateHost ? parsed.href : "";
   } catch {
     return "";
   }
