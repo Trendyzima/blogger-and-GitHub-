@@ -21,18 +21,35 @@ const nodes = [
 
 const base = "https://raw.githubusercontent.com/";
 async function readJson(url) {
-  try {
-    const response = await fetch(url, {
-      headers: { accept: "application/json", "cache-control": "no-cache" },
-      signal: AbortSignal.timeout(8000),
-    });
+  const retryDelays = [500, 1000, 2000, 4000];
+  for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+    let response;
+    try {
+      response = await fetch(url, {
+        headers: { accept: "application/json", "cache-control": "no-cache" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch {
+      if (attempt === retryDelays.length) return null;
+      await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]));
+      continue;
+    }
     if (response.status === 404) return null;
+    if (response.status === 429 || response.status >= 500) {
+      const retryAfter = Number(response.headers.get("retry-after"));
+      await response.body?.cancel().catch(() => undefined);
+      if (attempt === retryDelays.length) return null;
+      const delay = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(15000, retryAfter * 1000)
+        : retryDelays[attempt];
+      await new Promise(resolve => setTimeout(resolve, delay));
+      continue;
+    }
     if (!response.ok) throw new Error("GitHub raw HTTP " + response.status);
     return await response.json();
-  } catch (error) {
-    if (error instanceof Error && error.message.includes("HTTP")) throw error;
-    return null;
   }
+  return null;
 }
 function canonical(value) {
   if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
@@ -108,8 +125,8 @@ const sql = "SELECT status FROM github_webhook_outbox WHERE delivery_id='" + del
 const statusDeadline = Date.now() + 3 * 60 * 1000;
 while (Date.now() < statusDeadline && outboxStatus !== "acknowledged") {
   const raw = execFileSync("npx", [
-    "wrangler", "d1", "execute", "blueski-preview", "--remote",
-    "--config", "wrangler.webhook-preview.toml", "--command", sql, "--json",
+    "wrangler", "d1", "execute", process.env.DB_NAME, "--remote",
+    "--config", process.env.CONFIG, "--command", sql, "--json",
   ], { encoding: "utf8", maxBuffer: 2 * 1024 * 1024 });
   const start = Math.min(...[raw.indexOf("["), raw.indexOf("{")].filter(x => x >= 0));
   assert.ok(Number.isFinite(start), "Wrangler D1 query did not return JSON");
