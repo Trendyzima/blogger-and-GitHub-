@@ -85,9 +85,15 @@ jobs:
           echo "Remote migration preview (only the single isolated repair file is in this directory):"
           npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.account-session-repair.toml | tee "$RUNNER_TEMP/account-session-migrations-before.txt"
           [[ "$(find .account-session-repair-migrations -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq 1 ]]
-          [[ "$(grep -oE '[0-9]{8}_[A-Za-z0-9_]+\.sql' "$RUNNER_TEMP/account-session-migrations-before.txt" | sort -u | wc -l)" -eq 1 ]]
-          grep -Fq "20261227_account_session_schema_only.sql" "$RUNNER_TEMP/account-session-migrations-before.txt"
-          npx wrangler d1 migrations apply blueski-core --remote --config ./wrangler.account-session-repair.toml --force
+          if grep -Fq "20261227_account_session_schema_only.sql" "$RUNNER_TEMP/account-session-migrations-before.txt"; then
+            [[ "$(grep -oE '[0-9]{8}_[A-Za-z0-9_]+\.sql' "$RUNNER_TEMP/account-session-migrations-before.txt" | sort -u | wc -l)" -eq 1 ]]
+            npx wrangler d1 migrations apply blueski-core --remote --config ./wrangler.account-session-repair.toml --force
+          elif grep -Fq "No migrations to apply!" "$RUNNER_TEMP/account-session-migrations-before.txt"; then
+            echo "PASS: isolated migration is already recorded; no schema mutation will be repeated."
+          else
+            echo "::error::Unexpected isolated migration ledger state; refusing to apply."
+            exit 1
+          fi
           npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.account-session-repair.toml | tee "$RUNNER_TEMP/account-session-migrations-after.txt"
           if grep -Fq "20261227_account_session_schema_only.sql" "$RUNNER_TEMP/account-session-migrations-after.txt"; then
             echo "::error::The isolated schema repair remains pending in the migration ledger."
