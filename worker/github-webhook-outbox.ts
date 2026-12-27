@@ -55,7 +55,16 @@ async function publishToActionsRank(token:string,meta:any,controlledTest:boolean
   }}),
   signal:AbortSignal.timeout(8000),
  });
- if(response.status!==204)throw new Error("actions_rank_dispatch_http_"+response.status);
+ if(response.status!==204){
+  const responseDetail=(await response.text().catch(()=>"")).slice(0,400).replace(/[\r\n\t]/g," ");
+  console.warn("Actions Rank repository_dispatch rejected",JSON.stringify({
+   status:response.status,
+   responseDetail,
+   tokenConfigured:Boolean(token),
+   tokenLength:token.length,
+  }));
+  throw new Error("actions_rank_dispatch_http_"+response.status);
+ }
 }
 async function reconcileReceipts(eventId:string,meta:any):Promise<"missing"|"complete"|"conflict"> {
  if(!/^[0-9a-f-]{36}$/i.test(eventId))return "conflict";
