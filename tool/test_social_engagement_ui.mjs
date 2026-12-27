@@ -120,6 +120,11 @@ test("federated Home cards show reply, like and repost counts with real Activity
   assert.match(federatedCard, /Number\(post\.reposts\|\|0\)\.toLocaleString\(\)/);
   assert.match(federatedCard, /onClick=\{onLike\}/);
   assert.match(federatedCard, /onClick=\{onRepost\}/);
+  assert.match(federatedCard, /onShare: \(\) => void/);
+  assert.match(federatedCard, /onClick=\{onShare\}/);
+  assert.match(federatedCard, /Reply on origin/);
+  assert.match(app, /shareFederatedPost=async/);
+  assert.match(app, /onShare=\{\(\)=>void shareFederatedPost\(entry\.post\)\}/);
   assert.match(app, /toggleFederatedInteraction=async/);
   assert.match(app, /\/api\/federation\/interactions/);
 });
