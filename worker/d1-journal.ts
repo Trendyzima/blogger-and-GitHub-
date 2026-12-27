@@ -200,3 +200,17 @@ export async function acknowledgeD1JournalCommand(
     command_id: commandId, lease_id: leaseId, status, reason
   });
 }
+
+export async function verifyD1JournalPayloadDigest(command: D1JournalLeasedCommand): Promise<boolean> {
+  const canonical = JSON.stringify({
+    command_id: command.command_id,
+    operation: command.operation,
+    actor_id: command.actor_id,
+    post_key: command.post_key,
+    liked: command.liked,
+    created_at: command.created_at,
+    expires_at: command.expires_at
+  });
+  const digest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical)));
+  return digest === command.payload_sha256;
+}
