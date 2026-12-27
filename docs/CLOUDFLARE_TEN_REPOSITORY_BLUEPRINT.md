@@ -1,7 +1,8 @@
 # Cloudflare architecture blueprint — ten-repository Blueski/Testagram platform
 
 **Status:** Greenfield implementation contract — build the new ten-organ platform cleanly; no legacy migration, data import, cutover or compatibility transition.  
-**Production authority:** `Trendyzima/blogger-and-GitHub-`  
+**Product application authority:** `Trendyzima/blogger-and-GitHub-`  
+**Federation boundary:** Cloudflare is supporting infrastructure, not the federation core or durable authority.
 **Production origins:** `blueski.top`, `www.blueski.top`, `api.blueski.top`  
 **Canonical authored-media origin:** each creator's own connected Blogger blog
 
@@ -9,7 +10,7 @@
 
 Blogger stores the actual bytes for Testagram-authored public images and videos. Each creator uploads to a Blogger blog they own or are authorized to publish to. The resulting Blogger-hosted URL or native Blogger player reference is verified and attached to the post.
 
-Cloudflare stores and processes application metadata, not authored-media binaries. D1 stores and processes application metadata, not authored-media binaries:
+Cloudflare currently stores and processes product-application metadata, not authored-media binaries. This blueprint describes the current product app hosting layer; it does not make Cloudflare the federation core. Current D1-backed federation inbox/outbox state is transitional. The target provider-neutral federation runtime and remote-activity store must operate independently of Cloudflare; Cloudflare may provide edge routing, rate limits, safe metadata caching and payload-free wake signals only. D1 stores and processes local product metadata, not authored-media binaries:
 
 - D1: member/blog ownership, post and media references, upload lifecycle, MIME type, dimensions, duration, byte count, content hash, verification status, visibility, moderation, timestamps, provider post/media IDs, and durable application relationships.
 - Worker: authentication, authorization, upload orchestration, Blogger API/Gmail calls, metadata verification, feed indexing, signed/control-plane operations, revocation and API delivery.
@@ -50,7 +51,7 @@ Do not introduce R2, B2, a Cloudflare media bucket, a Worker media proxy, HLS/tr
 | DNS zone `blueski.top` | Authoritative DNS, TLS/custom-domain routing for root, www and API | No nameserver changes until registrar delegation is verified |
 | Pages | Static web frontend from Main repository | No Flutter hosting; no alternate runtime |
 | Worker `blueski-api` | Sole API, identity, policy, Blogger integration, federation adapter, feed and metadata lifecycle | No second API Worker or media byte relay |
-| D1 (production `blueski-core`; isolated preview `blueski-preview`) | New platform metadata and application state only | Provision a fresh, dedicated Blueski D1 database that is empty at creation; never attach unrelated populated data or store media bytes |
+| D1 (production `blueski-core`; isolated preview `blueski-preview`) | Current local product metadata and application state; transitional federation adapter state only | Do not make D1 the target durable remote-federation store; provision only approved fresh local-product schema; never attach unrelated populated data or store media bytes |
 | Worker Cache API | Short-lived public response acceleration | No private data, player tokens, OAuth secrets or media objects |
 | Worker Cron | Bounded D1 job reconciliation, expiry and maintenance | No Cloudflare Queue dependency, unbounded scans or per-minute heavy jobs |
 | Rate Limit bindings | API, federation and Blogger admission controls | Not a substitute for D1 authorization or quotas |
@@ -72,7 +73,7 @@ The deployed Worker name is `blueski-api`. Its production D1 binding is the dedi
 9. **Video-feed staging organ — `Trendyzima/Testagram-backend-`:** build only the newly specified, bounded metadata-ingestion/staging capability for video-feed discovery, with strict TTL and resource quotas. Do not import or transplant old services, databases or data. No durable media bytes, general-purpose API, identity, or production database authority.
 10. **Data Centre — `Trendyzima/Testagram-data-centre-`:** supporting greenfield conformance organ for retention, expiry, deletion, recovery, privacy and resource-boundary checks. Historical B2/R2 storage, video processing, independent DB/API/Worker and VPS control-plane experiments remain inert audit material, not components to import or production dependencies.
 
-The ten repositories integrate through immutable source pins, shared API contracts and CI. They do not become ten production services. Only Main deploys the application runtime to Cloudflare.
+The ten repositories integrate through immutable source pins, shared API contracts and CI. They do not become ten product application runtimes. Main currently deploys the product application runtime to Cloudflare; that deployment does not authorize Cloudflare as the federation core. The independent federation runtime/storage target remains outstanding.
 
 ## 5. D1 media metadata contract
 
