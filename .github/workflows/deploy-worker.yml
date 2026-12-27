@@ -576,7 +576,7 @@ jobs:
           jq -e --arg service "$PRODUCTION_WORKER_SERVICE" \
             --arg webfinger "blueski.top/.well-known/webfinger*" \
             --arg nodeinfo "blueski.top/.well-known/nodeinfo*" '
-              [.result[]? | select(.script == $service) | .pattern] as $owned |
+              [.result[]? | select(.script == "blogger-and-github") | .pattern] as $owned |
               ($owned | index($webfinger)) != null and ($owned | index($nodeinfo)) != null
             ' <<<"$ROUTES" >/dev/null || {
               echo "BLOCK: canonical WebFinger and NodeInfo routes are not both attached to blogger-and-github; no route transfer was attempted."
