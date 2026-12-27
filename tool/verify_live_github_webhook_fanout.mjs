@@ -22,16 +22,34 @@ const nodes = [
 const base = "https://raw.githubusercontent.com/";
 const localD1 = process.env.D1_MODE === "local";
 const scheduledUrl = process.env.WEBHOOK_SCHEDULED_URL || "";
+const outboxTriggerUrl = process.env.WEBHOOK_OUTBOX_TRIGGER_URL || "";
+const outboxTestToken = process.env.WEBHOOK_TEST_CONTROL_TOKEN || "";
 let lastScheduleTick = 0;
 async function tickLocalSchedule() {
-  if (!scheduledUrl || Date.now() - lastScheduleTick < 20000) return;
+  if (Date.now() - lastScheduleTick < 20000) return;
   lastScheduleTick = Date.now();
-  try {
-    const response = await fetch(scheduledUrl, { signal: AbortSignal.timeout(10000) });
-    if (!response.ok) console.warn("Local scheduled Worker returned HTTP " + response.status);
-    else await response.arrayBuffer();
-  } catch (error) {
-    console.warn("Local scheduled Worker tick deferred:", error instanceof Error ? error.name : "unknown");
+  if (outboxTriggerUrl && outboxTestToken) {
+    try {
+      const response = await fetch(outboxTriggerUrl, {
+        method: "POST",
+        headers: { "x-blueski-webhook-test-token": outboxTestToken },
+        signal: AbortSignal.timeout(15000),
+      });
+      const body = await response.text();
+      if (!response.ok) console.warn("Local outbox trigger returned HTTP " + response.status + ": " + body.slice(0, 300));
+      else console.log("Local outbox trigger:", body.slice(0, 300));
+    } catch (error) {
+      console.warn("Local outbox trigger deferred:", error instanceof Error ? error.name : "unknown");
+    }
+  }
+  if (scheduledUrl) {
+    try {
+      const response = await fetch(scheduledUrl, { signal: AbortSignal.timeout(10000) });
+      const body = await response.text();
+      if (!response.ok) console.warn("Local scheduled Worker returned HTTP " + response.status + ": " + body.slice(0, 300));
+    } catch (error) {
+      console.warn("Local scheduled Worker tick deferred:", error instanceof Error ? error.name : "unknown");
+    }
   }
 }
 async function readJson(url) {
