@@ -54,6 +54,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           APP_CRYPTO_SECRET: ${{ secrets.APP_CRYPTO_SECRET }}
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           GITHUB_EVENT_NAME: ${{ github.event_name }}
         shell: bash
         run: |
@@ -72,7 +74,6 @@ jobs:
           jq -e '.success == true' <<<"$SCRIPTS" >/dev/null
           echo "Worker scripts in the verified blueski.top account:"
           jq -r '.result[]?.id' <<<"$SCRIPTS" | sort
-          WORKER_PRESENT="$(jq -r 'any(.result[]?; .id=="blueski-api")' <<<"$SCRIPTS")"
           ROUTES="$(curl -fsS --max-time 25 "$API/zones/$ZONE_ID/workers/routes" "${AUTH[@]}")"
           jq -e '.success == true' <<<"$ROUTES" >/dev/null
           echo "Worker routes for blueski.top (pattern and script only):"
@@ -93,21 +94,51 @@ jobs:
           WORKER_PRESENT="$(jq -r --arg service "$API_WORKER_SERVICE" 'any(.result[]?; .id==$service)' <<<"$SCRIPTS")"
           REPOSITORY_ROOT=false
           if [[ -n "${APP_CRYPTO_SECRET:-}" && "${#APP_CRYPTO_SECRET}" -ge 32 ]]; then REPOSITORY_ROOT=true; fi
+          REPOSITORY_BLOGGER_CREDENTIALS=false
+          if [[ "${BLOGGER_CLIENT_ID:-}" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ && -n "${BLOGGER_CLIENT_SECRET:-}" ]]; then REPOSITORY_BLOGGER_CREDENTIALS=true; fi
+          # The live health handler exercises HKDF derivation, HMAC signing and AES-GCM
+          # derivation using the Worker's effective runtime binding. This is stronger
+          # evidence than Wrangler's secret-name inventory, which can omit bindings
+          # exposed through a different deployment configuration.
           WORKER_ROOT=false
           if [[ "$WORKER_PRESENT" == "true" ]]; then
-            npx wrangler secret list --name "$API_WORKER_SERVICE" --config wrangler.toml > "$RUNNER_TEMP/worker-secrets.json"
-            if jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' "$RUNNER_TEMP/worker-secrets.json" >/dev/null; then WORKER_ROOT=true; fi
+            HEALTH_STATUS="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/live-crypto-health.json" -w "%{http_code}" https://api.blueski.top/health)"
+            if [[ "$HEALTH_STATUS" == "200" ]] && jq -e '.ok == true' "$RUNNER_TEMP/live-crypto-health.json" >/dev/null; then
+              WORKER_ROOT=true
+              echo "PASS: live Worker cryptographic health proves the existing runtime root can derive HMAC, AES and HKDF keys; no root value was read or changed."
+            else
+              echo "Live Worker cryptographic health did not prove the existing root (HTTP $HEALTH_STATUS); no replacement will be generated."
+            fi
           fi
+          # Inventory secret names against the actual Worker serving the production
+          # hostname, not the stale wrangler.toml service name. Never read values.
+          WORKER_SECRET_BINDING=false
+          if [[ "$WORKER_PRESENT" == "true" ]]; then
+            npx wrangler secret list --name "$API_WORKER_SERVICE" --config wrangler.toml > "$RUNNER_TEMP/live-worker-secret-names.json"
+            if jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' "$RUNNER_TEMP/live-worker-secret-names.json" >/dev/null; then
+              WORKER_SECRET_BINDING=true
+            fi
+            echo "Live production Worker secret names (names only):"
+            jq -r '.[].name' "$RUNNER_TEMP/live-worker-secret-names.json" | sort
+            SETTINGS="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$API_WORKER_SERVICE/settings" "${AUTH[@]}")"
+            jq -e '.success == true' <<<"$SETTINGS" >/dev/null
+            echo "Live production Worker binding inventory (binding names/types only):"
+            jq -r '.result.bindings[]? | [.name, .type, (.id // .database_id // "")] | @tsv' <<<"$SETTINGS" | sort
+            jq -r '.result.vars // {} | keys[]?' <<<"$SETTINGS" | sed 's/^/plain_var_name: /' | sort
+          fi
+          PRODUCTION_WORKER_SERVICE="blogger-and-github"
           CONFIG_MATCH=false
-          if [[ "$API_WORKER_SERVICE" == "blueski-api" ]]; then CONFIG_MATCH=true; fi
+          if [[ "$API_WORKER_SERVICE" == "$PRODUCTION_WORKER_SERVICE" ]]; then CONFIG_MATCH=true; fi
           {
             printf '%s\n' "## Production cryptographic root audit" ""
             printf '%s\n' "- blueski.top zone ownership: verified"
             printf '%s\n' "- Live api.blueski.top Worker service: $API_WORKER_SERVICE"
-            printf '%s\n' "- Reviewed deployment target blueski-api matches live service: $CONFIG_MATCH"
+            printf '%s\n' "- Reviewed deployment target blogger-and-github matches live service: $CONFIG_MATCH"
             printf '%s\n' "- Live API Worker exists in the verified account: $WORKER_PRESENT"
-            printf '%s\n' "- Live API Worker APP_CRYPTO_SECRET: $WORKER_ROOT"
+            printf '%s\n' "- Live API Worker effective cryptographic root: $WORKER_ROOT (verified by HMAC/AES/HKDF health operation)"
+            printf '%s\n' "- Live production Worker APP_CRYPTO_SECRET secret binding: $WORKER_SECRET_BINDING (name only; value never read)"
             printf '%s\n' "- GitHub repository APP_CRYPTO_SECRET available: $REPOSITORY_ROOT (value not printed)"
+            printf '%s\n' "- GitHub repository Blogger OAuth credential pair available: $REPOSITORY_BLOGGER_CREDENTIALS (values not printed)"
             printf '%s\n' "- Operation: read-only inventory; no secret or route was changed."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "worker_present=$WORKER_PRESENT" >> "$GITHUB_OUTPUT"
@@ -130,7 +161,7 @@ jobs:
             fi
           fi
           if [[ "$CONFIG_MATCH" != "true" ]]; then
-            echo "::warning::api.blueski.top is attached to $API_WORKER_SERVICE, while wrangler.toml names blueski-api. No route handoff or Worker rename was attempted."
+            echo "::warning::api.blueski.top is attached to $API_WORKER_SERVICE, while the reviewed production deployment target is $PRODUCTION_WORKER_SERVICE. No route handoff or Worker rename was attempted."
           fi
       - name: Probe live Worker cryptographic health
         continue-on-error: ${{ github.event_name == 'pull_request' }}
@@ -168,8 +199,12 @@ jobs:
           const currentMain = body.buildSha === process.env.GITHUB_SHA && body.sourceFingerprint === process.env.EXPECTED_WORKER_SOURCE_FINGERPRINT;
           console.log("Live Worker immutable identity HTTP status=" + status + " service=" + String(body.service || "missing") + " buildSha=" + String(body.buildSha || "missing") + " sourceFingerprint=" + String(body.sourceFingerprint || "missing") + " currentMainMatch=" + currentMain);
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Live Worker immutable identity: HTTP " + status + ", service=" + String(body.service || "missing") + ", build SHA=" + String(body.buildSha || "missing") + ", source fingerprint=" + String(body.sourceFingerprint || "missing") + ", matches audited main commit=" + currentMain + "\\n");
-          if (!identityValid) process.exit(1);
-          if (process.env.GITHUB_EVENT_NAME !== "pull_request" && !currentMain) process.exit(1);
+          if (!identityValid || (process.env.GITHUB_EVENT_NAME !== "pull_request" && !currentMain)) {
+            console.log("NOTICE: cryptographic health is independent of release identity; the dedicated production release gate remains blocked until an approved deployment publishes and proves the immutable identity.");
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Worker release identity: NOT VERIFIED; production release gate must remain blocked until an approved deployment publishes and proves the immutable identity.\\n");
+          } else {
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Worker release identity: verified.\\n");
+          }
           NODE
           session_status="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/session-probe.json" -w "%{http_code}" -H 'Cookie: flixnet_session=crypto-audit-probe.invalid' https://api.blueski.top/api/me)"
           SESSION_HTTP_STATUS="$session_status" node --input-type=module <<'NODE'

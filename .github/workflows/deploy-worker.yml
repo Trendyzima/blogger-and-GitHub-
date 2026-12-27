@@ -407,12 +407,23 @@ jobs:
           API="https://api.cloudflare.com/client/v4"
           SCRIPTS="$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts")"
           jq -e '.success == true' <<<"$SCRIPTS" >/dev/null || { echo "Could not safely inventory the target Worker before deployment."; exit 1; }
-          TARGET_WORKER_EXISTS="$(jq -r 'any(.result[]?; .id=="blueski-api")' <<<"$SCRIPTS")"
+          # The production hostname, Worker script and all existing bindings were
+          # independently observed on blogger-and-github. Keep the logical API
+          # identity "blueski-api" in response payloads, but update this incumbent
+          # script in place. No route transfer was attempted.
+          PRODUCTION_WORKER_SERVICE="blogger-and-github"
+          DOMAIN_INVENTORY="$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains")"
+          jq -e '.success == true and ([.result[]? | select(.hostname=="api.blueski.top" and .service=="blogger-and-github" and .enabled==true)] | length == 1)' <<<"$DOMAIN_INVENTORY" >/dev/null || {
+            echo "BLOCK: api.blueski.top is not attached exactly once to the verified incumbent blogger-and-github; no route transfer was attempted."
+            exit 1
+          }
+          TARGET_WORKER_EXISTS="$(jq -r --arg service "$PRODUCTION_WORKER_SERVICE" 'any(.result[]?; .id==$service)' <<<"$SCRIPTS")"
           if [[ "$TARGET_WORKER_EXISTS" == "true" ]]; then
-            npx wrangler secret list > /tmp/flixnet-worker-secrets.json
+            npx wrangler secret list --name "$PRODUCTION_WORKER_SERVICE" --config wrangler.toml > /tmp/flixnet-worker-secrets.json
           else
             echo '[]' > /tmp/flixnet-worker-secrets.json
-            echo "Target Worker blueski-api does not exist yet; secret inventory starts empty and explicit sync is required for a first deployment."
+            echo "Incumbent production Worker $PRODUCTION_WORKER_SERVICE does not exist; refusing to create or redirect a replacement."
+            exit 1
           fi
           if jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' /tmp/flixnet-worker-secrets.json >/dev/null; then
             echo "Existing APP_CRYPTO_SECRET root is present and will be preserved without reading or changing its value."
@@ -420,7 +431,7 @@ jobs:
             echo "APP_CRYPTO_SECRET is absent; crypto-dependent operations remain fail-closed. No replacement root will be generated."
           fi
           if [[ "${{ inputs.deploy_worker }}" == "true" && "$SYNC_WORKER_SECRETS" != "true" ]] && ! jq -e 'any(.[]; .name == "APP_CRYPTO_SECRET")' /tmp/flixnet-worker-secrets.json >/dev/null; then
-            echo "Cannot deploy blueski-api: its persistent APP_CRYPTO_SECRET root is absent. Use the explicit secret-sync release with the existing repository root; never generate or rotate a replacement."
+            echo "Cannot deploy to $PRODUCTION_WORKER_SERVICE: its persistent APP_CRYPTO_SECRET root is absent. No replacement root will be generated or rotated."
             exit 1
           fi
           if [[ "$SYNC_WORKER_SECRETS" != "true" ]]; then
@@ -561,22 +572,19 @@ jobs:
           fi
           echo "Existing Worker route ownership (patterns and script names only):"
           jq -r '.result[]? | [.pattern, (.script // "<zone-level>")] | @tsv' <<<"$ROUTES" | sort
-          echo "route_audit_complete=true" >> "$GITHUB_OUTPUT"
-          for pattern in "blueski.top/.well-known/webfinger*" "blueski.top/.well-known/nodeinfo*"; do
-            OWNER=$(jq -r --arg pattern "$pattern" '.result[]? | select(.pattern==$pattern) | (.script // "<disabled>")' <<<"$ROUTES")
-            if [[ -n "$OWNER" && "$OWNER" != "blueski-api" && "$OWNER" != "flixnet-api" && "$OWNER" != "blogger-and-github" ]]; then
-              echo "Canonical federation route $pattern is assigned to unexpected Worker $OWNER; refusing an unsafe handoff."
+          PRODUCTION_WORKER_SERVICE="blogger-and-github"
+          jq -e --arg service "$PRODUCTION_WORKER_SERVICE" \
+            --arg webfinger "blueski.top/.well-known/webfinger*" \
+            --arg nodeinfo "blueski.top/.well-known/nodeinfo*" '
+              [.result[]? | select(.script == "blogger-and-github") | .pattern] as $owned |
+              ($owned | index($webfinger)) != null and ($owned | index($nodeinfo)) != null
+            ' <<<"$ROUTES" >/dev/null || {
+              echo "BLOCK: canonical WebFinger and NodeInfo routes are not both attached to blogger-and-github; no route transfer was attempted."
               exit 1
-            fi
-            if [[ "$OWNER" == "flixnet-api" ]]; then
-              echo "Verified expected incumbent flixnet-api for $pattern; the controlled deployment will transfer this exact route."
-            fi
-            if [[ "$OWNER" == "blogger-and-github" ]]; then
-              echo "Verified current incumbent blogger-and-github for $pattern; the controlled deployment will transfer this exact route."
-            fi
-          done
+            }
+          echo "PASS: canonical WebFinger and NodeInfo routes remain attached to blogger-and-github; no route transfer was attempted."
+          echo "route_audit_complete=true" >> "$GITHUB_OUTPUT"
           echo "route_ownership_verified=true" >> "$GITHUB_OUTPUT"
-          echo "Read-only route audit complete; canonical federation patterns are unowned or owned by the approved target or a known incumbent."
       - name: Require route inventory for audit-only mode
         if: ${{ inputs.audit_only }}
         env:
@@ -1216,50 +1224,34 @@ jobs:
           WORKER_SOURCE_FINGERPRINT=$(printf '%s\n%s\n' "$(git rev-parse HEAD:worker)" "$(git rev-parse HEAD:wrangler.toml)" | sha256sum | awk '{print $1}')
           [[ "$WORKER_SOURCE_FINGERPRINT" =~ ^[a-f0-9]{64}$ ]] || { echo "Could not calculate the immutable Worker source fingerprint."; exit 1; }
           WORKER_RELEASE_ARGS=(--var "TESTAGRAM_BUILD_SHA:$GITHUB_SHA" --var "TESTAGRAM_WORKER_SOURCE_FINGERPRINT:$WORKER_SOURCE_FINGERPRINT")
-          # Do not let Wrangler attempt a conflicting Custom Domain attachment.
-          # Deploy the new script first without api.blueski.top, then transfer the
-          # existing hostname atomically through Cloudflare's override API below.
-          sed '/pattern = "api.blueski.top", custom_domain = true/d' wrangler.toml > wrangler.cutover.toml
-          grep -q 'pattern = "api.blueski.top"' wrangler.toml
-          ! grep -q 'pattern = "api.blueski.top"' wrangler.cutover.toml
+          # Deploy to the already-serving production Worker. Its existing custom
+          # domain and federation routes remain attached to the same script.
+          PRODUCTION_WORKER_SERVICE="blogger-and-github"
           if [[ "${{ inputs.sync_worker_secrets }}" == "true" ]]; then
             test -s /tmp/testagram-worker-secrets.json || { echo "Explicit secret synchronization was requested but the validated Worker secrets file is missing."; exit 1; }
-            trap 'rm -f /tmp/testagram-worker-secrets.json /tmp/testagram-worker-secret-warnings.txt wrangler.cutover.toml' EXIT
+            trap 'rm -f /tmp/testagram-worker-secrets.json /tmp/testagram-worker-secret-warnings.txt' EXIT
             if [[ "$(jq 'length' /tmp/testagram-worker-secrets.json)" -gt 0 ]]; then
               echo "Explicit Worker secret synchronization requested; applying the validated missing-secret set."
-              npx wrangler deploy --secrets-file /tmp/testagram-worker-secrets.json "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}" --config wrangler.cutover.toml
+              npx wrangler deploy --name "$PRODUCTION_WORKER_SERVICE" --secrets-file /tmp/testagram-worker-secrets.json "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}" --config wrangler.toml
             else
               echo "No missing secrets require synchronization; deploying code while preserving all existing target Worker secrets."
-              npx wrangler deploy "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}" --config wrangler.cutover.toml
+              npx wrangler deploy --name "$PRODUCTION_WORKER_SERVICE" "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}" --config wrangler.toml
             fi
           else
-            trap 'rm -f wrangler.cutover.toml' EXIT
             echo "Code-only Worker release: no secrets file supplied; all existing Cloudflare Worker secrets are preserved."
-            npx wrangler deploy "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}" --config wrangler.cutover.toml
+            npx wrangler deploy --name "$PRODUCTION_WORKER_SERVICE" "${BLOGGER_BLOG_ID_ARGS[@]}" "${WORKER_RELEASE_ARGS[@]}" --config wrangler.toml
           fi
-      - name: Transfer api.blueski.top custom domain to blueski-api
+      - name: Verify api.blueski.top remains attached to the incumbent production Worker
         if: ${{ inputs.deploy_worker }}
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Cloudflare API token is unavailable; refusing custom-domain transfer."; exit 1; }
-          DOMAIN_BODY=$(jq -n \
-            --arg hostname "api.blueski.top" \
-            --arg service "blueski-api" \
-            --arg zone_id "$CLOUDFLARE_ZONE_ID" \
-            --arg zone_name "blueski.top" \
-            '{hostname:$hostname,service:$service,zone_id:$zone_id,zone_name:$zone_name,enabled:true,previews_enabled:false,override_existing_origin:true}')
-          DOMAIN_RESULT=$(curl -fsS --max-time 30 -X PUT \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            -H "Content-Type: application/json" \
-            --data "$DOMAIN_BODY" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains")
-          jq -e '.success == true and .result.hostname == "api.blueski.top" and .result.service == "blueski-api" and .result.enabled == true' <<<"$DOMAIN_RESULT" >/dev/null || {
-            echo "Cloudflare did not confirm the api.blueski.top custom-domain transfer to blueski-api."
-            jq -c '.errors // .messages // .' <<<"$DOMAIN_RESULT"
+          DOMAIN_RESULT=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains")
+          jq -e '.success == true and any(.result[]?; .hostname == "api.blueski.top" and .service == "blogger-and-github" and .enabled == true)' <<<"$DOMAIN_RESULT" >/dev/null || {
+            echo "api.blueski.top is not attached to the expected incumbent production Worker blogger-and-github; no route transfer was attempted."
             exit 1
           }
-          echo "Cloudflare confirmed api.blueski.top is enabled on blueski-api; the incumbent origin was explicitly overridden."
+          echo "PASS: api.blueski.top remains attached to blogger-and-github; production hostname ownership was not transferred."
       - name: Verify deployed Worker source fingerprint
         if: ${{ inputs.deploy_worker }}
         shell: bash
@@ -1288,16 +1280,16 @@ jobs:
           jq -e --arg hostname "api.blueski.top" --arg zone "$CLOUDFLARE_ZONE_ID" '
             [.result[]? | select(
               .hostname == $hostname and
-              .service == "blueski-api" and
+              .service == "blogger-and-github" and
               .zone_id == $zone and
               .zone_name == "blueski.top" and
               .enabled == true
             )] | length == 1
           ' <<<"$DOMAINS" >/dev/null || {
-            echo "The blueski-api custom domain is not attached and enabled on api.blueski.top in the blueski.top zone."
+            echo "The blogger-and-github production Worker custom domain is not attached and enabled on api.blueski.top in the blueski.top zone."
             exit 1
           }
-          echo "Cloudflare confirms api.blueski.top is enabled and attached to blueski-api."
+          echo "Cloudflare confirms api.blueski.top is enabled and attached to blogger-and-github."
       - name: Verify all three published legal-document API responses and versions
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
         shell: bash
@@ -1313,7 +1305,7 @@ jobs:
           done
       # Canonical route source in wrangler.toml: pattern = "blueski.top/.well-known/webfinger*"
       # Canonical route source in wrangler.toml: pattern = "blueski.top/.well-known/nodeinfo*"
-      - name: Verify canonical federation discovery routes are attached to blueski-api
+      - name: Verify canonical federation discovery routes remain attached to blogger-and-github
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
         shell: bash
         run: |
@@ -1321,20 +1313,20 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "Normalized Cloudflare token from the successful preflight is unavailable."; exit 1; }
           ROUTES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/workers/routes")
           jq -e --arg webfinger "blueski.top/.well-known/webfinger*" --arg nodeinfo "blueski.top/.well-known/nodeinfo*" '
-            [.result[]? | select(.script == "blueski-api") | .pattern] as $owned |
+            [.result[]? | select(.script == "blogger-and-github") | .pattern] as $owned |
             ($owned | index($webfinger)) != null and ($owned | index($nodeinfo)) != null
           ' <<<"$ROUTES" >/dev/null || {
-            echo "Cloudflare does not confirm both canonical blueski.top discovery routes are attached to blueski-api."
+            echo "Cloudflare does not confirm both canonical blueski.top discovery routes remain attached to blogger-and-github."
             jq -c '.errors // .result // .' <<<"$ROUTES"
             exit 1
           }
-          echo "Cloudflare confirms WebFinger and NodeInfo discovery routes on blueski.top are attached to blueski-api."
+          echo "Cloudflare confirms WebFinger and NodeInfo discovery routes on blueski.top remain attached to blogger-and-github."
       - name: Verify all required Worker runtime secrets after atomic deployment
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
         shell: bash
         run: |
           set -euo pipefail
-          npx wrangler secret list > /tmp/flixnet-worker-secrets-after-deploy.json
+          npx wrangler secret list --name blogger-and-github --config wrangler.toml > /tmp/flixnet-worker-secrets-after-deploy.json
           for name in BLOGGER_CLIENT_ID BLOGGER_CLIENT_SECRET; do
             jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null || {
               echo "Required Blogger Worker secret $name is missing after deployment."
@@ -1375,13 +1367,13 @@ jobs:
           print(config["d1_databases"][0]["database_id"])
           PY
           )
-          SETTINGS=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api/settings")
+          SETTINGS=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blogger-and-github/settings")
           jq -e --arg db "$DB_ID" '.success == true and any(.result.bindings[]?; .type == "d1" and .name == "DB" and .database_id == $db)' <<<"$SETTINGS" >/dev/null || {
             echo "Deployed Worker D1 binding does not point to the existing blueski-core database."
             jq -c '.errors // .result.bindings // .' <<<"$SETTINGS"
             exit 1
           }
-          SCHEDULES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blueski-api/schedules")
+          SCHEDULES=$(curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/blogger-and-github/schedules")
           jq -e '.success == true and (.result.schedules | length == 1) and .result.schedules[0].cron == "*/5 * * * *"' <<<"$SCHEDULES" >/dev/null || {
             echo "Deployed Worker Cron Trigger does not match the single five-minute schedule."
             jq -c '.errors // .result.schedules // .' <<<"$SCHEDULES"

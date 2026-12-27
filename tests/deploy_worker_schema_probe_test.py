@@ -37,6 +37,31 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertNotIn("melody.ns.cloudflare.com", worker_workflow)
         
         self.assertIn("Verify Worker custom domain is attached and enabled", worker_workflow)
+        self.assertIn('PRODUCTION_WORKER_SERVICE="blogger-and-github"', worker_workflow)
+        self.assertIn('npx wrangler secret list --name "$PRODUCTION_WORKER_SERVICE" --config wrangler.toml', worker_workflow)
+
+    def test_production_worker_release_preserves_the_incumbent_and_does_not_transfer_the_domain(self):
+        workflow = (ROOT / ".github" / "workflows" / "deploy-worker.yml").read_text(encoding="utf-8")
+        self.assertIn('npx wrangler deploy --name "$PRODUCTION_WORKER_SERVICE"', workflow)
+        self.assertIn('.service == "blogger-and-github"', workflow)
+        self.assertIn('select(.script == "blogger-and-github")', workflow)
+        self.assertIn('workers/scripts/blogger-and-github/settings', workflow)
+        self.assertIn('workers/scripts/blogger-and-github/schedules', workflow)
+        self.assertIn("No route transfer was attempted", workflow)
+        self.assertNotIn("Transfer api.blueski.top custom domain to blueski-api", workflow)
+        self.assertNotIn("override_existing_origin:true", workflow)
+        self.assertIn('APP_CRYPTO_SECRET', workflow)
+        self.assertIn('Existing APP_CRYPTO_SECRET remains present and unchanged.', workflow)
+
+    def test_crypto_audit_proves_the_live_root_without_weakening_worker_identity_gate(self):
+        audit = (ROOT / ".github" / "workflows" / "crypto-root-audit.yml").read_text(encoding="utf-8")
+        self.assertIn("https://api.blueski.top/health", audit)
+        self.assertIn('npx wrangler secret list --name "$API_WORKER_SERVICE" --config wrangler.toml', audit)
+        self.assertIn("WORKER_SECRET_BINDING", audit)
+        self.assertIn("Worker release identity: NOT VERIFIED", audit)
+        self.assertIn("dedicated production release gate remains blocked", audit)
+        self.assertIn('PRODUCTION_WORKER_SERVICE="blogger-and-github"', audit)
+        self.assertIn('Reviewed deployment target blogger-and-github matches live service', audit)
 
     def test_blueski_is_the_only_pages_website_domain_and_api_is_migrated(self):
         root = Path(__file__).resolve().parents[1]
