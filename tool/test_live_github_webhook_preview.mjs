@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { createHash, createHmac, randomUUID } from "node:crypto";
+
+const endpoint = process.env.WEBHOOK_PREVIEW_URL;
+const secret = process.env.WEBHOOK_TEST_SECRET;
+assert.ok(endpoint?.startsWith("https://"), "WEBHOOK_PREVIEW_URL must be HTTPS");
+assert.ok(secret && secret.length >= 32, "WEBHOOK_TEST_SECRET must be at least 32 characters");
+
+const deliveryId = randomUUID();
+const payload = {
+  ref: "refs/heads/feature/project-wide-webhook-gateway",
+  repository: { full_name: "Trendyzima/blogger-and-GitHub-" },
+  sender: { login: "blueski-preview-ci" },
+};
+const body = JSON.stringify(payload);
+const payloadSha256 = createHash("sha256").update(body).digest("hex");
+function signature(value) {
+  return "sha256=" + createHmac("sha256", secret).update(value).digest("hex");
+}
+async function send(value, sig, id = deliveryId) {
+  return fetch(endpoint.replace(/\/$/, "") + "/api/webhooks/github", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-github-event": "push",
+      "x-github-delivery": id,
+      "x-hub-signature-256": sig,
+    },
+    body: value,
+    signal: AbortSignal.timeout(10000),
+  });
+}
+
+const accepted = await send(body, signature(body));
+assert.equal(accepted.status, 202, "valid signed delivery must be accepted");
+const acceptedJson = await accepted.json();
+assert.equal(acceptedJson.accepted, true);
+assert.ok(["pending", "dispatched"].includes(acceptedJson.status), "delivery must enter the durable outbox");
+assert.match(acceptedJson.eventId, /^[0-9a-f-]{36}$/i);
+
+const duplicate = await send(body, signature(body));
+assert.equal(duplicate.status, 202, "same signed delivery must be idempotent");
+const duplicateJson = await duplicate.json();
+assert.equal(duplicateJson.duplicate, true);
+assert.equal(duplicateJson.eventId, acceptedJson.eventId);
+
+const tampered = await send(body + " ", signature(body));
+assert.equal(tampered.status, 401, "tampered raw body must fail HMAC verification");
+
+const changedPayload = JSON.stringify({ ...payload, ref: "refs/heads/attacker" });
+const collision = await send(changedPayload, signature(changedPayload));
+assert.equal(collision.status, 409, "reused delivery ID with a different signed payload must conflict");
+
+if (process.env.GITHUB_OUTPUT) {
+  const fs = await import("node:fs");
+  fs.appendFileSync(process.env.GITHUB_OUTPUT, "event_id=" + acceptedJson.eventId + "\n");
+  fs.appendFileSync(process.env.GITHUB_OUTPUT, "delivery_id=" + deliveryId + "\n");
+  fs.appendFileSync(process.env.GITHUB_OUTPUT, "payload_sha256=" + payloadSha256 + "\n");
+}
+console.log(JSON.stringify({
+  eventId: acceptedJson.eventId,
+  deliveryId,
+  payloadSha256,
+  endpoint: new URL(endpoint).host,
+  validSignedDelivery: "PASS",
+  duplicateIdempotency: "PASS",
+  tamperedBodyRejected: "PASS",
+  deliveryIdPayloadConflict: "PASS",
+  outboxStatus: acceptedJson.status,
+}));
