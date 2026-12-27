@@ -26,6 +26,9 @@ export interface NormalizedFederatedAttachment {
   mediaType: string;
   url: string;
   name: string;
+  width?: number;
+  height?: number;
+  blurhash?: string;
 }
 
 export interface FederatedMediaPlan {
@@ -102,10 +105,13 @@ export function normalizeFederatedAttachment(value: unknown): NormalizedFederate
   const rawUrl = Array.isArray(item.url)
     ? item.url.find(entry => typeof entry === "string" || (entry && typeof entry === "object" && typeof (entry as Record<string, unknown>).href === "string"))
     : item.url;
+  const linkMeta = rawUrl && typeof rawUrl === "object" && !Array.isArray(rawUrl)
+    ? rawUrl as Record<string, unknown>
+    : {};
   const urlValue = typeof rawUrl === "string"
     ? rawUrl
     : rawUrl && typeof rawUrl === "object" && !Array.isArray(rawUrl)
-      ? String((rawUrl as Record<string, unknown>).href || "")
+      ? String(linkMeta.href || "")
       : "";
   const mediaType = normalizedMime(item.mediaType);
   if (!mediaType) throw new TypeError("Fediverse attachment is missing its media type");
@@ -116,11 +122,27 @@ export function normalizeFederatedAttachment(value: unknown): NormalizedFederate
   }
   const url = validateFederatedMediaUrl(urlValue);
   const name = typeof item.name === "string" ? item.name.trim().slice(0, 300) : "";
+  const meta = item.meta && typeof item.meta === "object" && !Array.isArray(item.meta)
+    ? item.meta as Record<string, unknown>
+    : {};
+  const original = meta.original && typeof meta.original === "object" && !Array.isArray(meta.original)
+    ? meta.original as Record<string, unknown>
+    : {};
+  const dimension = (candidate: unknown): number | undefined =>
+    Number.isSafeInteger(candidate) && Number(candidate) > 0 && Number(candidate) <= 32768
+      ? Number(candidate) : undefined;
+  const width = dimension(item.width ?? linkMeta.width ?? original.width);
+  const height = dimension(item.height ?? linkMeta.height ?? original.height);
+  const blurhash = typeof item.blurhash === "string" && item.blurhash.length <= 256
+    ? item.blurhash : undefined;
   return {
     type: item.type as FederatedAttachmentType,
     mediaType,
     url,
-    name
+    name,
+    ...(width ? { width } : {}),
+    ...(height ? { height } : {}),
+    ...(blurhash ? { blurhash } : {})
   };
 }
 
@@ -158,6 +180,9 @@ export function federatedMediaReference(attachment: NormalizedFederatedAttachmen
     mediaType: attachment.mediaType,
     url: attachment.url,
     name: attachment.name,
+    ...(attachment.width ? { width: attachment.width } : {}),
+    ...(attachment.height ? { height: attachment.height } : {}),
+    ...(attachment.blurhash ? { blurhash: attachment.blurhash } : {}),
     storage: "remote-reference" as const,
     storagePolicy: "remote-origin" as const,
     importRequired: false,
