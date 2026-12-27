@@ -80,6 +80,15 @@ test("federated posts and remote actor profiles are integrated across the produc
   assert.match(federationUi, /Across the Fediverse/);
 });
 
+test("federated content is wired into shared feed, discovery, saved and profile surfaces", () => {
+  assert.match(main, /visibleHomeFeed\.map\(entry=>\{if\(entry\.source===\"federation\"\)return <FederatedDiscoveryCard/);
+  assert.match(main, /const shouldMixCommunityFeed=.*page===\"saved\"/);
+  assert.match(main, /view===\"saved\"&&saved\.includes\(post\.url\)/);
+  assert.ok((main.match(/federatedPosts=\{visibleFederatedDiscoveryPosts\}/g) || []).length >= 4);
+  assert.match(main, /FederatedActorProfile actorUrl=\{selectedProfile\}/);
+  assert.match(main, /FederatedWorldPulse posts=\{visibleFederatedDiscoveryPosts\}/);
+});
+
 test("Blogger native player embeds remain opaque ActivityPub attachments", () => {
   const url = "https://www.blogger.com/video.g?token=public-video-token";
   const attachments = extractBloggerMediaAttachments('<iframe src="'+url+'" title="Native video"></iframe>', { [url]: "video/x-blogger-embed" });
