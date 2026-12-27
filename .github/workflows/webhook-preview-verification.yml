@@ -35,9 +35,9 @@ jobs:
           ACTIONS_RANK_DISPATCH_TOKEN: ${{ secrets.ACTIONS_RANK_DISPATCH_TOKEN }}
         run: |
           set -euo pipefail
+          npm ci
           [[ -n "$CLOUDFLARE_API_TOKEN" && -n "$CLOUDFLARE_ACCOUNT_ID" ]] || { echo "::error::Cloudflare deployment credentials are unavailable."; exit 1; }
           [[ -n "$ACTIONS_RANK_DISPATCH_TOKEN" ]] || { echo "::error::ACTIONS_RANK_DISPATCH_TOKEN repository secret is required to verify real outbox fan-out."; exit 1; }
-          npm ci
           TEST_SECRET="$(openssl rand -hex 32)"
           WORKER_NAME="blueski-webhook-pr-${{ github.event.pull_request.number || 0 }}"
           echo "Applying migrations only to the isolated blueski-preview D1 database."
@@ -58,3 +58,26 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node tool/verify_live_github_webhook_fanout.mjs
+
+      - name: Remove isolated preview Worker, credentials and test delivery rows
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DELIVERY_ID: ${{ steps.signed.outputs.delivery_id }}
+          PR_NUMBER: ${{ github.event.pull_request.number || 0 }}
+        shell: bash
+        run: |
+          set +e
+          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            echo "Preview cleanup skipped because Cloudflare credentials are unavailable."
+            exit 0
+          fi
+          WORKER_NAME="blueski-webhook-pr-$PR_NUMBER"
+          npx wrangler secret delete ACTIONS_RANK_DISPATCH_TOKEN --config wrangler.webhook-preview.toml --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+          npx wrangler secret delete GITHUB_WEBHOOK_SECRET --config wrangler.webhook-preview.toml --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+          npx wrangler delete --config wrangler.webhook-preview.toml --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+          if [[ -n "$DELIVERY_ID" ]]; then
+            npx wrangler d1 execute blueski-preview --remote --config wrangler.webhook-preview.toml --command "DELETE FROM github_webhook_outbox WHERE delivery_id='$DELIVERY_ID'" >/dev/null 2>&1 || true
+            npx wrangler d1 execute blueski-preview --remote --config wrangler.webhook-preview.toml --command "DELETE FROM github_webhook_deliveries WHERE delivery_id='$DELIVERY_ID'" >/dev/null 2>&1 || true
+          fi
