@@ -60,7 +60,7 @@ assert.equal(event.event_type, "webhook.received");
 assert.equal(event.producer, "actions-rank");
 assert.match(event.source_commit, /^[a-f0-9]{40}$/);
 assert.match(payloadSha256 || "", /^[a-f0-9]{64}$/);
-assert.equal(event.payload_ref, "blueski:webhook:" + deliveryId + ":push:" + payloadSha256, "ledger event must bind the exact signed request digest");
+assert.equal(event.payload_ref, "blueski:webhook:main:" + deliveryId + ":push:" + payloadSha256, "ledger event must bind the exact signed request digest");
 const expectedDigest = await sha256Hex(canonical(event));
 
 const deadline = Date.now() + 22 * 60 * 1000;
