@@ -36,13 +36,22 @@ async function send(value, sig, id = deliveryId) {
       body: value,
       signal: AbortSignal.timeout(10000),
     });
-    // workers.dev can briefly return its edge-level HTML 404 immediately after
-    // a successful deployment while the new script route propagates. Retry
-    // only that platform page; application JSON errors are never hidden.
+    // workers.dev can briefly return an edge-level "Script not found" page
+    // after deployment while the route propagates. Retry only that known
+    // platform page (404, or 500 with the exact platform marker); never hide
+    // application JSON failures or unrelated upstream errors.
     const contentType = response.headers.get("content-type") || "";
-    if (response.status !== 404 || !contentType.includes("text/html") || attempt === 7) return response;
-    await response.body?.cancel().catch(() => undefined);
-    await new Promise(resolve => setTimeout(resolve, 750 * (attempt + 1)));
+    if (response.status === 404 || response.status === 500) {
+      const responseText = await response.text();
+      const platformNotReady = contentType.includes("text/html") &&
+        (response.status === 404 || responseText.includes("Script not found"));
+      if (platformNotReady && attempt < 7) {
+        await new Promise(resolve => setTimeout(resolve, 750 * (attempt + 1)));
+        continue;
+      }
+      return new Response(responseText, { status: response.status, headers: response.headers });
+    }
+    return response;
   }
   throw new Error("Preview endpoint did not become reachable after deployment.");
 }
