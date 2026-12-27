@@ -25,7 +25,7 @@ function expectedPayloadRef(meta:any):string|null {
  const sourceRepository=typeof meta?.repository==="string"&&meta.repository?meta.repository:"Trendyzima/blogger-and-GitHub-";
  const node=NODES.find(([,repository])=>repository===sourceRepository)?.[0];
  if(!node||typeof meta?.deliveryId!=="string"||typeof meta?.eventName!=="string"||typeof meta?.digest!=="string"||!/^[a-f0-9]{64}$/.test(meta.digest))return null;
- if(!/^[0-9a-f-]{20,80}$/i.test(meta.deliveryId)||!/^[a-z_]+$/.test(meta.eventName))return null;
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(meta.deliveryId)||!/^[a-z_]+$/.test(meta.eventName))return null;
  return "blueski:webhook:"+node+":"+meta.deliveryId+":"+meta.eventName+":"+meta.digest;
 }
 function canonical(value:any):string {
@@ -93,7 +93,7 @@ export async function processGitHubWebhookOutbox(env:GitHubWebhookOutboxEnv,limi
   let meta:any;
   try { meta=JSON.parse(row.event_metadata); }
   catch { await env.DB.prepare("UPDATE github_webhook_outbox SET status='dead_letter',last_error_code='invalid_event_metadata',lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?").bind(row.delivery_id).run();result.deadLettered++;continue; }
-  if(typeof meta.eventId!=="string"||typeof meta.deliveryId!=="string"||meta.deliveryId!==row.delivery_id||!expectedPayloadRef(meta)){
+  if(typeof meta.eventId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(meta.eventId)||typeof meta.deliveryId!=="string"||meta.deliveryId!==row.delivery_id||!expectedPayloadRef(meta)){
    await env.DB.prepare("UPDATE github_webhook_outbox SET status='dead_letter',last_error_code='invalid_event_identity',lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?").bind(row.delivery_id).run();result.deadLettered++;continue;
   }
   try {
