@@ -34,6 +34,24 @@ function canonical(value) {
 }
 const digest = createHash("sha256").update(canonical(event)).digest("hex");
 
+function makeAck(node, repository, overrides = {}) {
+  return {
+    schema_version: 1,
+    event_id: eventId,
+    event_digest: digest,
+    node_id: node,
+    repository,
+    ack_status: "accepted",
+    received_at: "2026-12-27T06:00:00Z",
+    source_commit: event.source_commit,
+    receiver_commit: "b".repeat(40),
+    verifier_commit: "c".repeat(40),
+    correlation_id: event.correlation_id,
+    ...overrides,
+  };
+}
+
+
 function fakeDb(row) {
   const statements = [];
   return {
@@ -134,7 +152,7 @@ test("marks the outbox acknowledged only after ten independent matching receipts
   const original = globalThis.fetch;
   const receipts = new Map(nodes.map(([node, repository]) => [
     repository,
-    { event_id: eventId, event_digest: digest, node_id: node, repository, ack_status: "accepted" },
+    makeAck(node, repository),
   ]));
   globalThis.fetch = async url => {
     const value = String(url);
@@ -181,13 +199,7 @@ test("dead-letters a receipt whose digest or repository identity does not match"
     repository,
     { event_id: eventId, event_digest: digest, node_id: node, repository, ack_status: "accepted" },
   ]));
-  receipts.set("Trendyzima/communitynotes", {
-    event_id: eventId,
-    event_digest: "f".repeat(64),
-    node_id: "community-notes",
-    repository: "Trendyzima/communitynotes",
-    ack_status: "accepted",
-  });
+  receipts.set("Trendyzima/communitynotes", makeAck("community-notes", "Trendyzima/communitynotes", { event_digest: "f".repeat(64) }));
   globalThis.fetch = async url => {
     const value = String(url);
     if (value.includes("/mesh/events/")) return jsonResponse(event);
