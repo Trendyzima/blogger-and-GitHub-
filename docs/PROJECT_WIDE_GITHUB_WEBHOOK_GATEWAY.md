@@ -2,23 +2,29 @@
 
 ## One endpoint, many event families
 
-The canonical receiver path is `POST /api/webhooks/github` on the existing API Worker (`https://api.blueski.top/api/webhooks/github`). It is one endpoint for the ten-repository project, not one endpoint per event or repository.
+The canonical receiver path is `POST /api/webhooks/github` on the existing API Worker (`https://api.blueski.top/api/webhooks/github`). It is one endpoint for the ten-repository project, not one endpoint per event or repository. The current catalogue contains 58 accepted GitHub webhook event names.
 
-The receiver recognizes more than 40 GitHub App event names spanning source changes, pull requests and reviews, CI checks, workflow runs/jobs, deployments, releases, issues/discussions, repository administration, security alerts, and installation lifecycle events. The authoritative list is exported as `GITHUB_WEBHOOK_EVENTS` in `worker/github-webhook.ts`.
+## Authenticated intake
 
-## Security and durability
-
-- HMAC SHA-256 verification is performed against the exact raw request bytes before JSON parsing.
-- Delivery IDs are unique in D1; inbox and outbox inserts are idempotent.
-- The repository allowlist is the ten named Blueski repositories. Installation-level events must identify the Trendyzima account.
-- Raw webhook bodies are never stored. Only a normalized metadata envelope and SHA-256 digest are retained.
+- HMAC SHA-256 verification uses the exact raw request bytes and `X-Hub-Signature-256`, before JSON parsing.
+- GitHub delivery IDs are unique in D1. Inbox and outbox inserts are idempotent; reusing a delivery ID with a different body digest returns HTTP 409.
+- The repository allowlist is the ten named Blueski repositories. Installation-scoped events must identify the Trendyzima account.
+- Raw webhook bodies are never stored. The durable record contains a normalized metadata envelope, stable event UUID, and SHA-256 digest only.
 - Payload size is capped at 1 MB. Unsupported events and out-of-scope repositories are rejected.
-- D1 inbox/outbox records make accepted deliveries durable for a separate bounded consumer/reconciliation worker.
+- `ping` is a signed handshake and does not create a mesh event.
 
-## Activation is deliberately gated
+## Durable outbox and ten-node fan-out
 
-The receiver returns 503 unless both `GITHUB_WEBHOOK_ENABLED=true` and a `GITHUB_WEBHOOK_SECRET` of at least 32 characters are configured. This branch does not add or replace secrets, register GitHub hooks, alter existing webhook settings, or enable production delivery.
+The scheduled Worker consumer claims a bounded batch of due rows with two-minute leases. It dispatches the stable event identity and opaque metadata reference to the Actions Rank publisher through GitHub `repository_dispatch`. Transient failures use bounded exponential backoff; conflicting receipts and exhausted work are dead-lettered.
 
-## Event consumer boundary
+Actions Rank validates the metadata envelope against the immutable API contract, appends the event to the `testagram-mesh-events` ledger branch, and leaves the ten existing repository-local adapters to poll it. Each receiver writes its own acknowledgement to its own `testagram-mesh-acknowledgments` branch. The Worker independently checks all ten repository identities and the SHA-256 digest before changing the outbox status to `acknowledged`. Missing receipts remain pending; a mismatched receipt becomes a dead letter.
 
-This change implements authenticated intake and durable event capture. It does not pretend that outbox records have already been dispatched to the ten repositories. A consumer must claim due rows with leases, perform only allowlisted actions, retry transient failures with backoff, and dead-letter exhausted events. Existing fusion-mesh scheduled reconciliation remains the recovery path until that consumer is implemented and verified.
+The receiver runs on the existing five-minute Worker schedule in production. The isolated preview config uses a one-minute schedule to shorten controlled verification. Acknowledged/ignored metadata is retained for 30 days; dead letters and inactive delivery metadata are retained for up to 90 days. Active pending/retry/dispatched work is not deleted by retention cleanup.
+
+## Controlled-test and production gates
+
+The gateway remains disabled unless `GITHUB_WEBHOOK_ENABLED=true` and a `GITHUB_WEBHOOK_SECRET` of at least 32 characters are configured. The outbox consumer additionally requires `ACTIONS_RANK_DISPATCH_TOKEN` with repository-dispatch permission for `Trendyzima/actions-rank`.
+
+The Actions Rank publisher only uses its registry bypass when the incoming dispatch explicitly carries `controlled_test=true`. The isolated preview sets `GITHUB_WEBHOOK_CONTROLLED_TEST=true`; production must leave this unset. With the registry still marked inactive, ordinary production deliveries cannot be published as controlled tests and fail closed.
+
+No GitHub webhook registration is created or overwritten by this code. Existing hook settings and production secrets are untouched. The preview workflow uses the separate `blueski-preview` D1 database and a distinct workers.dev Worker; it must prove a signed delivery, idempotent duplicate, tamper rejection, delivery-ID conflict rejection, ten matching acknowledgements, and final outbox status before production activation is considered.
