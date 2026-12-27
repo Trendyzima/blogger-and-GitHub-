@@ -23,7 +23,7 @@ function safeHttpsUrl(value: string): string {
     const parsed = new URL(value);
     const host = parsed.hostname.toLowerCase();
     const privateHost = host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-      /^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host) || host.startsWith("[");
+      /^(?:\d{1,3}\.){3}\d{1,3}$/.test(host) || host.startsWith("[");
     return parsed.protocol === "https:" && !parsed.username && !parsed.password &&
       (!parsed.port || parsed.port === "443") && !privateHost ? parsed.href : "";
   } catch {
