@@ -275,3 +275,14 @@ test("federated feed cards support native replies delivered to the followed remo
   assert.match(app,/\/api\/federation\/replies/);
   assert.match(app,/onReply=\{content=>replyFederatedPost\(entry\.post,content\)\}/);
 });
+
+test("remote actor profiles reuse the full federated social card and follow controls",()=>{
+  assert.match(federation,/export function FederatedActorProfile/);
+  assert.match(federation,/<FederatedDiscoveryCard key=\{post\.url\}/);
+  assert.match(federation,/Follow on Fediverse/);
+  assert.match(app,/onLike=\{post=>void toggleFederatedInteraction\(post,"Like"\)\}/);
+  assert.match(app,/onReply=\{\(post,content\)=>replyFederatedPost\(post,content\)\}/);
+  assert.match(app,/onRepost=\{post=>void toggleFederatedInteraction\(post,"Announce"\)\}/);
+  assert.match(app,/onShare=\{post=>void shareFederatedPost\(post\)\}/);
+  assert.match(app,/onSave=\{post=>void toggle\(post\.url\)\}/);
+});
