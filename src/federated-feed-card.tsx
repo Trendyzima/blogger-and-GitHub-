@@ -108,6 +108,7 @@ type FederatedShortVideoProps = {
   saved: boolean;
   onToggleMute: () => void;
   onLike: () => void;
+  onReply: (content: string) => Promise<void>;
   onRepost: () => void;
   onShare: () => void;
   onSave: () => void;
@@ -118,7 +119,7 @@ type FederatedShortVideoProps = {
 
 export function FederatedShortVideoCard({
   post, videoUrl, muted, following, saved, onToggleMute,
-  onLike, onRepost, onShare, onSave, onFollow, onOpenActor
+  onLike, onReply, onRepost, onShare, onSave, onFollow, onOpenActor
 }: FederatedShortVideoProps) {
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const sourceUrl = safeHttpsUrl(post.url);
@@ -127,6 +128,10 @@ export function FederatedShortVideoCard({
   const [active, setActive] = React.useState(false);
   const [near, setNear] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
+  const [replyOpen,setReplyOpen]=React.useState(false);
+  const [replyText,setReplyText]=React.useState("");
+  const [replyBusy,setReplyBusy]=React.useState(false);
+  const [replyError,setReplyError]=React.useState("");
 
   React.useEffect(() => {
     const node = videoRef.current;
@@ -213,12 +218,24 @@ export function FederatedShortVideoCard({
         </div>
         <div className="short-video-actions" aria-label="Federated video engagement">
           <button type="button" className={post.liked ? "action-on" : ""} aria-pressed={!!post.liked} onClick={onLike}>♡<small>{Number(post.likes || 0).toLocaleString() || "Like"}</small></button>
-          <a href={sourceUrl} target="_blank" rel="noopener noreferrer" aria-label="Reply on originating instance">↪<small>{Number(post.replies || 0).toLocaleString() || "Reply"}</small></a>
+          <button type="button" onClick={()=>{setReplyOpen(value=>!value);setReplyError("");}} aria-expanded={replyOpen} aria-label="Reply to federated video">↪<small>{Number(post.replies || 0).toLocaleString() || "Reply"}</small></button>
           <button type="button" className={post.boosted ? "action-on" : ""} aria-pressed={!!post.boosted} onClick={onRepost}>⇄<small>{Number(post.reposts || 0).toLocaleString() || "Boost"}</small></button>
           <button type="button" onClick={onShare}>↗<small>Share</small></button>
           <button type="button" className={saved ? "action-on" : ""} aria-pressed={saved} onClick={onSave}>▣<small>{saved ? "Saved" : "Save"}</small></button>
           <button type="button" onClick={onToggleMute} aria-label={muted ? "Unmute federated video" : "Mute federated video"}>{muted ? "🔇" : "🔊"}<small>{muted ? "Sound off" : "Sound on"}</small></button>
         </div>
+        {replyOpen && <form className="federated-reply-composer federated-video-reply-composer" onSubmit={async event=>{
+          event.preventDefault();const content=replyText.trim();if(!content||replyBusy)return;
+          setReplyBusy(true);setReplyError("");
+          try{await onReply(content);setReplyText("");setReplyOpen(false);}
+          catch(error){setReplyError(error instanceof Error?error.message:"Could not send your federated reply.");}
+          finally{setReplyBusy(false);}
+        }}>
+          <label><span>Reply to this federated video</span><textarea value={replyText} onChange={event=>setReplyText(event.target.value)} maxLength={5000} rows={2} placeholder="Write a public reply…" disabled={replyBusy}/></label>
+          <div className="federated-reply-meta"><small>Public reply · delivered to the originating instance</small><span>{replyText.length}/5000</span></div>
+          {replyError&&<p className="federated-reply-error" role="alert">{replyError}</p>}
+          <div className="federated-reply-actions"><button type="submit" disabled={replyBusy||!replyText.trim()}>{replyBusy?"Sending…":"Send reply"}</button><button type="button" className="federation-secondary" disabled={replyBusy} onClick={()=>setReplyOpen(false)}>Cancel</button></div>
+        </form>}
       </div>
     </article>
   );
