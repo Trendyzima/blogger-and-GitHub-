@@ -60,6 +60,8 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("WORKER_SECRET_BINDING", audit)
         self.assertIn("Worker release identity: NOT VERIFIED", audit)
         self.assertIn("dedicated production release gate remains blocked", audit)
+        self.assertIn('PRODUCTION_WORKER_SERVICE="blogger-and-github"', audit)
+        self.assertIn('Reviewed deployment target blogger-and-github matches live service', audit)
 
     def test_blueski_is_the_only_pages_website_domain_and_api_is_migrated(self):
         root = Path(__file__).resolve().parents[1]
