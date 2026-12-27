@@ -823,15 +823,20 @@ async function main() {
       retry: options => queueConsumerEvents.push("valid:retry:" + options.delaySeconds)
     };
     const invalidWake = {
-      body: { kind: "federation.delivery.wake", version: 99, payload: "must-not-be-processed" },
-      ack: () => queueConsumerEvents.push("invalid:ack"),
-      retry: options => queueConsumerEvents.push("invalid:retry:" + options.delaySeconds)
+      body: { kind: "federation.delivery.wake", version: 99 },
+      ack: () => queueConsumerEvents.push("invalid-version:ack"),
+      retry: options => queueConsumerEvents.push("invalid-version:retry:" + options.delaySeconds)
+    };
+    const extraFieldWake = {
+      body: { kind: "federation.delivery.wake", version: 1, payload: "must-not-be-processed" },
+      ack: () => queueConsumerEvents.push("extra-field:ack"),
+      retry: options => queueConsumerEvents.push("extra-field:retry:" + options.delaySeconds)
     };
     const queueBatchResult = await consumeFederationDeliveryQueueBatch(
-      env, [validWake, invalidWake], async () => localKeys.privateKeyPem
+      env, [validWake, invalidWake, extraFieldWake], async () => localKeys.privateKeyPem
     );
-    assert.deepEqual(queueConsumerEvents, ["invalid:ack", "valid:ack"]);
-    assert.deepEqual(queueBatchResult, { accepted: 1, acknowledgedInvalid: 1, retried: 0 });
+    assert.deepEqual(queueConsumerEvents, ["invalid-version:ack", "extra-field:ack", "valid:ack"]);
+    assert.deepEqual(queueBatchResult, { accepted: 1, acknowledgedInvalid: 2, retried: 0 });
 
     const retryEvents = [];
     const brokenQueueMessage = {
