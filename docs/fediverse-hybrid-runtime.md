@@ -2,6 +2,35 @@
 
 Status: implementation branch proposal; production queue binding is intentionally not activated by this change.
 
+## Hosting boundary: Cloudflare is supporting, not the federation core
+
+This section supersedes any wording above that could be read as making Cloudflare Queues or Cloudflare D1 the target federation architecture.
+
+### Target responsibilities
+
+- Blueski federation core: ActivityPub semantics, actor identity, authorization, event IDs, durable outbox semantics, idempotency, retries, delivery policy and moderation.
+- Blueski internal webhooks: signed, versioned, metadata-only notifications between approved components. They are not GitHub Actions runs and do not replace ActivityPub requests to remote instances.
+- GitHub: repository webhooks, immutable source pins, cross-repository CI, contract validation, release automation and low-volume batched operational summaries.
+- Cloudflare: optional DNS, WAF/admission controls, short-lived public metadata cache and optional edge acceleration. Optional Queues may only wake a dispatcher; they are not the durable event ledger.
+- Primary federation origin and durable federation store: provider-neutral interfaces, hosted independently of Cloudflare. The hosting/storage provider has not yet been selected or provisioned.
+
+### Current-state honesty
+
+The current Main production deployment still executes on Cloudflare Workers and stores federation state/delivery jobs in Cloudflare D1. The existing D1 outbox remains authoritative for the current implementation. Therefore Cloudflare is still a production runtime and persistence dependency today. The target is not achieved until the federation API is moved to an independently hosted origin and its durable store is moved behind a portable non-Cloudflare adapter.
+
+Do not claim that this migration is complete. Do not move the API to the temporary video-ingestion VPS; that machine remains restricted to bounded video staging. Do not use GitHub Actions as the replacement live server: workflows cannot provide a reliable always-on ActivityPub inbox or per-recipient delivery runtime.
+
+### Traffic and free-tier protection
+
+- Do not create one GitHub workflow per ActivityPub event or recipient.
+- Do not write every view, like or feed impression to GitHub.
+- Batch repository-control notifications and operational metrics.
+- Keep edge cache and WAF/rate-limit controls optional; the origin must retain its own authorization, quotas, abuse controls and per-domain backpressure.
+- Cloudflare Queue messages remain payload-free wake hints. Queue outage or quota exhaustion falls back to the durable core outbox.
+- Do not make D1 a target dependency for high-volume federation state. Keep the current D1 adapter until an independent durable store is selected and tested.
+- Never cache authenticated inboxes, private feeds, signing keys, webhook secrets or personal data.
+- Before production certification, demonstrate direct-origin ActivityPub inbox and delivery with Cloudflare Worker proxy/cache/queue features disabled.
+
 ## Architecture ownership
 
 - `Trendyzima/blogger-and-GitHub-` remains the sole Blueski production runtime and owns actor identity, authorization, D1 persistence, inbox/outbox routes, moderation, delivery state and public domains.
