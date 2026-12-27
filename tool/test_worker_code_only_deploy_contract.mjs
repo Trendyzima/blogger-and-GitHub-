@@ -37,14 +37,14 @@ test("Workers Builds generates runtime identity from its injected commit SHA and
 test("Wrangler invokes the identity generator before every deploy and the Worker exposes its generated identity", () => {
   const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
   const generator = readFileSync(new URL("../worker/generate-build-identity.mjs", import.meta.url), "utf8");
-  assert.match(wrangler, /\\[build\\][\\s\\S]*?command = "node worker\\/generate-build-identity\\.mjs"/);
-  assert.match(generator, /WORKERS_CI_COMMIT_SHA/);
-  assert.match(generator, /GITHUB_SHA/);
-  assert.match(generator, /HEAD:worker/);
-  assert.match(generator, /HEAD:wrangler\\.toml/);
-  assert.match(worker, /WORKER_BUILD_IDENTITY/);
-  assert.match(worker, /e\\.TESTAGRAM_BUILD_SHA\\|\\|WORKER_BUILD_IDENTITY\\.buildSha/);
-  assert.match(worker, /e\\.TESTAGRAM_WORKER_SOURCE_FINGERPRINT\\|\\|WORKER_BUILD_IDENTITY\\.sourceFingerprint/);
+  assert.ok(wrangler.includes('[build]\\ncommand = "node worker/generate-build-identity.mjs"'));
+  assert.ok(generator.includes("WORKERS_CI_COMMIT_SHA"));
+  assert.ok(generator.includes("GITHUB_SHA"));
+  assert.ok(generator.includes("HEAD:worker"));
+  assert.ok(generator.includes("HEAD:wrangler.toml"));
+  assert.ok(worker.includes("WORKER_BUILD_IDENTITY"));
+  assert.ok(worker.includes("e.TESTAGRAM_BUILD_SHA||WORKER_BUILD_IDENTITY.buildSha"));
+  assert.ok(worker.includes("e.TESTAGRAM_WORKER_SOURCE_FINGERPRINT||WORKER_BUILD_IDENTITY.sourceFingerprint"));
 });
 
 test("Worker deployment preserves existing Cloudflare secrets by default", () => {
