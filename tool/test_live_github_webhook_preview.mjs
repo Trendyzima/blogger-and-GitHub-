@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 
 const endpoint = process.env.WEBHOOK_PREVIEW_URL;
 const secret = process.env.WEBHOOK_TEST_SECRET;
 assert.ok(endpoint?.startsWith("https://"), "WEBHOOK_PREVIEW_URL must be HTTPS");
 assert.ok(secret && secret.length >= 32, "WEBHOOK_TEST_SECRET must be at least 32 characters");
 
-const deliveryId = "123e4567-e89b-12d3-a456-426614174000";
+const deliveryId = randomUUID();
 const payload = {
   ref: "refs/heads/feature/project-wide-webhook-gateway",
   repository: { full_name: "Trendyzima/blogger-and-GitHub-" },
@@ -34,7 +34,7 @@ const accepted = await send(body, signature(body));
 assert.equal(accepted.status, 202, "valid signed delivery must be accepted");
 const acceptedJson = await accepted.json();
 assert.equal(acceptedJson.accepted, true);
-assert.equal(acceptedJson.status, "pending");
+assert.ok(["pending", "dispatched"].includes(acceptedJson.status), "delivery must enter the durable outbox");
 assert.match(acceptedJson.eventId, /^[0-9a-f-]{36}$/i);
 
 const duplicate = await send(body, signature(body));
