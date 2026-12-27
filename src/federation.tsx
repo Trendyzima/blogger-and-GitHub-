@@ -7,7 +7,7 @@ const API_BASE = import.meta.env.VITE_FLIXNET_API_URL || "";
 function safeFederationHttpsUrl(value:string):string {
  try {
   const url=new URL(value),host=url.hostname.toLowerCase();
-  const privateHost=host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host)||host.startsWith("[");
+  const privateHost=host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host)||host.startsWith("[");
   return url.protocol==="https:"&&!url.username&&!url.password&&(!url.port||url.port==="443")&&!privateHost?url.href:"";
  } catch { return ""; }
 }
