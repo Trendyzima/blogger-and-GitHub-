@@ -1,3 +1,4 @@
+import * as React from "react";
 import type { FederatedDiscoveryPost } from "./organic-feed";
 import { RichText } from "./social-rich-text";
 
@@ -76,6 +77,128 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, on
         <button type="button" className={post.boosted ? "action-on" : ""} aria-pressed={!!post.boosted} onClick={onRepost} aria-label={post.boosted ? "Undo repost" : "Repost federated post"}>⇄ <span>{Number(post.reposts||0).toLocaleString()} Repost</span></button>
         <button type="button" onClick={onShare} aria-label="Share federated post">↗ <span>Share</span></button>
         <a href={postUrl} target="_blank" rel="noopener noreferrer">Original ↗</a>
+      </div>
+    </article>
+  );
+}
+
+
+type FederatedShortVideoProps = {
+  post: FederatedDiscoveryPost;
+  videoUrl: string;
+  muted: boolean;
+  following: boolean;
+  saved: boolean;
+  onToggleMute: () => void;
+  onLike: () => void;
+  onRepost: () => void;
+  onShare: () => void;
+  onSave: () => void;
+  onFollow: () => void;
+  onOpenActor: (actorUrl: string) => void;
+};
+
+export function FederatedShortVideoCard({
+  post, videoUrl, muted, following, saved, onToggleMute,
+  onLike, onRepost, onShare, onSave, onFollow, onOpenActor
+}: FederatedShortVideoProps) {
+  const actorUrl = safeHttpsUrl(post.actorUrl);
+  const sourceUrl = safeHttpsUrl(post.url);
+  const mediaUrl = safeHttpsUrl(videoUrl);
+  const videoRef = React.useRef<HTMLVideoElement | null>(null);
+  const [active, setActive] = React.useState(false);
+  const [near, setNear] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    const node = videoRef.current;
+    if (!node) return;
+    const root = node.closest<HTMLElement>(".short-video-feed");
+    if (typeof IntersectionObserver === "undefined") {
+      setNear(true);
+      setActive(true);
+      return () => node.pause();
+    }
+    const activeObserver = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.target === node) {
+        setActive(entry.isIntersecting && entry.intersectionRatio >= 0.68);
+      }
+    }, { root, threshold: [0, 0.35, 0.68, 0.9] });
+    const preloadObserver = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.target === node) setNear(entry.isIntersecting);
+    }, { root, rootMargin: "650px 0px 650px 0px", threshold: 0.01 });
+    activeObserver.observe(node);
+    preloadObserver.observe(node);
+    const visibility = () => {
+      if (document.visibilityState !== "visible") node.pause();
+      else if (active && !muted) void node.play().catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      activeObserver.disconnect();
+      preloadObserver.disconnect();
+      document.removeEventListener("visibilitychange", visibility);
+      node.pause();
+    };
+  }, [mediaUrl]);
+
+  React.useEffect(() => {
+    const node = videoRef.current;
+    if (!node) return;
+    if (active && document.visibilityState === "visible" && !failed) {
+      node.muted = muted;
+      void node.play().catch(() => undefined);
+    } else {
+      node.pause();
+    }
+  }, [active, muted, near, failed]);
+
+  if (!actorUrl || !sourceUrl || !mediaUrl) return null;
+  const instance = new URL(actorUrl).hostname;
+  return (
+    <article className="short-video-card federated-short-video-card" data-testagram-source="federation" data-video-card={post.objectId || post.url}>
+      <div className="short-video-media">
+        <video
+          ref={videoRef}
+          src={near ? mediaUrl : undefined}
+          autoPlay={active}
+          muted={muted}
+          playsInline
+          loop
+          preload={active ? "auto" : near ? "metadata" : "none"}
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          onLoadedData={() => setFailed(false)}
+          aria-label={post.title || "Federated video"}
+        />
+        {failed && <div className="video-player-status" role="alert">
+          <span>Video unavailable at its originating instance.</span>
+          <a href={mediaUrl} target="_blank" rel="noopener noreferrer">Open original media ↗</a>
+        </div>}
+      </div>
+      <div className="short-video-overlay">
+        <div className="short-video-copy">
+          <button type="button" className="short-video-author" onClick={() => onOpenActor(actorUrl)}>
+            {post.avatarUrl && safeHttpsUrl(post.avatarUrl)
+              ? <img src={safeHttpsUrl(post.avatarUrl)} alt="" loading="lazy" referrerPolicy="no-referrer"/>
+              : <span>{(post.author || "F").slice(0,1).toUpperCase()}</span>}
+            @{post.author || post.handle || "Fediverse member"}
+          </button>
+          <button type="button" className={"short-video-follow" + (following ? " is-following" : "")}
+            aria-pressed={following} onClick={onFollow}>{following ? "Following" : "＋ Follow"}</button>
+          <span className="short-video-provider">FEDIVERSE · {instance}</span>
+          <h3>{post.title || "Federated video"}</h3>
+          <p>{post.handle} · Origin-hosted video</p>
+          <a className="federated-video-original" href={sourceUrl} target="_blank" rel="noopener noreferrer">View original post ↗</a>
+        </div>
+        <div className="short-video-actions" aria-label="Federated video engagement">
+          <button type="button" className={post.liked ? "action-on" : ""} aria-pressed={!!post.liked} onClick={onLike}>♡<small>{Number(post.likes || 0).toLocaleString() || "Like"}</small></button>
+          <a href={sourceUrl} target="_blank" rel="noopener noreferrer" aria-label="Reply on originating instance">↪<small>{Number(post.replies || 0).toLocaleString() || "Reply"}</small></a>
+          <button type="button" className={post.boosted ? "action-on" : ""} aria-pressed={!!post.boosted} onClick={onRepost}>⇄<small>{Number(post.reposts || 0).toLocaleString() || "Boost"}</small></button>
+          <button type="button" onClick={onShare}>↗<small>Share</small></button>
+          <button type="button" className={saved ? "action-on" : ""} aria-pressed={saved} onClick={onSave}>▣<small>{saved ? "Saved" : "Save"}</small></button>
+          <button type="button" onClick={onToggleMute} aria-label={muted ? "Unmute federated video" : "Mute federated video"}>{muted ? "🔇" : "🔊"}<small>{muted ? "Sound off" : "Sound on"}</small></button>
+        </div>
       </div>
     </article>
   );
