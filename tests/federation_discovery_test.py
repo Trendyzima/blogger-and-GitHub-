@@ -214,14 +214,10 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         self.assertEqual(second[0]["id"], "paged-2")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FederationCuratedInstanceBoundaryTests(unittest.TestCase):
     def test_directory_endpoint_enforces_the_same_fifteen_candidates_server_side(self):
         source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
-        match = re.search(r"CURATED_FEDERATION_INSTANCE_DOMAINS = new Set\\(\\[(.*?)\\]\\);", source, re.DOTALL)
+        match = re.search(r"CURATED_FEDERATION_INSTANCE_DOMAINS = new Set\(\[(.*?)\]\);", source, re.DOTALL)
         self.assertIsNotNone(match, "The Worker must own a curated instance directory")
         domains = re.findall(r'"([a-z0-9.-]+)"', match.group(1))
         self.assertEqual(len(domains), 15)
@@ -235,3 +231,7 @@ class FederationCuratedInstanceBoundaryTests(unittest.TestCase):
         handler = source.split('if (path === "/api/federation/resolve"', 1)[1].split('if (path === "/.well-known/nodeinfo"', 1)[0]
         self.assertIn("resolveActorInput(handle,signer)", handler)
         self.assertNotIn("CURATED_FEDERATION_INSTANCE_DOMAINS", handler)
+
+
+if __name__ == "__main__":
+    unittest.main()
