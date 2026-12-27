@@ -43,7 +43,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/cdn-
-          ref: 686fb68b2c98c7a8b0543f14b39d8d5a16465183
+          ref: 6c5ff3624db07385f1f5b04c8918f1c997f66a1e
           path: cdn-compat
           persist-credentials: false
       - name: Checkout pinned Flutter client contract tests
