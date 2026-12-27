@@ -24,6 +24,12 @@ interface FederationEnv {
   FEDERATION_ORIGIN?: string;
   APP_ORIGIN?: string;
   PUBLIC_HANDLE_ORIGIN?: string;
+  FEDERATION_DELIVERY_QUEUE?: { send(message: { kind: "federation.delivery.wake"; version: 1 }): Promise<void> };
+}
+interface FederationDeliveryQueueMessage {
+  body: unknown;
+  ack: () => void;
+  retry: (options?: { delaySeconds?: number }) => void;
 }
 interface FederationUser { id: string; display_name: string; }
 interface FederationServices {
@@ -476,10 +482,26 @@ async function remoteFetchSignerForInbound(env:FederationEnv,request:Request,bod
   }
   return undefined;
 }
+async function wakeFederationDeliveryQueue(env: FederationEnv) {
+  if (!env.FEDERATION_DELIVERY_QUEUE) return false;
+  try {
+    // The queue carries only a wake-up hint. D1 remains the durable source of truth;
+    // no post body, actor identity, inbox URL, credential or signing material is copied.
+    await env.FEDERATION_DELIVERY_QUEUE.send({ kind: "federation.delivery.wake", version: 1 });
+    return true;
+  } catch (error) {
+    // A failed wake-up must never roll back or fail local publishing. The existing
+    // scheduled D1 sweep remains the recovery path until queue delivery resumes.
+    console.warn("Federation queue wake failed; durable D1 delivery remains queued", error instanceof Error ? error.name : "unknown");
+    return false;
+  }
+}
+
 async function enqueue(env: FederationEnv, userId: string, activity: any, inbox: string) {
   const safeInbox = safeRemoteUrl(inbox, "delivery inbox");
-  await env.DB.prepare(`INSERT OR IGNORE INTO federation_delivery_jobs(id,local_user_id,activity_id,inbox_url,payload_json,status,next_attempt_at)
+  const inserted = await env.DB.prepare(`INSERT OR IGNORE INTO federation_delivery_jobs(id,local_user_id,activity_id,inbox_url,payload_json,status,next_attempt_at)
     VALUES(?,?,?,?,?,'pending',?)`).bind(id("fdj"), userId, activity.id, safeInbox, JSON.stringify(activity), Math.floor(Date.now()/1000)).run();
+  if (Number(inserted.meta?.changes || 0) === 1) await wakeFederationDeliveryQueue(env);
 }
 async function reserveFederationDomainSlot(env: FederationEnv, domain: string, now: number) {
   // One atomic insert enforces a true rolling 60-second budget across all
@@ -511,10 +533,13 @@ async function deliverToFollowers(env: FederationEnv, userId: string, activity: 
   const statements = unique.map(inbox => env.DB.prepare(`INSERT OR IGNORE INTO federation_delivery_jobs
     (id,local_user_id,activity_id,inbox_url,payload_json,status,next_attempt_at)
     VALUES(?,?,?,?,?,'pending',?)`).bind(id("fdj"), userId, activity.id, safeRemoteUrl(inbox, "delivery inbox"), payload, now));
+  let insertedCount = 0;
   for (let offset = 0; offset < statements.length; offset += 100) {
-    await env.DB.batch(statements.slice(offset, offset + 100));
+    const results = await env.DB.batch(statements.slice(offset, offset + 100));
+    insertedCount += results.reduce((total, result) => total + Number(result.meta?.changes || 0), 0);
   }
-  return unique.length;
+  if (insertedCount > 0) await wakeFederationDeliveryQueue(env);
+  return insertedCount;
 }
 async function remoteThreadInboxes(env: FederationEnv, seeds: string[]) {
   const uniqueSeeds = Array.from(new Set(seeds.filter(Boolean))).slice(0, 8);
@@ -1554,6 +1579,7 @@ export async function deleteLocalReply(env: FederationEnv, userId: string, comme
 
 export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value: string) => Promise<string>) {
   const now = Math.floor(Date.now()/1000);
+  let claimedCount = 0;
   const due = await env.DB.prepare(`SELECT j.id,j.local_user_id,j.activity_id,j.inbox_url,j.payload_json,j.attempts,
       a.private_key_encrypted,a.key_id,a.enabled,COALESCE(c.is_private,0) AS is_private
     FROM federation_delivery_jobs j JOIN federation_accounts a ON a.user_id=j.local_user_id LEFT JOIN member_profile_controls c ON c.user_id=a.user_id
@@ -1564,6 +1590,7 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
     const claim = await env.DB.prepare(`UPDATE federation_delivery_jobs SET status='sending',attempts=attempts+1,updated_at=CURRENT_TIMESTAMP
       WHERE id=? AND ((status IN ('pending','retry') AND next_attempt_at<=?) OR (status='sending' AND updated_at<datetime('now','-5 minutes')))`).bind(job.id,now).run();
     if (Number(claim.meta?.changes||0)!==1) continue;
+    claimedCount += 1;
     let queuedActivity: any;
     try { queuedActivity = JSON.parse(job.payload_json); } catch { queuedActivity = null; }
     if ((!job.enabled || job.is_private) && !["Delete","Undo"].includes(queuedActivity?.type)) {
@@ -1616,4 +1643,35 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
   await env.DB.prepare("DELETE FROM federation_delivery_jobs WHERE status IN ('delivered','dead') AND updated_at<datetime('now','-30 days')").run();
   await env.DB.prepare("DELETE FROM federation_domain_limits WHERE updated_at<datetime('now','-7 days')").run();
   await env.DB.prepare("DELETE FROM federation_domain_delivery_attempts WHERE attempted_at<?").bind(now-86400).run();
+  // A full batch may leave more due rows. Emit another payload-free wake hint;
+  // the queue consumer and scheduled sweep both claim rows atomically in D1.
+  if (claimedCount >= 25) await wakeFederationDeliveryQueue(env);
+  return claimedCount;
+}
+
+/** Consume payload-free queue wake hints while keeping D1 as the delivery authority. */
+export async function consumeFederationDeliveryQueueBatch(
+  env: FederationEnv,
+  messages: ReadonlyArray<FederationDeliveryQueueMessage>,
+  decrypt: (value: string) => Promise<string>
+) {
+  const accepted = messages.filter(message => {
+    const body = message.body as { kind?: unknown; version?: unknown } | null;
+    if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+    const keys = Object.keys(body);
+    return keys.length === 2 && keys.includes("kind") && keys.includes("version") &&
+      body.kind === "federation.delivery.wake" && body.version === 1;
+  });
+  for (const message of messages) if (!accepted.includes(message)) message.ack();
+  if (!accepted.length) return { accepted: 0, acknowledgedInvalid: messages.length, retried: 0 };
+
+  try {
+    await dispatchFederationJobs(env, decrypt);
+    for (const message of accepted) message.ack();
+    return { accepted: accepted.length, acknowledgedInvalid: messages.length - accepted.length, retried: 0 };
+  } catch (error) {
+    for (const message of accepted) message.retry({ delaySeconds: 30 });
+    console.error("Federation queue consumer failed; wake messages returned for retry", error instanceof Error ? error.name : "unknown");
+    return { accepted: accepted.length, acknowledgedInvalid: messages.length - accepted.length, retried: accepted.length };
+  }
 }
