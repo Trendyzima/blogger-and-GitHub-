@@ -4,7 +4,7 @@
 
 Testagram's canonical public domain is `blueski.top`. The canonical Fediverse handle is `@username@blueski.top` (`acct:username@blueski.top`). The ActivityPub API and immutable actor IDs are hosted on `api.blueski.top`. The `www.blueski.top` hostname is a website alias, not a second handle domain.
 
-The Cloudflare Worker in `Trendyzima/blogger-and-GitHub-` is the only production federation runtime. It owns identity mapping, WebFinger, actors, inbox/outbox, D1 persistence, signing keys, follows, moderation and outbound delivery. `Trendyzima/federation` supplies protocol primitives and conformance tests only; it is not a separately deployed service. `actions-rank` is GitHub-Actions-only orchestration.
+The Main Cloudflare Worker currently executes federation routes and stores remote inbox/outbox state in D1. This is transitional, not the target. `Trendyzima/federation` owns the portable protocol core and is the intended home of an independently operable federation runtime and provider-neutral remote-activity store. Cloudflare is supporting edge infrastructure only for federation, not its authority or required durable store. The independent runtime/storage cutover is not yet deployed or verified. `actions-rank` is GitHub-Actions-only orchestration.
 
 Blogger remains member-owned publishing/media origin. The optional VPS performs only bounded, temporary Blogger video-feed metadata ingestion. It is never in the ActivityPub request or delivery path.
 
@@ -34,7 +34,7 @@ Blogger remains member-owned publishing/media origin. The optional VPS performs 
 
 ## Production acceptance gates
 
-Do not claim live federation is complete based only on source inspection or CI. Verify the current Cloudflare configuration and live behavior:
+Do not claim live federation is complete based only on source inspection or CI. Verify the current Cloudflare edge adapter and the independently deployed federation core separately. The target core must remain operational if Cloudflare Workers, Queues or D1 are unavailable. Verify the current edge configuration and live behavior:
 
 1. Confirm the Pages website on `blueski.top`, API Worker on `api.blueski.top`, DNS, TLS and Worker route ownership.
 2. Query public WebFinger on `blueski.top` for an enabled public account and verify the JRD subject, actor link and content type. Unknown and private accounts must fail safely.
@@ -44,7 +44,7 @@ Do not claim live federation is complete based only on source inspection or CI. 
 6. Verify durable delivery lease recovery, idempotency, retry jitter, per-domain limits, dead-letter visibility and revocation priority.
 7. Stop the VPS ingestion worker during the test and prove all federation operations continue normally.
 
-A successful unit test or GitHub Actions run is not proof of production route ownership or interoperability. Cloudflare deployment and D1 changes require their own controlled release and post-deployment verification.
+A successful unit test or GitHub Actions run is not proof of production route ownership or interoperability. Cloudflare edge changes and the independent federation runtime/storage each require their own controlled release and post-deployment verification.
 
 ## Media and redistribution
 
