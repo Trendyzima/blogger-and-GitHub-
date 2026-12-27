@@ -55,9 +55,12 @@ while (Date.now() < eventDeadline && !event) {
   if (!event) await new Promise(resolve => setTimeout(resolve, 15000));
 }
 assert.ok(event, "Actions Rank did not publish the immutable event ledger record within five minutes");
+assert.equal(event.schema_version, 1);
 assert.equal(event.event_id, eventId);
 assert.equal(event.event_type, "webhook.received");
 assert.equal(event.producer, "actions-rank");
+assert.equal(event.contract_version, "v1");
+assert.ok(Number.isFinite(Date.parse(event.occurred_at)));
 assert.match(event.source_commit, /^[a-f0-9]{40}$/);
 assert.match(payloadSha256 || "", /^[a-f0-9]{64}$/);
 assert.equal(event.payload_ref, "blueski:webhook:main:" + deliveryId + ":push:" + payloadSha256, "ledger event must bind the exact signed request digest");
