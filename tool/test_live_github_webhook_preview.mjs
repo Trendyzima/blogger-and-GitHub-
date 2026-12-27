@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 
 const endpoint = process.env.WEBHOOK_PREVIEW_URL;
 const secret = process.env.WEBHOOK_TEST_SECRET;
@@ -13,6 +13,7 @@ const payload = {
   sender: { login: "blueski-preview-ci" },
 };
 const body = JSON.stringify(payload);
+const payloadSha256 = createHash("sha256").update(body).digest("hex");
 function signature(value) {
   return "sha256=" + createHmac("sha256", secret).update(value).digest("hex");
 }
@@ -58,6 +59,7 @@ if (process.env.GITHUB_OUTPUT) {
 console.log(JSON.stringify({
   eventId: acceptedJson.eventId,
   deliveryId,
+  payloadSha256,
   endpoint: new URL(endpoint).host,
   validSignedDelivery: "PASS",
   duplicateIdempotency: "PASS",
