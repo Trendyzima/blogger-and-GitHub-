@@ -834,7 +834,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
  const federatedFeedBase=visibleFederatedDiscoveryPosts.filter(post=>{
   const rules=activeCustomFeed?.rules;
   if(page==="profile"&&selectedProfile&&post.actorUrl!==selectedProfile)return false;
-  if(!((view==="latest"||(view==="following"&&post.personalized)||view==="federated")&&(label==="All"||post.labels.some(tag=>tag.toLowerCase()===label.toLowerCase())||post.title.toLowerCase().includes(label.toLowerCase()))&&[post.title,post.author,post.handle,...post.labels].join(" ").toLowerCase().includes(query.toLowerCase())))return false;
+  if(!((view==="latest"||(view==="following"&&post.personalized)||view==="federated"||(view==="saved"&&saved.includes(post.url)))&&(label==="All"||post.labels.some(tag=>tag.toLowerCase()===label.toLowerCase())||post.title.toLowerCase().includes(label.toLowerCase()))&&[post.title,post.author,post.handle,...post.labels].join(" ").toLowerCase().includes(query.toLowerCase())))return false;
   if(!rules)return true;
   const includeTopics=rules.includeTopics||[],includeKeywords=rules.includeKeywords||[],excludeKeywords=rules.excludeKeywords||[];
   const topicMatch=!includeTopics.length||post.labels.some((label:string)=>includeTopics.some((topic:string)=>label.toLowerCase()===topic.toLowerCase()));
@@ -842,7 +842,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
   const excluded=excludeKeywords.some((keyword:string)=>post.title.toLowerCase().includes(keyword.toLowerCase()));
   return topicMatch&&keywordMatch&&!excluded&&!rules.mediaOnly;
  });
- const shouldMixCommunityFeed=(page==="home"||page==="posts"||page==="desk"||(page==="profile"&&!!selectedProfile))&&(view==="latest"||view==="following"||view==="local"||view==="federated");
+ const shouldMixCommunityFeed=(page==="home"||page==="posts"||page==="desk"||page==="saved"||(page==="profile"&&!!selectedProfile))&&(view==="latest"||view==="following"||view==="local"||view==="federated"||view==="saved");
  const mixedFeed=React.useMemo(()=>{if(!shouldMixCommunityFeed)return filtered.map(post=>({source:"blogger" as const,post}));const combined=mixCommunityFeed([...filtered,...videoTimelineBase],federatedFeedBase,feedMixWindow);if(view==="local")return combined.filter(entry=>entry.source==="blogger");if(view==="federated")return combined.filter(entry=>entry.source==="federation");return view==="following"?sortCommunityFeedChronologically(combined):combined},[shouldMixCommunityFeed,filtered,videoTimelineBase,federatedFeedBase,feedMixWindow,view]);
  React.useEffect(()=>{const key="testagram:prioritized-creators:"+(accountUser?.id||"anonymous");try{const value=JSON.parse(localStorage.getItem(key)||"[]");setPrioritizedAuthors(Array.isArray(value)?value.filter((item:any)=>typeof item==="string").slice(0,100):[])}catch{setPrioritizedAuthors([])}},[accountUser?.id]);
  const togglePrioritizedCreator=(authorUrl:string)=>{if(!authorUrl)return;setPrioritizedAuthors(current=>{const next=current.includes(authorUrl)?current.filter(value=>value!==authorUrl):[...current,authorUrl].slice(-100);try{localStorage.setItem("testagram:prioritized-creators:"+(accountUser?.id||"anonymous"),JSON.stringify(next))}catch{}return next})};
