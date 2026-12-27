@@ -99,3 +99,11 @@ test("Blogger native player embeds remain opaque ActivityPub attachments", () =>
   assert.deepEqual(attachments.map(item => [item.type,item.mediaType,item.url]), [["Document","text/html",url]]);
   assert.deepEqual(extractBloggerMediaAttachments('<iframe src="https://www.blogger.com/blog/posts/12345"></iframe>', {}), []);
 });
+
+test("local member profile exposes its own WebFinger identity", () => {
+  assert.match(main, /FederatedLocalIdentityCard/);
+  assert.match(federationUi, /export function FederatedLocalIdentityCard/);
+  assert.match(federationUi, /webfingerHandle/);
+  assert.match(federationUi, /Open ActivityPub profile/);
+  assert.match(federationUi, /YOUR FEDIVERSE IDENTITY/);
+});
