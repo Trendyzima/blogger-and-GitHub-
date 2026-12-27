@@ -171,7 +171,7 @@ export function FederatedLocalIdentityCard(){
  </section>;
 }
 
-export function FederatedActorProfile({actorUrl,posts,signedIn,onSignIn}:{actorUrl:string;posts:FederatedDiscoveryPost[];signedIn:boolean;onSignIn:()=>void}) {
+export function FederatedActorProfile({actorUrl,posts,signedIn,following,onFollow,onSignIn}:{actorUrl:string;posts:FederatedDiscoveryPost[];signedIn:boolean;following:boolean;onFollow:()=>Promise<void>;onSignIn:()=>void}) {
  const [busy,setBusy]=React.useState(false);
  const [message,setMessage]=React.useState("");
  const [error,setError]=React.useState("");
@@ -184,8 +184,8 @@ export function FederatedActorProfile({actorUrl,posts,signedIn,onSignIn}:{actorU
  async function followActor(){
   if(!signedIn){onSignIn();return}
   setBusy(true);setError("");setMessage("");
-  try{if(!safeActorUrl)throw new Error("Invalid remote actor URL");await api("/api/federation/follow",{method:"POST",body:JSON.stringify({actorUrl:safeActorUrl})});setMessage("Follow request sent to the remote server. The account remains a remote identity; it has not been converted into a local Testagram account.")}
-  catch(e){setError(e instanceof Error?e.message:"Could not send the remote follow request")}
+  try{if(!safeActorUrl)throw new Error("Invalid remote actor URL");await onFollow();setMessage(following?"You are no longer following this remote creator.":"Your follow preference has been updated; the remote identity remains hosted at its originating instance.")}
+  catch(e){setError(e instanceof Error?e.message:"Could not update the remote follow")}
   finally{setBusy(false)}
  }
  const visible=tab==="media"?actorPosts.filter(post=>post.attachments?.length):actorPosts;
@@ -193,7 +193,7 @@ export function FederatedActorProfile({actorUrl,posts,signedIn,onSignIn}:{actorU
   <header className="federated-actor-hero">
    <div className="federated-actor-avatar">{first?.avatarUrl&&safeFederationHttpsUrl(first.avatarUrl)?<img src={safeFederationHttpsUrl(first.avatarUrl)} alt="" loading="lazy" referrerPolicy="no-referrer"/>:<span>{(first?.author||first?.handle||"@").slice(0,1).toUpperCase()}</span>}</div>
    <div className="federated-actor-identity"><span className="federation-kicker">REMOTE ACTIVITYPUB IDENTITY</span><h2>{first?.author||first?.handle||"Federated account"}</h2><p>{first?.handle||"Remote actor"}{domain?" · "+domain:""}</p><small>Canonical actor: <a href={safeActorUrl||"#"} target="_blank" rel="noopener noreferrer">{safeActorUrl||"Unavailable"}</a></small><p>This profile is hosted by its originating instance. Blueski displays attributed public activity without creating a local account or copying remote media.</p></div>
-   <button type="button" className="member-follow" disabled={busy} onClick={()=>void followActor()}>{busy?"Sending…":"＋ Follow on Fediverse"}</button>
+   <button type="button" className="member-follow" disabled={busy} aria-pressed={following} onClick={()=>void followActor()}>{busy?"Updating…":following?"Following · Unfollow":"＋ Follow on Fediverse"}</button>
   </header>
   {error&&<p role="alert" className="federation-error">{error}</p>}{message&&<p role="status" className="federation-message">{message}</p>}
   <div className="federated-actor-tabs" role="tablist" aria-label="Remote profile content"><button type="button" role="tab" aria-selected={tab==="posts"} className={tab==="posts"?"active":""} onClick={()=>setTab("posts")}>Posts</button><button type="button" role="tab" aria-selected={tab==="media"} className={tab==="media"?"active":""} onClick={()=>setTab("media")}>Media</button></div>
