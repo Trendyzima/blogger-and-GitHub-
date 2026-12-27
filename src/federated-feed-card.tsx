@@ -119,7 +119,7 @@ type FederatedShortVideoProps = {
 
 export function FederatedShortVideoCard({
   post, videoUrl, muted, following, saved, onToggleMute,
-  onLike, onReply, onRepost, onShare, onSave, onFollow, onOpenActor
+  onLike, onReply, onRepost, onShare, onSave, onFollow, onOpenActor, onPlayback
 }: FederatedShortVideoProps) {
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const sourceUrl = safeHttpsUrl(post.url);
@@ -182,14 +182,13 @@ export function FederatedShortVideoCard({
     <article className="short-video-card federated-short-video-card" data-testagram-source="federation" data-video-card={post.objectId || post.url}>
       <div className="short-video-media">
         <video
-          ref={videoRef}
+          ref={node=>{videoRef.current=node;if(node)node.setAttribute("referrerpolicy","no-referrer")}}
           src={near ? mediaUrl : undefined}
           autoPlay={active}
           muted={muted}
           playsInline
           loop
           preload={active ? "auto" : near ? "metadata" : "none"}
-          referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
           onLoadedData={() => setFailed(false)}
           onPlay={onPlayback}
