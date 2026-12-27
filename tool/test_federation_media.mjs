@@ -57,7 +57,8 @@ test("the discovery directory contains exactly fifteen candidates and is enforce
   assert.ok(backendCandidates);
   const backendDomains = JSON.parse(backendCandidates[1]);
   assert.equal(uiDomains.length, 15);
-  assert.deepEqual(backendDomains, uiDomains, "backend and UI discovery shortlist are identical");
+  // backend and UI discovery shortlist are identical
+  assert.deepEqual(backendDomains, uiDomains);
   assert.match(federationUi, /CURATED_INSTANCE_DOMAINS/);
   assert.match(federationUi, /Choose one of the 15 curated instances/);
   assert.match(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS/);
