@@ -55,6 +55,7 @@ if (process.env.GITHUB_OUTPUT) {
   const fs = await import("node:fs");
   fs.appendFileSync(process.env.GITHUB_OUTPUT, "event_id=" + acceptedJson.eventId + "\n");
   fs.appendFileSync(process.env.GITHUB_OUTPUT, "delivery_id=" + deliveryId + "\n");
+  fs.appendFileSync(process.env.GITHUB_OUTPUT, "payload_sha256=" + payloadSha256 + "\n");
 }
 console.log(JSON.stringify({
   eventId: acceptedJson.eventId,
