@@ -4,6 +4,7 @@ import {
   fetchBloggerImportImage,
   federatedMediaFingerprint,
   findMatchingFederatedAttachment,
+  federatedMediaReference,
   normalizeFederatedAttachment,
   planFederatedMediaImport
 } from "../worker/federated-media-ingestion.ts";
@@ -26,6 +27,21 @@ const linkedImage = normalizeFederatedAttachment({
 });
 
 assert.equal(linkedImage.url, "https://media.example.social/files/linked.png");
+
+const remoteReference = federatedMediaReference(image);
+assert.deepEqual(remoteReference, {
+  type: "Image",
+  mediaType: "image/jpeg",
+  url: "https://media.example.social/files/original/abc.jpg",
+  name: "original photograph",
+  storage: "remote-reference",
+  storagePolicy: "remote-origin",
+  importRequired: false,
+  canImportOnRequest: true
+});
+assert.equal(Object.hasOwn(remoteReference, "bytes"), false);
+assert.equal(Object.hasOwn(remoteReference, "content"), false);
+
 assert.equal(findMatchingFederatedAttachment([
   { type: "Document", mediaType: "image/png", url: [{ type: "Link", href: "https://media.example.social/files/linked.png" }] }
 ], linkedImage.url, "image/png") !== null, true);
