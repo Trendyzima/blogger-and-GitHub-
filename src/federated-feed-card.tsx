@@ -10,6 +10,7 @@ type Props = {
   feedReason?: string[];
   onLike: () => void;
   onRepost: () => void;
+  onShare: () => void;
   saved: boolean;
   onSave: () => void;
 };
@@ -27,7 +28,7 @@ function safeHttpsUrl(value: string): string {
   }
 }
 
-export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, onOpenActor, feedReason, onLike, onRepost, saved, onSave }: Props) {
+export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, onOpenActor, feedReason, onLike, onRepost, onShare, saved, onSave }: Props) {
   const postUrl = safeHttpsUrl(post.url);
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const avatarUrl = safeHttpsUrl(post.avatarUrl || "");
@@ -70,10 +71,11 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, on
       {!!post.labels.length && <div className="post-tags">{post.labels.slice(0,5).map(tag => <button key={tag} onClick={() => onHashtag(tag)}>#{tag}</button>)}</div>}
       <div className="post-actions federated-post-actions" aria-label="Federated post engagement">
         <button type="button" className={post.liked ? "action-on" : ""} aria-pressed={!!post.liked} onClick={onLike} aria-label={post.liked ? "Unlike federated post" : "Like federated post"}>♡ <span>{Number(post.likes||0).toLocaleString()} Like</span></button>
-        <a href={postUrl} target="_blank" rel="noopener noreferrer" aria-label={Number(post.replies||0)+" replies; open original conversation"}>↪ <span>{Number(post.replies||0).toLocaleString()} Reply</span></a>
+        <a href={postUrl} target="_blank" rel="noopener noreferrer" aria-label={Number(post.replies||0)+" replies; reply on the originating instance"}>↪ <span>{Number(post.replies||0).toLocaleString()} Reply on origin</span></a>
         <button type="button" className={saved ? "action-on" : ""} aria-pressed={saved} onClick={onSave} aria-label={saved ? "Remove federated bookmark" : "Save federated post"}>▣ <span>{saved ? "Saved" : "Save"}</span></button>
         <button type="button" className={post.boosted ? "action-on" : ""} aria-pressed={!!post.boosted} onClick={onRepost} aria-label={post.boosted ? "Undo repost" : "Repost federated post"}>⇄ <span>{Number(post.reposts||0).toLocaleString()} Repost</span></button>
-        <a href={postUrl} target="_blank" rel="noopener noreferrer">↗ <span>Original</span></a>
+        <button type="button" onClick={onShare} aria-label="Share federated post">↗ <span>Share</span></button>
+        <a href={postUrl} target="_blank" rel="noopener noreferrer">Original ↗</a>
       </div>
     </article>
   );
