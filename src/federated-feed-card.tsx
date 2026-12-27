@@ -1,6 +1,7 @@
 import * as React from "react";
 import type { FederatedDiscoveryPost } from "./organic-feed";
 import { RichText } from "./social-rich-text";
+import { UnifiedVideoPlayer } from "./unified-video-player";
 
 type Props = {
   post: FederatedDiscoveryPost;
@@ -101,78 +102,26 @@ type FederatedShortVideoProps = {
 
 export function FederatedShortVideoCard({
   post, videoUrl, muted, following, saved, onToggleMute,
-  onLike, onRepost, onShare, onSave, onFollow, onOpenActor
+  onLike, onRepost, onShare, onSave, onFollow, onOpenActor, onPlayback
 }: FederatedShortVideoProps) {
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const sourceUrl = safeHttpsUrl(post.url);
   const mediaUrl = safeHttpsUrl(videoUrl);
-  const videoRef = React.useRef<HTMLVideoElement | null>(null);
-  const [active, setActive] = React.useState(false);
-  const [near, setNear] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
-
-  React.useEffect(() => {
-    const node = videoRef.current;
-    if (!node) return;
-    const root = node.closest<HTMLElement>(".short-video-feed");
-    if (typeof IntersectionObserver === "undefined") {
-      setNear(true);
-      setActive(true);
-      return () => node.pause();
-    }
-    const activeObserver = new IntersectionObserver(entries => {
-      for (const entry of entries) if (entry.target === node) {
-        setActive(entry.isIntersecting && entry.intersectionRatio >= 0.68);
-      }
-    }, { root, threshold: [0, 0.35, 0.68, 0.9] });
-    const preloadObserver = new IntersectionObserver(entries => {
-      for (const entry of entries) if (entry.target === node) setNear(entry.isIntersecting);
-    }, { root, rootMargin: "650px 0px 650px 0px", threshold: 0.01 });
-    activeObserver.observe(node);
-    preloadObserver.observe(node);
-    const visibility = () => {
-      if (document.visibilityState !== "visible") node.pause();
-      else if (active && !muted) void node.play().catch(() => undefined);
-    };
-    document.addEventListener("visibilitychange", visibility);
-    return () => {
-      activeObserver.disconnect();
-      preloadObserver.disconnect();
-      document.removeEventListener("visibilitychange", visibility);
-      node.pause();
-    };
-  }, [mediaUrl]);
-
-  React.useEffect(() => {
-    const node = videoRef.current;
-    if (!node) return;
-    if (active && document.visibilityState === "visible" && !failed) {
-      node.muted = muted;
-      void node.play().catch(() => undefined);
-    } else {
-      node.pause();
-    }
-  }, [active, muted, near, failed]);
-
   if (!actorUrl || !sourceUrl || !mediaUrl) return null;
   const instance = new URL(actorUrl).hostname;
   return (
     <article className="short-video-card federated-short-video-card" data-testagram-source="federation" data-video-card={post.objectId || post.url}>
       <div className="short-video-media">
-        <video
-          ref={videoRef}
-          src={near ? mediaUrl : undefined}
-          autoPlay={active}
+        <UnifiedVideoPlayer
+          immersive
+          src={mediaUrl}
+          title={post.title || "Federated video"}
           muted={muted}
-          playsInline
-          loop
-          preload={active ? "auto" : near ? "metadata" : "none"}
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
+          onError={() => { setFailed(true); }}
           onLoadedData={() => setFailed(false)}
-          onPlay={onPlayback}
+          onPlayback={onPlayback}
           onDoubleClick={onLike}
-          aria-label={post.title || "Federated video"}
         />
         {failed && <div className="video-player-status" role="alert">
           <span>Video unavailable at its originating instance.</span>

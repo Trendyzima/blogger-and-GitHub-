@@ -149,6 +149,20 @@ test("YouTube source integration remains external and policy-bounded", () => {
   assert.match(docs, /30 calendar days/);
 });
 
+test("the ten-organ platform service webhook schema is pinned and privacy-bounded", () => {
+  const schema = JSON.parse(read("api-contracts/contracts/events/platform-service-webhook-v1.schema.json"));
+  const registry = JSON.parse(read("api-contracts/contracts/registry/ten-repository-architecture.json"));
+  assert.equal(schema.properties.version.const, 1);
+  assert.equal(schema.additionalProperties, false);
+  assert.equal(schema.properties.data.additionalProperties, false);
+  assert.equal(schema.properties.data.maxProperties, 14);
+  assert.equal(schema.properties.producer.enum.length, 10);
+  assert.deepEqual(schema.properties.producer.enum, registry.platformServiceEventContract.producers);
+  assert.equal(registry.platformServiceEventContract.schema, "contracts/events/platform-service-webhook-v1.schema.json");
+  assert.ok(read("docs/REPOSITORY_FUSION.md").includes("Cross-organ signed service webhooks"));
+  assert.ok(read("docs/REPOSITORY_FUSION.md").includes("56cd16823d103f38fa095f1393313fcac2c7645c"));
+});
+
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
   const contract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
   assert.equal(contract.source_repository, "Trendyzima/blogger-and-GitHub-");
@@ -435,7 +449,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("ORIGIN-HOSTED MEDIA"));
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("function safeHttpsUrl"));
   const rankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
-  assert.match(rankWorkflow, /node tool\/test_federated_media_import_ui\.mjs/);
+  assert.match(rankWorkflow, /node --test tool\/test_federation_media\.mjs/, "Actions Rank v112 must execute the active origin-hosted federation media conformance suite, not the retired import UI test");
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_security.mjs"));
   for (const required of [
     "src/notification-center.tsx", "src/notification-center.css",
