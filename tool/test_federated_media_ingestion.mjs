@@ -14,8 +14,9 @@ const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
 const image = normalizeFederatedAttachment({
   type: "Image",
   mediaType: "image/jpeg",
-  url: "https://media.example.social/files/original/abc.jpg",
-  name: "original photograph"
+  url: { href: "https://media.example.social/files/original/abc.jpg", width: 1200, height: 800 },
+  name: "original photograph",
+  blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj"
 });
 assert.equal(image.mediaType, "image/jpeg");
 assert.equal(image.name, "original photograph");
@@ -34,6 +35,9 @@ assert.deepEqual(remoteReference, {
   mediaType: "image/jpeg",
   url: "https://media.example.social/files/original/abc.jpg",
   name: "original photograph",
+  width: 1200,
+  height: 800,
+  blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
   storage: "remote-reference",
   storagePolicy: "remote-origin",
   importRequired: false,
@@ -41,6 +45,16 @@ assert.deepEqual(remoteReference, {
 });
 assert.equal(Object.hasOwn(remoteReference, "bytes"), false);
 assert.equal(Object.hasOwn(remoteReference, "content"), false);
+const unsafeDimensions = normalizeFederatedAttachment({
+  type: "Image",
+  mediaType: "image/jpeg",
+  url: "https://media.example.social/files/unsafe-dimensions.jpg",
+  width: 999999,
+  height: -4
+});
+assert.equal(Object.hasOwn(unsafeDimensions, "width"), false);
+assert.equal(Object.hasOwn(unsafeDimensions, "height"), false);
+
 
 assert.equal(findMatchingFederatedAttachment([
   { type: "Document", mediaType: "image/png", url: [{ type: "Link", href: "https://media.example.social/files/linked.png" }] }
