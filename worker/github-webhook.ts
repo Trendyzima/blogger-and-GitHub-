@@ -128,8 +128,11 @@ export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEn
  if (!env.GITHUB_WEBHOOK_SECRET || env.GITHUB_WEBHOOK_SECRET.length < 32) {
   return json({error:"Webhook receiver secret is not configured"},503);
  }
- if (!env.ACTIONS_RANK_DISPATCH_TOKEN || env.ACTIONS_RANK_DISPATCH_TOKEN.length > 512) {
-  return json({error:"Cross-repository dispatch is not configured"},503);
+ if (!env.ACTIONS_RANK_DISPATCH_TOKEN) {
+  return json({error:"Cross-repository dispatch token is missing",code:"dispatch_token_missing"},503);
+ }
+ if (env.ACTIONS_RANK_DISPATCH_TOKEN.length > 512) {
+  return json({error:"Cross-repository dispatch token exceeds the supported length",code:"dispatch_token_length_invalid"},503);
  }
  const contentType = (request.headers.get("content-type") || "").split(";",1)[0].trim().toLowerCase();
  if (contentType !== "application/json") return json({error:"Expected application/json"},415);
