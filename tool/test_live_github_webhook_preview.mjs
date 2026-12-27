@@ -44,11 +44,14 @@ async function send(value, sig, id = deliveryId) {
     // platform page (404, or 500 with the exact platform marker); never hide
     // application JSON failures or unrelated upstream errors.
     const contentType = response.headers.get("content-type") || "";
-    if (response.status === 404 || response.status === 500) {
+    if (response.status === 404 || response.status === 500 || response.status === 503) {
       const responseText = await response.text();
       const platformNotReady = contentType.includes("text/html") &&
         (response.status === 404 || responseText.includes("Script not found"));
-      if (platformNotReady && attempt < 15) {
+      const secretBindingNotReady = response.status === 503 &&
+        contentType.includes("application/json") &&
+        /Webhook receiver secret is not configured|Cross-repository dispatch token is missing|Webhook receiver is not enabled/.test(responseText);
+      if ((platformNotReady || secretBindingNotReady) && attempt < 15) {
         await new Promise(resolve => setTimeout(resolve, Math.min(5000, 1000 * (attempt + 1))));
         continue;
       }
