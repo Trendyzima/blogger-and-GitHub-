@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
 const eventId = process.env.EVENT_ID;
+const deliveryId = process.env.DELIVERY_ID;
 assert.match(eventId || "", /^[0-9a-f-]{36}$/i, "EVENT_ID must be a UUID");
 
 const nodes = [
@@ -90,7 +91,7 @@ function findRows(value, found = []) {
   return found;
 }
 let outboxStatus = null;
-const sql = "SELECT status FROM github_webhook_outbox WHERE delivery_id='123e4567-e89b-12d3-a456-426614174000'";
+const sql = "SELECT status FROM github_webhook_outbox WHERE delivery_id='" + deliveryId + "'";
 const statusDeadline = Date.now() + 3 * 60 * 1000;
 while (Date.now() < statusDeadline && outboxStatus !== "acknowledged") {
   const raw = execFileSync("npx", [
