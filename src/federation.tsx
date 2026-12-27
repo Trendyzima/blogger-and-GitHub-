@@ -3,6 +3,14 @@ import type { FederatedDiscoveryPost } from "./organic-feed";
 import "./federation.css";
 
 const API_BASE = import.meta.env.VITE_FLIXNET_API_URL || "";
+function safeFederationHttpsUrl(value:string):string {
+ try {
+  const url=new URL(value),host=url.hostname.toLowerCase();
+  const privateHost=host==="localhost"||host.endsWith(".localhost")||host.endsWith(".local")||/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host)||host.startsWith("[");
+  return url.protocol==="https:"&&!url.username&&!url.password&&(!url.port||url.port==="443")&&!privateHost?url.href:"";
+ } catch { return ""; }
+}
+
 const CURATED_INSTANCE_CANDIDATES = [{"domain":"mastodon.social","region":"Global","software":"Mastodon"},{"domain":"pixelfed.social","region":"Global","software":"Pixelfed"},{"domain":"pixelfed.tokyo","region":"East Asia","software":"Pixelfed"},{"domain":"lemmy.world","region":"Global","software":"Lemmy"},{"domain":"infosec.exchange","region":"North America","software":"Mastodon"},{"domain":"mstdn.jp","region":"East Asia","software":"Mastodon"},{"domain":"mstdn.social","region":"Global","software":"Mastodon"},{"domain":"mas.to","region":"Europe","software":"Mastodon"},{"domain":"hachyderm.io","region":"North America","software":"Mastodon"},{"domain":"mastodon.online","region":"Global","software":"Mastodon"},{"domain":"fosstodon.org","region":"North America","software":"Mastodon"},{"domain":"piaille.fr","region":"Europe","software":"Mastodon"},{"domain":"social.vivaldi.net","region":"Europe","software":"Mastodon"},{"domain":"fedibird.com","region":"Japan","software":"Fedibird"},{"domain":"peertube900.pocketnet.app","region":"Europe","software":"PeerTube"}] as const;
 const CURATED_INSTANCE_DOMAINS = new Set(CURATED_INSTANCE_CANDIDATES.map(item=>item.domain));
 type FederationSettings = { enabled:boolean; acceptFollowRequests:boolean; actorUrl:string|null; webfingerHandle:string|null; mediaStorage:string; metadataStorage:string };
@@ -149,22 +157,23 @@ export function FederatedActorProfile({actorUrl,posts,signedIn,onSignIn}:{actorU
  const [message,setMessage]=React.useState("");
  const [error,setError]=React.useState("");
  const [tab,setTab]=React.useState<"posts"|"media">("posts");
+ const safeActorUrl=safeFederationHttpsUrl(actorUrl);
  const actorPosts=React.useMemo(()=>posts.filter(post=>post.actorUrl===actorUrl).sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)),[posts,actorUrl]);
  const first=actorPosts[0];
  let domain="";
- try{const url=new URL(actorUrl);if(url.protocol==="https:"&&!url.username&&!url.password)domain=url.hostname.toLowerCase()}catch{}
+ try{if(safeActorUrl)domain=new URL(safeActorUrl).hostname.toLowerCase()}catch{}
  async function followActor(){
   if(!signedIn){onSignIn();return}
   setBusy(true);setError("");setMessage("");
-  try{await api("/api/federation/follow",{method:"POST",body:JSON.stringify({actorUrl})});setMessage("Follow request sent to the remote server. The account remains a remote identity; it has not been converted into a local Testagram account.")}
+  try{if(!safeActorUrl)throw new Error("Invalid remote actor URL");await api("/api/federation/follow",{method:"POST",body:JSON.stringify({actorUrl:safeActorUrl})});setMessage("Follow request sent to the remote server. The account remains a remote identity; it has not been converted into a local Testagram account.")}
   catch(e){setError(e instanceof Error?e.message:"Could not send the remote follow request")}
   finally{setBusy(false)}
  }
  const visible=tab==="media"?actorPosts.filter(post=>post.attachments?.length):actorPosts;
  return <section className="directory-panel federated-actor-profile">
   <header className="federated-actor-hero">
-   <div className="federated-actor-avatar">{first?.avatarUrl?<img src={first.avatarUrl} alt="" loading="lazy" referrerPolicy="no-referrer"/>:<span>{(first?.author||first?.handle||"@").slice(0,1).toUpperCase()}</span>}</div>
-   <div className="federated-actor-identity"><span className="federation-kicker">REMOTE ACTIVITYPUB IDENTITY</span><h2>{first?.author||first?.handle||"Federated account"}</h2><p>{first?.handle||"Remote actor"}{domain?" · "+domain:""}</p><small>Canonical actor: <a href={actorUrl} target="_blank" rel="noopener noreferrer">{actorUrl}</a></small><p>This profile is hosted by its originating instance. Blueski displays attributed public activity without creating a local account or copying remote media.</p></div>
+   <div className="federated-actor-avatar">{first?.avatarUrl&&safeFederationHttpsUrl(first.avatarUrl)?<img src={safeFederationHttpsUrl(first.avatarUrl)} alt="" loading="lazy" referrerPolicy="no-referrer"/>:<span>{(first?.author||first?.handle||"@").slice(0,1).toUpperCase()}</span>}</div>
+   <div className="federated-actor-identity"><span className="federation-kicker">REMOTE ACTIVITYPUB IDENTITY</span><h2>{first?.author||first?.handle||"Federated account"}</h2><p>{first?.handle||"Remote actor"}{domain?" · "+domain:""}</p><small>Canonical actor: <a href={safeActorUrl||"#"} target="_blank" rel="noopener noreferrer">{safeActorUrl||"Unavailable"}</a></small><p>This profile is hosted by its originating instance. Blueski displays attributed public activity without creating a local account or copying remote media.</p></div>
    <button type="button" className="member-follow" disabled={busy} onClick={()=>void followActor()}>{busy?"Sending…":"＋ Follow on Fediverse"}</button>
   </header>
   {error&&<p role="alert" className="federation-error">{error}</p>}{message&&<p role="status" className="federation-message">{message}</p>}
@@ -174,13 +183,13 @@ export function FederatedActorProfile({actorUrl,posts,signedIn,onSignIn}:{actorU
  </section>;
 }
 
-function actorDomain(value:string){try{const url=new URL(value);return url.protocol==="https:"&&!url.username&&!url.password?url.hostname:"Remote instance"}catch{return "Remote instance"}}
+function actorDomain(value:string){const safe=safeFederationHttpsUrl(value);try{return safe?new URL(safe).hostname:"Remote instance"}catch{return "Remote instance"}}
 
 export function FederatedWorldPulse({posts,onOpenActor}:{posts:FederatedDiscoveryPost[];onOpenActor:(actorUrl:string)=>void}) {
  const items=React.useMemo(()=>[...posts].sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)).slice(0,3),[posts]);
  if(!items.length)return null;
  return <section className="federated-world-pulse" aria-label="Conversations from across the Fediverse">
   <header><div><span className="federation-kicker">ONE CONNECTED WORLD</span><h3>Across the Fediverse</h3><p>Public conversations from independent servers, alongside your current page.</p></div><a href="#/federation">Explore federation →</a></header>
-  <div className="federated-world-pulse-grid">{items.map(post=><article key={post.url}><div className="federated-world-pulse-byline"><button type="button" onClick={()=>onOpenActor(post.actorUrl)}>{post.author||post.handle}</button><small>{post.handle}</small></div><p>{post.title.length>180?post.title.slice(0,177)+"…":post.title}</p><div><span>{actorDomain(post.actorUrl)}</span><a href={post.url} target="_blank" rel="noopener noreferrer">Original ↗</a></div></article>)}</div>
+  <div className="federated-world-pulse-grid">{items.map(post=><article key={post.url}><div className="federated-world-pulse-byline"><button type="button" disabled={!safeFederationHttpsUrl(post.actorUrl)} onClick={()=>{const actor=safeFederationHttpsUrl(post.actorUrl);if(actor)onOpenActor(actor)}}>{post.author||post.handle}</button><small>{post.handle}</small></div><p>{post.title.length>180?post.title.slice(0,177)+"…":post.title}</p><div><span>{actorDomain(post.actorUrl)}</span><a href={post.url} target="_blank" rel="noopener noreferrer">Original ↗</a></div></article>)}</div>
  </section>;
 }
