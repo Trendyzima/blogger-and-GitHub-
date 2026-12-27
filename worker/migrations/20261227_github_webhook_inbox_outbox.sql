@@ -15,6 +15,8 @@ CREATE INDEX IF NOT EXISTS idx_github_webhook_deliveries_repo_received
  ON github_webhook_deliveries(repository, received_at DESC);
 CREATE INDEX IF NOT EXISTS idx_github_webhook_deliveries_event_received
  ON github_webhook_deliveries(event_name, received_at DESC);
+CREATE INDEX IF NOT EXISTS idx_github_webhook_deliveries_created
+ ON github_webhook_deliveries(created_at);
 
 CREATE TABLE IF NOT EXISTS github_webhook_outbox (
  delivery_id TEXT PRIMARY KEY REFERENCES github_webhook_deliveries(delivery_id) ON DELETE CASCADE,
@@ -32,3 +34,5 @@ CREATE TABLE IF NOT EXISTS github_webhook_outbox (
 );
 CREATE INDEX IF NOT EXISTS idx_github_webhook_outbox_due
  ON github_webhook_outbox(status, available_at, created_at);
+CREATE INDEX IF NOT EXISTS idx_github_webhook_outbox_created
+ ON github_webhook_outbox(created_at);
