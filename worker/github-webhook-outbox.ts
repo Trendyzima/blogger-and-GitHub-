@@ -18,7 +18,7 @@ const NODES = [
 ] as const;
 
 type OutboxRow = { delivery_id:string; event_metadata:string; status:string; attempts:number };
-type MeshEvent = { event_id:string; event_type:string; producer:string; source_commit:string; occurred_at:string; correlation_id:string; payload_ref?:string };
+type MeshEvent = { schema_version:number; event_id:string; event_type:string; producer:string; source_commit:string; contract_version:string; occurred_at:string; correlation_id:string; payload_ref?:string };
 type Ack = { schema_version:number; event_id:string; event_digest:string; node_id:string; repository:string; ack_status:string; received_at:string; source_commit:string; receiver_commit:string; verifier_commit:string; correlation_id:string; rejection_code?:string };
 
 function expectedPayloadRef(meta:any):string|null {
@@ -62,7 +62,7 @@ async function reconcileReceipts(eventId:string,meta:any):Promise<"missing"|"com
  const event=await readJson("https://raw.githubusercontent.com/Trendyzima/actions-rank/testagram-mesh-events/mesh/events/"+eventId+".json") as MeshEvent|null;
  if(!event)return "missing";
  const expectedRef=expectedPayloadRef(meta);
- if(!expectedRef||event.event_id!==eventId||event.event_type!=="webhook.received"||event.producer!=="actions-rank"||event.payload_ref!==expectedRef||event.correlation_id!=="blueski-webhook:"+meta.deliveryId)return "conflict";
+ if(!expectedRef||event.schema_version!==1||event.event_id!==eventId||event.event_type!=="webhook.received"||event.producer!=="actions-rank"||event.contract_version!=="v1"||!/^[a-f0-9]{40}$/.test(event.source_commit)||typeof event.occurred_at!=="string"||!Number.isFinite(Date.parse(event.occurred_at))||event.payload_ref!==expectedRef||event.correlation_id!=="blueski-webhook:"+meta.deliveryId)return "conflict";
  const digest=await sha256Hex(canonical(event));
  const receipts=await Promise.all(NODES.map(async([node,repository])=>{
   const ack=await readJson("https://raw.githubusercontent.com/"+repository+"/testagram-mesh-acknowledgments/.testagram/mesh/acks/"+eventId+".json") as Ack|null;
