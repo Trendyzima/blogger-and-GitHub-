@@ -1,4 +1,4 @@
-name: Verify Cloudflare Worker Preview Build
+name: Verify signed GitHub webhook preview
 on:
   pull_request:
     branches: [main]
