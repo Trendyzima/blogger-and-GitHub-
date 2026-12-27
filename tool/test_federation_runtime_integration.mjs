@@ -740,7 +740,7 @@ async function main() {
     assert.equal(deletedReply.federated, true);
     deliveryStatuses.push(202);
     await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
-    assert.equal(deliveries.filter(activity => activity.type === "Delete").length, 1);
+    assert.ok(deliveries.some(activity => activity.type === "Delete" && activity.object === JSON.parse(queuedCreate.payload_json).object.id), "local Blogger reply Delete must be delivered without confusing it with the earlier remote-thread reply Delete");
     assert.equal(DB.prepare("SELECT 1 FROM federation_local_replies WHERE id=?").bind("local-comment-1").first(), null);
 
     // Remote Undo of inbound Follow and local unfollow both persist and deliver correctly.
@@ -882,7 +882,7 @@ async function main() {
     assert.deepEqual(retryEvents, ["retry:30"], "D1 outage must retry the queue wake rather than acknowledge it");
     assert.deepEqual(retryResult, { accepted: 1, acknowledgedInvalid: 0, retried: 1 });
 
-    process.stdout.write("PASS local ActivityPub lifecycle: signed inbound Follow/Create/Update/Delete/Like/Announce/Undo, duplicate suppression, blocked actor suppression, sanitized public content, followers-only visibility downgrade, signed Accept, outbound Follow retry, native post Create/stable-ID Update, Like/Announce/Undo delivery, local reply Create/Delete, remote Undo and local unfollow delivery, and Ed25519 inbox verification.\n");
+    process.stdout.write("PASS local ActivityPub lifecycle: signed inbound Follow/Create/Update/Delete/Like/Announce/Undo, duplicate suppression, blocked actor suppression, sanitized public content, followers-only visibility downgrade, signed Accept, outbound Follow retry, native post Create/stable-ID Update, Like/Announce/Undo delivery, native remote reply Create/Delete, local reply Create/Delete, remote Undo and local unfollow delivery, and Ed25519 inbox verification.\n");
     process.stdout.write("PASS SQLite D1 adapter, WebFinger host binding, NodeInfo 2.0, ActivityPub negotiation and inbox security.\n");
   } finally {
     globalThis.fetch = previousFetch;
