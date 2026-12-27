@@ -46,7 +46,7 @@ assert.ok(deploy.includes("20261218_blogger_sync_lease_retry.sql")&&JSON.parse(r
 
 const meRoute=worker.slice(worker.indexOf('if(p==="/api/me")'),worker.indexOf('if(p==="/api/videos/sync"'));
 const creatorSync=worker.slice(worker.indexOf("async function syncPublicCreatorContent"),worker.indexOf("export default"));
-const ownedDestinationChecks=(worker.match(/SELECT blog_id FROM connected_blogs WHERE blog_id=\? AND user_id=\? AND blog_id<>\?/g)||[]).length;
+const ownedDestinationChecks=(worker.match(/SELECT blog_id FROM connected_blogs WHERE blog_id=\? AND user_id=\? AND blog_id<>\? AND upper\(role\) IN \(\x27ADMIN\x27,\x27AUTHOR\x27\)/g)||[]).length;
 assert.ok(worker.includes("function platformBloggerBlogId(e:Env)")&&!meRoute.includes("configuredPreferredBlogId"),"the platform Blogger blog must never become a user's implicit publishing destination");
 assert.ok(meRoute.includes("blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY name,blog_id")&&meRoute.includes("const preferredBlogId=String((blogs.results||[])[0]?.blog_id||\"\")"),"the account panel must expose only the user's own non-platform blogs and choose from that owned list");
 assert.ok(!meRoute.includes("DELETE FROM connected_blogs")&&!meRoute.includes("ON CONFLICT(user_id) DO UPDATE SET status="),"the account read endpoint must not mutate Blogger connections or onboarding state on every request");
