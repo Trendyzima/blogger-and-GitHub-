@@ -207,7 +207,7 @@ export async function handleGitHubWebhook(request: Request, env: GitHubWebhookEn
    /foreign key/.test(message) ? "foreign_key_violation" :
    /unique constraint|primary key/.test(message) ? "uniqueness_violation" :
    /database is locked|busy/.test(message) ? "database_busy" :
-   /exceeded d1.*daily.*row write limit|daily row write limit/.test(message) ? "d1_daily_write_limit_exceeded" :
+   /exceeded d1.*daily|daily.*write limit|row write limit/.test(message) ? "d1_daily_write_limit_exceeded" :
    /too many sql variables/.test(message) ? "sql_variable_limit" :
    /constraint/.test(message) ? "constraint_violation" : "persistence_error";
   const errorName = error instanceof Error ? error.name : "unknown";
