@@ -558,11 +558,13 @@ async function deliverToFollowers(env: FederationEnv, userId: string, activity: 
   const statements = unique.map(inbox => env.DB.prepare(`INSERT OR IGNORE INTO federation_delivery_jobs
     (id,local_user_id,activity_id,inbox_url,payload_json,status,next_attempt_at)
     VALUES(?,?,?,?,?,'pending',?)`).bind(id("fdj"), userId, activity.id, safeRemoteUrl(inbox, "delivery inbox"), payload, now));
+  let insertedCount = 0;
   for (let offset = 0; offset < statements.length; offset += 100) {
-    await env.DB.batch(statements.slice(offset, offset + 100));
+    const results = await env.DB.batch(statements.slice(offset, offset + 100));
+    insertedCount += results.reduce((total, result) => total + Number(result.meta?.changes || 0), 0);
   }
-  await wakeFederationDeliveryQueue(env);
-  return unique.length;
+  if (insertedCount > 0) await wakeFederationDeliveryQueue(env);
+  return insertedCount;
 }
 async function remoteThreadInboxes(env: FederationEnv, seeds: string[]) {
   const uniqueSeeds = Array.from(new Set(seeds.filter(Boolean))).slice(0, 8);
