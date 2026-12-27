@@ -38,6 +38,8 @@ jobs:
           npm ci
           [[ -n "$CLOUDFLARE_API_TOKEN" && -n "$CLOUDFLARE_ACCOUNT_ID" ]] || { echo "::error::Cloudflare deployment credentials are unavailable."; exit 1; }
           [[ -n "$ACTIONS_RANK_DISPATCH_TOKEN" ]] || { echo "::error::ACTIONS_RANK_DISPATCH_TOKEN repository secret is required to verify real outbox fan-out."; exit 1; }
+          printf "Dispatch token byte length (value never printed): %s\\n" "${#ACTIONS_RANK_DISPATCH_TOKEN}"
+          [[ ${#ACTIONS_RANK_DISPATCH_TOKEN} -le 512 ]] || { echo "::error::ACTIONS_RANK_DISPATCH_TOKEN exceeds the Worker limit of 512 characters."; exit 1; }
 
           SUFFIX="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           DB_NAME="blueski-wh-preview-${SUFFIX}"
