@@ -1,0 +1,121 @@
+name: Apply isolated account-session schema repair
+on:
+  push:
+    branches: [fix/account-session-persistence-current-main]
+    paths:
+      - ".github/APPROVE_ACCOUNT_SESSION_SCHEMA_REPAIR"
+      - ".github/workflows/apply-account-session-schema-repair.yml"
+      - "worker/migrations/20261227_blogger_onboarding_google_identity_columns.sql"
+  workflow_dispatch:
+    inputs:
+      confirm_schema_only_repair:
+        description: "Explicitly approve additive account-session schema repair only. No member/account rows are backfilled or modified and no Worker is deployed."
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: blueski-account-session-schema-repair
+  cancel-in-progress: false
+jobs:
+  apply:
+    if: (github.event_name == 'workflow_dispatch' && inputs.confirm_schema_only_repair == true) || (github.event_name == 'push' && github.ref == 'refs/heads/fix/account-session-persistence-current-main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install repository-pinned Wrangler
+        run: npm ci --no-audit --no-fund
+      - name: Validate explicit approval marker for push-triggered repair
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(head -n 1 .github/APPROVE_ACCOUNT_SESSION_SCHEMA_REPAIR)" = "APPROVE_ACCOUNT_SESSION_SCHEMA_REPAIR"
+      - name: Validate exact production database target and isolated migration contents
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]
+          python3 - <<'PY'
+          import tomllib
+          with open("wrangler.toml", "rb") as f:
+              cfg = tomllib.load(f)
+          db = cfg.get("d1_databases", [])
+          if cfg.get("name") != "blueski-api" or len(db) != 1:
+              raise SystemExit("Unexpected production Worker or D1 binding configuration.")
+          if db[0].get("binding") != "DB" or db[0].get("database_name") != "blueski-core" or db[0].get("database_id") != "bf37d9ab-a645-45dd-9a36-b6b7d7218dce":
+              raise SystemExit("Production D1 binding does not match the audited blueski-core database.")
+          PY
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+          const sql = await readFile("worker/migrations/20261227_blogger_onboarding_google_identity_columns.sql", "utf8");
+          const statements = sql.replace(/^--.*$/gm, "").split(";").map((statement) => statement.trim()).filter(Boolean);
+          const expected = new Set(["ALTER TABLE blogger_onboarding ADD COLUMN google_sub TEXT", "ALTER TABLE blogger_onboarding ADD COLUMN google_email TEXT"]);
+          if (statements.length !== expected.size || statements.some((statement) => !expected.has(statement))) throw new Error("Repair migration must contain exactly the two reviewed nullable-column additions.");
+          for (const name of ["ALTER TABLE blogger_onboarding ADD COLUMN google_sub TEXT","ALTER TABLE blogger_onboarding ADD COLUMN google_email TEXT"]) if (!sql.includes(name)) throw new Error("Repair migration is missing " + name);
+          console.log("PASS: isolated migration contains only two additive nullable-column operations and no data writes.");
+          NODE
+      - name: Apply only the isolated schema repair migration
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .account-session-repair-migrations
+          trap 'rm -rf .account-session-repair-migrations wrangler.account-session-repair.toml' EXIT
+          cp worker/migrations/20261227_blogger_onboarding_google_identity_columns.sql .account-session-repair-migrations/
+          cat > wrangler.account-session-repair.toml <<'TOML'
+          name = "blueski-api-account-session-repair"
+          compatibility_date = "2026-11-01"
+          [[d1_databases]]
+          binding = "DB"
+          database_name = "blueski-core"
+          database_id = "bf37d9ab-a645-45dd-9a36-b6b7d7218dce"
+          migrations_dir = ".account-session-repair-migrations"
+          TOML
+          echo "Remote migration preview (only the single isolated Blogger identity-column repair is in this directory):"
+          npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.account-session-repair.toml | tee "$RUNNER_TEMP/account-session-migrations-before.txt"
+          [[ "$(find .account-session-repair-migrations -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq 1 ]]
+          if grep -Fq "20261227_blogger_onboarding_google_identity_columns.sql" "$RUNNER_TEMP/account-session-migrations-before.txt"; then
+            [[ "$(grep -oE '[0-9]{8}_[A-Za-z0-9_]+\.sql' "$RUNNER_TEMP/account-session-migrations-before.txt" | sort -u | wc -l)" -eq 1 ]]
+            npx wrangler d1 migrations apply blueski-core --remote --config ./wrangler.account-session-repair.toml --force
+          elif grep -Fq "No migrations to apply!" "$RUNNER_TEMP/account-session-migrations-before.txt"; then
+            echo "PASS: isolated migration is already recorded; no schema mutation will be repeated."
+          else
+            echo "::error::Unexpected isolated migration ledger state; refusing to apply."
+            exit 1
+          fi
+          npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.account-session-repair.toml | tee "$RUNNER_TEMP/account-session-migrations-after.txt"
+          if grep -Fq "20261227_blogger_onboarding_google_identity_columns.sql" "$RUNNER_TEMP/account-session-migrations-after.txt"; then
+            echo "::error::The isolated schema repair remains pending in the migration ledger."
+            exit 1
+          fi
+      - name: Diagnose Blogger onboarding table columns read-only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.toml --command="PRAGMA table_info(blogger_onboarding);"
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.toml --command="SELECT name, sql FROM sqlite_master WHERE type='table' AND name='blogger_onboarding';"
+      - name: Verify all production account-session schema contracts read-only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash tool/audit-account-session-schema.sh
+      - name: Confirm no Worker deployment occurred
+        run: echo "Schema-only repair complete. No Worker deployment, account migration, Blogger data mutation, or post mutation was performed."

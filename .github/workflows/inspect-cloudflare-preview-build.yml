@@ -41,6 +41,10 @@ jobs:
           jq -e '.success == true' <<<"$SCRIPTS" >/dev/null
           WORKER_TAG="$(jq -r --arg name "$WORKER_NAME" '.result[]? | select(.id==$name) | .tag' <<<"$SCRIPTS" | head -n1)"
           [[ -n "$WORKER_TAG" && "$WORKER_TAG" != "null" ]] || { echo "::error::Could not resolve the Cloudflare Worker tag for $WORKER_NAME."; exit 1; }
+          SETTINGS="$(curl -fsS --max-time 30 "${headers[@]}" "$api/builds/workers/$WORKER_TAG")"
+          jq -e '.success == true' <<<"$SETTINGS" >/dev/null
+          echo "===== CLOUDFLARE WORKER BUILDS SETTINGS (NON-SECRET FIELDS) ====="
+          jq '.result | {git_repository:{provider_type:.git_repository.provider_type,provider_account_name:.git_repository.provider_account_name,repo_name:.git_repository.repo_name,branch:.git_repository.branch},previews_enabled,production_settings:{build_command:.production_settings.build_command,deploy_command:.production_settings.deploy_command,root_directory:.production_settings.root_directory,path_includes:.production_settings.path_includes,path_excludes:.production_settings.path_excludes},previews_base_config:{build_command:.previews_base_config.build_command,deploy_command:.previews_base_config.deploy_command,root_directory:.previews_base_config.root_directory}}' <<<"$SETTINGS"
           PREVIEW_ID=""
           for attempt in $(seq 1 30); do
             PREVIEWS="$(curl -fsS --max-time 30 "${headers[@]}" "$api/builds/workers/$WORKER_TAG/previews")"
@@ -65,6 +69,24 @@ jobs:
           if [[ -z "$BUILD_ID" ]]; then
             echo "::error::Cloudflare did not create a Preview build for this exact commit."
             exit 1
+          fi
+          BUILD="$(curl -fsS --max-time 30 "${headers[@]}" "$api/builds/builds/$BUILD_ID")"
+          OUTCOME="$(jq -r '.result.build_outcome // empty' <<<"$BUILD")"
+          if [[ "$OUTCOME" == "skipped" ]]; then
+            echo "Cloudflare auto-build skipped this commit; requesting a branch-scoped manual Preview build (never production)."
+            RETRY="$(curl -fsS --max-time 30 -X POST "${headers[@]}" -d "$(jq -nc --arg branch "$EXPECTED_BRANCH" '{branch:$branch}')" "$api/builds/workers/$WORKER_TAG/previews/$PREVIEW_ID/builds")"
+            jq -e '.success == true' <<<"$RETRY" >/dev/null
+            RETRY_ID="$(jq -r '.result.build_uuid // empty' <<<"$RETRY")"
+            if [[ -n "$RETRY_ID" ]]; then BUILD_ID="$RETRY_ID"; else
+              BUILD_ID=""
+              for attempt in $(seq 1 30); do
+                BUILDS="$(curl -fsS --max-time 30 "${headers[@]}" "$api/builds/workers/$WORKER_TAG/previews/$PREVIEW_ID/builds")"
+                BUILD_ID="$(jq -r --arg sha "$EXPECTED_COMMIT" --arg branch "$EXPECTED_BRANCH" '[.result[]? | select(.build_trigger_metadata.branch==$branch and .build_trigger_metadata.commit_hash==$sha)] | first | .build_uuid // empty' <<<"$BUILDS")"
+                [[ -n "$BUILD_ID" ]] && break
+                sleep 10
+              done
+            fi
+            [[ -n "$BUILD_ID" ]] || { echo "::error::Cloudflare accepted no identifiable manual Preview build for the expected branch commit."; exit 1; }
           fi
           OUTCOME=""
           BUILD=""
