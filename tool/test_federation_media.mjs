@@ -61,7 +61,9 @@ test("the discovery directory contains exactly fifteen candidates and is enforce
   assert.match(federationUi, /CURATED_INSTANCE_DOMAINS/);
   assert.match(federationUi, /Choose one of the 15 curated instances/);
   assert.match(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS/);
+  assert.match(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS\\.has\\(domain\\)/);
   assert.match(worker, /Instance discovery is limited to the 15 curated worldwide candidates/);
+  assert.match(worker, /return json\\(\\{error:.*\\},403\\)/);
   assert.match(worker, /healthStatus:"reachable"/);
 });
 
