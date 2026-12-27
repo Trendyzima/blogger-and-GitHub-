@@ -50,3 +50,7 @@ The fixed directory candidates are: mastodon.social, pixelfed.social, pixelfed.t
 ## Release safety
 
 No production routes, secrets, webhook endpoints, D1 schemas, Blogger ownership records or existing member accounts are changed by this contract. Runtime changes require Main-side tests and exact-head CI. Existing registered accounts and their data remain untouched.
+
+The shortlist is seeded from public directory activity snapshots (FediDB server statistics and Fediverse Census instance listings). These are candidate-selection inputs, not a substitute for the live NodeInfo/instance probe performed at discovery time:
+- https://fedidb.org/
+- https://fediverse.observer/
