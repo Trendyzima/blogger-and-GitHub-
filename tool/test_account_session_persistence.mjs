@@ -26,6 +26,7 @@ test("account bootstrap reports a privacy-safe failure stage for each persistenc
   for (const stage of ["oauth_rate_limit","oauth_expired_transaction_cleanup","oauth_pkce_verifier_encryption","oauth_transaction_insert","oauth_redirect_construction"]) {
     assert.ok(worker.includes('stage="'+stage+'"') || worker.includes('stage:"'+stage+'"') || worker.includes('failureStage:"'+stage+'"'), "missing OAuth stage " + stage);
   }
+  assert.match(worker, /bloggerOnboarding\?\.status\|\|\(bloggerGrant\?"blogger_setup_required":"authorization_required"\)/);
   assert.match(worker, /Account session persistence failed/);
   assert.match(worker, /failureStage:accountStage/);
   assert.doesNotMatch(worker, /console\.error\("Account session persistence failed",JSON\.stringify\(\{[^}]*userId/);
