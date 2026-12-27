@@ -232,7 +232,7 @@ jobs:
   verify-https:
     if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs['release-gate'].result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     needs: [release-gate]
     steps:
       - name: Verify GitHub Pages certificate and both HTTPS hostnames
@@ -292,15 +292,32 @@ jobs:
           done
           for POLICY in privacy terms blogger-media-policy; do
             URL="https://blueski.top/$POLICY/"
-            BODY=$(mktemp)
-            STATUS=$(curl --silent --show-error --location --max-time 30 --output "$BODY" --write-out "%{http_code}" "$URL")
-            if [[ "$STATUS" != "200" ]] || ! grep -Fq "data-policy-slug=\\"$POLICY\\"" "$BODY" || ! grep -Fq '<script src="/policy-viewer.js" defer></script>' "$BODY"; then
-              echo "Public policy page failed dynamic-shell verification: $URL (HTTP $STATUS)."
+            POLICY_READY=false
+            for attempt in $(seq 1 12); do
+              BODY=$(mktemp)
+              STATUS=$(curl --silent --show-error --location --max-time 30 \
+                --header "Cache-Control: no-cache" \
+                --output "$BODY" --write-out "%{http_code}" "$URL" 2>/dev/null || true)
+              if [[ "$STATUS" == "200" ]] && \
+                grep -Fq "data-policy-slug=\"$POLICY\"" "$BODY" && \
+                grep -Fq '<script src="/policy-viewer.js" defer></script>' "$BODY"; then
+                POLICY_READY=true
+                rm -f "$BODY"
+                echo "PASS: $URL serves the deployed dynamic policy viewer shell (attempt $attempt/12)."
+                break
+              fi
+              echo "WAIT: $URL has not reached the deployed dynamic policy shell yet (HTTP=$STATUS attempt=$attempt/12)."
+              if [[ "$STATUS" == "200" ]]; then
+                head -c 240 "$BODY" | tr '\n' ' ' | cut -c1-240
+                echo
+              fi
               rm -f "$BODY"
+              if [[ "$attempt" -lt 12 ]]; then sleep 10; fi
+            done
+            if [[ "$POLICY_READY" != "true" ]]; then
+              echo "BLOCK: $URL did not serve its expected dynamic policy shell after 12 propagation checks."
               exit 1
             fi
-            echo "PASS: $URL serves the dynamic policy viewer shell."
-            rm -f "$BODY"
           done
           echo "GitHub Pages certificate is approved, HTTPS is enforced, both production hostnames passed TLS verification, and all three dynamic policy pages passed deployment checks."
 
