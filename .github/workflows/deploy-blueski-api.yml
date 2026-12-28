@@ -97,8 +97,8 @@ jobs:
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          BLUESKI_STAGING_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}
-          BLUESKI_STAGING_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
+          TESTAGRAM_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}
+          TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           umask 077
@@ -117,22 +117,22 @@ jobs:
             echo "A fresh staging-only cryptographic root will be generated."
           fi
           [[ "$BLOGGER_CLIENT_ID" =~ ^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$ ]] || { echo "BLOGGER_CLIENT_ID is malformed after whitespace normalization; refusing to stage credentials."; exit 1; }
-          if [[ -n "$BLUESKI_STAGING_VAPID_PUBLIC_KEY" || -n "$BLUESKI_STAGING_VAPID_PRIVATE_KEY" ]]; then
-            if [[ -n "$BLUESKI_STAGING_VAPID_PUBLIC_KEY" && -n "$BLUESKI_STAGING_VAPID_PRIVATE_KEY" ]]; then
+          if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" || -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
+            if [[ -n "$TESTAGRAM_VAPID_PUBLIC_KEY" && -n "$TESTAGRAM_VAPID_PRIVATE_KEY" ]]; then
               if node --experimental-strip-types --input-type=module <<'NODE'
           import { validateVapidKeyPair } from "./worker/webpush.ts";
-          await validateVapidKeyPair(process.env.BLUESKI_STAGING_VAPID_PUBLIC_KEY, process.env.BLUESKI_STAGING_VAPID_PRIVATE_KEY, "mailto:admin@blueski.top");
+          await validateVapidKeyPair(process.env.TESTAGRAM_VAPID_PUBLIC_KEY, process.env.TESTAGRAM_VAPID_PRIVATE_KEY, "mailto:admin@blueski.top");
           console.log("VAPID key pair validated without printing key material.");
           NODE
               then
                 echo "Optional staging push credentials validated."
               else
                 echo "::warning::Invalid optional VAPID pair omitted from isolated staging; push notifications remain disabled there."
-                unset BLUESKI_STAGING_VAPID_PUBLIC_KEY BLUESKI_STAGING_VAPID_PRIVATE_KEY
+                unset TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY
               fi
             else
               echo "::warning::Incomplete optional VAPID pair omitted from isolated staging; push notifications remain disabled there."
-              unset BLUESKI_STAGING_VAPID_PUBLIC_KEY BLUESKI_STAGING_VAPID_PRIVATE_KEY
+              unset TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY
             fi
           fi
           node --input-type=module <<'NODE'
@@ -146,9 +146,9 @@ jobs:
           };
           if (process.env.BLUESKI_STAGING_CRYPTO_ROOT_EXISTS !== "true") secrets.APP_CRYPTO_SECRET = randomBytes(32).toString("base64url");
           if (process.env.GEMINI_API_KEY?.trim()) secrets.GEMINI_API_KEY = process.env.GEMINI_API_KEY.trim();
-          if (process.env.BLUESKI_STAGING_VAPID_PUBLIC_KEY?.trim()) {
-            secrets.VAPID_PUBLIC_KEY = process.env.BLUESKI_STAGING_VAPID_PUBLIC_KEY.trim();
-            secrets.VAPID_PRIVATE_KEY = process.env.BLUESKI_STAGING_VAPID_PRIVATE_KEY.trim();
+          if (process.env.TESTAGRAM_VAPID_PUBLIC_KEY?.trim()) {
+            secrets.VAPID_PUBLIC_KEY = process.env.TESTAGRAM_VAPID_PUBLIC_KEY.trim();
+            secrets.VAPID_PRIVATE_KEY = process.env.TESTAGRAM_VAPID_PRIVATE_KEY.trim();
           }
           appendFileSync(process.env.GITHUB_ENV, "BLUESKI_STAGING_ACCESS_TOKEN=" + stagingAccessToken + "\n");
           process.stdout.write("::add-mask::" + stagingAccessToken + "\n");
