@@ -864,6 +864,14 @@ CREATE TABLE IF NOT EXISTS federation_delivery_jobs(
 CREATE INDEX IF NOT EXISTS idx_federation_delivery_due ON federation_delivery_jobs(status,next_attempt_at,created_at);
 CREATE INDEX IF NOT EXISTS idx_federation_delivery_relay_lease ON federation_delivery_jobs(relay_lease_expires_at,status);
 
+-- Durable replay protection for signed optional Instabox federation-relay requests.
+CREATE TABLE IF NOT EXISTS federation_relay_request_nonces (
+ nonce_hash TEXT PRIMARY KEY,
+ expires_at INTEGER NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_federation_relay_request_nonces_expiry ON federation_relay_request_nonces(expires_at);
+
 -- Legacy fixed-window limiter retained for in-place upgrades; runtime uses the rolling timestamp ledger below.
 CREATE TABLE IF NOT EXISTS federation_domain_limits(
  domain TEXT PRIMARY KEY,
