@@ -1819,6 +1819,75 @@ export async function deleteLocalReply(env: FederationEnv, userId: string, comme
   return { deleted:true, federated:false };
 }
 
+
+type FederationRelayOfferResult = "accepted" | "held" | "direct";
+async function offerFederationRelayJob(env: FederationEnv, job: any, attempt: number, now: number): Promise<FederationRelayOfferResult> {
+  const relayUrl = env.FEDERATION_RELAY_URL || "";
+  const hmacSecret = env.FEDERATION_RELAY_HMAC_KEY || "";
+  const accessId = env.FEDERATION_RELAY_ACCESS_CLIENT_ID || "";
+  const accessSecret = env.FEDERATION_RELAY_ACCESS_CLIENT_SECRET || "";
+  if (!relayUrl || hmacSecret.length < 32 || !accessId || !accessSecret ||
+      (env.VIDEO_INGEST_HMAC_KEY && relayConstantTimeEqual(hmacSecret, env.VIDEO_INGEST_HMAC_KEY)) ||
+      attempt < 1 || attempt > FEDERATION_RELAY_MAX_ATTEMPT + 1) return "direct";
+  let origin: URL;
+  try {
+    origin = new URL(relayUrl);
+    if (origin.protocol !== "https:" || origin.hostname !== "ingest.blueski.top" || origin.port ||
+        origin.username || origin.password || (origin.pathname !== "/" && origin.pathname !== "")) return "direct";
+  } catch { return "direct"; }
+  const jobId = crypto.randomUUID();
+  const leaseToken = relayHex(crypto.getRandomValues(new Uint8Array(32)));
+  const leaseExpiresAt = now + FEDERATION_RELAY_LEASE_SECONDS;
+  const offer = {
+    version: 1,
+    id: jobId,
+    delivery_id: String(job.id),
+    activity_id: String(job.activity_id),
+    idempotency_key: "federation:" + String(job.id),
+    lease_token: leaseToken,
+    created_at: new Date(now * 1000).toISOString(),
+    expires_at: new Date((now + FEDERATION_RELAY_MAX_TTL_SECONDS) * 1000).toISOString(),
+    attempt: attempt - 1
+  };
+  const claimed = await env.DB.prepare("UPDATE federation_delivery_jobs SET relay_job_id=?,relay_lease_token=?,relay_lease_expires_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='sending' AND relay_lease_token IS NULL")
+    .bind(jobId, leaseToken, leaseExpiresAt, job.id).run();
+  if (Number(claimed.meta?.changes || 0) !== 1) return "held";
+  const body = te.encode(JSON.stringify(offer));
+  const timestamp = String(now);
+  const nonce = relayHex(crypto.getRandomValues(new Uint8Array(24)));
+  const digest = await relaySha256Hex(body);
+  const canonical = ["POST", "/v1/relay/jobs", timestamp, nonce, digest].join("\n");
+  const key = await crypto.subtle.importKey("raw", te.encode(hmacSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = relayHex(new Uint8Array(await crypto.subtle.sign("HMAC", key, te.encode(canonical))));
+  try {
+    const response = await fetch(new URL("/v1/relay/jobs", origin).toString(), {
+      method: "POST",
+      redirect: "manual",
+      signal: AbortSignal.timeout(5000),
+      headers: {
+        "content-type": "application/json",
+        "CF-Access-Client-Id": accessId,
+        "CF-Access-Client-Secret": accessSecret,
+        "X-Testagram-Timestamp": timestamp,
+        "X-Testagram-Nonce": nonce,
+        "X-Testagram-Signature": signature
+      },
+      body
+    });
+    if (response.status === 200 || response.status === 202) return "accepted";
+    if ([400, 401, 404, 405, 413, 415, 429].includes(response.status)) {
+      const cleared = await env.DB.prepare("UPDATE federation_delivery_jobs SET relay_job_id=NULL,relay_lease_token=NULL,relay_lease_expires_at=NULL WHERE id=? AND status='sending' AND relay_job_id=? AND relay_lease_token=?")
+        .bind(job.id, jobId, leaseToken).run();
+      return Number(cleared.meta?.changes || 0) === 1 ? "direct" : "held";
+    }
+    // A timeout or 5xx may have occurred after the VPS durably accepted the
+    // offer. Keep the lease fenced; never race it with a direct POST.
+    return "held";
+  } catch {
+    return "held";
+  }
+}
+
 export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value: string) => Promise<string>) {
   const now = Math.floor(Date.now()/1000);
   let claimedCount = 0;
@@ -1836,13 +1905,15 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
         AND (relay_lease_expires_at IS NULL OR relay_lease_expires_at<=?))`).bind(job.id,now,now).run();
     if (Number(claim.meta?.changes||0)!==1) continue;
     claimedCount += 1;
+    const attempt = Number(job.attempts||0)+1;
+    const relayOffer = await offerFederationRelayJob(env, job, attempt, now);
+    if (relayOffer === "accepted" || relayOffer === "held") continue;
     let queuedActivity: any;
     try { queuedActivity = JSON.parse(job.payload_json); } catch { queuedActivity = null; }
     if ((!job.enabled || job.is_private) && !["Delete","Undo"].includes(queuedActivity?.type)) {
       await env.DB.prepare("UPDATE federation_delivery_jobs SET status='dead',last_error='Federation account disabled or private',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(job.id).run();
       continue;
     }
-    const attempt = Number(job.attempts||0)+1;
     try {
       const inbox = safeRemoteUrl(job.inbox_url,"delivery inbox");
       const domainSlot = await reserveFederationDomainSlot(env, federationDeliveryDomain(inbox), now);
