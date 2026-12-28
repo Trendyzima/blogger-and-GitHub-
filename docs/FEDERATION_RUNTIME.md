@@ -83,3 +83,15 @@ Do not describe federation as production-perfect or generally available until al
 7. Federation continues while the VPS worker is deliberately stopped or unavailable.
 
 Source tests and successful GitHub Actions runs are necessary but do not prove live route ownership, deployed behavior or real-server interoperability. Ordinary source merges do not by themselves deploy the Cloudflare Worker or mutate D1.
+
+## Optional Instabox outbound relay
+
+The Instabox relay is an optional outbound ActivityPub egress executor, not a Mastodon node and not an authority for federation state. Main/D1 remains authoritative for actor identities, keys, outbox records, recipient inboxes, delivery state, retries and revocations. Main signs every ActivityPub request; the VPS never receives a private signing key.
+
+Main may offer a metadata-only job to the existing private ingest.blueski.top origin. Each offer is bound to a random 256-bit D1 fencing token and a 90-second lease. The offer contains only opaque job/delivery IDs, activity ID, idempotency key, token, timestamps and attempt number. It contains no inbox URL, ActivityPub body, actor data, private key or media. The VPS spool is separate from Blogger video staging and is capped at 15 minutes, 256 records and 64 MiB with FIFO eviction.
+
+After accepting an offer, the relay obtains a one-use/lease-bound execution envelope from api.blueski.top. Main rechecks the current account privacy and enabled state, signs the request with its own key, and returns the inbox, body, legacy HTTP Signature headers and RFC9421 fallback headers transiently. The VPS validates the D1 fencing token and HTTPS destination at connection time, blocks private/reserved addresses and redirects, tries the legacy signature first, and retries once with RFC9421 only after HTTP 400/401.
+
+Before the remote POST, the VPS durably marks delivery as started. It then persists only the minimal outcome before acknowledging Main. A failed Main acknowledgment is retried without repeating the remote POST. If the process restarts in the ambiguous window, it reports retry rather than issuing a second POST. The VPS deletes the spool entry only after Main confirms durable D1 acknowledgment.
+
+If Instabox is asleep, unavailable, rejects an offer, or its 90-second lease expires, Main's dispatcher reclaims the D1 row and delivers directly. Ambiguous offer timeouts remain fenced until lease expiry; they never trigger a racing direct POST. The relay is disabled by default and must remain disabled until the Main routes, additive D1 lease/nonce migrations, dedicated credentials and real compatibility checks are verified. No DNS change or account migration is part of this relay.
