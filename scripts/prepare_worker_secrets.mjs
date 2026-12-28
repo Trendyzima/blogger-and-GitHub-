@@ -64,14 +64,18 @@ function publicPoint(value) {
 export async function prepareWorkerSecrets(inventory, source, subject = "mailto:admin@blueski.top", warnings = []) {
   const names = new Set(inventory);
   const secrets = {};
-  if (!names.has("BLOGGER_CLIENT_ID") || !names.has("BLOGGER_CLIENT_SECRET")) {
+  const needsBloggerClientId = !names.has("BLOGGER_CLIENT_ID");
+  const needsBloggerClientSecret = !names.has("BLOGGER_CLIENT_SECRET");
+  if (needsBloggerClientId || needsBloggerClientSecret) {
     const id = clean(source.BLOGGER_CLIENT_ID);
     const secret = clean(source.BLOGGER_CLIENT_SECRET);
     if (!/^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(id) || !secret) {
       throw new Error("The existing Google OAuth credential pair is incomplete or malformed.");
     }
-    secrets.BLOGGER_CLIENT_ID = id;
-    secrets.BLOGGER_CLIENT_SECRET = secret;
+    // Validate the complete source pair, but stage only missing bindings.
+    // Never replace the one half that already exists on the production Worker.
+    if (needsBloggerClientId) secrets.BLOGGER_CLIENT_ID = id;
+    if (needsBloggerClientSecret) secrets.BLOGGER_CLIENT_SECRET = secret;
   }
   if (!names.has("APP_CRYPTO_SECRET")) {
     const root = clean(source.APP_CRYPTO_SECRET);
