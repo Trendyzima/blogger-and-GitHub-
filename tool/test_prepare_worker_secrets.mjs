@@ -21,6 +21,13 @@ const relay = {
 };
 
 {
+  const savedSecret = "github_pat_existing_webhook_dispatch_token";
+  const secrets = await prepareWorkerSecrets([], { ...base, ACTIONS_RANK_WEBHOOK_DISPATCH_TOKEN: savedSecret });
+  assert.equal(secrets.ACTIONS_RANK_DISPATCH_TOKEN, savedSecret,
+    "the existing GitHub webhook dispatch secret must map to the Worker binding without renaming it");
+}
+
+{
   const secrets = await prepareWorkerSecrets([], { ...base, ...vps });
   assert.equal(secrets.VIDEO_INGEST_URL, "https://ingest.blueski.top");
   assert.equal(secrets.VIDEO_INGEST_HMAC_KEY, vps.VIDEO_INGEST_HMAC_KEY);
