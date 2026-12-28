@@ -154,17 +154,6 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
     }
   }
 
-  // Use the canonical Blueski GitHub dispatch secret as the source for the
-  // private Worker binding. Preserve any already-installed Worker value.
-  if (!names.has("ACTIONS_RANK_DISPATCH_TOKEN")) {
-    const dispatchToken = clean(source.BLUESKI_ACTIONS_WEBHOOK_TOKEN || source.ACTIONS_RANK_WEBHOOK_DISPATCH_TOKEN || source.ACTIONS_RANK_DISPATCH_TOKEN);
-    if (dispatchToken) {
-      if (dispatchToken.length > 512 || /\s/.test(dispatchToken)) {
-        throw new Error("BLUESKI_ACTIONS_WEBHOOK_TOKEN (or legacy Actions Rank dispatch secret) is malformed.");
-      }
-      secrets.ACTIONS_RANK_DISPATCH_TOKEN = dispatchToken;
-    }
-  }
 
   const hasPublic = names.has("VAPID_PUBLIC_KEY");
   const hasPrivate = names.has("VAPID_PRIVATE_KEY");
