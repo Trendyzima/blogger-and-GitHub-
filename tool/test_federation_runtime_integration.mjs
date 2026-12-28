@@ -111,6 +111,8 @@ async function main() {
     "isolated relay lease migration must add all three fencing columns to the existing outbox table");
   assert.ok(legacyDb.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_federation_delivery_relay_lease'").get(),
     "isolated relay lease migration must add its expiry/status lookup index");
+  assert.ok(legacyDb.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_federation_delivery_relay_job_id'").get(),
+    "isolated relay lease migration must uniquely index relay job identifiers");
   legacyDb.close();
   const nonceDb = new DatabaseSync(":memory:");
   nonceDb.exec(nonceMigration);
