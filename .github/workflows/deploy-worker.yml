@@ -403,6 +403,10 @@ jobs:
         shell: bash
         env:
           SYNC_WORKER_SECRETS: ${{ inputs.sync_worker_secrets }}
+          VIDEO_INGEST_URL: ${{ secrets.VIDEO_INGEST_URL }}
+          VIDEO_INGEST_HMAC_KEY: ${{ secrets.VIDEO_INGEST_HMAC_KEY }}
+          VIDEO_INGEST_ACCESS_CLIENT_ID: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_ID }}
+          VIDEO_INGEST_ACCESS_CLIENT_SECRET: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           API="https://api.cloudflare.com/client/v4"
@@ -470,7 +474,20 @@ jobs:
             echo "VPS ingestion secrets are only partially configured. Set all four or none; partial configuration is rejected."
             exit 1
           fi
-          if [[ "$VPS_SECRET_COUNT" == "0" ]]; then
+          VPS_SOURCE_COUNT=0
+          for name in "${VPS_SECRET_NAMES[@]}"; do
+            if [[ -n "$(printenv "$name")" ]]; then
+              VPS_SOURCE_COUNT=$((VPS_SOURCE_COUNT+1))
+            fi
+          done
+          if [[ "$VPS_SOURCE_COUNT" != "0" && "$VPS_SOURCE_COUNT" != "${#VPS_SECRET_NAMES[@]}" ]]; then
+            echo "The GitHub source secrets for the VPS lane are incomplete. Set all four or none."
+            exit 1
+          fi
+          if [[ "$VPS_SECRET_COUNT" == "0" && "$VPS_SOURCE_COUNT" == "4" && "$SYNC_WORKER_SECRETS" == "true" ]]; then
+            echo "vps_ingest_enabled=true" >> "$GITHUB_OUTPUT"
+            echo "A complete VPS secret set is available for explicit Worker secret synchronization."
+          elif [[ "$VPS_SECRET_COUNT" == "0" ]]; then
             echo "vps_ingest_enabled=false" >> "$GITHUB_OUTPUT"
             echo "Optional VPS ingestion lane is disabled; normal Blogger/Cloudflare feeds and federation remain independent."
           else
@@ -516,6 +533,11 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TESTAGRAM_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}
           TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
+          ACTIONS_RANK_DISPATCH_TOKEN: ${{ secrets.ACTIONS_RANK_DISPATCH_TOKEN }}
+          VIDEO_INGEST_URL: ${{ secrets.VIDEO_INGEST_URL }}
+          VIDEO_INGEST_HMAC_KEY: ${{ secrets.VIDEO_INGEST_HMAC_KEY }}
+          VIDEO_INGEST_ACCESS_CLIENT_ID: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_ID }}
+          VIDEO_INGEST_ACCESS_CLIENT_SECRET: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           umask 077
