@@ -175,6 +175,7 @@ async function main() {
     .bind(localUserId, localActorUrl, localKeys.publicKeyPem, "encrypted-local-private-key", localActorUrl + "#main-key").run();
 
   // Signed relay envelopes keep inbox/body/signatures transient and persist only a nonce hash plus delivery status.
+  const relayApiOrigin = "https://" + "api." + "blueski.top";
   const relayDeliveryId = "relay-delivery-fixture";
   const relayJobId = "relay-job-fixture-20261228";
   const relayLeaseToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -188,7 +189,7 @@ async function main() {
   };
   DB.prepare("INSERT INTO federation_delivery_jobs(id,local_user_id,activity_id,inbox_url,payload_json,status,attempts,next_attempt_at,relay_job_id,relay_lease_token,relay_lease_expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
     .bind(relayDeliveryId, localUserId, relayActivityId, remoteInboxUrl, JSON.stringify(relayActivity), "sending", 1, 0, relayJobId, relayLeaseToken, Math.floor(Date.now()/1000)+90).run();
-  const relayExecutionURL = "https://api.blueski.top/v1/relay/jobs/" + relayJobId + "/execution";
+  const relayExecutionURL = relayApiOrigin + "/v1/relay/jobs/" + relayJobId + "/execution";
   const relayExecutionRequest = await signedRelayRequest(relayExecutionURL, "GET", "", env, "relay-execution-nonce-0123456789");
   const relayExecutionResponse = await handleFederationRelayRequest(relayExecutionRequest, env, async value => {
     assert.equal(value, "encrypted-local-private-key");
@@ -220,14 +221,14 @@ async function main() {
     http_status: 202
   };
   const relayAckBody = JSON.stringify(relayAck);
-  const relayAckRequest = await signedRelayRequest("https://api.blueski.top/v1/relay/jobs/" + relayJobId + "/ack", "POST", relayAckBody, env, "relay-ack-nonce-0123456789");
+  const relayAckRequest = await signedRelayRequest(relayApiOrigin + "/v1/relay/jobs/" + relayJobId + "/ack", "POST", relayAckBody, env, "relay-ack-nonce-0123456789");
   const relayAckResponse = await handleFederationRelayRequest(relayAckRequest, env, async () => localKeys.privateKeyPem);
   assert.equal(relayAckResponse.status, 204, "valid relay acknowledgment must durably commit in D1");
   const relayCommitted = DB.prepare("SELECT status,last_status,relay_lease_expires_at FROM federation_delivery_jobs WHERE id=?").bind(relayDeliveryId).first();
   assert.equal(relayCommitted.status, "delivered");
   assert.equal(relayCommitted.last_status, 202);
   assert.equal(relayCommitted.relay_lease_expires_at, null);
-  const duplicateAckRequest = await signedRelayRequest("https://api.blueski.top/v1/relay/jobs/" + relayJobId + "/ack", "POST", relayAckBody, env, "relay-ack-duplicate-nonce-0123");
+  const duplicateAckRequest = await signedRelayRequest(relayApiOrigin + "/v1/relay/jobs/" + relayJobId + "/ack", "POST", relayAckBody, env, "relay-ack-duplicate-nonce-0123");
   const duplicateAckResponse = await handleFederationRelayRequest(duplicateAckRequest, env, async () => localKeys.privateKeyPem);
   assert.equal(duplicateAckResponse.status, 204, "durably committed acknowledgment must be idempotent");
 
