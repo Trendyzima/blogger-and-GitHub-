@@ -22,7 +22,7 @@ import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, dispatchInstaboxV
 import { isD1JournalConfigured, submitD1JournalCommand, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest } from "./d1-journal";
 import { verifyGoogleIdToken } from "./google-identity";
 import { handleGitHubWebhook } from "./github-webhook";
-import { processGitHubWebhookOutbox } from "./github-webhook-outbox";
+import { listPendingGitHubWebhookOutbox, processGitHubWebhookOutbox } from "./github-webhook-outbox";
 interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET:string;
  APP_ORIGIN:string; APP_BASE_PATH:string; EMAIL_AUTH_ENABLED?:string; AUTH_EMAIL_API_KEY?:string; AUTH_EMAIL_FROM?:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
@@ -974,6 +974,13 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const relayResponse=await handleFederationRelayRequest(r,e,(value)=>decrypt(value,e));if(relayResponse)return relayResponse;
  const u=new URL(r.url),p=u.pathname;
  if(p==="/api/webhooks/github")return handleGitHubWebhook(r,e);
+ if(p==="/api/webhooks/github/outbox/pending"){
+  if(r.method!=="GET")return json({error:"Method not allowed"},405);
+  const rawLimit=Number(u.searchParams.get("limit")||"20");
+  if(!Number.isInteger(rawLimit)||rawLimit<1||rawLimit>25)return json({error:"Limit must be an integer between 1 and 25"},400);
+  const events=await listPendingGitHubWebhookOutbox(e,rawLimit);
+  return new Response(JSON.stringify({ok:true,events}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
+ }
  // A tightly gated preview-only trigger lets CI exercise the exact durable
  // outbox consumer without waiting for a wall-clock Cron tick. Production
  // Workers never expose this route because the controlled-test flag is unset.
