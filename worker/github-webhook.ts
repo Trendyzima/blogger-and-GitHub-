@@ -2,7 +2,6 @@ export interface GitHubWebhookEnv {
  DB: D1Database;
  GITHUB_WEBHOOK_SECRET?: string;
  GITHUB_WEBHOOK_ENABLED?: string;
- ACTIONS_RANK_DISPATCH_TOKEN?: string;
  GITHUB_WEBHOOK_CONTROLLED_TEST?: string;
 }
 
