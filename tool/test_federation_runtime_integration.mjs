@@ -200,6 +200,8 @@ async function main() {
   assert.equal(relayEnvelope.lease_token, relayLeaseToken);
   assert.equal(relayEnvelope.delivery_id, relayDeliveryId);
   assert.equal(relayEnvelope.attempt, 0);
+  assert.ok(Date.parse(relayEnvelope.lease_expires_at) > Date.now(), "execution envelope must carry the live D1 lease deadline");
+  assert.ok(Date.parse(relayEnvelope.lease_expires_at) <= Date.now() + 90_000, "execution envelope deadline must not exceed the 90-second Main lease");
   assert.equal(relayEnvelope.inbox_url, remoteInboxUrl);
   assert.ok(relayEnvelope.headers.signature && relayEnvelope.headers.digest);
   assert.ok(relayEnvelope.fallback_headers.signature && relayEnvelope.fallback_headers["signature-input"]);
@@ -208,6 +210,17 @@ async function main() {
   const replayedExecutionRequest = await signedRelayRequest(relayExecutionURL, "GET", "", env, "relay-execution-nonce-0123456789");
   const replayedRelayExecution = await handleFederationRelayRequest(replayedExecutionRequest, env, async () => localKeys.privateKeyPem);
   assert.equal(replayedRelayExecution.status, 401, "signed relay nonce must be single-use");
+
+  const oversizedRelayAck = await handleFederationRelayRequest(new Request(
+    relayApiOrigin + "/v1/relay/jobs/" + relayJobId + "/ack",
+    { method: "POST", headers: { "content-type": "application/json", "content-length": "16385" }, body: "x".repeat(16 * 1024 + 1) }
+  ), env, async () => localKeys.privateKeyPem);
+  assert.equal(oversizedRelayAck.status, 413, "relay endpoint must reject oversized bodies before buffering or authentication");
+  const wrongContentTypeAck = await handleFederationRelayRequest(new Request(
+    relayApiOrigin + "/v1/relay/jobs/" + relayJobId + "/ack",
+    { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" }
+  ), env, async () => localKeys.privateKeyPem);
+  assert.equal(wrongContentTypeAck.status, 415, "relay acknowledgments must require JSON content type");
 
   const relayAck = {
     version: 1,
