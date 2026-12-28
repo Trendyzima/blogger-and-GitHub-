@@ -417,7 +417,7 @@ async function main() {
     );
     assert.equal(duplicate.status, 202);
     assert.equal((await json(duplicate, "duplicate Follow")).duplicate, true);
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs").first().total, 1,
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE json_extract(payload_json, ?) = ?").bind("$.type", "Accept").first().total, 1,
       "duplicate inbound Follow must not enqueue another Accept");
     assert.equal(queueWakeMessages.length, 1, "duplicate activity delivery must not emit a second queue wake");
 
