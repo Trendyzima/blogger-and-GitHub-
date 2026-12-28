@@ -11,7 +11,7 @@ const vps = {
   VIDEO_INGEST_HMAC_KEY: "h".repeat(64),
   VIDEO_INGEST_ACCESS_CLIENT_ID: "access-client-id",
   VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret",
-  ACTIONS_RANK_DISPATCH_TOKEN: "github_pat_test_dispatch_token"
+  BLUESKI_ACTIONS_WEBHOOK_TOKEN: "test_vps_wake_credential"
 };
 const relay = {
   FEDERATION_RELAY_URL: "https://ingest.blueski.top",
@@ -45,7 +45,7 @@ const relay = {
 {
   const secrets = await prepareWorkerSecrets(
     ["VIDEO_INGEST_URL", "VIDEO_INGEST_HMAC_KEY", "VIDEO_INGEST_ACCESS_CLIENT_ID", "VIDEO_INGEST_ACCESS_CLIENT_SECRET", "ACTIONS_RANK_DISPATCH_TOKEN"],
-    { ...base, ...vps, VIDEO_INGEST_HMAC_KEY: "different-source-value", ACTIONS_RANK_DISPATCH_TOKEN: "different-token" }
+    { ...base, ...vps, VIDEO_INGEST_HMAC_KEY: "different-source-value", BLUESKI_ACTIONS_WEBHOOK_TOKEN: "different-token" }
   );
   assert.equal(Object.keys(secrets).some((key) => key.startsWith("VIDEO_INGEST_") || key === "ACTIONS_RANK_DISPATCH_TOKEN"), false);
 }
@@ -67,8 +67,8 @@ await assert.rejects(
   /at least 32 UTF-8 bytes/
 );
 await assert.rejects(
-  prepareWorkerSecrets([], { ...base, ...vps, ACTIONS_RANK_DISPATCH_TOKEN: "token with spaces" }),
-  /ACTIONS_RANK_DISPATCH_TOKEN is malformed/
+  prepareWorkerSecrets([], { ...base, ...vps, BLUESKI_ACTIONS_WEBHOOK_TOKEN: "token with spaces" }),
+  /BLUESKI_ACTIONS_WEBHOOK_TOKEN is malformed/
 );
 
 
@@ -118,4 +118,4 @@ await assert.rejects(
   /must not contain whitespace/
 );
 
-process.stdout.write("PASS optional VPS and federation relay secret staging, all-or-none validation, immutable existing secrets and dispatch-token wiring.\n");
+process.stdout.write("PASS optional VPS and federation relay secret staging, all-or-none validation, immutable existing secrets and optional VPS wake credential wiring.\n");
