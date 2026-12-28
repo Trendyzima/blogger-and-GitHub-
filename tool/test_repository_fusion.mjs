@@ -183,7 +183,7 @@ test("the ten-organ platform service webhook schema is pinned and privacy-bounde
   assert.deepEqual(schema.properties.producer.enum, registry.platformServiceEventContract.producers);
   assert.equal(registry.platformServiceEventContract.schema, "contracts/events/platform-service-webhook-v1.schema.json");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes("Cross-organ signed service webhooks"));
-  assert.ok(read("docs/REPOSITORY_FUSION.md").includes("da9b4a07ad0c9a8c136093ff68015dc41835fe61"));
+  assert.ok(read("docs/REPOSITORY_FUSION.md").includes("c7cfbd6f22d2770a90a120e6b70da2e7098ca5e0"));
 });
 
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
