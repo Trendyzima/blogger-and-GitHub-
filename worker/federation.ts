@@ -1165,7 +1165,8 @@ export async function handleFederationRelayRequest(
     return relayJson({ error: "Invalid relay request body" }, 400);
   }
   if (action === "execution" && body.byteLength !== 0) return relayJson({ error: "Execution request body must be empty" }, 400);
-  if (action === "ack" && !(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+  const ackMediaType = (request.headers.get("content-type") || "").split(";", 1)[0].trim().toLowerCase();
+  if (action === "ack" && ackMediaType !== "application/json") {
     return relayJson({ error: "Relay acknowledgment must use application/json" }, 415);
   }
   try {
