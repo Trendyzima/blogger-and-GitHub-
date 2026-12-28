@@ -223,7 +223,9 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   assert.ok(mainWorker.includes("/api/webhooks/github/outbox/pending"));
   assert.ok(webhookOutbox.includes("export async function listPendingGitHubWebhookOutbox"));
   assert.doesNotMatch(mainWorker, /dispatchActionsRankSignal|ACTIONS_RANK_DISPATCH_TOKEN/);
-  assert.doesNotMatch(read("docs/GEMINI_INTEGRATION.md"), /ACTIONS_RANK_DISPATCH_TOKEN|repository_dispatch/);
+  const geminiGuide = read("docs/GEMINI_INTEGRATION.md");
+  assert.doesNotMatch(geminiGuide, /ACTIONS_RANK_DISPATCH_TOKEN/);
+  assert.ok(geminiGuide.includes("No cross-repository PAT or repository_dispatch bridge is required"));
   const integrationScripts = JSON.parse(read("package.json")).scripts;
   assert.match(integrationScripts["test:actions-rank-dispatch"], /test_github_webhook/,
     "the legacy contract test name must execute the signed tokenless webhook tests");
