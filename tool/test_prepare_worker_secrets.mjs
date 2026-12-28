@@ -45,7 +45,7 @@ const relay = {
 {
   const secrets = await prepareWorkerSecrets(
     ["VIDEO_INGEST_URL", "VIDEO_INGEST_HMAC_KEY", "VIDEO_INGEST_ACCESS_CLIENT_ID", "VIDEO_INGEST_ACCESS_CLIENT_SECRET"],
-    { ...base, ...vps, VIDEO_INGEST_HMAC_KEY: "different-source-value", BLUESKI_ACTIONS_WEBHOOK_TOKEN: "different-token" }
+    { ...base, ...vps, VIDEO_INGEST_HMAC_KEY: "different-source-value" }
   );
   assert.equal(Object.keys(secrets).some((key) => key.startsWith("VIDEO_INGEST_")), false);
 }
