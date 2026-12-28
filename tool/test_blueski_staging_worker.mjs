@@ -63,6 +63,15 @@ test("staging capability envelope matches the authoritative Main Worker contract
   ]) assert.ok(productionWorkerSource.includes(field), "Main Worker capability contract missing " + field);
 });
 
+test("staging wrapper normalizes a trailing slash on the capability probe", async () => {
+  const response = await request("/api/capabilities/");
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.service, "testagram-api");
+  assert.equal(body.capabilities.mediaStorage, "creator-owned-blogger");
+  assert.deepEqual(calls, []);
+});
+
 test("staging wrapper returns the Blogger ownership capability contract locally", async () => {
   const response = await request("/api/capabilities");
   assert.equal(response.status, 200);
