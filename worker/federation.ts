@@ -1062,13 +1062,13 @@ function validRelayAck(value: any, jobId: string): boolean {
 }
 async function federationRelayExecutionEnvelope(env: FederationEnv, jobId: string, decrypt: (value: string) => Promise<string>): Promise<Response> {
   const now = Math.floor(Date.now() / 1000);
-  const row = await env.DB.prepare(\`SELECT j.id,j.local_user_id,j.activity_id,j.inbox_url,j.payload_json,j.attempts,
+  const row = await env.DB.prepare(`SELECT j.id,j.local_user_id,j.activity_id,j.inbox_url,j.payload_json,j.attempts,
       j.status,j.relay_job_id,j.relay_lease_token,j.relay_lease_expires_at,
       a.private_key_encrypted,a.key_id,a.enabled,COALESCE(c.is_private,0) AS is_private
     FROM federation_delivery_jobs j
     JOIN federation_accounts a ON a.user_id=j.local_user_id
     LEFT JOIN member_profile_controls c ON c.user_id=a.user_id
-    WHERE j.relay_job_id=? LIMIT 1\`).bind(jobId).first<any>();
+    WHERE j.relay_job_id=? LIMIT 1`).bind(jobId).first<any>();
   if (!row) return relayJson({ error: "Relay job not found" }, 404);
   if (row.status !== "sending" || Number(row.relay_lease_expires_at || 0) <= now ||
       typeof row.relay_lease_token !== "string" || !/^[a-f0-9]{64}$/.test(row.relay_lease_token)) {
@@ -1121,8 +1121,8 @@ async function acknowledgeFederationRelayJob(env: FederationEnv, jobId: string, 
   const now = Math.floor(Date.now() / 1000);
   const acknowledgedAt = Math.floor(Date.parse(ack.acknowledged_at) / 1000);
   if (Math.abs(now - acknowledgedAt) > 300) return relayJson({ error: "Relay acknowledgment timestamp expired" }, 400);
-  const row = await env.DB.prepare(\`SELECT id,status,relay_job_id,relay_lease_token,relay_lease_expires_at,attempts,last_status
-    FROM federation_delivery_jobs WHERE relay_job_id=? LIMIT 1\`).bind(jobId).first<any>();
+  const row = await env.DB.prepare(`SELECT id,status,relay_job_id,relay_lease_token,relay_lease_expires_at,attempts,last_status
+    FROM federation_delivery_jobs WHERE relay_job_id=? LIMIT 1`).bind(jobId).first<any>();
   if (!row) return relayJson({ error: "Relay job not found" }, 404);
   const expectedIdempotency = "federation:" + row.id;
   if (ack.delivery_id !== row.id || ack.idempotency_key !== expectedIdempotency ||
@@ -1133,9 +1133,9 @@ async function acknowledgeFederationRelayJob(env: FederationEnv, jobId: string, 
   if (row.status !== "sending" || Number(row.relay_lease_expires_at || 0) <= now) return relayJson({ error: "Relay lease is stale or expired" }, 409);
   const delay = mappedStatus === "retry" ? (ack.outcome === "expired" ? 30 : federationRetryDelaySeconds(ack.attempt + 1, () => 0)) : 0;
   const lastError = mappedStatus === "delivered" ? null : mappedStatus === "dead" ? "Remote inbox permanently rejected the ActivityPub delivery" : "Optional federation relay reported a retryable delivery failure";
-  const updated = await env.DB.prepare(\`UPDATE federation_delivery_jobs
+  const updated = await env.DB.prepare(`UPDATE federation_delivery_jobs
     SET status=?,next_attempt_at=?,last_status=?,last_error=?,relay_lease_expires_at=NULL,updated_at=CURRENT_TIMESTAMP
-    WHERE id=? AND status='sending' AND relay_job_id=? AND relay_lease_token=? AND relay_lease_expires_at>?\`)
+    WHERE id=? AND status='sending' AND relay_job_id=? AND relay_lease_token=? AND relay_lease_expires_at>?`)
     .bind(mappedStatus, now + delay, Number(ack.http_status || 0), lastError, row.id, jobId, ack.lease_token, now).run();
   if (Number(updated.meta?.changes || 0) !== 1) return relayJson({ error: "Relay lease changed before acknowledgment commit" }, 409);
   if (mappedStatus === "retry") await wakeFederationDeliveryQueue(env);
