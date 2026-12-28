@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { webcrypto } from "node:crypto";
-import { handleFederationRequest, dispatchFederationJobs, consumeFederationDeliveryQueueBatch, publishLocalReply, deleteLocalReply } from "../worker/federation.ts";
+import { handleFederationRequest, handleFederationRelayRequest, dispatchFederationJobs, consumeFederationDeliveryQueueBatch, publishLocalReply, deleteLocalReply } from "../worker/federation.ts";
 import { signHttpRequest, signHttpMessageRequest, verifyHttpSignature } from "@testagram/federation";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
@@ -72,6 +72,27 @@ async function signedInboundActivity(url, activity, keyId, privateKeyPem) {
     body
   });
 }
+async function signedRelayRequest(url, method, body, env, nonce) {
+  const bytes = new TextEncoder().encode(body || "");
+  const digest = Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex");
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const canonical = [method.toUpperCase(), new URL(url).pathname, timestamp, nonce, digest].join("\n");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.FEDERATION_RELAY_HMAC_KEY),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = Buffer.from(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical))).toString("hex");
+  return new Request(url, {
+    method,
+    headers: {
+      "CF-Access-Client-Id": env.FEDERATION_RELAY_ACCESS_CLIENT_ID,
+      "CF-Access-Client-Secret": env.FEDERATION_RELAY_ACCESS_CLIENT_SECRET,
+      "X-Testagram-Timestamp": timestamp,
+      "X-Testagram-Nonce": nonce,
+      "X-Testagram-Signature": signature,
+      "content-type": "application/json"
+    },
+    body: method === "POST" ? (body || "") : undefined
+  });
+}
 async function json(response, label) {
   const body = await response.text();
   try { return JSON.parse(body); }
@@ -115,6 +136,12 @@ async function main() {
   let queueUnavailable = false;
   const env = {
     DB, FEDERATION_ORIGIN: apiOrigin, APP_ORIGIN: "https://blueski.top", PUBLIC_HANDLE_ORIGIN: publicOrigin,
+    FEDERATION_RELAY_HMAC_KEY: "federation-relay-test-secret-0123456789abcdef",
+    FEDERATION_RELAY_ACCESS_CLIENT_ID: "relay-access-id",
+    FEDERATION_RELAY_ACCESS_CLIENT_SECRET: "relay-access-secret",
+    VIDEO_INGEST_HMAC_KEY: "different-video-ingest-secret-0123456789",
+    VIDEO_INGEST_ACCESS_CLIENT_ID: "different-video-access-id",
+    VIDEO_INGEST_ACCESS_CLIENT_SECRET: "different-video-access-secret",
     FEDERATION_DELIVERY_QUEUE: {
       send: async message => {
         if (queueUnavailable) throw new Error("queue unavailable");
