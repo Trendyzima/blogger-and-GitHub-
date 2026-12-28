@@ -1826,18 +1826,22 @@ export async function deleteLocalReply(env: FederationEnv, userId: string, comme
 }
 
 
+function federationRelayNonceSchemaMissing(error: unknown): boolean {
+  const message = String(error || "").toLowerCase();
+  return message.includes("no such table") && message.includes("federation_relay_request_nonces");
+}
 function federationRelaySchemaMissing(error: unknown): boolean {
   const message = String(error || "").toLowerCase();
   return message.includes("no such column") &&
     (message.includes("relay_job_id") || message.includes("relay_lease_token") || message.includes("relay_lease_expires_at"));
 }
 type FederationRelayOfferResult = "accepted" | "held" | "direct";
-async function offerFederationRelayJob(env: FederationEnv, job: any, attempt: number, now: number): Promise<FederationRelayOfferResult> {
+async function offerFederationRelayJob(env: FederationEnv, job: any, attempt: number, now: number, nonceSchemaAvailable: boolean): Promise<FederationRelayOfferResult> {
   const relayUrl = env.FEDERATION_RELAY_URL || "";
   const hmacSecret = env.FEDERATION_RELAY_HMAC_KEY || "";
   const accessId = env.FEDERATION_RELAY_ACCESS_CLIENT_ID || "";
   const accessSecret = env.FEDERATION_RELAY_ACCESS_CLIENT_SECRET || "";
-  if (!relayUrl || hmacSecret.length < 32 || !accessId || !accessSecret ||
+  if (!nonceSchemaAvailable || !relayUrl || hmacSecret.length < 32 || !accessId || !accessSecret ||
       (env.VIDEO_INGEST_HMAC_KEY && relayConstantTimeEqual(hmacSecret, env.VIDEO_INGEST_HMAC_KEY)) ||
       (env.VIDEO_INGEST_ACCESS_CLIENT_ID && relayConstantTimeEqual(accessId, env.VIDEO_INGEST_ACCESS_CLIENT_ID)) ||
       (env.VIDEO_INGEST_ACCESS_CLIENT_SECRET && relayConstantTimeEqual(accessSecret, env.VIDEO_INGEST_ACCESS_CLIENT_SECRET)) ||
@@ -1909,6 +1913,15 @@ async function offerFederationRelayJob(env: FederationEnv, job: any, attempt: nu
 
 export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value: string) => Promise<string>) {
   const now = Math.floor(Date.now()/1000);
+  let relayNonceSchemaAvailable = Boolean(env.FEDERATION_RELAY_URL);
+  if (relayNonceSchemaAvailable) {
+    try {
+      await env.DB.prepare("SELECT nonce_hash,expires_at FROM federation_relay_request_nonces LIMIT 0").all();
+    } catch (error) {
+      if (federationRelayNonceSchemaMissing(error)) relayNonceSchemaAvailable = false;
+      else throw error;
+    }
+  }
   let claimedCount = 0;
   let dueRows: any[] = [];
   try {
@@ -1954,7 +1967,7 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
       continue;
     }
     const attempt = Number(job.attempts||0)+1;
-    const relayOffer = await offerFederationRelayJob(env, job, attempt, Math.floor(Date.now() / 1000));
+    const relayOffer = await offerFederationRelayJob(env, job, attempt, Math.floor(Date.now() / 1000), relayNonceSchemaAvailable);
     if (relayOffer === "accepted" || relayOffer === "held") continue;
     try {
       const inbox = safeRemoteUrl(job.inbox_url,"delivery inbox");
