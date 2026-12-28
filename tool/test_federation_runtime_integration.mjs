@@ -266,12 +266,25 @@ async function main() {
     url: "https://remote.social/@alice"
   };
   const deliveries = [];
+  const relayOffers = [];
   const deliveryStatuses = [];
   let authorizedActorFetches = 0;
   globalThis.fetch = async (input, init = {}) => {
     const url = typeof input === "string" ? input : input.url;
     const method = String(init.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
     const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+
+    if (new URL(url).hostname === "ingest.blueski.top" && new URL(url).pathname === "/v1/relay/jobs" && method === "POST") {
+      assert.ok(headers.has("CF-Access-Client-Id") && headers.has("CF-Access-Client-Secret"), "relay offer must use Cloudflare Access service credentials");
+      assert.ok(headers.has("X-Testagram-Signature"), "relay offer must be HMAC signed");
+      const raw = typeof init.body === "string" ? init.body : new TextDecoder().decode(init.body);
+      const offer = JSON.parse(raw);
+      assert.deepEqual(Object.keys(offer).sort(), ["activity_id","attempt","created_at","delivery_id","expires_at","id","idempotency_key","lease_token","version"]);
+      assert.ok(/^[a-f0-9]{64}$/.test(offer.lease_token));
+      assert.ok(!("inbox_url" in offer) && !("body" in offer) && !("payload" in offer), "relay offer must contain metadata only");
+      relayOffers.push(offer);
+      return new Response(null, { status: 202 });
+    }
 
     if (new URL(url).pathname === "/.well-known/webfinger") {
       assert.ok((headers.get("accept") || "").includes("application/jrd+json"),
@@ -962,6 +975,41 @@ async function main() {
     assert.ok(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total >= 7);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 13);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 5);
+
+    // Optional relay offers contain metadata only; Main falls back to direct
+    // delivery as soon as the short D1 relay lease expires.
+    const relayFallbackDeliveryId = "relay-fallback-delivery";
+    const relayFallbackActivityId = localActorUrl + "/activities/relay-fallback";
+    const relayFallbackActivity = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: relayFallbackActivityId,
+      type: "Create",
+      actor: localActorUrl,
+      object: { id: localActorUrl + "/posts/relay-fallback", type: "Note", content: "fallback fixture" }
+    };
+    DB.prepare("INSERT INTO federation_delivery_jobs(id,local_user_id,activity_id,inbox_url,payload_json,status,attempts,next_attempt_at) VALUES(?,?,?,?,?,'pending',0,0)")
+      .bind(relayFallbackDeliveryId, localUserId, relayFallbackActivityId, remoteInboxUrl, JSON.stringify(relayFallbackActivity)).run();
+    env.FEDERATION_RELAY_URL = "https://ingest.blueski.top";
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    const relayed = DB.prepare("SELECT status,attempts,relay_job_id,relay_lease_token,relay_lease_expires_at FROM federation_delivery_jobs WHERE id=?")
+      .bind(relayFallbackDeliveryId).first();
+    assert.equal(relayed.status, "sending");
+    assert.equal(relayed.attempts, 1);
+    assert.ok(relayed.relay_job_id && /^[a-f0-9]{64}$/.test(relayed.relay_lease_token));
+    assert.ok(relayed.relay_lease_expires_at > Math.floor(Date.now()/1000));
+    assert.ok(relayOffers.some(offer => offer.activity_id === relayFallbackActivityId));
+    assert.equal(deliveries.some(activity => activity.id === relayFallbackActivityId), false, "accepted relay offer must not race a direct POST");
+    env.FEDERATION_RELAY_URL = "";
+    DB.prepare("UPDATE federation_delivery_jobs SET relay_lease_expires_at=? WHERE id=?")
+      .bind(Math.floor(Date.now()/1000)-1, relayFallbackDeliveryId).run();
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    const fallbackDelivered = DB.prepare("SELECT status,relay_job_id,relay_lease_token,relay_lease_expires_at FROM federation_delivery_jobs WHERE id=?")
+      .bind(relayFallbackDeliveryId).first();
+    assert.equal(fallbackDelivered.status, "delivered", "expired relay lease must fall back to authoritative Main delivery");
+    assert.equal(fallbackDelivered.relay_job_id, null);
+    assert.equal(fallbackDelivered.relay_lease_token, null);
+    assert.equal(fallbackDelivered.relay_lease_expires_at, null);
+    assert.equal(deliveries.some(activity => activity.id === relayFallbackActivityId), true);
 
     // Queue consumers acknowledge only the versioned wake envelope. The
     // ActivityPub payload and recipient remain in the authoritative D1 outbox.
