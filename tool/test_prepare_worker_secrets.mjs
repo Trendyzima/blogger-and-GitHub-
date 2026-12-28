@@ -24,7 +24,14 @@ const relay = {
   const savedSecret = "github_pat_existing_webhook_dispatch_token";
   const secrets = await prepareWorkerSecrets([], { ...base, BLUESKI_ACTIONS_WEBHOOK_TOKEN: savedSecret });
   assert.equal(secrets.ACTIONS_RANK_DISPATCH_TOKEN, savedSecret,
-    "the existing GitHub webhook dispatch secret must map to the Worker binding without renaming it");
+    "the canonical Blueski GitHub secret must map to the private Worker binding");
+}
+
+{
+  const legacySecret = "github_pat_legacy_dispatch_token";
+  const secrets = await prepareWorkerSecrets([], { ...base, ACTIONS_RANK_WEBHOOK_DISPATCH_TOKEN: legacySecret });
+  assert.equal(secrets.ACTIONS_RANK_DISPATCH_TOKEN, legacySecret,
+    "legacy source names remain fallback-only during the secret rotation");
 }
 
 {
