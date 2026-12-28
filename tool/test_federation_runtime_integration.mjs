@@ -202,7 +202,8 @@ async function main() {
   assert.ok(relayEnvelope.fallback_headers.signature && relayEnvelope.fallback_headers["signature-input"]);
   assert.equal(relayEnvelope.body, JSON.stringify(relayActivity));
   assert.ok(!JSON.stringify(relayEnvelope).includes("PRIVATE KEY"), "execution envelope must never disclose private signing key");
-  const replayedRelayExecution = await handleFederationRelayRequest(relayExecutionRequest, env, async () => localKeys.privateKeyPem);
+  const replayedExecutionRequest = await signedRelayRequest(relayExecutionURL, "GET", "", env, "relay-execution-nonce-0123456789");
+  const replayedRelayExecution = await handleFederationRelayRequest(replayedExecutionRequest, env, async () => localKeys.privateKeyPem);
   assert.equal(replayedRelayExecution.status, 401, "signed relay nonce must be single-use");
 
   const relayAck = {
