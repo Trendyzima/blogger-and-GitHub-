@@ -25,6 +25,10 @@ interface FederationEnv {
   APP_ORIGIN?: string;
   PUBLIC_HANDLE_ORIGIN?: string;
   FEDERATION_DELIVERY_QUEUE?: { send(message: { kind: "federation.delivery.wake"; version: 1 }): Promise<void> };
+  FEDERATION_RELAY_URL?: string;
+  FEDERATION_RELAY_HMAC_KEY?: string;
+  FEDERATION_RELAY_ACCESS_CLIENT_ID?: string;
+  FEDERATION_RELAY_ACCESS_CLIENT_SECRET?: string;
 }
 interface FederationDeliveryQueueMessage {
   body: unknown;
