@@ -157,10 +157,10 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
   // This credential is only used to request a repository_dispatch in the
   // isolated video-ingest backend. Keep an existing Worker value untouched.
   if (!names.has("ACTIONS_RANK_DISPATCH_TOKEN")) {
-    const dispatchToken = clean(source.ACTIONS_RANK_DISPATCH_TOKEN);
+    const dispatchToken = clean(source.ACTIONS_RANK_WEBHOOK_DISPATCH_TOKEN || source.ACTIONS_RANK_DISPATCH_TOKEN);
     if (dispatchToken) {
       if (dispatchToken.length > 512 || /\s/.test(dispatchToken)) {
-        throw new Error("ACTIONS_RANK_DISPATCH_TOKEN is malformed.");
+        throw new Error("ACTIONS_RANK_WEBHOOK_DISPATCH_TOKEN (or legacy ACTIONS_RANK_DISPATCH_TOKEN) is malformed.");
       }
       secrets.ACTIONS_RANK_DISPATCH_TOKEN = dispatchToken;
     }
