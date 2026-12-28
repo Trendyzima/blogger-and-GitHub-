@@ -13,14 +13,14 @@ D1 remains the durable job queue and source of truth. Blogger remains the member
 3. Main probes the private worker readiness endpoint.
 4. If ready, Main submits one bounded metadata-only job. It validates the returned manifest, independently re-fetches the exact Blogger post using the member's own Blogger grant, writes eligible candidates to D1, then acknowledges the manifest. The VPS deletes the manifest after the durable D1 acknowledgment.
 5. If the VPS is unavailable, Main releases the short job lease and requests a wake through a privacy-minimized GitHub repository-dispatch event. The event contains only a random wake request ID, timestamp, fixed source and fixed reason. It never contains member IDs, blog IDs, post IDs, OAuth credentials or media URLs.
-6. The backend GitHub Actions workflow uses its protected `INSTABOX_API_KEY` secret to inspect the named machine. It calls the provider's dedicated `POST /v1/machines/{id}/wake` endpoint only when provider metadata confirms automatic idle pause, then polls the operation and machine runtime readiness.
+6. The backend GitHub Actions workflow uses its protected `INSTABOX_API_KEY` secret to inspect the named machine. When provider metadata confirms automatic idle pause and no cooldown is active, it sends a harmless authenticated `POST /v1/machines/{id}/exec` command (`argv: [\"true\"]`). InstaBox documents that the next command automatically resumes an idle-paused machine. The workflow then polls machine state and runtime readiness; it does not call an undocumented `/wake` endpoint or reset the maximum-runtime allowance.
 7. Main retries the due D1 job on its next scheduled tick. The wake workflow does not carry job data and does not deploy the worker. If the wake fails, D1 retains the retry state and Main continues to serve existing content.
 
 ## Rate and failure controls
 
 - D1 limits wake dispatch to one event per 15-minute window, including overlapping scheduled invocations.
 - A job whose worker is asleep is retried after five minutes while a wake is in flight. Other errors retain the existing exponential backoff.
-- GitHub workflow concurrency serializes machine lifecycle operations. The provider wake call carries an idempotency key; an existing provider operation is polled rather than duplicated.
+- GitHub workflow concurrency serializes machine lifecycle operations. The Main-to-GitHub repository event is rate-limited and deduplicated in D1. The no-op `exec` call is only sent when there is no active machine operation; an existing provider operation is inspected and awaited rather than duplicated.
 - A manual/operator pause without the provider's automatic-idle marker is never overridden.
 - If the dispatch token lacks permission for repository dispatch in `Trendyzima/Testagram-backend-`, the request fails closed. Grant only the narrow repository-dispatch permission needed for that repository; do not expose the Instabox API key to the Main Worker.
 - If GitHub Actions, the provider API, the machine, the private tunnel or the worker is unavailable, the ingestion lane defers. Existing D1 catalogue entries, normal Blogger sync, publishing, federation and playback remain available.
