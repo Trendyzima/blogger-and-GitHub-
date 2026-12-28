@@ -117,6 +117,10 @@ try {
   await assert.rejects(requestVpsVideoManifest(env, {
     job_id: manifest.job_id, blog_id: manifest.blog_id
   }), /not_ready/);
+  globalThis.fetch = async () => new Response("denied", { status: 403 });
+  await assert.rejects(assertVpsVideoIngestReady(env), /access_denied/);
+  globalThis.fetch = async () => { throw new TypeError("network unavailable"); };
+  await assert.rejects(assertVpsVideoIngestReady(env), /not_ready/);
 
 } finally {
   globalThis.fetch = originalFetch;
