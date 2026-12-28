@@ -104,6 +104,28 @@ try {
   assert.equal(sent.etag, '"feed-old"');
   assert.equal(sent.last_modified, new Date(now - 10_000).toUTCString());
 
+  let requestCount = 0;
+  globalThis.fetch = async () => {
+    requestCount += 1;
+    if (requestCount === 1) return new Response(JSON.stringify({ ready: true, role: "metadata-ingest" }), { status: 200 });
+    return new Response("upstream unavailable", { status: 503 });
+  };
+  await assert.rejects(requestVpsVideoManifest(env, {
+    job_id: manifest.job_id, blog_id: manifest.blog_id
+  }), /not_ready/);
+  assert.equal(requestCount, 2);
+
+  requestCount = 0;
+  globalThis.fetch = async () => {
+    requestCount += 1;
+    if (requestCount === 1) return new Response(JSON.stringify({ ready: true, role: "metadata-ingest" }), { status: 200 });
+    throw new TypeError("machine paused during submission");
+  };
+  await assert.rejects(requestVpsVideoManifest(env, {
+    job_id: manifest.job_id, blog_id: manifest.blog_id
+  }), /not_ready/);
+  assert.equal(requestCount, 2);
+
   globalThis.fetch = async (url, init) => {
     captured = { url: new URL(String(url)), init };
     return new Response(null, { status: 204 });
