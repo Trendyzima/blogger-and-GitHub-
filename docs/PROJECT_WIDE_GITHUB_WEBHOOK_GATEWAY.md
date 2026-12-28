@@ -25,7 +25,7 @@ The receiver runs on the existing five-minute Worker schedule in production. The
 
 ## Controlled-test and production gates
 
-The gateway remains disabled unless `GITHUB_WEBHOOK_ENABLED=true` and a `GITHUB_WEBHOOK_SECRET` of at least 32 characters are configured. The outbox consumer additionally requires `ACTIONS_RANK_DISPATCH_TOKEN` with repository-dispatch permission for `Trendyzima/actions-rank`.
+The gateway remains disabled unless `GITHUB_WEBHOOK_ENABLED=true` and a `GITHUB_WEBHOOK_SECRET` of at least 32 characters are configured. The outbox consumer additionally requires `BLUESKI_ACTIONS_WEBHOOK_TOKEN` (mapped to the private Worker binding `ACTIONS_RANK_DISPATCH_TOKEN`) with repository-dispatch permission for `Trendyzima/actions-rank`.
 
 The Actions Rank publisher only uses its registry bypass when the incoming dispatch explicitly carries `controlled_test=true`. The isolated preview sets `GITHUB_WEBHOOK_CONTROLLED_TEST=true`; production must leave this unset. With the registry still marked inactive, ordinary production deliveries cannot be published as controlled tests and fail closed.
 
