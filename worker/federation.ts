@@ -1097,6 +1097,7 @@ async function federationRelayExecutionEnvelope(env: FederationEnv, jobId: strin
       delivery_id: row.id,
       lease_token: row.relay_lease_token,
       attempt,
+      lease_expires_at: new Date(Number(row.relay_lease_expires_at) * 1000).toISOString(),
       inbox_url: inbox,
       method: "POST",
       headers: {
@@ -1156,8 +1157,17 @@ export async function handleFederationRelayRequest(
   const [, jobId, action] = match;
   const expectedMethod = action === "execution" ? "GET" : "POST";
   if (request.method !== expectedMethod) return relayJson({ error: "Method not allowed" }, 405);
-  const body = new Uint8Array(await request.arrayBuffer());
-  if (body.byteLength > FEDERATION_RELAY_MAX_REQUEST_BYTES) return relayJson({ error: "Relay request too large" }, 413);
+  let body: Uint8Array;
+  try {
+    body = await readBoundedRequestBody(request, FEDERATION_RELAY_MAX_REQUEST_BYTES);
+  } catch (error) {
+    if (error instanceof RangeError) return relayJson({ error: "Relay request too large" }, 413);
+    return relayJson({ error: "Invalid relay request body" }, 400);
+  }
+  if (action === "execution" && body.byteLength !== 0) return relayJson({ error: "Execution request body must be empty" }, 400);
+  if (action === "ack" && !(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+    return relayJson({ error: "Relay acknowledgment must use application/json" }, 415);
+  }
   try {
     if (!await authenticateFederationRelayRequest(request, env, body)) return relayJson({ error: "Relay authentication failed" }, 401);
   } catch {
