@@ -108,10 +108,11 @@ test("staging wrapper refuses non-smoke paths and non-GET methods", async () => 
 
 const stagingWorkflowSource = readFileSync(new URL("../.github/workflows/deploy-blueski-api.yml", import.meta.url), "utf8");
 
-test("isolated staging maps the existing VAPID repository secrets into staging-only runtime names", () => {
-  assert.ok(stagingWorkflowSource.includes("BLUESKI_STAGING_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}"));
-  assert.ok(stagingWorkflowSource.includes("BLUESKI_STAGING_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}"));
-  assert.ok(!stagingWorkflowSource.includes("secrets.BLUESKI_STAGING_VAPID_PUBLIC_KEY"));
-  assert.ok(!stagingWorkflowSource.includes("secrets.BLUESKI_STAGING_VAPID_PRIVATE_KEY"));
-  assert.ok(stagingWorkflowSource.includes("unset BLUESKI_STAGING_VAPID_PUBLIC_KEY BLUESKI_STAGING_VAPID_PRIVATE_KEY"));
+test("isolated staging reads the existing VAPID repository secrets and maps them to runtime names", () => {
+  assert.ok(stagingWorkflowSource.includes("TESTAGRAM_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}"));
+  assert.ok(stagingWorkflowSource.includes("TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}"));
+  assert.ok(stagingWorkflowSource.includes("secrets.VAPID_PUBLIC_KEY = process.env.TESTAGRAM_VAPID_PUBLIC_KEY.trim()"));
+  assert.ok(stagingWorkflowSource.includes("secrets.VAPID_PRIVATE_KEY = process.env.TESTAGRAM_VAPID_PRIVATE_KEY.trim()"));
+  assert.ok(stagingWorkflowSource.includes("unset TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY"));
+  assert.ok(!stagingWorkflowSource.includes("BLUESKI_STAGING_VAPID_"));
 });
