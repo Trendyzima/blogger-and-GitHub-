@@ -854,11 +854,15 @@ CREATE TABLE IF NOT EXISTS federation_delivery_jobs(
  next_attempt_at INTEGER NOT NULL DEFAULT 0,
  last_status INTEGER,
  last_error TEXT,
+ relay_job_id TEXT,
+ relay_lease_token TEXT,
+ relay_lease_expires_at INTEGER,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  UNIQUE(activity_id,inbox_url)
 );
 CREATE INDEX IF NOT EXISTS idx_federation_delivery_due ON federation_delivery_jobs(status,next_attempt_at,created_at);
+CREATE INDEX IF NOT EXISTS idx_federation_delivery_relay_lease ON federation_delivery_jobs(relay_lease_expires_at,status);
 
 -- Legacy fixed-window limiter retained for in-place upgrades; runtime uses the rolling timestamp ledger below.
 CREATE TABLE IF NOT EXISTS federation_domain_limits(
