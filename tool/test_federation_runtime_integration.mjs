@@ -245,6 +245,31 @@ async function main() {
   const duplicateAckResponse = await handleFederationRelayRequest(duplicateAckRequest, env, async () => localKeys.privateKeyPem);
   assert.equal(duplicateAckResponse.status, 204, "durably committed acknowledgment must be idempotent");
 
+  const expiredDeliveryId = relayDeliveryId + "-expired";
+  const expiredRelayJobId = relayJobId + "-expired";
+  const expiredLeaseToken = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+  DB.prepare("INSERT INTO federation_delivery_jobs(id,local_user_id,activity_id,inbox_url,payload_json,status,attempts,next_attempt_at,relay_job_id,relay_lease_token,relay_lease_expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+    .bind(expiredDeliveryId, localUserId, relayActivityId + "-expired", remoteInboxUrl, JSON.stringify({ ...relayActivity, id: relayActivityId + "-expired" }), "sending", 1, 0, expiredRelayJobId, expiredLeaseToken, Math.floor(Date.now()/1000)+90).run();
+  const expiredAck = {
+    version: 1,
+    job_id: expiredRelayJobId,
+    delivery_id: expiredDeliveryId,
+    idempotency_key: "federation:" + expiredDeliveryId,
+    lease_token: expiredLeaseToken,
+    outcome: "expired",
+    attempt: 0,
+    acknowledged_at: new Date().toISOString()
+  };
+  const expiredAckResponse = await handleFederationRelayRequest(
+    await signedRelayRequest(relayApiOrigin + "/v1/relay/jobs/" + expiredRelayJobId + "/ack", "POST", JSON.stringify(expiredAck), env, "relay-expired-ack-nonce-0123"),
+    env,
+    async () => localKeys.privateKeyPem
+  );
+  assert.equal(expiredAckResponse.status, 204, "relay must durably report an execution lease that is too close to expiry");
+  const expiredCommitted = DB.prepare("SELECT status,next_attempt_at,relay_lease_expires_at FROM federation_delivery_jobs WHERE id=?").bind(expiredDeliveryId).first();
+  assert.equal(expiredCommitted.status, "retry");
+  assert.ok(expiredCommitted.next_attempt_at >= Math.floor(Date.now()/1000)+30, "expired relay execution must return to Main's bounded retry schedule");
+  assert.equal(expiredCommitted.relay_lease_expires_at, null);
 
   // First-time activation must be safe under duplicate taps/retries. Both
   // concurrent requests must converge on one immutable actor and one keypair.
