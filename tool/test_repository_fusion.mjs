@@ -895,3 +895,78 @@ test("Cloudflare blueprint remains a greenfield build with no legacy data transf
   assert.match(blueprint, /supporting greenfield conformance organ/);
   assert.doesNotMatch(blueprint, /Backend migration source|Release and migration gates|Cut traffic only/);
 });
+
+
+test("active Flutter Main API consumers match the public OpenAPI and Worker route inventory", () => {
+  const flutterApi = read("flutter-client/lib/core/main_blogger_api.dart");
+  const openapi = read("api-contracts/contracts/openapi/testagram-v1.yaml");
+  const inventory = JSON.parse(read("api-contracts/contracts/route-inventory/backend-public-routes.json"));
+  const consumerOperations = new Set();
+
+  for (const match of flutterApi.matchAll(/_request\(\s*'([A-Z]+)'\s*,\s*'([^']+)'/g)) {
+    consumerOperations.add(match[1] + " " + match[2]);
+  }
+  for (const match of flutterApi.matchAll(/_request\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\?\s*'POST'\s*:\s*'DELETE'\s*,\s*'([^']+)'/g)) {
+    consumerOperations.add("POST " + match[2]);
+    consumerOperations.add("DELETE " + match[2]);
+  }
+  assert.ok(flutterApi.includes("baseUri.resolve('/api/media/upload')"));
+  consumerOperations.add("POST /api/media/upload");
+
+  const contracted = new Set(inventory.routes
+    .filter((route) => route.status === "contracted")
+    .map((route) => route.method + " " + route.path));
+  const openapiOperations = new Set();
+  const openapiLines = openapi.split(/\r?\n/);
+  for (let index = 0; index < openapiLines.length; index += 1) {
+    const pathMatch = openapiLines[index].match(/^  (\/[^:]+):$/);
+    if (!pathMatch) continue;
+    let end = index + 1;
+    while (end < openapiLines.length && !/^  \//.test(openapiLines[end])) end += 1;
+    for (const line of openapiLines.slice(index + 1, end)) {
+      const methodMatch = line.match(/^    (get|post|put|patch|delete|options|head):$/);
+      if (methodMatch) openapiOperations.add(methodMatch[1].toUpperCase() + " " + pathMatch[1]);
+    }
+  }
+
+  for (const operation of consumerOperations) {
+    assert.ok(contracted.has(operation), "Flutter Main API consumer is not contracted: " + operation);
+    assert.ok(openapiOperations.has(operation), "Flutter Main API consumer is absent from OpenAPI: " + operation);
+  }
+  assert.equal(consumerOperations.size, 24, "The active Flutter Main API surface changed; review and reconcile it explicitly.");
+});
+
+test("all current Main web deep links resolve to a visible Flutter Main shell tab", () => {
+  const appNavigation = read("src/app-navigation.ts");
+  const flutterDeepLink = read("flutter-client/lib/core/testagram_deep_link.dart");
+  const flutterNavigation = read("flutter-client/lib/features/main_blogger/main_blogger_navigation.dart");
+  const flutterApp = read("flutter-client/lib/app.dart");
+  const flutterShell = read("flutter-client/lib/features/main_blogger/main_blogger_shell.dart");
+  const routeStart = appNavigation.indexOf("export const APP_ROUTES");
+  const routeEnd = appNavigation.indexOf("];", routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart, "Main APP_ROUTES registry is missing.");
+  const routes = [...appNavigation.slice(routeStart, routeEnd).matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  const destinationStart = flutterDeepLink.indexOf("_destinations");
+  const destinationEnd = flutterDeepLink.indexOf("};", destinationStart);
+  const destinationRegistry = flutterDeepLink.slice(destinationStart, destinationEnd);
+  for (const route of routes) {
+    assert.ok(destinationRegistry.includes("'" + route + "'"), "Flutter deep-link parser does not recognize Main route: " + route);
+    assert.ok(flutterNavigation.includes("'" + route + "'"), "Flutter shell has no owning tab for Main route: " + route);
+  }
+  assert.ok(flutterApp.includes("initialDeepLink: _pendingDeepLink"), "Main-authenticated Flutter shell must receive cold-start deep links.");
+  assert.ok(flutterShell.includes("mainBloggerTabForDeepLink(TestagramDeepLink.parse(widget.initialDeepLink))"),
+    "Main-authenticated Flutter shell must route the initial deep link.");
+  assert.equal(routes.length, 28, "Review Main route changes against the Flutter deep-link map.");
+});
+
+test("Flutter Main route errors preserve authorization and safe failure boundaries", () => {
+  const flutterApi = read("flutter-client/lib/core/main_blogger_api.dart");
+  const flutterApiTests = read("flutter-client/test/core/main_blogger_api_test.dart");
+  const mobileClientTests = read("flutter-client/test/main_api_client_test.dart");
+  const openapi = read("api-contracts/contracts/openapi/testagram-v1.yaml");
+  assert.ok(flutterApi.includes("error.statusCode"), "Flutter must preserve Main HTTP status codes.");
+  assert.ok(flutterApiTests.includes("preserves Main authorization and conflict status codes for Federation failures"));
+  assert.ok(mobileClientTests.includes("refreshes the Testagram session once after Main returns 401"));
+  assert.ok(mobileClientTests.includes("E2EE_NOT_READY"));
+  assert.ok(openapi.includes("FederationUnauthorized:") && openapi.includes("FederationConflict:"));
+});
