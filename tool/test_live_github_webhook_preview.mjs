@@ -87,7 +87,7 @@ assert.equal(acceptedJson.accepted, true);
 assert.equal(acceptedJson.status, "pending", "delivery must enter the durable outbox without requiring a dispatch credential");
 assert.match(acceptedJson.eventId, /^[0-9a-f-]{36}$/i);
 
-const pollUrl = endpoint.replace(/\\/$/, "") + "/api/webhooks/github/outbox/pending?limit=25";
+const pollUrl = endpoint.replace(/\/$/, "") + "/api/webhooks/github/outbox/pending?limit=25";
 const polled = await fetch(pollUrl, { headers: { accept: "application/json", "cache-control": "no-cache" }, cache: "no-store", signal: AbortSignal.timeout(10000) });
 assert.equal(polled.status, 200, "metadata-only outbox poll endpoint must be available");
 const pollJson = await polled.json();
