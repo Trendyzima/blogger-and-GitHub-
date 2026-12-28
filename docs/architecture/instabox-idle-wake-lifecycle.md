@@ -31,6 +31,22 @@ The VPS runs one metadata-only worker, one concurrent Blogger feed fetch, with t
 
 The provider's live `autoSuspendAfterSeconds` value is read from machine metadata; it must not be hardcoded to two hours. The last observed machine metadata reported 1800 seconds for that field, while the user's observed stop interval is approximately two hours. Confirm the provider's effective policy from fresh machine metadata and provider audit details before changing it. The architecture works with either interval because it treats automatic pause as normal.
 
+## Provisioning credentials and private network
+
+The three components have distinct trust boundaries:
+
+- Blogger: each member's own OAuth grant and blog remain the source of permanent posts and video bytes.
+- Cloudflare: Main Worker, D1, durable job/manifest-candidate state, public feed indexing, access policy and the private hostname `ingest.blueski.top`.
+- InstaBox: one isolated metadata worker and a short-lived local spool; it has no production database, user account store or public listener.
+
+The private tunnel must terminate at `http://video-feed-ingest:8788` inside the Compose network and expose only `ingest.blueski.top`. The VPS worker must not publish port 8788 publicly. Cloudflare Access service-token authentication and the independent HMAC signature are both required.
+
+The same randomly generated `VIDEO_INGEST_HMAC_KEY` (at least 32 bytes) must be installed as the Main Worker secret and the VPS protected key file. Main's four `VIDEO_INGEST_*` values must be installed together; partial configuration is rejected. `ACTIONS_RANK_DISPATCH_TOKEN` must be a GitHub credential with repository-dispatch permission for `Trendyzima/Testagram-backend-`. The backend Actions secret `INSTABOX_API_KEY` remains separate and is never exposed to Main.
+
+The Main production deployment workflow now has a preflight that sends an unsubscribed permission-check event to the backend repository before enabling the VPS lane. A successful HTTP 204 proves the configured repository token can dispatch; the event type is not subscribed to a workflow and does not wake the machine. The secret preparation helper preserves existing Worker secrets and stages the optional VPS and dispatch credentials only when explicitly requested and complete.
+
+A successful machine wake is not a successful worker deployment. The private tunnel token, matching HMAC key file, immutable worker image, Compose deployment and live `/readyz` response must all be verified before Main's VPS lane is enabled.
+
 ## Required production acceptance
 
 Before calling the lifecycle production-ready, verify:
