@@ -47,5 +47,9 @@ await assert.rejects(
   prepareWorkerSecrets([], { ...base, ...vps, VIDEO_INGEST_HMAC_KEY: "short" }),
   /at least 32 UTF-8 bytes/
 );
+await assert.rejects(
+  prepareWorkerSecrets([], { ...base, ...vps, ACTIONS_RANK_DISPATCH_TOKEN: "token with spaces" }),
+  /ACTIONS_RANK_DISPATCH_TOKEN is malformed/
+);
 
 process.stdout.write("PASS optional VPS secret staging, all-or-none validation, immutable existing secrets and dispatch-token wiring.\n");
