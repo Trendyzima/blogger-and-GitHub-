@@ -17,7 +17,7 @@ import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
 import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
-import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, dispatchInstaboxVideoIngestWake } from "./video-ingest-vps";
+import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, verifyVpsIngestRequestSignature } from "./video-ingest-vps";
 import { isD1JournalConfigured, submitD1JournalCommand, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest } from "./d1-journal";
 import { verifyGoogleIdToken } from "./google-identity";
 import { handleGitHubWebhook } from "./github-webhook";
@@ -26,7 +26,7 @@ interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET:string;
  APP_ORIGIN:string; APP_BASE_PATH:string; EMAIL_AUTH_ENABLED?:string; AUTH_EMAIL_API_KEY?:string; AUTH_EMAIL_FROM?:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
  MPESA_CONSUMER_KEY?:string; MPESA_CONSUMER_SECRET?:string; MPESA_SHORTCODE?:string; MPESA_PASSKEY?:string; MPESA_CALLBACK_URL?:string; MPESA_CALLBACK_TOKEN?:string; MPESA_ENV?:string;
- GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; YOUTUBE_PUBLIC_FEED_ENABLED?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; ACTIONS_RANK_DISPATCH_TOKEN?:string; GITHUB_WEBHOOK_SECRET?:string; GITHUB_WEBHOOK_ENABLED?:string; GITHUB_WEBHOOK_CONTROLLED_TEST?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
+ GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; YOUTUBE_PUBLIC_FEED_ENABLED?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; GITHUB_WEBHOOK_SECRET?:string; GITHUB_WEBHOOK_ENABLED?:string; GITHUB_WEBHOOK_CONTROLLED_TEST?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
  VIDEO_INGEST_URL?:string; VIDEO_INGEST_HMAC_KEY?:string; VIDEO_INGEST_ACCESS_CLIENT_ID?:string; VIDEO_INGEST_ACCESS_CLIENT_SECRET?:string;
  FEDERATION_RELAY_URL?:string; FEDERATION_RELAY_HMAC_KEY?:string; FEDERATION_RELAY_ACCESS_CLIENT_ID?:string; FEDERATION_RELAY_ACCESS_CLIENT_SECRET?:string;
@@ -972,6 +972,33 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
 async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const relayResponse=await handleFederationRelayRequest(r,e,(value)=>decrypt(value,e));if(relayResponse)return relayResponse;
  const u=new URL(r.url),p=u.pathname;
+ if(p==="/api/internal/instabox/wake/pending"){
+  if(r.method!=="GET")return json({error:"Method not allowed"},405);
+  const pending=await e.DB.prepare("SELECT window_start FROM rate_limits WHERE bucket_key='vps_video_ingest_wake_dispatch' AND hits=1 LIMIT 1").first<{window_start:number}>();
+  if(!pending)return json({ok:true,pending:false},200,{"cache-control":"no-store"});
+  const epoch=Number(pending.window_start);
+  if(!Number.isSafeInteger(epoch)||epoch<1)return json({ok:true,pending:false},200,{"cache-control":"no-store"});
+  return json({ok:true,pending:true,request_id:"wake_"+String(epoch),requested_at:new Date(epoch*1000).toISOString()},200,{"cache-control":"no-store"});
+ }
+ if(p==="/api/internal/instabox/wake/ack"){
+  if(r.method!=="POST")return json({error:"Method not allowed"},405);
+  if(!e.VIDEO_INGEST_HMAC_KEY)return json({error:"Wake acknowledgment is not configured"},503);
+  const body=await r.text();
+  if(body.length>1024)return json({error:"Wake acknowledgment body is too large"},413);
+  const valid=await verifyVpsIngestRequestSignature(e.VIDEO_INGEST_HMAC_KEY,"POST",p,body,r.headers);
+  if(!valid)return json({error:"Invalid wake acknowledgment signature"},401);
+  let payload:any;try{payload=JSON.parse(body);}catch{return json({error:"Invalid wake acknowledgment body"},400);}
+  const match=typeof payload?.request_id==="string"?/^wake_(\\d{10})$/.exec(payload.request_id):null;
+  if(!match||typeof payload?.requested_at!=="string")return json({error:"Invalid wake acknowledgment identity"},400);
+  const epoch=Number(match[1]);
+  if(!Number.isSafeInteger(epoch)||new Date(epoch*1000).toISOString()!==payload.requested_at)return json({error:"Invalid wake acknowledgment timestamp"},400);
+  const result=await e.DB.prepare("UPDATE rate_limits SET hits=2 WHERE bucket_key='vps_video_ingest_wake_dispatch' AND window_start=? AND hits=1").bind(epoch).run();
+  if(Number(result.meta?.changes||0)===0){
+   const existing=await e.DB.prepare("SELECT hits FROM rate_limits WHERE bucket_key='vps_video_ingest_wake_dispatch' AND window_start=?").bind(epoch).first<{hits:number}>();
+   if(existing?.hits!==2)return json({error:"Wake request is no longer pending"},409);
+  }
+  return new Response(null,{status:204,headers:{"cache-control":"no-store"}});
+ }
  if(p==="/api/webhooks/github")return handleGitHubWebhook(r,e);
  if(p==="/api/webhooks/github/outbox/pending"){
   if(r.method!=="GET")return json({error:"Method not allowed"},405);
@@ -4500,10 +4527,11 @@ async function dispatchVpsVideoIngestion(e:Env){
   const raw=error instanceof Error?error.message:"";
   const diagnosticCode=/^vps_ingest_[a-z0-9_]+$/.test(raw)?raw:"vps_ingest_failed";
   let wakeRequested=false;
-  if(diagnosticCode==="vps_ingest_not_ready"&&e.ACTIONS_RANK_DISPATCH_TOKEN){
+  if(diagnosticCode==="vps_ingest_not_ready"){
    try{
-    // One wake event per 15 minutes across overlapping cron invocations.
-    // A prior event in this window is treated as in-flight, not duplicated.
+    // Main records one bounded wake request in D1. The backend's own scheduled
+    // workflow polls this metadata-only queue and uses its own GITHUB_TOKEN
+    // for local operations; Main never authenticates to another repository.
     const wakeEpoch=Math.floor(Date.now()/1000);
     const wakeSlot=await e.DB.prepare(`INSERT INTO rate_limits(bucket_key,window_start,hits)
      VALUES('vps_video_ingest_wake_dispatch',?,1)
@@ -4512,12 +4540,9 @@ async function dispatchVpsVideoIngestion(e:Env){
       hits=CASE WHEN rate_limits.window_start<=? THEN 1 ELSE rate_limits.hits+1 END
      WHERE rate_limits.window_start<=? OR rate_limits.hits<1`)
      .bind(wakeEpoch,wakeEpoch-900,wakeEpoch-900,wakeEpoch-900).run();
-    if(Number(wakeSlot.meta?.changes||0)===1){
-     await dispatchInstaboxVideoIngestWake(e.ACTIONS_RANK_DISPATCH_TOKEN,"wake_"+crypto.randomUUID().replaceAll("-",""));
-    }
-    wakeRequested=true;
+    wakeRequested=Number(wakeSlot.meta?.changes||0)===1;
    }catch(wakeError){
-    console.warn("Optional InstaBox wake dispatch unavailable",wakeError instanceof Error?wakeError.message:"unknown");
+    console.warn("Optional InstaBox wake queue unavailable",wakeError instanceof Error?wakeError.message:"unknown");
    }
   }
   await e.DB.prepare(`UPDATE blogger_vps_video_ingest_state SET
