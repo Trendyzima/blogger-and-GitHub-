@@ -819,6 +819,7 @@ jobs:
           fi
           npx wrangler d1 execute blueski-core --remote --command="SELECT relay_job_id,relay_lease_token,relay_lease_expires_at FROM federation_delivery_jobs LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="CREATE INDEX IF NOT EXISTS idx_federation_delivery_relay_lease ON federation_delivery_jobs(relay_lease_expires_at,status)"
+          npx wrangler d1 execute blueski-core --remote --command="CREATE UNIQUE INDEX IF NOT EXISTS idx_federation_delivery_relay_job_id ON federation_delivery_jobs(relay_job_id) WHERE relay_job_id IS NOT NULL"
           if ! npx wrangler d1 execute blueski-core --remote --command="SELECT nonce_hash,expires_at FROM federation_relay_request_nonces LIMIT 0" >/dev/null 2>&1; then
             npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261228_federation_relay_nonce_ledger.sql
           fi
