@@ -73,7 +73,7 @@ if (
 ) {
   if (process.env.GITHUB_OUTPUT) {
     const fs = await import("node:fs");
-    fs.appendFileSync(process.env.GITHUB_OUTPUT, "remote_quota_blocked=true\\n");
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, "remote_quota_blocked=true\n");
   }
   console.log(JSON.stringify({
     endpoint: new URL(endpoint).host,
