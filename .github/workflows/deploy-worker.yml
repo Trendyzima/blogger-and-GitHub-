@@ -404,6 +404,7 @@ jobs:
         shell: bash
         env:
           SYNC_WORKER_SECRETS: ${{ inputs.sync_worker_secrets }}
+          ACTIONS_RANK_DISPATCH_TOKEN: ${{ secrets.ACTIONS_RANK_DISPATCH_TOKEN }}
           VIDEO_INGEST_URL: ${{ secrets.VIDEO_INGEST_URL }}
           VIDEO_INGEST_HMAC_KEY: ${{ secrets.VIDEO_INGEST_HMAC_KEY }}
           VIDEO_INGEST_ACCESS_CLIENT_ID: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_ID }}
@@ -493,11 +494,37 @@ jobs:
             echo "Optional VPS ingestion lane is disabled; normal Blogger/Cloudflare feeds and federation remain independent."
           else
             echo "vps_ingest_enabled=true" >> "$GITHUB_OUTPUT"
-            npx wrangler d1 execute blueski-core --remote --command="SELECT id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0" >/dev/null || {
-              echo "VPS secrets are configured but the D1 ingestion-state/candidate migration is missing. Apply the D1 migration before enabling the lane."
-              exit 1
-            }
-            echo "All VPS ingestion endpoint, HMAC and Cloudflare Access service-token secrets and D1 queue tables are present."
+            if [[ "${{ inputs.apply_vps_video_ingest_migration }}" == "true" ]]; then
+              echo "VPS secrets are configured; D1 table verification is deferred to the explicitly requested additive migration step."
+            else
+              npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,blog_id FROM blogger_vps_video_ingest_state LIMIT 0" >/dev/null || {
+                echo "VPS secrets are configured but the D1 ingestion-state migration is missing. Apply the dedicated VPS migration before enabling the lane."
+                exit 1
+              }
+              npx wrangler d1 execute blueski-core --remote --command="SELECT id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0" >/dev/null || {
+                echo "VPS secrets are configured but the D1 candidate migration is missing. Apply the dedicated VPS migration before enabling the lane."
+                exit 1
+              }
+              echo "All VPS ingestion endpoint, HMAC and Cloudflare Access service-token secrets and D1 queue tables are present."
+            fi
+          fi
+          VPS_LANE_CONFIGURED=false
+          if [[ "$VPS_SECRET_COUNT" == "${#VPS_SECRET_NAMES[@]}" ]] || \
+             [[ "$VPS_SECRET_COUNT" == "0" && "$VPS_SOURCE_COUNT" == "${#VPS_SECRET_NAMES[@]}" && "$SYNC_WORKER_SECRETS" == "true" ]]; then
+            VPS_LANE_CONFIGURED=true
+          fi
+          if [[ "$VPS_LANE_CONFIGURED" == "true" ]]; then
+            HAS_DISPATCH_TOKEN="$(jq -r 'any(.[]; .name == "ACTIONS_RANK_DISPATCH_TOKEN")' /tmp/flixnet-worker-secrets.json)"
+            if [[ "$HAS_DISPATCH_TOKEN" != "true" ]]; then
+              if [[ "$SYNC_WORKER_SECRETS" == "true" && -n "$ACTIONS_RANK_DISPATCH_TOKEN" ]]; then
+                echo "ACTIONS_RANK_DISPATCH_TOKEN is absent from the incumbent Worker and will be added from the approved repository secret without replacing any existing secret."
+              else
+                echo "VPS ingestion cannot be enabled: ACTIONS_RANK_DISPATCH_TOKEN is missing from the incumbent Worker. Enable explicit secret synchronization with the existing repository credential."
+                exit 1
+              fi
+            else
+              echo "ACTIONS_RANK_DISPATCH_TOKEN binding exists on the incumbent Worker; its value is not read or changed."
+            fi
           fi
       - name: Verify GitHub repository-dispatch permission for on-demand VPS wake
         if: ${{ inputs.deploy_worker && steps.worker_secret_preflight.outputs.vps_ingest_enabled == 'true' }}

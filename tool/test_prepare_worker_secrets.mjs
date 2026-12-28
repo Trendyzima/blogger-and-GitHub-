@@ -25,6 +25,19 @@ const vps = {
 
 {
   const secrets = await prepareWorkerSecrets(
+    ["BLOGGER_CLIENT_ID", "APP_CRYPTO_SECRET"],
+    {
+      ...base,
+      BLOGGER_CLIENT_ID: "987654321-existing.apps.googleusercontent.com",
+      BLOGGER_CLIENT_SECRET: "new-source-secret"
+    }
+  );
+  assert.equal(secrets.BLOGGER_CLIENT_ID, undefined, "an existing Blogger client ID must never be replaced");
+  assert.equal(secrets.BLOGGER_CLIENT_SECRET, "new-source-secret", "only the missing Blogger client secret should be staged");
+}
+
+{
+  const secrets = await prepareWorkerSecrets(
     ["VIDEO_INGEST_URL", "VIDEO_INGEST_HMAC_KEY", "VIDEO_INGEST_ACCESS_CLIENT_ID", "VIDEO_INGEST_ACCESS_CLIENT_SECRET", "ACTIONS_RANK_DISPATCH_TOKEN"],
     { ...base, ...vps, VIDEO_INGEST_HMAC_KEY: "different-source-value", ACTIONS_RANK_DISPATCH_TOKEN: "different-token" }
   );
