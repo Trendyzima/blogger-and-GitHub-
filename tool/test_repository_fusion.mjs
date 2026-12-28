@@ -970,3 +970,27 @@ test("Flutter Main route errors preserve authorization and safe failure boundari
   assert.ok(mobileClientTests.includes("E2EE_NOT_READY"));
   assert.ok(openapi.includes("FederationUnauthorized:") && openapi.includes("FederationConflict:"));
 });
+
+
+test("Main Federation discovery has one authenticated, bounded pagination handler", () => {
+  const worker = read("worker/federation.ts");
+  const route = 'path === "/api/federation/discovery" && request.method === "GET"';
+  assert.equal(worker.split(route).length - 1, 1, "only one discovery handler may exist");
+  const start = worker.indexOf(route);
+  const end = worker.indexOf('if (path === "/api/federation/keys/rotate"', start);
+  assert.ok(start >= 0 && end > start, "discovery handler must be the active route branch");
+  const handler = worker.slice(start, end);
+  for (const token of [
+    "services.current()",
+    "federation-discovery:",
+    'searchParams.get("limit")',
+    'searchParams.get("offset")',
+    "nextOffset",
+    "Math.min(100",
+    "Math.min(50000",
+    "429",
+  ]) {
+    assert.ok(handler.includes(token), "discovery handler is missing " + token);
+  }
+  assert.match(handler, /Sign in required/);
+});
