@@ -200,6 +200,8 @@ async function main() {
   assert.equal(relayEnvelope.lease_token, relayLeaseToken);
   assert.equal(relayEnvelope.delivery_id, relayDeliveryId);
   assert.equal(relayEnvelope.attempt, 0);
+  assert.ok(Date.parse(relayEnvelope.lease_expires_at) > Date.now(), "execution envelope must carry the live D1 lease deadline");
+  assert.ok(Date.parse(relayEnvelope.lease_expires_at) <= Date.now() + 90_000, "execution envelope deadline must not exceed the 90-second Main lease");
   assert.equal(relayEnvelope.inbox_url, remoteInboxUrl);
   assert.ok(relayEnvelope.headers.signature && relayEnvelope.headers.digest);
   assert.ok(relayEnvelope.fallback_headers.signature && relayEnvelope.fallback_headers["signature-input"]);
@@ -208,6 +210,22 @@ async function main() {
   const replayedExecutionRequest = await signedRelayRequest(relayExecutionURL, "GET", "", env, "relay-execution-nonce-0123456789");
   const replayedRelayExecution = await handleFederationRelayRequest(replayedExecutionRequest, env, async () => localKeys.privateKeyPem);
   assert.equal(replayedRelayExecution.status, 401, "signed relay nonce must be single-use");
+
+  const oversizedRelayAck = await handleFederationRelayRequest(new Request(
+    relayApiOrigin + "/v1/relay/jobs/" + relayJobId + "/ack",
+    { method: "POST", headers: { "content-type": "application/json", "content-length": "16385" }, body: "x".repeat(16 * 1024 + 1) }
+  ), env, async () => localKeys.privateKeyPem);
+  assert.equal(oversizedRelayAck.status, 413, "relay endpoint must reject oversized bodies before buffering or authentication");
+  const wrongContentTypeAck = await handleFederationRelayRequest(new Request(
+    relayApiOrigin + "/v1/relay/jobs/" + relayJobId + "/ack",
+    { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" }
+  ), env, async () => localKeys.privateKeyPem);
+  assert.equal(wrongContentTypeAck.status, 415, "relay acknowledgments must require JSON content type");
+  const jsonpContentTypeAck = await handleFederationRelayRequest(new Request(
+    relayApiOrigin + "/v1/relay/jobs/" + relayJobId + "/ack",
+    { method: "POST", headers: { "content-type": "application/jsonp" }, body: "{}" }
+  ), env, async () => localKeys.privateKeyPem);
+  assert.equal(jsonpContentTypeAck.status, 415, "JSONP must not pass the exact JSON media-type check");
 
   const relayAck = {
     version: 1,
@@ -232,6 +250,31 @@ async function main() {
   const duplicateAckResponse = await handleFederationRelayRequest(duplicateAckRequest, env, async () => localKeys.privateKeyPem);
   assert.equal(duplicateAckResponse.status, 204, "durably committed acknowledgment must be idempotent");
 
+  const expiredDeliveryId = relayDeliveryId + "-expired";
+  const expiredRelayJobId = relayJobId + "-expired";
+  const expiredLeaseToken = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+  DB.prepare("INSERT INTO federation_delivery_jobs(id,local_user_id,activity_id,inbox_url,payload_json,status,attempts,next_attempt_at,relay_job_id,relay_lease_token,relay_lease_expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+    .bind(expiredDeliveryId, localUserId, relayActivityId + "-expired", remoteInboxUrl, JSON.stringify({ ...relayActivity, id: relayActivityId + "-expired" }), "sending", 1, 0, expiredRelayJobId, expiredLeaseToken, Math.floor(Date.now()/1000)+90).run();
+  const expiredAck = {
+    version: 1,
+    job_id: expiredRelayJobId,
+    delivery_id: expiredDeliveryId,
+    idempotency_key: "federation:" + expiredDeliveryId,
+    lease_token: expiredLeaseToken,
+    outcome: "expired",
+    attempt: 0,
+    acknowledged_at: new Date().toISOString()
+  };
+  const expiredAckResponse = await handleFederationRelayRequest(
+    await signedRelayRequest(relayApiOrigin + "/v1/relay/jobs/" + expiredRelayJobId + "/ack", "POST", JSON.stringify(expiredAck), env, "relay-expired-ack-nonce-0123"),
+    env,
+    async () => localKeys.privateKeyPem
+  );
+  assert.equal(expiredAckResponse.status, 204, "relay must durably report an execution lease that is too close to expiry");
+  const expiredCommitted = DB.prepare("SELECT status,next_attempt_at,relay_lease_expires_at FROM federation_delivery_jobs WHERE id=?").bind(expiredDeliveryId).first();
+  assert.equal(expiredCommitted.status, "retry");
+  assert.ok(expiredCommitted.next_attempt_at >= Math.floor(Date.now()/1000)+30, "expired relay execution must return to Main's bounded retry schedule");
+  assert.equal(expiredCommitted.relay_lease_expires_at, null);
 
   // First-time activation must be safe under duplicate taps/retries. Both
   // concurrent requests must converge on one immutable actor and one keypair.
@@ -388,6 +431,10 @@ async function main() {
     assert.equal(unsigned.status, 401);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total, beforeInvalid);
 
+    // Earlier relay expiry fixtures may have emitted their own durable retry wake.
+    // Measure the Follow enqueue delta rather than assuming the queue starts empty.
+    const queueWakeMessagesBeforeFollow = queueWakeMessages.length;
+
     // Inbound signed Follow -> accepted local follow row -> signed outbound Accept delivery.
     const inboundFollow = {
       "@context": "https://www.w3.org/ns/activitystreams",
@@ -407,7 +454,7 @@ async function main() {
       .bind(localUserId, remoteActorUrl).first();
     assert.equal(inboundFollowRow.status, "accepted");
     assert.equal(inboundFollowRow.inbox_url, remoteInboxUrl);
-    assert.equal(queueWakeMessages.length, 1, "a newly committed D1 delivery must emit one queue wake hint");
+    assert.equal(queueWakeMessages.length, queueWakeMessagesBeforeFollow + 1, "a newly committed D1 delivery must emit exactly one additional queue wake hint");
     assert.deepEqual(queueWakeMessages[0], { kind: "federation.delivery.wake", version: 1 },
       "queue messages must contain only a versioned wake hint, never activity or recipient data");
 
@@ -419,7 +466,7 @@ async function main() {
     assert.equal((await json(duplicate, "duplicate Follow")).duplicate, true);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE json_extract(payload_json, ?) = ?").bind("$.type", "Accept").first().total, 1,
       "duplicate inbound Follow must not enqueue another Accept");
-    assert.equal(queueWakeMessages.length, 1, "duplicate activity delivery must not emit a second queue wake");
+    assert.equal(queueWakeMessages.length, queueWakeMessagesBeforeFollow + 1, "duplicate activity delivery must not emit a second queue wake");
 
     // An active optional relay lease fences the ordinary direct dispatcher.
     // The lease is durable in D1; sleeping/unavailable relay fallback is handled
@@ -445,6 +492,8 @@ async function main() {
     assert.equal(acceptJob.last_status, 202);
     assert.equal(deliveries.filter(activity => activity.type === "Accept").length, 1);
 
+    // Queue-outage behavior must be measured independently of earlier relay retry wakes.
+    const queueWakeMessagesBeforeOutage = queueWakeMessages.length;
     // Outbound Follow -> retry after a remote 503 -> successful retry -> inbound signed Accept.
     queueUnavailable = true;
     const outboundFollowResponse = await handleFederationRequest(new Request(apiOrigin + "/api/federation/follow", {
@@ -452,7 +501,7 @@ async function main() {
     }), env, services);
     queueUnavailable = false;
     assert.equal(outboundFollowResponse.status, 202);
-    assert.equal(queueWakeMessages.length, 1, "a queue outage must not lose the D1 outbox row or fail local follow");
+    assert.equal(queueWakeMessages.length, queueWakeMessagesBeforeOutage, "a queue outage must not emit a wake hint, lose the D1 outbox row or fail local follow");
     const outboundFollowRow = DB.prepare("SELECT status,follow_activity_json,inbox_url FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound'")
       .bind(localUserId, remoteActorUrl).first();
     assert.equal(outboundFollowRow.status, "pending");
