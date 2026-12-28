@@ -300,6 +300,21 @@ async function main() {
       "duplicate inbound Follow must not enqueue another Accept");
     assert.equal(queueWakeMessages.length, 1, "duplicate activity delivery must not emit a second queue wake");
 
+    // An active optional relay lease fences the ordinary direct dispatcher.
+    // The lease is durable in D1; sleeping/unavailable relay fallback is handled
+    // by the Main lease coordinator, not by the five-minute stale-sending sweep.
+    DB.prepare("UPDATE federation_delivery_jobs SET relay_job_id=?,relay_lease_token=?,relay_lease_expires_at=? WHERE json_extract(payload_json,'$.type')='Accept'")
+      .bind("relay-job-fixture","fence-token-fixture",Math.floor(Date.now()/1000)+600).run();
+    const deliveriesBeforeLeaseCheck = deliveries.length;
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    const leasedAccept = DB.prepare("SELECT status,attempts,relay_job_id,relay_lease_token FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Accept'").first();
+    assert.equal(leasedAccept.status,"pending","active relay lease must prevent direct claim");
+    assert.equal(leasedAccept.attempts,0,"active relay lease must not consume a direct attempt");
+    assert.equal(leasedAccept.relay_job_id,"relay-job-fixture");
+    assert.equal(leasedAccept.relay_lease_token,"fence-token-fixture");
+    assert.equal(deliveries.length,deliveriesBeforeLeaseCheck,"active relay lease must not cause a racing second POST");
+    DB.prepare("UPDATE federation_delivery_jobs SET relay_job_id=NULL,relay_lease_token=NULL,relay_lease_expires_at=NULL WHERE json_extract(payload_json,'$.type')='Accept'").run();
+
     // Force the legacy POST attempt to fail so the Worker must retry with RFC 9421.
     deliveryStatuses.push(401, 202);
     await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
