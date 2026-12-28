@@ -307,7 +307,7 @@ export async function verifyVpsIngestRequestSignature(
   const timestampMs = Number(timestamp) * 1000;
   if (!Number.isSafeInteger(timestampMs) || Math.abs(nowMs - timestampMs) > 300_000) return false;
   const bodyDigest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
-  const canonical = [method.toUpperCase(), path, timestamp, nonce, bodyDigest].join("\\n");
+  const canonical = [method.toUpperCase(), path, timestamp, nonce, bodyDigest].join("\n");
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
   const bytes = new Uint8Array(signature.match(/.{2}/g)!.map(value => Number.parseInt(value, 16)));
   return crypto.subtle.verify("HMAC", key, bytes, new TextEncoder().encode(canonical));
