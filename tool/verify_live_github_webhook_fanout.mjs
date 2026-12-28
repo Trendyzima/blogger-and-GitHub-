@@ -107,6 +107,29 @@ async function sha256Hex(value) {
   return Array.from(digest).map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function findRows(value, found = []) {
+  if (Array.isArray(value)) for (const item of value) findRows(item, found);
+  else if (value && typeof value === "object") {
+    if (Array.isArray(value.results)) found.push(...value.results);
+    else for (const item of Object.values(value)) findRows(item, found);
+  }
+  return found;
+}
+
+
+if (localD1) {
+  await tickLocalSchedule();
+  const sql = "SELECT status FROM github_webhook_outbox WHERE delivery_id='" + deliveryId + "'";
+  const args = ["wrangler", "d1", "execute", process.env.DB_NAME, "--local", "--config", process.env.CONFIG, "--command", sql, "--json"];
+  const raw = execFileSync("npx", args, { encoding: "utf8", maxBuffer: 2 * 1024 * 1024 });
+  const start = Math.min(...[raw.indexOf("["), raw.indexOf("{")].filter(x => x >= 0));
+  assert.ok(Number.isFinite(start), "Wrangler local D1 query did not return JSON");
+  const rows = findRows(JSON.parse(raw.slice(start)));
+  assert.equal(rows[0]?.status, "dispatched", "local D1 outbox did not persist the controlled dispatch state");
+  console.log(JSON.stringify({ eventId, deliveryId, localD1: "PASS", outboxStatus: rows[0].status, remoteFanout: "verified separately by isolated preview" }));
+  process.exit(0);
+}
+
 let event = null;
 const eventUrl = base + "Trendyzima/actions-rank/testagram-mesh-events/mesh/events/" + eventId + ".json";
 const eventDeadline = Date.now() + 10 * 60 * 1000;
@@ -157,14 +180,6 @@ while (Date.now() < deadline && verified.size < nodes.length) {
 }
 assert.equal(verified.size, 10, "ten-repository fan-out did not produce ten matching accepted receipts");
 
-function findRows(value, found = []) {
-  if (Array.isArray(value)) for (const item of value) findRows(item, found);
-  else if (value && typeof value === "object") {
-    if (Array.isArray(value.results)) found.push(...value.results);
-    else for (const item of Object.values(value)) findRows(item, found);
-  }
-  return found;
-}
 let outboxStatus = null;
 const sql = "SELECT status FROM github_webhook_outbox WHERE delivery_id='" + deliveryId + "'";
 const statusDeadline = Date.now() + 3 * 60 * 1000;
