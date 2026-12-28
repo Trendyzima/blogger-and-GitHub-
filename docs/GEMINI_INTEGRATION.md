@@ -53,7 +53,7 @@ Only the compact author/topic signal summary is synchronized. It is not sent to 
 
 ## Asynchronous ranking evaluation
 
-Gemini topic annotation and live feed ranking remain inside Main. Main does not dispatch Gemini annotation events to Actions Rank and does not require a cross-repository GitHub Personal Access Token. The live feed never waits for Actions Rank.
+Gemini topic annotation and live feed ranking remain inside Main. Main does not dispatch Gemini annotation events to Actions Rank and does not require a cross-repository GitHub Personal Access Token. The live feed never waits for Actions Rank. No cross-repository PAT or repository_dispatch bridge is required. Actions Rank webhook publication uses its own repository-scoped GITHUB_TOKEN.
 
 Actions Rank runs its own scheduled quality evaluations against the pinned, read-only Main source. Separately, signed GitHub webhook events are persisted in Main's metadata-only outbox. When the canonical API registry explicitly activates mesh transport, Actions Rank polls the outbox and publishes immutable event identities using its own repository-scoped `GITHUB_TOKEN`. This webhook transport does not carry Gemini prompts, post text, member IDs, private content, OAuth data or raw webhook bodies.
 
