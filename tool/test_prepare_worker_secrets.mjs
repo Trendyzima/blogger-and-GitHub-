@@ -10,8 +10,7 @@ const vps = {
   VIDEO_INGEST_URL: "https://ingest.blueski.top",
   VIDEO_INGEST_HMAC_KEY: "h".repeat(64),
   VIDEO_INGEST_ACCESS_CLIENT_ID: "access-client-id",
-  VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret",
-  BLUESKI_ACTIONS_WEBHOOK_TOKEN: "test_vps_wake_credential"
+  VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret"
 };
 const relay = {
   FEDERATION_RELAY_URL: "https://ingest.blueski.top",
@@ -26,7 +25,8 @@ const relay = {
   assert.equal(secrets.VIDEO_INGEST_HMAC_KEY, vps.VIDEO_INGEST_HMAC_KEY);
   assert.equal(secrets.VIDEO_INGEST_ACCESS_CLIENT_ID, vps.VIDEO_INGEST_ACCESS_CLIENT_ID);
   assert.equal(secrets.VIDEO_INGEST_ACCESS_CLIENT_SECRET, vps.VIDEO_INGEST_ACCESS_CLIENT_SECRET);
-  assert.equal(secrets.ACTIONS_RANK_DISPATCH_TOKEN, vps.BLUESKI_ACTIONS_WEBHOOK_TOKEN);
+  assert.equal(Object.hasOwn(secrets, "ACTIONS_RANK_DISPATCH_TOKEN"), false);
+  assert.equal(Object.hasOwn(secrets, "BLUESKI_ACTIONS_WEBHOOK_TOKEN"), false);
 }
 
 {
@@ -44,10 +44,10 @@ const relay = {
 
 {
   const secrets = await prepareWorkerSecrets(
-    ["VIDEO_INGEST_URL", "VIDEO_INGEST_HMAC_KEY", "VIDEO_INGEST_ACCESS_CLIENT_ID", "VIDEO_INGEST_ACCESS_CLIENT_SECRET", "ACTIONS_RANK_DISPATCH_TOKEN"],
+    ["VIDEO_INGEST_URL", "VIDEO_INGEST_HMAC_KEY", "VIDEO_INGEST_ACCESS_CLIENT_ID", "VIDEO_INGEST_ACCESS_CLIENT_SECRET"],
     { ...base, ...vps, VIDEO_INGEST_HMAC_KEY: "different-source-value", BLUESKI_ACTIONS_WEBHOOK_TOKEN: "different-token" }
   );
-  assert.equal(Object.keys(secrets).some((key) => key.startsWith("VIDEO_INGEST_") || key === "ACTIONS_RANK_DISPATCH_TOKEN"), false);
+  assert.equal(Object.keys(secrets).some((key) => key.startsWith("VIDEO_INGEST_")), false);
 }
 
 await assert.rejects(
@@ -66,11 +66,6 @@ await assert.rejects(
   prepareWorkerSecrets([], { ...base, ...vps, VIDEO_INGEST_HMAC_KEY: "short" }),
   /at least 32 UTF-8 bytes/
 );
-await assert.rejects(
-  prepareWorkerSecrets([], { ...base, ...vps, BLUESKI_ACTIONS_WEBHOOK_TOKEN: "token with spaces" }),
-  /BLUESKI_ACTIONS_WEBHOOK_TOKEN is malformed/
-);
-
 
 {
   const secrets = await prepareWorkerSecrets([], { ...base, ...relay });
@@ -118,4 +113,4 @@ await assert.rejects(
   /must not contain whitespace/
 );
 
-process.stdout.write("PASS optional VPS and federation relay secret staging, all-or-none validation, immutable existing secrets and optional VPS wake credential wiring.\n");
+process.stdout.write("PASS optional VPS and federation relay secret staging, all-or-none validation, immutable existing secrets and no cross-repository GitHub PAT binding.\n");
