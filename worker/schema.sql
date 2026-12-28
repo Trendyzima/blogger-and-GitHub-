@@ -867,7 +867,9 @@ CREATE TABLE IF NOT EXISTS federation_delivery_jobs(
  UNIQUE(activity_id,inbox_url)
 );
 CREATE INDEX IF NOT EXISTS idx_federation_delivery_due ON federation_delivery_jobs(status,next_attempt_at,created_at);
-CREATE INDEX IF NOT EXISTS idx_federation_delivery_relay_lease ON federation_delivery_jobs(relay_lease_expires_at,status);\nCREATE UNIQUE INDEX IF NOT EXISTS idx_federation_delivery_relay_job ON federation_delivery_jobs(relay_job_id) WHERE relay_job_id IS NOT NULL;\nCREATE INDEX IF NOT EXISTS idx_federation_delivery_relay_state ON federation_delivery_jobs(relay_state,relay_lease_expires_at,status);
+CREATE INDEX IF NOT EXISTS idx_federation_delivery_relay_lease ON federation_delivery_jobs(relay_lease_expires_at,status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_federation_delivery_relay_job ON federation_delivery_jobs(relay_job_id) WHERE relay_job_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_federation_delivery_relay_state ON federation_delivery_jobs(relay_state,relay_lease_expires_at,status);
 
 -- Legacy fixed-window limiter retained for in-place upgrades; runtime uses the rolling timestamp ledger below.
 CREATE TABLE IF NOT EXISTS federation_domain_limits(
