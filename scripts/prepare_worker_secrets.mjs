@@ -119,7 +119,7 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
   if (!names.has("ACTIONS_RANK_DISPATCH_TOKEN")) {
     const dispatchToken = clean(source.ACTIONS_RANK_DISPATCH_TOKEN);
     if (dispatchToken) {
-      if (dispatchToken.length > 512 || /\\s/.test(dispatchToken)) {
+      if (dispatchToken.length > 512 || /\s/.test(dispatchToken)) {
         throw new Error("ACTIONS_RANK_DISPATCH_TOKEN is malformed.");
       }
       secrets.ACTIONS_RANK_DISPATCH_TOKEN = dispatchToken;
