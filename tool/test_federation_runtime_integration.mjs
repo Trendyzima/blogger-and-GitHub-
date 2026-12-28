@@ -81,14 +81,23 @@ async function json(response, label) {
 async function main() {
   const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
   const migration = readFileSync(new URL("../worker/migrations/20261228_federation_relay_lease_fence.sql", import.meta.url), "utf8");
+  const protocolMigration = readFileSync(new URL("../worker/migrations/20261228_federation_relay_protocol.sql", import.meta.url), "utf8");
   const legacyDb = new DatabaseSync(":memory:");
-  legacyDb.exec("CREATE TABLE federation_delivery_jobs(id TEXT PRIMARY KEY,status TEXT NOT NULL)");
+  legacyDb.exec("CREATE TABLE federation_delivery_jobs(id TEXT PRIMARY KEY,status TEXT NOT NULL CHECK(status IN ('pending','sending','retry','delivered','dead')))");
   legacyDb.exec(migration);
+  legacyDb.exec(protocolMigration);
   const migratedColumns = legacyDb.prepare("PRAGMA table_info(federation_delivery_jobs)").all().map(column => column.name);
-  assert.ok(["relay_job_id","relay_lease_token","relay_lease_expires_at"].every(name => migratedColumns.includes(name)),
-    "isolated relay lease migration must add all three fencing columns to the existing outbox table");
+  assert.ok(["relay_job_id","relay_lease_token","relay_lease_expires_at","relay_state","relay_capability_hash","relay_ack_status","relay_acknowledged_at","relay_last_event_at"].every(name => migratedColumns.includes(name)),
+    "isolated relay migrations must add fencing and lifecycle metadata to the existing outbox table");
   assert.ok(legacyDb.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_federation_delivery_relay_lease'").get(),
     "isolated relay lease migration must add its expiry/status lookup index");
+  assert.ok(legacyDb.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_federation_delivery_relay_job'").get(),
+    "relay job identifiers must be unique when present");
+  legacyDb.prepare("INSERT INTO federation_delivery_jobs(id,status,relay_state) VALUES('relay-state-test','sending','accepted')").run();
+  assert.throws(() => legacyDb.prepare("UPDATE federation_delivery_jobs SET status='relay_pending' WHERE id='relay-state-test'").run(), /CHECK constraint failed/,
+    "relay lifecycle must not weaken or repurpose the existing delivery status CHECK constraint");
+  assert.throws(() => legacyDb.prepare("UPDATE federation_delivery_jobs SET relay_state='bogus' WHERE id='relay-state-test'").run(), /CHECK constraint failed/,
+    "relay lifecycle must reject unknown states");
   legacyDb.close();
   const DB = new SQLiteD1(schema);
   const previousFetch = globalThis.fetch;
