@@ -419,6 +419,10 @@ jobs:
           VIDEO_INGEST_HMAC_KEY: ${{ secrets.VIDEO_INGEST_HMAC_KEY }}
           VIDEO_INGEST_ACCESS_CLIENT_ID: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_ID }}
           VIDEO_INGEST_ACCESS_CLIENT_SECRET: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_SECRET }}
+          FEDERATION_RELAY_URL: ${{ secrets.FEDERATION_RELAY_URL }}
+          FEDERATION_RELAY_HMAC_KEY: ${{ secrets.FEDERATION_RELAY_HMAC_KEY }}
+          FEDERATION_RELAY_ACCESS_CLIENT_ID: ${{ secrets.FEDERATION_RELAY_ACCESS_CLIENT_ID }}
+          FEDERATION_RELAY_ACCESS_CLIENT_SECRET: ${{ secrets.FEDERATION_RELAY_ACCESS_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           API="https://api.cloudflare.com/client/v4"
@@ -518,6 +522,45 @@ jobs:
               echo "All VPS ingestion endpoint, HMAC and Cloudflare Access service-token secrets and D1 queue tables are present."
             fi
           fi
+          RELAY_SECRET_NAMES=(FEDERATION_RELAY_URL FEDERATION_RELAY_HMAC_KEY FEDERATION_RELAY_ACCESS_CLIENT_ID FEDERATION_RELAY_ACCESS_CLIENT_SECRET)
+          RELAY_SECRET_COUNT=0
+          for name in "${RELAY_SECRET_NAMES[@]}"; do
+            if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets.json >/dev/null; then
+              RELAY_SECRET_COUNT=$((RELAY_SECRET_COUNT+1))
+            fi
+          done
+          if [[ "$RELAY_SECRET_COUNT" != "0" && "$RELAY_SECRET_COUNT" != "${#RELAY_SECRET_NAMES[@]}" ]]; then
+            echo "Federation relay secrets are only partially configured. Set all four or none; partial configuration is rejected."
+            exit 1
+          fi
+          RELAY_SOURCE_COUNT=0
+          for name in "${RELAY_SECRET_NAMES[@]}"; do
+            if [[ -n "$(printenv "$name")" ]]; then RELAY_SOURCE_COUNT=$((RELAY_SOURCE_COUNT+1)); fi
+          done
+          if [[ "$RELAY_SOURCE_COUNT" != "0" && "$RELAY_SOURCE_COUNT" != "${#RELAY_SECRET_NAMES[@]}" ]]; then
+            echo "The GitHub source secrets for the federation relay are incomplete. Set all four or none."
+            exit 1
+          fi
+          if [[ "$RELAY_SECRET_COUNT" == "0" && "$RELAY_SOURCE_COUNT" == "4" && "$SYNC_WORKER_SECRETS" == "true" ]]; then
+            if [[ "$FEDERATION_RELAY_URL" != "https://ingest.blueski.top" || ${#FEDERATION_RELAY_HMAC_KEY} -lt 32 ]]; then
+              echo "Federation relay URL or HMAC key failed validation."
+              exit 1
+            fi
+            if [[ "$FEDERATION_RELAY_HMAC_KEY" == "$VIDEO_INGEST_HMAC_KEY" ||
+                  "$FEDERATION_RELAY_ACCESS_CLIENT_ID" == "$VIDEO_INGEST_ACCESS_CLIENT_ID" ||
+                  "$FEDERATION_RELAY_ACCESS_CLIENT_SECRET" == "$VIDEO_INGEST_ACCESS_CLIENT_SECRET" ]]; then
+              echo "Federation relay credentials must be distinct from video-ingest credentials."
+              exit 1
+            fi
+            echo "federation_relay_enabled=true" >> "$GITHUB_OUTPUT"
+            echo "A complete dedicated federation relay secret set is available for explicit Worker secret synchronization."
+          elif [[ "$RELAY_SECRET_COUNT" == "4" ]]; then
+            echo "federation_relay_enabled=true" >> "$GITHUB_OUTPUT"
+            echo "All four federation relay Worker bindings already exist and will be preserved."
+          else
+            echo "federation_relay_enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Optional Instabox federation relay remains disabled; Main direct federation delivery remains authoritative."
+          fi
           VPS_LANE_CONFIGURED=false
           if [[ "$VPS_SECRET_COUNT" == "${#VPS_SECRET_NAMES[@]}" ]] || \
              [[ "$VPS_SECRET_COUNT" == "0" && "$VPS_SOURCE_COUNT" == "${#VPS_SECRET_NAMES[@]}" && "$SYNC_WORKER_SECRETS" == "true" ]]; then
@@ -576,6 +619,10 @@ jobs:
           VIDEO_INGEST_HMAC_KEY: ${{ secrets.VIDEO_INGEST_HMAC_KEY }}
           VIDEO_INGEST_ACCESS_CLIENT_ID: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_ID }}
           VIDEO_INGEST_ACCESS_CLIENT_SECRET: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_SECRET }}
+          FEDERATION_RELAY_URL: ${{ secrets.FEDERATION_RELAY_URL }}
+          FEDERATION_RELAY_HMAC_KEY: ${{ secrets.FEDERATION_RELAY_HMAC_KEY }}
+          FEDERATION_RELAY_ACCESS_CLIENT_ID: ${{ secrets.FEDERATION_RELAY_ACCESS_CLIENT_ID }}
+          FEDERATION_RELAY_ACCESS_CLIENT_SECRET: ${{ secrets.FEDERATION_RELAY_ACCESS_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           umask 077
