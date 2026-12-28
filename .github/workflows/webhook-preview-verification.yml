@@ -143,10 +143,9 @@ jobs:
           DB_NAME: ${{ steps.signed.outputs.db_name }}
           CONFIG: ${{ steps.signed.outputs.config_path }}
           WEBHOOK_OUTBOX_TRIGGER_URL: ${{ steps.signed.outputs.preview_url }}/api/webhooks/github/test-dispatch
-          WEBHOOK_TEST_CONTROL_TOKEN: ${{ env.ACTIONS_RANK_EFFECTIVE_DISPATCH_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node tool/verify_live_github_webhook_fanout.mjs
+        run: WEBHOOK_TEST_CONTROL_TOKEN="$ACTIONS_RANK_EFFECTIVE_DISPATCH_TOKEN" node tool/verify_live_github_webhook_fanout.mjs
 
       - name: Clean up isolated webhook preview resources
         if: always()
