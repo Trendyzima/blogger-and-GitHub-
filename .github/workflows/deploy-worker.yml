@@ -1308,6 +1308,15 @@ jobs:
             echo "Cannot deploy federation routes without a successful read-only Cloudflare route ownership check."
             exit 1
           }
+      - name: Require federation relay lease schema before Worker deployment
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute blueski-core --remote --command="SELECT relay_job_id,relay_lease_token,relay_lease_expires_at FROM federation_delivery_jobs LIMIT 0" >/dev/null || {
+            echo "The additive federation relay lease migration is missing. Apply and verify the isolated migration before deploying this Worker revision."
+            exit 1
+          }
       - name: Deploy Cloudflare Worker
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
         shell: bash
