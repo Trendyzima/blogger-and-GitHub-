@@ -1914,15 +1914,15 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
         AND (relay_lease_expires_at IS NULL OR relay_lease_expires_at<=?))`).bind(job.id,now,now,now).run();
     if (Number(claim.meta?.changes||0)!==1) continue;
     claimedCount += 1;
-    const attempt = Number(job.attempts||0)+1;
-    const relayOffer = await offerFederationRelayJob(env, job, attempt, Math.floor(Date.now() / 1000));
-    if (relayOffer === "accepted" || relayOffer === "held") continue;
     let queuedActivity: any;
     try { queuedActivity = JSON.parse(job.payload_json); } catch { queuedActivity = null; }
     if ((!job.enabled || job.is_private) && !["Delete","Undo"].includes(queuedActivity?.type)) {
       await env.DB.prepare("UPDATE federation_delivery_jobs SET status='dead',last_error='Federation account disabled or private',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(job.id).run();
       continue;
     }
+    const attempt = Number(job.attempts||0)+1;
+    const relayOffer = await offerFederationRelayJob(env, job, attempt, Math.floor(Date.now() / 1000));
+    if (relayOffer === "accepted" || relayOffer === "held") continue;
     try {
       const inbox = safeRemoteUrl(job.inbox_url,"delivery inbox");
       const domainSlot = await reserveFederationDomainSlot(env, federationDeliveryDomain(inbox), now);
