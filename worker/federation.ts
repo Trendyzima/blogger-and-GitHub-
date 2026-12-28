@@ -1864,6 +1864,34 @@ async function offerFederationRelayJob(env: FederationEnv, job: any, attempt: nu
     if (origin.protocol !== "https:" || origin.hostname !== "ingest.blueski.top" || origin.port ||
         origin.username || origin.password || (origin.pathname !== "/" && origin.pathname !== "")) return "direct";
   } catch { return "direct"; }
+  // Probe the optional relay before claiming a D1 lease. If Instabox is
+  // asleep/unreachable, Main can deliver immediately without creating an
+  // ambiguous remote offer. Once the offer POST begins, failures remain held.
+  const healthTimestamp = String(Math.floor(Date.now() / 1000));
+  const healthNonce = relayHex(crypto.getRandomValues(new Uint8Array(24)));
+  const healthBody = new Uint8Array();
+  const healthDigest = await relaySha256Hex(healthBody);
+  const healthCanonical = ["GET", "/v1/relay/healthz", healthTimestamp, healthNonce, healthDigest].join("\n");
+  const healthKey = await crypto.subtle.importKey("raw", te.encode(hmacSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const healthSignature = relayHex(new Uint8Array(await crypto.subtle.sign("HMAC", healthKey, te.encode(healthCanonical))));
+  try {
+    const health = await fetch(new URL("/v1/relay/healthz", origin).toString(), {
+      method: "GET",
+      redirect: "manual",
+      signal: AbortSignal.timeout(2500),
+      headers: {
+        "CF-Access-Client-Id": accessId,
+        "CF-Access-Client-Secret": accessSecret,
+        "X-Testagram-Timestamp": healthTimestamp,
+        "X-Testagram-Nonce": healthNonce,
+        "X-Testagram-Signature": healthSignature
+      }
+    });
+    const mediaType = (health.headers.get("content-type") || "").split(";", 1)[0].trim().toLowerCase();
+    if (health.status !== 200 || mediaType !== "application/json") return "direct";
+  } catch {
+    return "direct";
+  }
   const jobId = crypto.randomUUID();
   const leaseToken = relayHex(crypto.getRandomValues(new Uint8Array(32)));
   const leaseExpiresAt = now + FEDERATION_RELAY_LEASE_SECONDS;
