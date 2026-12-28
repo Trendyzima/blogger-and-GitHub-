@@ -160,7 +160,10 @@ test("the ten-organ platform service webhook schema is pinned and privacy-bounde
   assert.deepEqual(schema.properties.producer.enum, registry.platformServiceEventContract.producers);
   assert.equal(registry.platformServiceEventContract.schema, "contracts/events/platform-service-webhook-v1.schema.json");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes("Cross-organ signed service webhooks"));
-  assert.ok(read("docs/REPOSITORY_FUSION.md").includes("56cd16823d103f38fa095f1393313fcac2c7645c"));
+  const workflow = read(".github/workflows/testagram-ci.yml");
+  const apiPin = workflow.match(/repository: Trendyzima\/testagram-api\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  assert.ok(apiPin, "Main CI must pin the central API contract");
+  assert.ok(read("docs/REPOSITORY_FUSION.md").includes(apiPin), "fusion documentation must match the current central API contract pin");
 });
 
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
