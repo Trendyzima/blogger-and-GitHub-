@@ -129,6 +129,7 @@ async function main() {
   const localInboxUrl = localActorUrl + "/inbox";
   const remoteActorUrl = "https://remote.social/users/alice";
   const remoteInboxUrl = "https://remote.social/inbox";
+  const relayFallbackInboxUrl = "https://relay-fallback.example/inbox";
   const remoteKeyId = remoteActorUrl + "#main-key";
   const localKeys = await generateKeys();
   const remoteKeys = await generateKeys();
@@ -311,7 +312,7 @@ async function main() {
       return new Response(JSON.stringify(remoteActor), { headers: { "content-type": "application/activity+json" } });
     }
 
-    if (url === remoteInboxUrl && method === "POST") {
+    if ((url === remoteInboxUrl || url === relayFallbackInboxUrl) && method === "POST") {
       const body = typeof init.body === "string" ? init.body : await input.clone().text();
       const modern = headers.has("signature-input");
       if (modern) assert.ok(headers.has("content-digest"), "RFC 9421 POST must cover Content-Digest");
@@ -988,7 +989,7 @@ async function main() {
       object: { id: localActorUrl + "/posts/relay-fallback", type: "Note", content: "fallback fixture" }
     };
     DB.prepare("INSERT INTO federation_delivery_jobs(id,local_user_id,activity_id,inbox_url,payload_json,status,attempts,next_attempt_at) VALUES(?,?,?,?,?,'pending',0,0)")
-      .bind(relayFallbackDeliveryId, localUserId, relayFallbackActivityId, remoteInboxUrl, JSON.stringify(relayFallbackActivity)).run();
+      .bind(relayFallbackDeliveryId, localUserId, relayFallbackActivityId, relayFallbackInboxUrl, JSON.stringify(relayFallbackActivity)).run();
     env.FEDERATION_RELAY_URL = "https://ingest.blueski.top";
     await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
     const relayed = DB.prepare("SELECT status,attempts,relay_job_id,relay_lease_token,relay_lease_expires_at FROM federation_delivery_jobs WHERE id=?")
