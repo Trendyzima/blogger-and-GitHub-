@@ -172,20 +172,34 @@ export function validateVpsVideoManifest(
 
 export async function assertVpsVideoIngestReady(env: VpsVideoIngestEnv): Promise<void> {
   const url = endpoint(env, "/readyz");
-  const response = await fetch(url, {
-    method: "GET",
-    headers: {
-      accept: "application/json",
-      "CF-Access-Client-Id": env.VIDEO_INGEST_ACCESS_CLIENT_ID!,
-      "CF-Access-Client-Secret": env.VIDEO_INGEST_ACCESS_CLIENT_SECRET!
-    },
-    redirect: "manual",
-    cache: "no-store",
-    signal: AbortSignal.timeout(5_000)
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "GET",
+      headers: {
+        accept: "application/json",
+        "CF-Access-Client-Id": env.VIDEO_INGEST_ACCESS_CLIENT_ID!,
+        "CF-Access-Client-Secret": env.VIDEO_INGEST_ACCESS_CLIENT_SECRET!
+      },
+      redirect: "manual",
+      cache: "no-store",
+      signal: AbortSignal.timeout(5_000)
+    });
+  } catch {
+    // A sleeping machine or unavailable private tunnel commonly surfaces as
+    // a network error/timeout. Those are wakeable; auth and contract failures
+    // below are deliberately not translated into a wake request.
+    throw new Error("vps_ingest_not_ready");
+  }
   if (response.status !== 200) {
     await response.body?.cancel().catch(() => {});
-    throw new Error("vps_ingest_not_ready");
+    if ([502, 503, 504, 521, 522, 523, 524].includes(response.status)) {
+      throw new Error("vps_ingest_not_ready");
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new Error("vps_ingest_access_denied");
+    }
+    throw new Error("vps_ingest_readiness_http_" + response.status);
   }
   const raw = await boundedText(response, 4 * 1024);
   let status: unknown;
