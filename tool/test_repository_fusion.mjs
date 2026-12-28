@@ -212,13 +212,21 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const weeklyIntelligence = read(".github/workflows/weekly-intelligence.yml");
   assert.ok(weeklyIntelligence.includes("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"), "Main weekly intelligence must pin the Node 24 artifact action to an immutable SHA");
   assert.equal(contract.ranking_orchestration.live_ranking_authority, "Trendyzima/blogger-and-GitHub- Worker");
-  assert.equal(contract.ranking_orchestration.dispatch_cooldown_seconds, 600);
-  assert.ok(contract.required_runtime_files.includes("worker/actions-rank.ts"));
-  assert.ok(contract.required_runtime_files.includes("tool/test_actions_rank_dispatch.mjs"));
-  assert.ok(contract.required_runtime_features["worker/actions-rank.ts"].includes('signal_type: "ai_topic_batch"'));
-  assert.ok(mainWorker.includes("dispatchActionsRankSignal"));
-  assert.ok(mainWorker.includes("ACTIONS_RANK_DISPATCH_TOKEN"));
-  assert.ok(read("docs/GEMINI_INTEGRATION.md").includes("ACTIONS_RANK_DISPATCH_TOKEN"));
+  assert.equal(contract.ranking_orchestration.live_ranking_authority, "Trendyzima/blogger-and-GitHub- Worker");
+  assert.equal(contract.ranking_orchestration.no_vps, true);
+  assert.equal(contract.required_runtime_files.includes("worker/actions-rank.ts"), false,
+    "the retired cross-repository PAT dispatcher must not be a Main runtime dependency");
+  assert.equal(contract.required_runtime_files.includes("tool/test_actions_rank_dispatch.mjs"), false,
+    "the retired repository_dispatch test must not be required by the current contract");
+  const webhookOutbox = read("worker/github-webhook-outbox.ts");
+  assert.ok(mainWorker.includes("listPendingGitHubWebhookOutbox"));
+  assert.ok(mainWorker.includes("/api/webhooks/github/outbox/pending"));
+  assert.ok(webhookOutbox.includes("export async function listPendingGitHubWebhookOutbox"));
+  assert.doesNotMatch(mainWorker, /dispatchActionsRankSignal|ACTIONS_RANK_DISPATCH_TOKEN/);
+  assert.doesNotMatch(read("docs/GEMINI_INTEGRATION.md"), /ACTIONS_RANK_DISPATCH_TOKEN|repository_dispatch/);
+  const integrationScripts = JSON.parse(read("package.json")).scripts;
+  assert.match(integrationScripts["test:actions-rank-dispatch"], /test_github_webhook/,
+    "the legacy contract test name must execute the signed tokenless webhook tests");
 assert.ok(!("youtube_upload_contract" in contract), "Testagram-authored YouTube uploads are retired.");
 assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.dual_provider_video_policy.playback.includes("No YouTube/Vimeo embed, fallback or playback dependency"));
