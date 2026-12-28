@@ -146,8 +146,8 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
           relayValues.FEDERATION_RELAY_ACCESS_CLIENT_SECRET === clean(source.VIDEO_INGEST_ACCESS_CLIENT_SECRET)) {
         throw new Error("Federation relay Access credentials must be distinct from video-ingest Access credentials.");
       }
-      if (/\\s/.test(relayValues.FEDERATION_RELAY_ACCESS_CLIENT_ID) ||
-          /\\s/.test(relayValues.FEDERATION_RELAY_ACCESS_CLIENT_SECRET)) {
+      if (/\s/.test(relayValues.FEDERATION_RELAY_ACCESS_CLIENT_ID) ||
+          /\s/.test(relayValues.FEDERATION_RELAY_ACCESS_CLIENT_SECRET)) {
         throw new Error("Federation relay Access credentials must not contain whitespace.");
       }
       for (const name of relayNames) secrets[name] = relayValues[name];
