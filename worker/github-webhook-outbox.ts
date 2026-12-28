@@ -2,6 +2,7 @@ export interface GitHubWebhookOutboxEnv {
  DB: D1Database;
  ACTIONS_RANK_DISPATCH_TOKEN?: string;
  GITHUB_WEBHOOK_CONTROLLED_TEST?: string;
+ GITHUB_WEBHOOK_LOCAL_D1_TEST?: string;
 }
 
 const NODES = [
@@ -45,7 +46,8 @@ async function readJson(url:string):Promise<any|null> {
   return await r.json();
  } catch { return null; }
 }
-async function publishToActionsRank(token:string,meta:any,controlledTest:boolean):Promise<void> {
+async function publishToActionsRank(token:string,meta:any,controlledTest:boolean,localD1Test:boolean):Promise<void> {
+ if(localD1Test)return;
  const response=await fetch("https://api.github.com/repos/Trendyzima/actions-rank/dispatches",{
   method:"POST",
   headers:{accept:"application/vnd.github+json",authorization:"Bearer "+token,"content-type":"application/json","x-github-api-version":"2022-11-28","user-agent":"Blueski-Webhook-Outbox"},
@@ -123,7 +125,7 @@ export async function processGitHubWebhookOutbox(env:GitHubWebhookOutboxEnv,limi
   }
   try {
    if(row.status==="pending"||row.status==="retry"){
-    await publishToActionsRank(token,meta,env.GITHUB_WEBHOOK_CONTROLLED_TEST==="true");
+    await publishToActionsRank(token,meta,env.GITHUB_WEBHOOK_CONTROLLED_TEST==="true",env.GITHUB_WEBHOOK_LOCAL_D1_TEST==="true");
     await env.DB.prepare(`UPDATE github_webhook_outbox SET status='dispatched',attempts=attempts+1,available_at=datetime('now','+1 minute'),lease_until=NULL,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?`).bind(row.delivery_id).run();
     result.dispatched++;
     continue;
