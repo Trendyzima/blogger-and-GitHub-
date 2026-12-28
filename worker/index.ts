@@ -1,4 +1,4 @@
-import { handleFederationRequest, dispatchFederationJobs, consumeFederationDeliveryQueueBatch, reconcilePrivateFederationAccounts, publishLocalReply, publishLocalActorProfileUpdate, deleteLocalReply, readBoundedRequestBody } from "./federation";
+import { handleFederationRequest, handleFederationRelayRequest, dispatchFederationJobs, consumeFederationDeliveryQueueBatch, reconcilePrivateFederationAccounts, publishLocalReply, publishLocalActorProfileUpdate, deleteLocalReply, readBoundedRequestBody } from "./federation";
 import { deriveAppCryptoSecret } from "./app-crypto-secret";
 import { WORKER_BUILD_IDENTITY } from "./build-identity";
 import { handleEmailAuthRequest } from "./email-auth";
@@ -28,6 +28,7 @@ interface Env {
  GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; YOUTUBE_PUBLIC_FEED_ENABLED?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; ACTIONS_RANK_DISPATCH_TOKEN?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
  VIDEO_INGEST_URL?:string; VIDEO_INGEST_HMAC_KEY?:string; VIDEO_INGEST_ACCESS_CLIENT_ID?:string; VIDEO_INGEST_ACCESS_CLIENT_SECRET?:string;
+ FEDERATION_RELAY_URL?:string; FEDERATION_RELAY_HMAC_KEY?:string; FEDERATION_RELAY_ACCESS_CLIENT_ID?:string; FEDERATION_RELAY_ACCESS_CLIENT_SECRET?:string;
  D1_JOURNAL_ENABLED?:string; D1_JOURNAL_URL?:string; D1_JOURNAL_HMAC_KEY?:string; D1_JOURNAL_ACCESS_CLIENT_ID?:string; D1_JOURNAL_ACCESS_CLIENT_SECRET?:string;
  FEDERATION_DELIVERY_QUEUE?:{send(message:FederationDeliveryWakeMessage):Promise<void>};
  TESTAGRAM_BUILD_SHA?:string; TESTAGRAM_WORKER_SOURCE_FINGERPRINT?:string;
@@ -968,6 +969,7 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
  return new Response(null,{status:302,headers:{location:target.href,"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"}});
 }
 async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
+ const relayResponse=await handleFederationRelayRequest(r,e,(value)=>decrypt(value,e));if(relayResponse)return relayResponse;
  const u=new URL(r.url),p=u.pathname;
  if((p==="/api/legal-documents/privacy"||p==="/api/legal-documents/terms"||p==="/api/legal-documents/blogger-media-policy")&&r.method==="GET"){
   const slug=p.slice("/api/legal-documents/".length);

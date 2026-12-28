@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { webcrypto } from "node:crypto";
-import { handleFederationRequest, dispatchFederationJobs, consumeFederationDeliveryQueueBatch, publishLocalReply, deleteLocalReply } from "../worker/federation.ts";
+import { handleFederationRequest, handleFederationRelayRequest, dispatchFederationJobs, consumeFederationDeliveryQueueBatch, publishLocalReply, deleteLocalReply } from "../worker/federation.ts";
 import { signHttpRequest, signHttpMessageRequest, verifyHttpSignature } from "@testagram/federation";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
@@ -72,6 +72,27 @@ async function signedInboundActivity(url, activity, keyId, privateKeyPem) {
     body
   });
 }
+async function signedRelayRequest(url, method, body, env, nonce) {
+  const bytes = new TextEncoder().encode(body || "");
+  const digest = Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex");
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const canonical = [method.toUpperCase(), new URL(url).pathname, timestamp, nonce, digest].join("\n");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.FEDERATION_RELAY_HMAC_KEY),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = Buffer.from(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical))).toString("hex");
+  return new Request(url, {
+    method,
+    headers: {
+      "CF-Access-Client-Id": env.FEDERATION_RELAY_ACCESS_CLIENT_ID,
+      "CF-Access-Client-Secret": env.FEDERATION_RELAY_ACCESS_CLIENT_SECRET,
+      "X-Testagram-Timestamp": timestamp,
+      "X-Testagram-Nonce": nonce,
+      "X-Testagram-Signature": signature,
+      "content-type": "application/json"
+    },
+    body: method === "POST" ? (body || "") : undefined
+  });
+}
 async function json(response, label) {
   const body = await response.text();
   try { return JSON.parse(body); }
@@ -81,6 +102,7 @@ async function json(response, label) {
 async function main() {
   const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
   const migration = readFileSync(new URL("../worker/migrations/20261228_federation_relay_lease_fence.sql", import.meta.url), "utf8");
+  const nonceMigration = readFileSync(new URL("../worker/migrations/20261228_federation_relay_nonce_ledger.sql", import.meta.url), "utf8");
   const legacyDb = new DatabaseSync(":memory:");
   legacyDb.exec("CREATE TABLE federation_delivery_jobs(id TEXT PRIMARY KEY,status TEXT NOT NULL)");
   legacyDb.exec(migration);
@@ -89,7 +111,17 @@ async function main() {
     "isolated relay lease migration must add all three fencing columns to the existing outbox table");
   assert.ok(legacyDb.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_federation_delivery_relay_lease'").get(),
     "isolated relay lease migration must add its expiry/status lookup index");
+  assert.ok(legacyDb.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_federation_delivery_relay_job_id'").get(),
+    "isolated relay lease migration must uniquely index relay job identifiers");
   legacyDb.close();
+  const nonceDb = new DatabaseSync(":memory:");
+  nonceDb.exec(nonceMigration);
+  const nonceColumns = nonceDb.prepare("PRAGMA table_info(federation_relay_request_nonces)").all().map(column => column.name);
+  assert.ok(["nonce_hash","expires_at","created_at"].every(name => nonceColumns.includes(name)),
+    "signed federation relay nonce migration must create the durable replay ledger");
+  assert.ok(nonceDb.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_federation_relay_request_nonces_expiry'").get(),
+    "signed federation relay nonce migration must index expiry cleanup");
+  nonceDb.close();
   const DB = new SQLiteD1(schema);
   const previousFetch = globalThis.fetch;
   const apiOrigin = "https://api.testagram.social";
@@ -99,6 +131,7 @@ async function main() {
   const localInboxUrl = localActorUrl + "/inbox";
   const remoteActorUrl = "https://remote.social/users/alice";
   const remoteInboxUrl = "https://remote.social/inbox";
+  const relayFallbackInboxUrl = "https://relay-fallback.social/inbox";
   const remoteKeyId = remoteActorUrl + "#main-key";
   const localKeys = await generateKeys();
   const remoteKeys = await generateKeys();
@@ -106,6 +139,12 @@ async function main() {
   let queueUnavailable = false;
   const env = {
     DB, FEDERATION_ORIGIN: apiOrigin, APP_ORIGIN: "https://blueski.top", PUBLIC_HANDLE_ORIGIN: publicOrigin,
+    FEDERATION_RELAY_HMAC_KEY: "federation-relay-test-secret-0123456789abcdef",
+    FEDERATION_RELAY_ACCESS_CLIENT_ID: "relay-access-id",
+    FEDERATION_RELAY_ACCESS_CLIENT_SECRET: "relay-access-secret",
+    VIDEO_INGEST_HMAC_KEY: "different-video-ingest-secret-0123456789",
+    VIDEO_INGEST_ACCESS_CLIENT_ID: "different-video-access-id",
+    VIDEO_INGEST_ACCESS_CLIENT_SECRET: "different-video-access-secret",
     FEDERATION_DELIVERY_QUEUE: {
       send: async message => {
         if (queueUnavailable) throw new Error("queue unavailable");
@@ -134,6 +173,65 @@ async function main() {
   DB.prepare("INSERT INTO member_profile_controls(user_id,is_private) VALUES(?,0)").bind(localUserId).run();
   DB.prepare(seedAccountSql)
     .bind(localUserId, localActorUrl, localKeys.publicKeyPem, "encrypted-local-private-key", localActorUrl + "#main-key").run();
+
+  // Signed relay envelopes keep inbox/body/signatures transient and persist only a nonce hash plus delivery status.
+  const relayApiOrigin = "https://" + "api." + "blueski.top";
+  const relayDeliveryId = "relay-delivery-fixture";
+  const relayJobId = "relay-job-fixture-20261228";
+  const relayLeaseToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+  const relayActivityId = localActorUrl + "/activities/relay-fixture";
+  const relayActivity = {
+    "@context": "https://www.w3.org/ns/activitystreams",
+    id: relayActivityId,
+    type: "Create",
+    actor: localActorUrl,
+    object: { id: localActorUrl + "/posts/relay-fixture", type: "Note", content: "relay integration fixture" }
+  };
+  DB.prepare("INSERT INTO federation_delivery_jobs(id,local_user_id,activity_id,inbox_url,payload_json,status,attempts,next_attempt_at,relay_job_id,relay_lease_token,relay_lease_expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+    .bind(relayDeliveryId, localUserId, relayActivityId, remoteInboxUrl, JSON.stringify(relayActivity), "sending", 1, 0, relayJobId, relayLeaseToken, Math.floor(Date.now()/1000)+90).run();
+  const relayExecutionURL = relayApiOrigin + "/v1/relay/jobs/" + relayJobId + "/execution";
+  const relayExecutionRequest = await signedRelayRequest(relayExecutionURL, "GET", "", env, "relay-execution-nonce-0123456789");
+  const relayExecutionResponse = await handleFederationRelayRequest(relayExecutionRequest, env, async value => {
+    assert.equal(value, "encrypted-local-private-key");
+    return localKeys.privateKeyPem;
+  });
+  assert.equal(relayExecutionResponse.status, 200, "active D1 relay lease must return a signed transient envelope");
+  const relayEnvelope = await json(relayExecutionResponse, "relay execution envelope");
+  assert.equal(relayEnvelope.lease_token, relayLeaseToken);
+  assert.equal(relayEnvelope.delivery_id, relayDeliveryId);
+  assert.equal(relayEnvelope.attempt, 0);
+  assert.equal(relayEnvelope.inbox_url, remoteInboxUrl);
+  assert.ok(relayEnvelope.headers.signature && relayEnvelope.headers.digest);
+  assert.ok(relayEnvelope.fallback_headers.signature && relayEnvelope.fallback_headers["signature-input"]);
+  assert.equal(relayEnvelope.body, JSON.stringify(relayActivity));
+  assert.ok(!JSON.stringify(relayEnvelope).includes("PRIVATE KEY"), "execution envelope must never disclose private signing key");
+  const replayedExecutionRequest = await signedRelayRequest(relayExecutionURL, "GET", "", env, "relay-execution-nonce-0123456789");
+  const replayedRelayExecution = await handleFederationRelayRequest(replayedExecutionRequest, env, async () => localKeys.privateKeyPem);
+  assert.equal(replayedRelayExecution.status, 401, "signed relay nonce must be single-use");
+
+  const relayAck = {
+    version: 1,
+    job_id: relayJobId,
+    delivery_id: relayDeliveryId,
+    idempotency_key: "federation:" + relayDeliveryId,
+    lease_token: relayLeaseToken,
+    outcome: "delivered",
+    attempt: 0,
+    acknowledged_at: new Date().toISOString(),
+    http_status: 202
+  };
+  const relayAckBody = JSON.stringify(relayAck);
+  const relayAckRequest = await signedRelayRequest(relayApiOrigin + "/v1/relay/jobs/" + relayJobId + "/ack", "POST", relayAckBody, env, "relay-ack-nonce-0123456789");
+  const relayAckResponse = await handleFederationRelayRequest(relayAckRequest, env, async () => localKeys.privateKeyPem);
+  assert.equal(relayAckResponse.status, 204, "valid relay acknowledgment must durably commit in D1");
+  const relayCommitted = DB.prepare("SELECT status,last_status,relay_lease_expires_at FROM federation_delivery_jobs WHERE id=?").bind(relayDeliveryId).first();
+  assert.equal(relayCommitted.status, "delivered");
+  assert.equal(relayCommitted.last_status, 202);
+  assert.equal(relayCommitted.relay_lease_expires_at, null);
+  const duplicateAckRequest = await signedRelayRequest(relayApiOrigin + "/v1/relay/jobs/" + relayJobId + "/ack", "POST", relayAckBody, env, "relay-ack-duplicate-nonce-0123");
+  const duplicateAckResponse = await handleFederationRelayRequest(duplicateAckRequest, env, async () => localKeys.privateKeyPem);
+  assert.equal(duplicateAckResponse.status, 204, "durably committed acknowledgment must be idempotent");
+
 
   // First-time activation must be safe under duplicate taps/retries. Both
   // concurrent requests must converge on one immutable actor and one keypair.
@@ -173,12 +271,25 @@ async function main() {
     url: "https://remote.social/@alice"
   };
   const deliveries = [];
+  const relayOffers = [];
   const deliveryStatuses = [];
   let authorizedActorFetches = 0;
   globalThis.fetch = async (input, init = {}) => {
     const url = typeof input === "string" ? input : input.url;
     const method = String(init.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
     const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+
+    if (new URL(url).hostname === "ingest.blueski.top" && new URL(url).pathname === "/v1/relay/jobs" && method === "POST") {
+      assert.ok(headers.has("CF-Access-Client-Id") && headers.has("CF-Access-Client-Secret"), "relay offer must use Cloudflare Access service credentials");
+      assert.ok(headers.has("X-Testagram-Signature"), "relay offer must be HMAC signed");
+      const raw = typeof init.body === "string" ? init.body : new TextDecoder().decode(init.body);
+      const offer = JSON.parse(raw);
+      assert.deepEqual(Object.keys(offer).sort(), ["activity_id","attempt","created_at","delivery_id","expires_at","id","idempotency_key","lease_token","version"]);
+      assert.ok(/^[a-f0-9]{64}$/.test(offer.lease_token));
+      assert.ok(!("inbox_url" in offer) && !("body" in offer) && !("payload" in offer), "relay offer must contain metadata only");
+      relayOffers.push(offer);
+      return new Response(null, { status: 202 });
+    }
 
     if (new URL(url).pathname === "/.well-known/webfinger") {
       assert.ok((headers.get("accept") || "").includes("application/jrd+json"),
@@ -205,7 +316,7 @@ async function main() {
       return new Response(JSON.stringify(remoteActor), { headers: { "content-type": "application/activity+json" } });
     }
 
-    if (url === remoteInboxUrl && method === "POST") {
+    if ((url === remoteInboxUrl || url === relayFallbackInboxUrl) && method === "POST") {
       const body = typeof init.body === "string" ? init.body : await input.clone().text();
       const modern = headers.has("signature-input");
       if (modern) assert.ok(headers.has("content-digest"), "RFC 9421 POST must cover Content-Digest");
@@ -306,7 +417,7 @@ async function main() {
     );
     assert.equal(duplicate.status, 202);
     assert.equal((await json(duplicate, "duplicate Follow")).duplicate, true);
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs").first().total, 1,
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE json_extract(payload_json, ?) = ?").bind("$.type", "Accept").first().total, 1,
       "duplicate inbound Follow must not enqueue another Accept");
     assert.equal(queueWakeMessages.length, 1, "duplicate activity delivery must not emit a second queue wake");
 
@@ -867,8 +978,43 @@ async function main() {
     assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Create", "Update", "Like", "Undo", "Announce", "Undo", "Create", "Delete", "Create", "Delete", "Undo"]);
     assert.ok(authorizedActorFetches >= 4, "actor dereferences must use the local authorized-fetch key");
     assert.ok(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total >= 7);
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 13);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 14);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 5);
+
+    // Optional relay offers contain metadata only; Main falls back to direct
+    // delivery as soon as the short D1 relay lease expires.
+    const relayFallbackDeliveryId = "relay-fallback-delivery";
+    const relayFallbackActivityId = localActorUrl + "/activities/relay-fallback";
+    const relayFallbackActivity = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: relayFallbackActivityId,
+      type: "Create",
+      actor: localActorUrl,
+      object: { id: localActorUrl + "/posts/relay-fallback", type: "Note", content: "fallback fixture" }
+    };
+    DB.prepare("INSERT INTO federation_delivery_jobs(id,local_user_id,activity_id,inbox_url,payload_json,status,attempts,next_attempt_at) VALUES(?,?,?,?,?,'pending',0,0)")
+      .bind(relayFallbackDeliveryId, localUserId, relayFallbackActivityId, relayFallbackInboxUrl, JSON.stringify(relayFallbackActivity)).run();
+    env.FEDERATION_RELAY_URL = "https://ingest.blueski.top";
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    const relayed = DB.prepare("SELECT status,attempts,relay_job_id,relay_lease_token,relay_lease_expires_at FROM federation_delivery_jobs WHERE id=?")
+      .bind(relayFallbackDeliveryId).first();
+    assert.equal(relayed.status, "sending");
+    assert.equal(relayed.attempts, 1);
+    assert.ok(relayed.relay_job_id && /^[a-f0-9]{64}$/.test(relayed.relay_lease_token));
+    assert.ok(relayed.relay_lease_expires_at > Math.floor(Date.now()/1000));
+    assert.ok(relayOffers.some(offer => offer.activity_id === relayFallbackActivityId));
+    assert.equal(deliveries.some(activity => activity.id === relayFallbackActivityId), false, "accepted relay offer must not race a direct POST");
+    env.FEDERATION_RELAY_URL = "";
+    DB.prepare("UPDATE federation_delivery_jobs SET relay_lease_expires_at=? WHERE id=?")
+      .bind(Math.floor(Date.now()/1000)-1, relayFallbackDeliveryId).run();
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    const fallbackDelivered = DB.prepare("SELECT status,relay_job_id,relay_lease_token,relay_lease_expires_at FROM federation_delivery_jobs WHERE id=?")
+      .bind(relayFallbackDeliveryId).first();
+    assert.equal(fallbackDelivered.status, "delivered", "expired relay lease must fall back to authoritative Main delivery");
+    assert.equal(fallbackDelivered.relay_job_id, null);
+    assert.equal(fallbackDelivered.relay_lease_token, null);
+    assert.equal(fallbackDelivered.relay_lease_expires_at, null);
+    assert.equal(deliveries.some(activity => activity.id === relayFallbackActivityId), true);
 
     // Queue consumers acknowledge only the versioned wake envelope. The
     // ActivityPub payload and recipient remain in the authoritative D1 outbox.
