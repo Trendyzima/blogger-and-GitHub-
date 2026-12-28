@@ -43,8 +43,8 @@ export function createStagingWorker(mainWorker: MainWorker) {
         });
       }
 
-      const rawPath = new URL(request.url).pathname;
-      const path = rawPath.length > 1 ? rawPath.replace(/\\/+$/, "") : rawPath;
+      let path = new URL(request.url).pathname;
+      while (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
       if (env.TESTAGRAM_STAGING_MODE === "true") {
         const smokePath = path === "/__testagram/version" || path === "/health" || path === "/api/capabilities";
         if (!smokePath || (request.method !== "GET" && request.method !== "HEAD")) {
