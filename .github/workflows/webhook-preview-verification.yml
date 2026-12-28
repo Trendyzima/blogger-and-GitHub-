@@ -1,0 +1,154 @@
+name: Verify signed GitHub webhook preview
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "worker/**"
+      - "wrangler.toml"
+      - "wrangler.webhook-preview.toml"
+      - "package.json"
+      - "package-lock.json"
+      - "tool/test_live_github_webhook_preview.mjs"
+      - "tool/test_github_webhook.mjs"
+      - "tool/test_github_webhook_outbox.mjs"
+      - ".github/workflows/webhook-preview-verification.yml"
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: blueski-webhook-preview-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: false
+jobs:
+  verify-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Create isolated D1, deploy preview, and verify signed tokenless intake
+        id: signed
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ALLOW_D1_QUOTA_FALLBACK: "true"
+        run: |
+          set -euo pipefail
+          npm ci
+          [[ -n "$CLOUDFLARE_API_TOKEN" && -n "$CLOUDFLARE_ACCOUNT_ID" ]] || { echo "::error::Cloudflare deployment credentials are unavailable."; exit 1; }
+
+          SUFFIX="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          DB_NAME="blueski-wh-preview-${SUFFIX}"
+          WORKER_NAME="blueski-wh-preview-${SUFFIX}"
+          CONFIG="wrangler.webhook-preview-ci.toml"
+          TEST_SECRET="$(openssl rand -hex 32)"
+          DB_ID=""
+          PREVIEW_URL=""
+          cleanup() {
+            set +e
+            if [[ -n "$CLOUDFLARE_API_TOKEN" && -n "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+              if [[ -n "$WORKER_NAME" && -n "$CONFIG" ]]; then
+                npx wrangler secret delete GITHUB_WEBHOOK_SECRET --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+                npx wrangler delete --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+              fi
+              if [[ -n "$DB_ID" ]]; then
+                npx wrangler d1 delete "$DB_NAME" --config "$CONFIG" --skip-confirmation >/dev/null 2>&1 || true
+              fi
+            fi
+          }
+          trap cleanup EXIT
+
+          echo "Creating run-scoped D1 database: $DB_NAME"
+          CREATE_OUTPUT="$(npx wrangler d1 create "$DB_NAME" --config wrangler.webhook-preview.toml 2>&1)"
+          printf '%s\\n' "$CREATE_OUTPUT"
+          DB_ID="$(printf '%s\\n' "$CREATE_OUTPUT" | grep -Eo '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | tail -n1)"
+          [[ -n "$DB_ID" ]] || { echo "::error::Could not extract the isolated D1 database ID."; exit 1; }
+
+          sed -e "s/database_name = \"blueski-preview\"/database_name = \"$DB_NAME\"/" -e "s/database_id = \"[^\"]*\"/database_id = \"$DB_ID\"/" wrangler.webhook-preview.toml > "$CONFIG"
+          grep -q '^binding = "DB"$' "$CONFIG" || { echo "::error::Generated preview configuration does not bind D1 as DB."; exit 1; }
+          grep -q "^database_name = \"$DB_NAME\"$" "$CONFIG" || { echo "::error::Generated preview configuration points at the wrong D1 database name."; exit 1; }
+          grep -q "^database_id = \"$DB_ID\"$" "$CONFIG" || { echo "::error::Generated preview configuration points at the wrong D1 database ID."; exit 1; }
+
+          echo "Bootstrapping isolated D1 from the canonical schema."
+          npx wrangler d1 execute "$DB_NAME" --remote --config "$CONFIG" --file=worker/schema.sql
+          npx wrangler d1 execute "$DB_NAME" --remote --config "$CONFIG" --file=worker/migrations/20261227_github_webhook_inbox_outbox.sql
+
+          echo "Deploying isolated preview Worker: $WORKER_NAME"
+          npx wrangler deploy --config "$CONFIG" --name "$WORKER_NAME" --var "GITHUB_WEBHOOK_ENABLED:true" 2>&1 | tee /tmp/blueski-webhook-preview-deploy.log
+          grep -F 'env.DB (' /tmp/blueski-webhook-preview-deploy.log || { echo "::error::Deployed Worker does not expose the required env.DB D1 binding."; exit 1; }
+          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' /tmp/blueski-webhook-preview-deploy.log | tail -n1 || true)"
+          [[ -n "$PREVIEW_URL" ]] || { echo "::error::Wrangler did not report a workers.dev URL."; exit 1; }
+
+          printf "%s" "$TEST_SECRET" | npx wrangler secret put GITHUB_WEBHOOK_SECRET --config "$CONFIG" --name "$WORKER_NAME"
+          npx wrangler deploy --config "$CONFIG" --name "$WORKER_NAME" --var "GITHUB_WEBHOOK_ENABLED:true"
+          sleep 5
+
+          {
+            echo "db_name=$DB_NAME"
+            echo "worker_name=$WORKER_NAME"
+            echo "config_path=$CONFIG"
+            echo "preview_url=$PREVIEW_URL"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Testing signed intake, idempotency, HMAC rejection, delivery conflict and tokenless outbox polling."
+          WEBHOOK_PREVIEW_URL="$PREVIEW_URL" WEBHOOK_TEST_SECRET="$TEST_SECRET" node tool/test_live_github_webhook_preview.mjs
+
+      - name: Clean up isolated webhook preview resources
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DB_NAME: ${{ steps.signed.outputs.db_name }}
+          WORKER_NAME: ${{ steps.signed.outputs.worker_name }}
+          CONFIG: ${{ steps.signed.outputs.config_path }}
+        shell: bash
+        run: |
+          set +e
+          if [[ -n "${CLOUDFLARE_API_TOKEN:-}" && -n "${CLOUDFLARE_ACCOUNT_ID:-}" && -n "${WORKER_NAME:-}" && -n "${CONFIG:-}" ]]; then
+            npx wrangler secret delete GITHUB_WEBHOOK_SECRET --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+            npx wrangler delete --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+            if [[ -n "${DB_NAME:-}" ]]; then
+              npx wrangler d1 delete "$DB_NAME" --config "$CONFIG" --skip-confirmation >/dev/null 2>&1 || true
+            fi
+          fi
+
+      - name: Verify signed webhook on isolated local D1 when remote daily quota is exhausted
+        if: steps.signed.outputs.remote_quota_blocked == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          TEST_SECRET="$(openssl rand -hex 32)"
+          LOCAL_CONFIG="wrangler.webhook-preview-local.toml"
+          sed '/^migrations_dir =/d' wrangler.webhook-preview.toml > "$LOCAL_CONFIG"
+          printf 'GITHUB_WEBHOOK_SECRET=%s\n' "$TEST_SECRET" > .dev.vars
+          WRANGLER_PID=""
+          cleanup_local() {
+            if [[ -n "$WRANGLER_PID" ]]; then
+              kill "$WRANGLER_PID" >/dev/null 2>&1 || true
+              wait "$WRANGLER_PID" >/dev/null 2>&1 || true
+            fi
+            rm -f .dev.vars "$LOCAL_CONFIG"
+          }
+          trap cleanup_local EXIT
+
+          echo "Remote D1 daily row-write quota is exhausted; running the same end-to-end signed webhook contract against isolated local D1."
+          npx wrangler d1 execute blueski-preview --local --config "$LOCAL_CONFIG" --file=worker/schema.sql
+          npx wrangler d1 execute blueski-preview --local --config "$LOCAL_CONFIG" --file=worker/migrations/20261227_github_webhook_inbox_outbox.sql
+
+          npx wrangler dev --local --config "$LOCAL_CONFIG" --port 8787 > /tmp/blueski-webhook-local-preview.log 2>&1 &
+          WRANGLER_PID="$!"
+          READY=0
+          for attempt in $(seq 1 30); do
+            if curl -sS --max-time 2 http://127.0.0.1:8787/api/webhooks/github/outbox/pending >/dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+          [[ "$READY" == "1" ]] || { cat /tmp/blueski-webhook-local-preview.log; echo "::error::Local Wrangler D1 preview did not become ready."; exit 1; }
+
+          WEBHOOK_PREVIEW_URL="http://127.0.0.1:8787" WEBHOOK_TEST_SECRET="$TEST_SECRET" WEBHOOK_ALLOW_LOCAL_HTTP=true node tool/test_live_github_webhook_preview.mjs

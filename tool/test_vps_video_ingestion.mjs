@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
 import {
   acknowledgeVpsVideoManifest,
-  dispatchInstaboxVideoIngestWake,
+  verifyVpsIngestRequestSignature,
   assertVpsVideoIngestReady,
   requestVpsVideoManifest,
   signVpsIngestRequest,
@@ -55,24 +55,17 @@ const env = {
   VIDEO_INGEST_ACCESS_CLIENT_ID: "access-client-id",
   VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret"
 };
+const ackBody = JSON.stringify({ request_id: "wake_1800000000", requested_at: new Date(1_800_000_000_000).toISOString() });
+const ackPath = "/api/internal/instabox/wake/ack";
+const ackTime = Date.now();
+const ackNonce = "d".repeat(32);
+const ackHeaders = new Headers(await signVpsIngestRequest(secret, "POST", ackPath, ackBody, ackTime, ackNonce));
+assert.equal(await verifyVpsIngestRequestSignature(secret, "POST", ackPath, ackBody, ackHeaders, ackTime), true);
+assert.equal(await verifyVpsIngestRequestSignature(secret, "POST", ackPath, ackBody + " ", ackHeaders, ackTime), false);
+assert.equal(await verifyVpsIngestRequestSignature(secret, "POST", ackPath + "/wrong", ackBody, ackHeaders, ackTime), false);
+assert.equal(await verifyVpsIngestRequestSignature(secret, "POST", ackPath, ackBody, ackHeaders, ackTime + 301_000), false);
+
 const originalFetch = globalThis.fetch;
-{
-  let dispatch;
-  globalThis.fetch = async (url, init) => {
-    dispatch = { url: new URL(String(url)), init, payload: JSON.parse(init.body) };
-    return new Response(null, { status: 204 });
-  };
-  await dispatchInstaboxVideoIngestWake("github-token", "wake_1234567890123456", timestamp);
-  assert.equal(dispatch.url.pathname, "/repos/Trendyzima/Testagram-backend-/dispatches");
-  assert.equal(dispatch.init.method, "POST");
-  assert.equal(dispatch.payload.event_type, "blueski-video-ingest-wake");
-  assert.equal(dispatch.payload.client_payload.request_id, "wake_1234567890123456");
-  assert.equal(dispatch.payload.client_payload.source, "main-worker");
-  assert.equal(Object.keys(dispatch.payload.client_payload).some(key => /blog|member|post|token|secret/i.test(key)), false);
-  globalThis.fetch = async () => new Response(null, { status: 403 });
-  await assert.rejects(dispatchInstaboxVideoIngestWake("github-token", "wake_1234567890123456"), /dispatch_http_403/);
-  await assert.rejects(dispatchInstaboxVideoIngestWake("", "wake_1234567890123456"), /not_configured/);
-}
 let captured;
 try {
   const observed = [];

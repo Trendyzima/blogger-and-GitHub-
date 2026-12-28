@@ -17,14 +17,16 @@ import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
 import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
-import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, dispatchInstaboxVideoIngestWake } from "./video-ingest-vps";
+import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, verifyVpsIngestRequestSignature } from "./video-ingest-vps";
 import { isD1JournalConfigured, submitD1JournalCommand, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest } from "./d1-journal";
 import { verifyGoogleIdToken } from "./google-identity";
+import { handleGitHubWebhook } from "./github-webhook";
+import { listPendingGitHubWebhookOutbox, processGitHubWebhookOutbox } from "./github-webhook-outbox";
 interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET:string;
  APP_ORIGIN:string; APP_BASE_PATH:string; EMAIL_AUTH_ENABLED?:string; AUTH_EMAIL_API_KEY?:string; AUTH_EMAIL_FROM?:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
  MPESA_CONSUMER_KEY?:string; MPESA_CONSUMER_SECRET?:string; MPESA_SHORTCODE?:string; MPESA_PASSKEY?:string; MPESA_CALLBACK_URL?:string; MPESA_CALLBACK_TOKEN?:string; MPESA_ENV?:string;
- GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; YOUTUBE_PUBLIC_FEED_ENABLED?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; ACTIONS_RANK_DISPATCH_TOKEN?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
+ GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; YOUTUBE_PUBLIC_FEED_ENABLED?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; GITHUB_WEBHOOK_SECRET?:string; GITHUB_WEBHOOK_ENABLED?:string; GITHUB_WEBHOOK_CONTROLLED_TEST?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
  VIDEO_INGEST_URL?:string; VIDEO_INGEST_HMAC_KEY?:string; VIDEO_INGEST_ACCESS_CLIENT_ID?:string; VIDEO_INGEST_ACCESS_CLIENT_SECRET?:string;
  FEDERATION_RELAY_URL?:string; FEDERATION_RELAY_HMAC_KEY?:string; FEDERATION_RELAY_ACCESS_CLIENT_ID?:string; FEDERATION_RELAY_ACCESS_CLIENT_SECRET?:string;
@@ -970,6 +972,43 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
 async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const relayResponse=await handleFederationRelayRequest(r,e,(value)=>decrypt(value,e));if(relayResponse)return relayResponse;
  const u=new URL(r.url),p=u.pathname;
+ if(p==="/api/internal/instabox/wake/pending"){
+  if(r.method!=="GET")return json({error:"Method not allowed"},405);
+  const pending=await e.DB.prepare("SELECT window_start FROM rate_limits WHERE bucket_key='vps_video_ingest_wake_dispatch' AND hits=1 LIMIT 1").first<{window_start:number}>();
+  if(!pending)return json({ok:true,pending:false},200);
+  const epoch=Number(pending.window_start);
+  if(!Number.isSafeInteger(epoch)||epoch<1)return json({ok:true,pending:false},200);
+  return json({ok:true,pending:true,request_id:"wake_"+String(epoch),requested_at:new Date(epoch*1000).toISOString()},200);
+ }
+ if(p==="/api/internal/instabox/wake/ack"){
+  if(r.method!=="POST")return json({error:"Method not allowed"},405);
+  if(!e.VIDEO_INGEST_HMAC_KEY)return json({error:"Wake acknowledgment is not configured"},503);
+  const body=await r.text();
+  if(body.length>1024)return json({error:"Wake acknowledgment body is too large"},413);
+  const valid=await verifyVpsIngestRequestSignature(e.VIDEO_INGEST_HMAC_KEY,"POST",p,body,r.headers);
+  if(!valid)return json({error:"Invalid wake acknowledgment signature"},401);
+  let payload:any;try{payload=JSON.parse(body);}catch{return json({error:"Invalid wake acknowledgment body"},400);}
+  const match=typeof payload?.request_id==="string"?/^wake_(\\d{10})$/.exec(payload.request_id):null;
+  if(!match||typeof payload?.requested_at!=="string")return json({error:"Invalid wake acknowledgment identity"},400);
+  const epoch=Number(match[1]);
+  if(!Number.isSafeInteger(epoch)||new Date(epoch*1000).toISOString()!==payload.requested_at)return json({error:"Invalid wake acknowledgment timestamp"},400);
+  const result=await e.DB.prepare("UPDATE rate_limits SET hits=2 WHERE bucket_key='vps_video_ingest_wake_dispatch' AND window_start=? AND hits=1").bind(epoch).run();
+  if(Number(result.meta?.changes||0)===0){
+   const existing=await e.DB.prepare("SELECT hits FROM rate_limits WHERE bucket_key='vps_video_ingest_wake_dispatch' AND window_start=?").bind(epoch).first<{hits:number}>();
+   if(existing?.hits!==2)return json({error:"Wake request is no longer pending"},409);
+  }
+  return new Response(null,{status:204,headers:{"cache-control":"no-store"}});
+ }
+ if(p==="/api/webhooks/github")return handleGitHubWebhook(r,e);
+ if(p==="/api/webhooks/github/outbox/pending"){
+  if(r.method!=="GET")return json({error:"Method not allowed"},405);
+  if(await rateLimited(r,e,"github-webhook-outbox-poll",20,60,"global"))return json({error:"Outbox polling is temporarily rate limited"},429);
+  const rawLimit=Number(u.searchParams.get("limit")||"20");
+  if(!Number.isInteger(rawLimit)||rawLimit<1||rawLimit>25)return json({error:"Limit must be an integer between 1 and 25"},400);
+  const events=await listPendingGitHubWebhookOutbox(e,rawLimit);
+  return new Response(JSON.stringify({ok:true,events}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
+ }
+
  if((p==="/api/legal-documents/privacy"||p==="/api/legal-documents/terms"||p==="/api/legal-documents/blogger-media-policy")&&r.method==="GET"){
   const slug=p.slice("/api/legal-documents/".length);
   if(!["privacy","terms","blogger-media-policy"].includes(slug))return json({error:"Policy document not found"},404);
@@ -3408,6 +3447,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
     const annotations=parseFeedTopicAnnotations(result.text,misses.map(item=>item.candidate.id));
     const annotationMap=new Map(annotations.map(item=>[item.id,item.topics]));
     await Promise.all(misses.map(async item=>{const topics=annotationMap.get(item.candidate.id)||[];topicMap.set(item.candidate.id,topics);await e.DB.prepare("INSERT INTO feed_topic_annotations(cache_key,topics_json,expires_at,updated_at) VALUES(?,?,datetime('now','+7 days'),CURRENT_TIMESTAMP) ON CONFLICT(cache_key) DO UPDATE SET topics_json=excluded.topics_json,expires_at=excluded.expires_at,updated_at=CURRENT_TIMESTAMP").bind(item.cacheKey,JSON.stringify(topics)).run()}));
+
    }catch(error){const message=error instanceof Error?error.message:"Gemini feed understanding failed";console.error("Testagram Gemini feed topics failed",message.slice(0,100));return json({error:"Gemini feed understanding is temporarily unavailable"},502)}
   }
   return json({items:candidates.map(item=>({id:item.id,topics:topicMap.get(item.id)||[]})),cachedCount:candidates.length-misses.length});
@@ -4487,10 +4527,11 @@ async function dispatchVpsVideoIngestion(e:Env){
   const raw=error instanceof Error?error.message:"";
   const diagnosticCode=/^vps_ingest_[a-z0-9_]+$/.test(raw)?raw:"vps_ingest_failed";
   let wakeRequested=false;
-  if(diagnosticCode==="vps_ingest_not_ready"&&e.ACTIONS_RANK_DISPATCH_TOKEN){
+  if(diagnosticCode==="vps_ingest_not_ready"){
    try{
-    // One wake event per 15 minutes across overlapping cron invocations.
-    // A prior event in this window is treated as in-flight, not duplicated.
+    // Main records one bounded wake request in D1. The backend's own scheduled
+    // workflow polls this metadata-only queue and uses its own GITHUB_TOKEN
+    // for local operations; Main never authenticates to another repository.
     const wakeEpoch=Math.floor(Date.now()/1000);
     const wakeSlot=await e.DB.prepare(`INSERT INTO rate_limits(bucket_key,window_start,hits)
      VALUES('vps_video_ingest_wake_dispatch',?,1)
@@ -4499,12 +4540,9 @@ async function dispatchVpsVideoIngestion(e:Env){
       hits=CASE WHEN rate_limits.window_start<=? THEN 1 ELSE rate_limits.hits+1 END
      WHERE rate_limits.window_start<=? OR rate_limits.hits<1`)
      .bind(wakeEpoch,wakeEpoch-900,wakeEpoch-900,wakeEpoch-900).run();
-    if(Number(wakeSlot.meta?.changes||0)===1){
-     await dispatchInstaboxVideoIngestWake(e.ACTIONS_RANK_DISPATCH_TOKEN,"wake_"+crypto.randomUUID().replaceAll("-",""));
-    }
-    wakeRequested=true;
+    wakeRequested=Number(wakeSlot.meta?.changes||0)===1;
    }catch(wakeError){
-    console.warn("Optional InstaBox wake dispatch unavailable",wakeError instanceof Error?wakeError.message:"unknown");
+    console.warn("Optional InstaBox wake queue unavailable",wakeError instanceof Error?wakeError.message:"unknown");
    }
   }
   await e.DB.prepare(`UPDATE blogger_vps_video_ingest_state SET
@@ -4720,4 +4758,4 @@ export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return res
   e.DB.prepare("DELETE FROM federated_media_import_jobs WHERE id IN (SELECT id FROM federated_media_import_jobs WHERE status IN ('permanent_failure','blocked') AND provider_upload_job_id IS NULL AND provider_asset_id IS NULL AND provider_media_url IS NULL AND updated_at<datetime('now','-90 days') ORDER BY updated_at ASC LIMIT 250)"),
  e.DB.prepare("DELETE FROM blogger_media_sources WHERE id IN (SELECT id FROM blogger_media_sources WHERE source_status='removed' AND updated_at<datetime('now','-180 days') ORDER BY updated_at ASC LIMIT 250)"),
  e.DB.prepare("DELETE FROM d1_journal_applied_commands WHERE applied_at<?").bind(now-604800)
-]).catch(err=>console.warn("Expired bounded metadata retention sweep deferred",err instanceof Error?err.name:"unknown")));ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));if(isD1JournalConfigured(e))ctx.waitUntil(replayD1Journal(e));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e,dailyMaintenance)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileMail2BloggerUploads(e);if(result.checked)console.log("Background member Mail2Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background member Mail2Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).then(result=>{if(result.blogs||result.failed)console.log("Scheduled shared public Blogger sync batch",JSON.stringify(result))}).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")));if(e.VIDEO_INGEST_URL&&e.VIDEO_INGEST_HMAC_KEY&&e.VIDEO_INGEST_ACCESS_CLIENT_ID&&e.VIDEO_INGEST_ACCESS_CLIENT_SECRET)ctx.waitUntil((async()=>{try{const dispatch=await dispatchVpsVideoIngestion(e);if(dispatch.dispatched)console.log("Optional VPS video-feed staging batch",JSON.stringify(dispatch))}catch(err){console.warn("Optional VPS video-feed staging unavailable",err instanceof Error?err.name:"unknown")}try{const processed=await processVpsVideoCandidates(e);if(processed.processed)console.log("VPS Blogger candidate verification batch",JSON.stringify(processed))}catch(err){console.warn("VPS Blogger candidate verification unavailable",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncConnectedYouTubeSources(e,dailyMaintenance).catch(err=>console.error("YouTube source synchronization failed",err instanceof Error?err.name:"unknown")))}};
+]).catch(err=>console.warn("Expired bounded metadata retention sweep deferred",err instanceof Error?err.name:"unknown")));ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));if(isD1JournalConfigured(e))ctx.waitUntil(replayD1Journal(e));if(e.GITHUB_WEBHOOK_ENABLED==="true")ctx.waitUntil(processGitHubWebhookOutbox(e).then(result=>{if(result.claimed)console.log("GitHub webhook outbox batch",JSON.stringify(result))}).catch(err=>console.error("GitHub webhook outbox processing failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e,dailyMaintenance)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileMail2BloggerUploads(e);if(result.checked)console.log("Background member Mail2Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background member Mail2Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).then(result=>{if(result.blogs||result.failed)console.log("Scheduled shared public Blogger sync batch",JSON.stringify(result))}).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")));if(e.VIDEO_INGEST_URL&&e.VIDEO_INGEST_HMAC_KEY&&e.VIDEO_INGEST_ACCESS_CLIENT_ID&&e.VIDEO_INGEST_ACCESS_CLIENT_SECRET)ctx.waitUntil((async()=>{try{const dispatch=await dispatchVpsVideoIngestion(e);if(dispatch.dispatched)console.log("Optional VPS video-feed staging batch",JSON.stringify(dispatch))}catch(err){console.warn("Optional VPS video-feed staging unavailable",err instanceof Error?err.name:"unknown")}try{const processed=await processVpsVideoCandidates(e);if(processed.processed)console.log("VPS Blogger candidate verification batch",JSON.stringify(processed))}catch(err){console.warn("VPS Blogger candidate verification unavailable",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncConnectedYouTubeSources(e,dailyMaintenance).catch(err=>console.error("YouTube source synchronization failed",err instanceof Error?err.name:"unknown")))}};

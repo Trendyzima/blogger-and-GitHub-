@@ -202,23 +202,33 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 112, "Main and the pinned Actions Rank contract must share version 112");
+  assert.equal(contract.contract_version, 113, "Main and the pinned Actions Rank contract must share version 113");
   const mainWorker = read("worker/index.ts");
   const missingWorkerContract = (contract.required_runtime_features["worker/index.ts"] || []).filter(token => token !== "creator_rank=1" && !mainWorker.includes(token));
   assert.ok(mainWorker.includes("creator_rank<=4"), "Main Worker must use bounded multi-blog fairness instead of the superseded one-blog-per-creator limit.");
   assert.deepEqual(missingWorkerContract, [], "Main Worker is missing Actions Rank contract wiring: " + missingWorkerContract.join(" | "));
   assert.ok(Number.isSafeInteger(contract.contract_version) && contract.contract_version > 0, "Actions Rank contract version must be a positive integer");
-  assert.equal(contract.contract_version, 112, "Main must pin the current Actions Rank v112 contract");
+  assert.equal(contract.contract_version, 113, "Main must pin the current Actions Rank v113 contract");
   const weeklyIntelligence = read(".github/workflows/weekly-intelligence.yml");
   assert.ok(weeklyIntelligence.includes("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"), "Main weekly intelligence must pin the Node 24 artifact action to an immutable SHA");
   assert.equal(contract.ranking_orchestration.live_ranking_authority, "Trendyzima/blogger-and-GitHub- Worker");
-  assert.equal(contract.ranking_orchestration.dispatch_cooldown_seconds, 600);
-  assert.ok(contract.required_runtime_files.includes("worker/actions-rank.ts"));
-  assert.ok(contract.required_runtime_files.includes("tool/test_actions_rank_dispatch.mjs"));
-  assert.ok(contract.required_runtime_features["worker/actions-rank.ts"].includes('signal_type: "ai_topic_batch"'));
-  assert.ok(mainWorker.includes("dispatchActionsRankSignal"));
-  assert.ok(mainWorker.includes("ACTIONS_RANK_DISPATCH_TOKEN"));
-  assert.ok(read("docs/GEMINI_INTEGRATION.md").includes("ACTIONS_RANK_DISPATCH_TOKEN"));
+  assert.equal(contract.ranking_orchestration.live_ranking_authority, "Trendyzima/blogger-and-GitHub- Worker");
+  assert.equal(contract.ranking_orchestration.no_vps, true);
+  assert.equal(contract.required_runtime_files.includes("worker/actions-rank.ts"), false,
+    "the retired cross-repository PAT dispatcher must not be a Main runtime dependency");
+  assert.equal(contract.required_runtime_files.includes("tool/test_actions_rank_dispatch.mjs"), false,
+    "the retired repository_dispatch test must not be required by the current contract");
+  const webhookOutbox = read("worker/github-webhook-outbox.ts");
+  assert.ok(mainWorker.includes("listPendingGitHubWebhookOutbox"));
+  assert.ok(mainWorker.includes("/api/webhooks/github/outbox/pending"));
+  assert.ok(webhookOutbox.includes("export async function listPendingGitHubWebhookOutbox"));
+  assert.doesNotMatch(mainWorker, /dispatchActionsRankSignal|ACTIONS_RANK_DISPATCH_TOKEN/);
+  const geminiGuide = read("docs/GEMINI_INTEGRATION.md");
+  assert.doesNotMatch(geminiGuide, /ACTIONS_RANK_DISPATCH_TOKEN/);
+  assert.ok(geminiGuide.includes("No cross-repository PAT or repository_dispatch bridge is required"));
+  const integrationScripts = JSON.parse(read("package.json")).scripts;
+  assert.match(integrationScripts["test:actions-rank-dispatch"], /test_github_webhook/,
+    "the legacy contract test name must execute the signed tokenless webhook tests");
 assert.ok(!("youtube_upload_contract" in contract), "Testagram-authored YouTube uploads are retired.");
 assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.dual_provider_video_policy.playback.includes("No YouTube/Vimeo embed, fallback or playback dependency"));
@@ -336,7 +346,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes('page==="moderation"&&<DeferredSectionBoundary><React.Suspense'));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes('if(route.page==="saved")setView("saved")'));
   assert.ok(contract.required_runtime_features["src/deep-links.ts"].includes("new Set(APP_ROUTES)"));
-  assert.ok(workflow.includes("HTTP-only smoke checks"), "Main CI must use the HTTP-only frontend smoke gate introduced by Actions Rank v112");
+  assert.ok(workflow.includes("HTTP-only smoke checks"), "Main CI must use the HTTP-only frontend smoke gate retained by Actions Rank v113");
 
 
   assert.ok(contract.required_runtime_files.includes("src/app-navigation.ts"));
@@ -449,7 +459,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("ORIGIN-HOSTED MEDIA"));
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("function safeHttpsUrl"));
   const rankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
-  assert.match(rankWorkflow, /node --test tool\/test_federation_media\.mjs/, "Actions Rank v112 must execute the active origin-hosted federation media conformance suite, not the retired import UI test");
+  assert.match(rankWorkflow, /node --test tool\/test_federation_media\.mjs/, "Actions Rank v113 must execute the active origin-hosted federation media conformance suite, not the retired import UI test");
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_security.mjs"));
   for (const required of [
     "src/notification-center.tsx", "src/notification-center.css",
