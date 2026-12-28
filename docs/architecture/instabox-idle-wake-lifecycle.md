@@ -14,7 +14,7 @@ D1 remains the durable job queue and source of truth. Blogger remains the member
 4. If ready, Main submits one bounded metadata-only job. It validates the returned manifest, independently re-fetches the exact Blogger post using the member's own Blogger grant, writes eligible candidates to D1, then acknowledges the manifest. The VPS deletes the manifest after the durable D1 acknowledgment.
 5. If the VPS is unavailable, Main releases the short job lease and requests a wake through a privacy-minimized GitHub repository-dispatch event. The event contains only a random wake request ID, timestamp, fixed source and fixed reason. It never contains member IDs, blog IDs, post IDs, OAuth credentials or media URLs.
 6. The backend GitHub Actions workflow uses its protected `INSTABOX_API_KEY` secret to inspect the named machine. When provider metadata confirms automatic idle pause and no cooldown is active, it sends a harmless authenticated `POST /v1/machines/{id}/exec` command (`argv: [\"true\"]`). InstaBox documents that the next command automatically resumes an idle-paused machine. After readiness, the same event-driven workflow checks the isolated worker and tunnel; if either is missing or unhealthy, it provisions only those two Compose services from pinned images and protected secret files, then verifies the private Access route. It does not call an undocumented `/wake` endpoint, reset the maximum-runtime allowance, or touch unrelated containers.
-7. Main retries the due D1 job on its next scheduled tick. The wake workflow does not carry job data and does not deploy the worker. If the wake fails, D1 retains the retry state and Main continues to serve existing content.
+7. Main retries the due D1 job on its next scheduled tick. The backend workflow never receives job data; it only wakes the machine and, when required, provisions the isolated worker/tunnel stack. If wake, provisioning or route verification fails, D1 retains the retry state and Main continues to serve existing content.
 
 ## Rate and failure controls
 
@@ -53,7 +53,7 @@ Before calling the lifecycle production-ready, verify:
 
 - Main's deployed `ACTIONS_RANK_DISPATCH_TOKEN` can create `repository_dispatch` events in `Trendyzima/Testagram-backend-`.
 - The backend repository has the protected `INSTABOX_API_KEY` Actions secret and the correct machine-name variable.
-- A controlled due-job test causes exactly one wake event, the provider operation reaches succeeded, and the machine reports running plus runtime ready.
+- A controlled due-job test causes exactly one wake event, the harmless `exec` returns exit code zero, and the machine reports running plus runtime ready.
 - Main's next tick completes one metadata job, D1 candidate admission succeeds, exact Blogger ownership is rechecked, and the manifest is acknowledged and removed.
 - A second idle pause repeats the same event-driven wake path without manual intervention.
 - Manual pause, provider cooldown, API auth failure, GitHub dispatch denial, wake timeout and worker readiness failure all defer safely without touching unrelated containers or persistent data.
