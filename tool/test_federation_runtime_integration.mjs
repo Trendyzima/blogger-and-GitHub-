@@ -171,6 +171,63 @@ async function main() {
   DB.prepare(seedAccountSql)
     .bind(localUserId, localActorUrl, localKeys.publicKeyPem, "encrypted-local-private-key", localActorUrl + "#main-key").run();
 
+  // Signed relay envelopes keep inbox/body/signatures transient and persist only a nonce hash plus delivery status.
+  const relayDeliveryId = "relay-delivery-fixture";
+  const relayJobId = "relay-job-fixture-20261228";
+  const relayLeaseToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+  const relayActivityId = localActorUrl + "/activities/relay-fixture";
+  const relayActivity = {
+    "@context": "https://www.w3.org/ns/activitystreams",
+    id: relayActivityId,
+    type: "Create",
+    actor: localActorUrl,
+    object: { id: localActorUrl + "/posts/relay-fixture", type: "Note", content: "relay integration fixture" }
+  };
+  DB.prepare("INSERT INTO federation_delivery_jobs(id,local_user_id,activity_id,inbox_url,payload_json,status,attempts,next_attempt_at,relay_job_id,relay_lease_token,relay_lease_expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+    .bind(relayDeliveryId, localUserId, relayActivityId, remoteInboxUrl, JSON.stringify(relayActivity), "sending", 1, 0, relayJobId, relayLeaseToken, Math.floor(Date.now()/1000)+90).run();
+  const relayExecutionURL = "https://api.blueski.top/v1/relay/jobs/" + relayJobId + "/execution";
+  const relayExecutionRequest = await signedRelayRequest(relayExecutionURL, "GET", "", env, "relay-execution-nonce-0123456789");
+  const relayExecutionResponse = await handleFederationRelayRequest(relayExecutionRequest, env, async value => {
+    assert.equal(value, "encrypted-local-private-key");
+    return localKeys.privateKeyPem;
+  });
+  assert.equal(relayExecutionResponse.status, 200, "active D1 relay lease must return a signed transient envelope");
+  const relayEnvelope = await json(relayExecutionResponse, "relay execution envelope");
+  assert.equal(relayEnvelope.lease_token, relayLeaseToken);
+  assert.equal(relayEnvelope.delivery_id, relayDeliveryId);
+  assert.equal(relayEnvelope.attempt, 0);
+  assert.equal(relayEnvelope.inbox_url, remoteInboxUrl);
+  assert.ok(relayEnvelope.headers.signature && relayEnvelope.headers.digest);
+  assert.ok(relayEnvelope.fallback_headers.signature && relayEnvelope.fallback_headers["signature-input"]);
+  assert.equal(relayEnvelope.body, JSON.stringify(relayActivity));
+  assert.ok(!JSON.stringify(relayEnvelope).includes("PRIVATE KEY"), "execution envelope must never disclose private signing key");
+  const replayedRelayExecution = await handleFederationRelayRequest(relayExecutionRequest, env, async () => localKeys.privateKeyPem);
+  assert.equal(replayedRelayExecution.status, 401, "signed relay nonce must be single-use");
+
+  const relayAck = {
+    version: 1,
+    job_id: relayJobId,
+    delivery_id: relayDeliveryId,
+    idempotency_key: "federation:" + relayDeliveryId,
+    lease_token: relayLeaseToken,
+    outcome: "delivered",
+    attempt: 0,
+    acknowledged_at: new Date().toISOString(),
+    http_status: 202
+  };
+  const relayAckBody = JSON.stringify(relayAck);
+  const relayAckRequest = await signedRelayRequest("https://api.blueski.top/v1/relay/jobs/" + relayJobId + "/ack", "POST", relayAckBody, env, "relay-ack-nonce-0123456789");
+  const relayAckResponse = await handleFederationRelayRequest(relayAckRequest, env, async () => localKeys.privateKeyPem);
+  assert.equal(relayAckResponse.status, 204, "valid relay acknowledgment must durably commit in D1");
+  const relayCommitted = DB.prepare("SELECT status,last_status,relay_lease_expires_at FROM federation_delivery_jobs WHERE id=?").bind(relayDeliveryId).first();
+  assert.equal(relayCommitted.status, "delivered");
+  assert.equal(relayCommitted.last_status, 202);
+  assert.equal(relayCommitted.relay_lease_expires_at, null);
+  const duplicateAckRequest = await signedRelayRequest("https://api.blueski.top/v1/relay/jobs/" + relayJobId + "/ack", "POST", relayAckBody, env, "relay-ack-duplicate-nonce-0123");
+  const duplicateAckResponse = await handleFederationRelayRequest(duplicateAckRequest, env, async () => localKeys.privateKeyPem);
+  assert.equal(duplicateAckResponse.status, 204, "durably committed acknowledgment must be idempotent");
+
+
   // First-time activation must be safe under duplicate taps/retries. Both
   // concurrent requests must converge on one immutable actor and one keypair.
   const activationUserId = "activationuser2";
