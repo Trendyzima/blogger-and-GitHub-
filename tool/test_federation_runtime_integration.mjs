@@ -487,6 +487,8 @@ async function main() {
     assert.equal(acceptJob.last_status, 202);
     assert.equal(deliveries.filter(activity => activity.type === "Accept").length, 1);
 
+    // Queue-outage behavior must be measured independently of earlier relay retry wakes.
+    const queueWakeMessagesBeforeOutage = queueWakeMessages.length;
     // Outbound Follow -> retry after a remote 503 -> successful retry -> inbound signed Accept.
     queueUnavailable = true;
     const outboundFollowResponse = await handleFederationRequest(new Request(apiOrigin + "/api/federation/follow", {
@@ -494,7 +496,7 @@ async function main() {
     }), env, services);
     queueUnavailable = false;
     assert.equal(outboundFollowResponse.status, 202);
-    assert.equal(queueWakeMessages.length, 1, "a queue outage must not lose the D1 outbox row or fail local follow");
+    assert.equal(queueWakeMessages.length, queueWakeMessagesBeforeOutage, "a queue outage must not emit a wake hint, lose the D1 outbox row or fail local follow");
     const outboundFollowRow = DB.prepare("SELECT status,follow_activity_json,inbox_url FROM federation_follows WHERE local_user_id=? AND remote_actor_url=? AND direction='outbound'")
       .bind(localUserId, remoteActorUrl).first();
     assert.equal(outboundFollowRow.status, "pending");
