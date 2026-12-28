@@ -89,7 +89,7 @@ test("applies bounded inbox/outbox retention without deleting active work", asyn
   globalThis.fetch = async () => new Response(null, { status: 204 });
   try {
     const db = fakeDb(row());
-    await processGitHubWebhookOutbox({ DB: db, ACTIONS_RANK_DISPATCH_TOKEN: "test-token" });
+    await processGitHubWebhookOutbox({ DB: db });
     const sql = db.statements.map(x => x.sql).join("\n");
     assert.match(sql, /status IN \('pending','retry','dispatched','processing'\).*created_at<datetime\('now','-90 days'\)/s);
     assert.match(sql, /status IN \('acknowledged','ignored'\).*updated_at<datetime\('now','-30 days'\)/s);
@@ -100,17 +100,17 @@ test("applies bounded inbox/outbox retention without deleting active work", asyn
   }
 });
 
-test("does not claim or dispatch work without the credential but still prunes expired metadata", async () => {
+test("reconciles pending work without a cross-repository dispatch credential", async () => {
   let fetched = false;
   const original = globalThis.fetch;
-  globalThis.fetch = async () => { fetched = true; return new Response(null, { status: 500 }); };
+  globalThis.fetch = async () => { fetched = true; return new Response(null, { status: 404 }); };
   try {
     const db = fakeDb(row());
-    const result = await processGitHubWebhookOutbox({ DB: db, ACTIONS_RANK_DISPATCH_TOKEN: "" });
-    assert.deepEqual(result, { claimed: 0, dispatched: 0, acknowledged: 0, pending: 0, deadLettered: 0 });
+    const result = await processGitHubWebhookOutbox({ DB: db });
+    assert.deepEqual(result, { claimed: 1, dispatched: 0, acknowledged: 0, pending: 1, deadLettered: 0 });
     assert.ok(db.statements.some(x => x.sql.includes("datetime('now','-90 days')")));
-    assert.equal(db.statements.some(x => x.sql.includes("SET lease_until=datetime")), false);
-    assert.equal(fetched, false);
+    assert.ok(db.statements.some(x => x.sql.includes("SET lease_until=datetime")));
+    assert.equal(fetched, true);
   } finally {
     globalThis.fetch = original;
   }
@@ -131,59 +131,38 @@ test("dead-letters malformed event and delivery UUIDs before any external dispat
   }
 });
 
-test("claims a pending row and dispatches the stable event identity to Actions Rank", async () => {
+test("pending rows reconcile through the immutable ledger without repository_dispatch or a PAT", async () => {
   const original = globalThis.fetch;
   const requests = [];
-  globalThis.fetch = async (url, init) => {
-    requests.push({ url: String(url), init });
-    return new Response(null, { status: 204 });
+  globalThis.fetch = async url => {
+    requests.push(String(url));
+    return new Response(null, { status: 404 });
   };
   try {
     const db = fakeDb(row());
-    const result = await processGitHubWebhookOutbox({
-      DB: db,
-      ACTIONS_RANK_DISPATCH_TOKEN: "test-token",
-      GITHUB_WEBHOOK_CONTROLLED_TEST: "true",
-    });
-    assert.deepEqual(result, { claimed: 1, dispatched: 1, acknowledged: 0, pending: 0, deadLettered: 0 });
+    const result = await processGitHubWebhookOutbox({ DB: db });
+    assert.deepEqual(result, { claimed: 1, dispatched: 0, acknowledged: 0, pending: 1, deadLettered: 0 });
     assert.equal(requests.length, 1);
-    assert.equal(requests[0].url, "https://api.github.com/repos/Trendyzima/actions-rank/dispatches");
-    const payload = JSON.parse(requests[0].init.body);
-    assert.equal(payload.event_type, "blueski-webhook-outbox");
-    assert.equal(payload.client_payload.event_id, eventId);
-    assert.equal(payload.client_payload.delivery_id, deliveryId);
-    assert.equal(payload.client_payload.payload_sha256, metadata.digest);
-    assert.equal(payload.client_payload.repository, metadata.repository);
-    assert.equal(payload.client_payload.controlled_test, true);
-    assert.ok(db.statements.some(x => x.sql.includes("status='dispatched'")));
+    assert.match(requests[0], /raw\.githubusercontent\.com\/Trendyzima\/actions-rank\/testagram-mesh-events/);
+    assert.ok(!requests.some(url => url.includes("api.github.com/repos/Trendyzima/actions-rank/dispatches")));
+    assert.ok(db.statements.some(x => x.sql.includes("attempts=attempts+1") && x.sql.includes("available_at")));
   } finally {
     globalThis.fetch = original;
   }
 });
 
-test("routes installation-scoped events through the canonical gateway node", async () => {
-  const original = globalThis.fetch;
-  const requests = [];
-  globalThis.fetch = async (url, init) => {
-    requests.push({ url: String(url), init });
-    return new Response(null, { status: 204 });
+test("lists installation-scoped events against the canonical Main node", async () => {
+  const { listPendingGitHubWebhookOutbox } = await import("../worker/github-webhook-outbox.ts");
+  const installationMetadata = { ...metadata, eventName: "installation", repository: null };
+  const db = {
+    prepare: sql => ({ bind: () => ({ all: async () => ({ results: [{ delivery_id: deliveryId, event_metadata: JSON.stringify(installationMetadata) }] }) }) }),
   };
-  try {
-    const installationMetadata = { ...metadata, eventName: "installation", repository: null };
-    const db = fakeDb(row("pending", 0, installationMetadata));
-    const result = await processGitHubWebhookOutbox({
-      DB: db,
-      ACTIONS_RANK_DISPATCH_TOKEN: "test-token",
-      GITHUB_WEBHOOK_CONTROLLED_TEST: "true",
-    });
-    assert.equal(result.dispatched, 1);
-    const payload = JSON.parse(requests[0].init.body);
-    assert.equal(payload.client_payload.event_name, "installation");
-    assert.equal(payload.client_payload.repository, "Trendyzima/blogger-and-GitHub-");
-    assert.equal(payload.client_payload.payload_sha256, metadata.digest);
-  } finally {
-    globalThis.fetch = original;
-  }
+  const events = await listPendingGitHubWebhookOutbox({ DB: db });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].event_name, "installation");
+  assert.equal(events[0].repository, "Trendyzima/blogger-and-GitHub-");
+  assert.equal(events[0].payload_sha256, metadata.digest);
+  assert.equal(events[0].correlation_id, "blueski-webhook:" + deliveryId);
 });
 
 test("marks the outbox acknowledged only after ten independent matching receipts", async () => {
