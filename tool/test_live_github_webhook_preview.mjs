@@ -50,7 +50,7 @@ async function send(value, sig, id = deliveryId) {
         (response.status === 404 || responseText.includes("Script not found"));
       const secretBindingNotReady = response.status === 503 &&
         contentType.includes("application/json") &&
-        /Webhook receiver secret is not configured|Cross-repository dispatch token is missing|Webhook receiver is not enabled/.test(responseText);
+        /Webhook receiver secret is not configured|Webhook receiver is not enabled/.test(responseText);
       if ((platformNotReady || secretBindingNotReady) && attempt < 15) {
         await new Promise(resolve => setTimeout(resolve, Math.min(5000, 1000 * (attempt + 1))));
         continue;
@@ -84,8 +84,22 @@ if (
 }
 assert.equal(accepted.status, 202, `valid signed delivery must be accepted; received HTTP ${accepted.status}: ${JSON.stringify(acceptedJson)}`);
 assert.equal(acceptedJson.accepted, true);
-assert.ok(["pending", "dispatched"].includes(acceptedJson.status), "delivery must enter the durable outbox");
+assert.equal(acceptedJson.status, "pending", "delivery must enter the durable outbox without requiring a dispatch credential");
 assert.match(acceptedJson.eventId, /^[0-9a-f-]{36}$/i);
+
+const pollUrl = endpoint.replace(/\\/$/, "") + "/api/webhooks/github/outbox/pending?limit=25";
+const polled = await fetch(pollUrl, { headers: { accept: "application/json", "cache-control": "no-cache" }, cache: "no-store", signal: AbortSignal.timeout(10000) });
+assert.equal(polled.status, 200, "metadata-only outbox poll endpoint must be available");
+const pollJson = await polled.json();
+assert.equal(pollJson.ok, true);
+const polledEvent = pollJson.events.find(item => item.event_id === acceptedJson.eventId);
+assert.ok(polledEvent, "accepted event must be visible to the tokenless Actions Rank poller");
+assert.equal(polledEvent.delivery_id, deliveryId);
+assert.equal(polledEvent.event_name, "push");
+assert.equal(polledEvent.repository, "Trendyzima/blogger-and-GitHub-");
+assert.equal(polledEvent.payload_sha256, payloadSha256);
+assert.equal(polledEvent.correlation_id, "blueski-webhook:" + deliveryId);
+assert.equal(JSON.stringify(polledEvent).includes("private commit text"), false);
 
 const duplicate = await send(body, signature(body));
 assert.equal(duplicate.status, 202, "same signed delivery must be idempotent");
@@ -115,5 +129,6 @@ console.log(JSON.stringify({
   duplicateIdempotency: "PASS",
   tamperedBodyRejected: "PASS",
   deliveryIdPayloadConflict: "PASS",
+  tokenlessOutboxPolling: "PASS",
   outboxStatus: acceptedJson.status,
 }));
