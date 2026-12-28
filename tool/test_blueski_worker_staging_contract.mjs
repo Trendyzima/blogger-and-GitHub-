@@ -60,7 +60,7 @@ test("staging creates and preserves a fresh cryptographic root without reusing p
   assert.match(workflow, /TESTAGRAM_STAGING_ACCESS_TOKEN: stagingAccessToken/);
   assert.match(workflow, /Invalid optional VAPID pair omitted from isolated staging/);
   assert.match(workflow, /Incomplete optional VAPID pair omitted from isolated staging/);
-  assert.match(workflow, /unset TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY/);
+  assert.match(workflow, /unset BLUESKI_STAGING_VAPID_PUBLIC_KEY BLUESKI_STAGING_VAPID_PRIVATE_KEY/);
 });
 
 test("staging has no database, production ciphertext access or production-domain mutation", () => {
