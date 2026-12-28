@@ -326,6 +326,14 @@ async function main() {
     if (new URL(url).hostname === "ingest.blueski.top" && new URL(url).pathname === "/v1/relay/healthz" && method === "GET") {
       assert.ok(headers.has("CF-Access-Client-Id") && headers.has("CF-Access-Client-Secret"), "relay health probe must use dedicated Cloudflare Access credentials");
       assert.ok(headers.has("X-Testagram-Nonce") && headers.has("X-Testagram-Signature"), "relay health probe must be HMAC signed and nonce-bound");
+      const healthTimestamp = headers.get("X-Testagram-Timestamp");
+      const healthNonce = headers.get("X-Testagram-Nonce");
+      const emptyDigest = Buffer.from(await crypto.subtle.digest("SHA-256", new Uint8Array())).toString("hex");
+      const healthCanonical = ["GET", "/v1/relay/healthz", healthTimestamp, healthNonce, emptyDigest].join("\\n");
+      const healthKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.FEDERATION_RELAY_HMAC_KEY),
+        { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      const expectedHealthSignature = Buffer.from(await crypto.subtle.sign("HMAC", healthKey, new TextEncoder().encode(healthCanonical))).toString("hex");
+      assert.equal(headers.get("X-Testagram-Signature"), expectedHealthSignature, "relay health probe HMAC must bind method, path, timestamp, nonce and empty-body digest");
       assert.equal(init.body, undefined, "relay health probe must not send a request body");
       if (relayHealthUnavailable) throw new Error("Instabox is asleep");
       return new Response(JSON.stringify({ ok: true, capacity: { records_available: 200, bytes_available: 60000000 } }),
