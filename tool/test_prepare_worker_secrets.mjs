@@ -82,7 +82,7 @@ await assert.rejects(
 );
 await assert.rejects(
   prepareWorkerSecrets([], { ...base, ...vps, ACTIONS_RANK_DISPATCH_TOKEN: "token with spaces" }),
-  /ACTIONS_RANK_WEBHOOK_DISPATCH_TOKEN \(or legacy ACTIONS_RANK_DISPATCH_TOKEN\) is malformed/
+  /BLUESKI_ACTIONS_WEBHOOK_TOKEN \(or legacy Actions Rank dispatch secret\) is malformed/
 );
 
 
