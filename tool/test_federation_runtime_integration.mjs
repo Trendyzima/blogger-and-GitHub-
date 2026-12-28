@@ -81,6 +81,7 @@ async function json(response, label) {
 async function main() {
   const schema = readFileSync(new URL("../worker/schema.sql", import.meta.url), "utf8");
   const migration = readFileSync(new URL("../worker/migrations/20261228_federation_relay_lease_fence.sql", import.meta.url), "utf8");
+  const nonceMigration = readFileSync(new URL("../worker/migrations/20261228_federation_relay_nonce_ledger.sql", import.meta.url), "utf8");
   const legacyDb = new DatabaseSync(":memory:");
   legacyDb.exec("CREATE TABLE federation_delivery_jobs(id TEXT PRIMARY KEY,status TEXT NOT NULL)");
   legacyDb.exec(migration);
@@ -90,6 +91,14 @@ async function main() {
   assert.ok(legacyDb.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_federation_delivery_relay_lease'").get(),
     "isolated relay lease migration must add its expiry/status lookup index");
   legacyDb.close();
+  const nonceDb = new DatabaseSync(":memory:");
+  nonceDb.exec(nonceMigration);
+  const nonceColumns = nonceDb.prepare("PRAGMA table_info(federation_relay_request_nonces)").all().map(column => column.name);
+  assert.ok(["nonce_hash","expires_at","created_at"].every(name => nonceColumns.includes(name)),
+    "signed federation relay nonce migration must create the durable replay ledger");
+  assert.ok(nonceDb.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_federation_relay_request_nonces_expiry'").get(),
+    "signed federation relay nonce migration must index expiry cleanup");
+  nonceDb.close();
   const DB = new SQLiteD1(schema);
   const previousFetch = globalThis.fetch;
   const apiOrigin = "https://api.testagram.social";
