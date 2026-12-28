@@ -233,7 +233,7 @@ test("Blogger profile retains diagnostics internally but keeps OAuth notices mem
 
 test("manual Blogger refresh keeps forensic diagnostics in logs and shows a safe recovery message", () => {
   const start = app.indexOf("const refreshBloggerBlogs=async()=>");
-  const end = app.indexOf("React.useEffect(()=>{if(!selectedPage)", start);
+  const end = app.indexOf('React.useEffect(()=>{if(page!=="pages"||!selectedPage)', start);
   assert.ok(start >= 0 && end > start, "manual Blogger refresh handler must exist");
   const refresh = app.slice(start, end);
   assert.match(refresh, /const raw=await response\.text\(\)/);

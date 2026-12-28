@@ -9,6 +9,16 @@ const [routes, app, deepLinks] = await Promise.all([
 
 assert.match(routes, /"federation"/, "Fediverse must be a registered application route");
 assert.match(routes, /export function isAppPage/, "hash routing must use the shared route registry");
+const routeBlock = routes.match(/export const APP_ROUTES: readonly AppPage\[\] = \[([\s\S]*?)\];/);
+assert.ok(routeBlock, "the complete application route registry must be statically discoverable");
+const declaredPages = [...routeBlock[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
+assert.ok(declaredPages.length > 0, "the application route registry must not be empty");
+for (const route of declaredPages) {
+  assert.ok(app.includes(`page===\"${route}\"`) || app.includes(`page!==\"${route}\"`), `registered route must have an explicit render or layout branch: ${route}`);
+}
+for (const match of routes.matchAll(/\{ page: \"([^\"]+)\"/g)) {
+  assert.ok(declaredPages.includes(match[1]), `navigation item must target a registered route: ${match[1]}`);
+}
 assert.match(routes, /PRIMARY_NAV_ITEMS/, "primary navigation must come from the shared registry");
 assert.match(routes, /MOBILE_NAV_ITEMS/, "mobile navigation must come from the shared registry");
 assert.match(routes, /APP_NAV_ITEMS/, "all feature navigation must come from one shared registry");
