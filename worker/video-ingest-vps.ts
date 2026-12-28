@@ -285,39 +285,30 @@ export async function acknowledgeVpsVideoManifest(env: VpsVideoIngestEnv, jobId:
 }
 
 /**
- * Ask the isolated backend deployment workflow to wake the optional VPS.
- * The event contains no member, blog, post, OAuth or video metadata. The
- * workflow owns the provider API key; Main never receives that credential.
+ * Verify a Main-to-Instabox control-plane acknowledgment.
+ * The shared VIDEO_INGEST_HMAC_KEY already protects the private ingest API;
+ * no GitHub Personal Access Token or repository-dispatch credential is used.
  */
-export async function dispatchInstaboxVideoIngestWake(
-  token: string,
-  requestId: string,
+export async function verifyVpsIngestRequestSignature(
+  secret: string,
+  method: string,
+  path: string,
+  body: string,
+  headers: Headers,
   nowMs = Date.now()
-): Promise<void> {
-  if (!token || token.length > 512) throw new Error("vps_wake_dispatch_not_configured");
-  if (!/^[A-Za-z0-9_-]{16,96}$/.test(requestId)) throw new Error("vps_wake_request_id_invalid");
-  const response = await fetch("https://api.github.com/repos/Trendyzima/Testagram-backend-/dispatches", {
-    method: "POST",
-    headers: {
-      accept: "application/vnd.github+json",
-      authorization: "Bearer " + token,
-      "content-type": "application/json",
-      "x-github-api-version": "2022-11-28",
-      "user-agent": "Blueski-Optional-Video-Ingest-Wake"
-    },
-    body: JSON.stringify({
-      event_type: "blueski-video-ingest-wake",
-      client_payload: {
-        request_id: requestId,
-        requested_at: new Date(nowMs).toISOString(),
-        source: "main-worker",
-        reason: "video_ingest_worker_unreachable"
-      }
-    }),
-    signal: AbortSignal.timeout(5_000)
-  });
-  if (response.status !== 204) {
-    await response.body?.cancel().catch(() => {});
-    throw new Error("vps_wake_dispatch_http_" + response.status);
-  }
+): Promise<boolean> {
+  if (new TextEncoder().encode(secret).length < 32) return false;
+  if (!/^\\/[A-Za-z0-9/_-]{1,160}$/.test(path)) return false;
+  const timestamp = headers.get("X-Testagram-Timestamp") || "";
+  const nonce = headers.get("X-Testagram-Nonce") || "";
+  const signature = headers.get("X-Testagram-Signature") || "";
+  if (!/^\\d{10}$/.test(timestamp) || !/^[A-Za-z0-9_-]{16,128}$/.test(nonce) ||
+      !/^[a-f0-9]{64}$/i.test(signature)) return false;
+  const timestampMs = Number(timestamp) * 1000;
+  if (!Number.isSafeInteger(timestampMs) || Math.abs(nowMs - timestampMs) > 300_000) return false;
+  const bodyDigest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
+  const canonical = [method.toUpperCase(), path, timestamp, nonce, bodyDigest].join("\\n");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  const bytes = new Uint8Array(signature.match(/.{2}/g)!.map(value => Number.parseInt(value, 16)));
+  return crypto.subtle.verify("HMAC", key, bytes, new TextEncoder().encode(canonical));
 }
