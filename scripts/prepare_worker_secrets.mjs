@@ -154,8 +154,8 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
     }
   }
 
-  // This credential is only used to request a repository_dispatch in the
-  // isolated video-ingest backend. Keep an existing Worker value untouched.
+  // Use the canonical Blueski GitHub dispatch secret as the source for the
+  // private Worker binding. Preserve any already-installed Worker value.
   if (!names.has("ACTIONS_RANK_DISPATCH_TOKEN")) {
     const dispatchToken = clean(source.BLUESKI_ACTIONS_WEBHOOK_TOKEN || source.ACTIONS_RANK_WEBHOOK_DISPATCH_TOKEN || source.ACTIONS_RANK_DISPATCH_TOKEN);
     if (dispatchToken) {
