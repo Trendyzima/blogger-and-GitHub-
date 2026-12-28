@@ -13,9 +13,9 @@ The Cloudflare Main Worker and D1 database in this repository are the sole produ
 
 ## Three-layer platform boundary
 
-Blogger is each member's publishing and durable public media origin. Cloudflare Main Worker/Pages and D1 own identity, authorization, connected-blog ownership, canonical post/video metadata, moderation, pagination, federation endpoints, keys, inbox/outbox state and delivery jobs. The optional Instabox VPS is restricted to short-lived Blogger video-feed metadata discovery/injection. It is not a federation node and must never host WebFinger, actors, inbox/outbox, signing keys, remote fetches, federation state or delivery queues.
+Blogger is each member's publishing and durable public media origin. Cloudflare Main Worker/Pages and D1 own identity, authorization, connected-blog ownership, canonical post/video metadata, moderation, pagination, federation endpoints, keys, inbox/outbox state and durable delivery jobs. The optional Instabox VPS is primarily a short-lived Blogger video-feed metadata discovery/injection layer and may additionally act as a disposable outbound ActivityPub egress executor under the strict contract in the federation repository's `docs/OPTIONAL_INSTABOX_RELAY_ARCHITECTURE.md`. It is not a federation node and must never host WebFinger, actors, inboxes/outboxes, signing keys, remote actor registries, follower graphs or durable federation state. Any VPS relay ledger is metadata-only, bounded to 15 minutes/256 records/64 MiB, FIFO-evicted and deleted after Main durably acknowledges remote delivery. ActivityPub request bodies, inbox URLs, private keys, credentials and media are never persisted on Instabox.
 
-Federation must remain operational when the VPS is sleeping, unavailable, full or disabled. The VPS is not on the request path for local publishing, login, feed reads, remote follow operations, ActivityPub delivery or playback.
+Federation must remain operational when the VPS is sleeping, unavailable, full or disabled: Main's D1 outbox and direct ActivityPub dispatcher remain active and authoritative. The VPS is not on the request path for local publishing, login, feed reads, remote follow operations, inbound ActivityPub requests or playback.
 
 ## Public WebFinger route ownership gate
 
