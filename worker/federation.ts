@@ -990,6 +990,179 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
   await deliverToFollowers(env, user.id, activity);
   return { published: true, objectId: note.id, recipientsQueued: true, mediaStorage: owner ? "blogger" : "testagram" };
 }
+
+const FEDERATION_RELAY_MAX_REQUEST_BYTES = 16 * 1024;
+const FEDERATION_RELAY_LEASE_SECONDS = 90;
+const FEDERATION_RELAY_MAX_ATTEMPT = 4;
+
+function relayConstantTimeEqual(left: string, right: string): boolean {
+  if (left.length !== right.length) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i++) diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return diff === 0;
+}
+function relayHex(bytes: Uint8Array): string {
+  return Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
+}
+async function relaySha256Hex(value: Uint8Array): Promise<string> {
+  return relayHex(new Uint8Array(await crypto.subtle.digest("SHA-256", value)));
+}
+async function authenticateFederationRelayRequest(request: Request, env: FederationEnv, body: Uint8Array): Promise<boolean> {
+  const secret = env.FEDERATION_RELAY_HMAC_KEY || "";
+  const accessId = env.FEDERATION_RELAY_ACCESS_CLIENT_ID || "";
+  const accessSecret = env.FEDERATION_RELAY_ACCESS_CLIENT_SECRET || "";
+  if (secret.length < 32 || !accessId || !accessSecret) return false;
+  if (!relayConstantTimeEqual(request.headers.get("CF-Access-Client-Id") || "", accessId) ||
+      !relayConstantTimeEqual(request.headers.get("CF-Access-Client-Secret") || "", accessSecret)) return false;
+  const timestamp = request.headers.get("X-Testagram-Timestamp") || "";
+  const nonce = request.headers.get("X-Testagram-Nonce") || "";
+  const signature = request.headers.get("X-Testagram-Signature") || "";
+  if (!/^[0-9]{10}$/.test(timestamp) || !/^[A-Za-z0-9_-]{16,128}$/.test(nonce) || !/^[a-f0-9]{64}$/.test(signature)) return false;
+  const unix = Number(timestamp);
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isSafeInteger(unix) || Math.abs(now - unix) > 300) return false;
+  const url = new URL(request.url);
+  if (url.search) return false;
+  const digest = await relaySha256Hex(body);
+  const canonical = [request.method.toUpperCase(), url.pathname, timestamp, nonce, digest].join("\n");
+  const key = await crypto.subtle.importKey("raw", te.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const expected = relayHex(new Uint8Array(await crypto.subtle.sign("HMAC", key, te.encode(canonical))));
+  if (!relayConstantTimeEqual(expected, signature)) return false;
+  const nonceHash = await relaySha256Hex(te.encode(nonce));
+  await env.DB.prepare("DELETE FROM federation_relay_request_nonces WHERE expires_at<=?").bind(now).run();
+  const inserted = await env.DB.prepare("INSERT OR IGNORE INTO federation_relay_request_nonces(nonce_hash,expires_at) VALUES(?,?)")
+    .bind(nonceHash, now + 300).run();
+  return Number(inserted.meta?.changes || 0) === 1;
+}
+function relayJson(value: unknown, status = 200): Response {
+  return json(value, status);
+}
+function relayNoContent(): Response {
+  return new Response(null, { status: 204, headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+}
+function validRelayAck(value: any, jobId: string): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const allowed = new Set(["version", "job_id", "delivery_id", "idempotency_key", "lease_token", "outcome", "attempt", "acknowledged_at", "http_status"]);
+  if (Object.keys(value).some(key => !allowed.has(key))) return false;
+  if (value.version !== 1 || value.job_id !== jobId || typeof value.delivery_id !== "string" ||
+      typeof value.idempotency_key !== "string" || !/^[A-Za-z0-9._:-]{1,160}$/.test(value.idempotency_key) ||
+      typeof value.lease_token !== "string" || !/^[a-f0-9]{64}$/.test(value.lease_token) ||
+      !["delivered", "retry", "dead", "expired"].includes(value.outcome) ||
+      !Number.isInteger(value.attempt) || value.attempt < 0 || value.attempt > FEDERATION_RELAY_MAX_ATTEMPT ||
+      typeof value.acknowledged_at !== "string" || !Number.isFinite(Date.parse(value.acknowledged_at))) return false;
+  if (value.http_status !== undefined && (!Number.isInteger(value.http_status) || value.http_status < 0 || value.http_status > 599)) return false;
+  const status = Number(value.http_status || 0);
+  if (value.outcome === "delivered" && !(status >= 200 && status < 300)) return false;
+  if (value.outcome === "retry" && status !== 0 && status !== 408 && status !== 425 && status !== 429 && status < 500) return false;
+  if (value.outcome === "dead" && status !== 0 && (status < 400 || status >= 500 || status === 408 || status === 425 || status === 429)) return false;
+  return true;
+}
+async function federationRelayExecutionEnvelope(env: FederationEnv, jobId: string, decrypt: (value: string) => Promise<string>): Promise<Response> {
+  const now = Math.floor(Date.now() / 1000);
+  const row = await env.DB.prepare(\`SELECT j.id,j.local_user_id,j.activity_id,j.inbox_url,j.payload_json,j.attempts,
+      j.status,j.relay_job_id,j.relay_lease_token,j.relay_lease_expires_at,
+      a.private_key_encrypted,a.key_id,a.enabled,COALESCE(c.is_private,0) AS is_private
+    FROM federation_delivery_jobs j
+    JOIN federation_accounts a ON a.user_id=j.local_user_id
+    LEFT JOIN member_profile_controls c ON c.user_id=a.user_id
+    WHERE j.relay_job_id=? LIMIT 1\`).bind(jobId).first<any>();
+  if (!row) return relayJson({ error: "Relay job not found" }, 404);
+  if (row.status !== "sending" || Number(row.relay_lease_expires_at || 0) <= now ||
+      typeof row.relay_lease_token !== "string" || !/^[a-f0-9]{64}$/.test(row.relay_lease_token)) {
+    return relayJson({ error: "Relay lease is stale or fenced" }, 409);
+  }
+  let activity: any;
+  try { activity = JSON.parse(row.payload_json); } catch { return relayJson({ error: "Queued activity is invalid" }, 409); }
+  if (activity?.id !== row.activity_id || !activity?.actor) return relayJson({ error: "Queued activity identity mismatch" }, 409);
+  if ((!row.enabled || row.is_private) && !["Delete", "Undo"].includes(activity?.type)) return relayJson({ error: "Federation account is disabled or private" }, 409);
+  const attempt = Number(row.attempts || 0) - 1;
+  if (!Number.isInteger(attempt) || attempt < 0 || attempt > FEDERATION_RELAY_MAX_ATTEMPT) return relayJson({ error: "Relay attempt is outside its bounded contract" }, 409);
+  let inbox: string;
+  try { inbox = safeRemoteUrl(row.inbox_url, "delivery inbox"); } catch { return relayJson({ error: "Remote inbox is not eligible for relay" }, 409); }
+  try {
+    const privateKeyPem = await decrypt(row.private_key_encrypted);
+    const bodyBytes = te.encode(row.payload_json);
+    const legacy = await signHttpRequest({ url: inbox, method: "POST", bodyBytes, keyId: row.key_id, privateKeyPem });
+    const modern = await signHttpMessageRequest({ url: inbox, method: "POST", bodyBytes, keyId: row.key_id, privateKeyPem });
+    if (!legacy.digest || !legacy.signature || !modern.contentDigest || !modern.signatureInput || !modern.signature) {
+      return relayJson({ error: "Main could not create complete ActivityPub signatures" }, 503);
+    }
+    return relayJson({
+      version: 1,
+      job_id: jobId,
+      delivery_id: row.id,
+      lease_token: row.relay_lease_token,
+      attempt,
+      inbox_url: inbox,
+      method: "POST",
+      headers: {
+        "content-type": ACTIVITYPUB_POST_CONTENT_TYPE,
+        date: legacy.date,
+        digest: legacy.digest,
+        signature: legacy.signature
+      },
+      fallback_headers: {
+        "content-type": ACTIVITYPUB_POST_CONTENT_TYPE,
+        "content-digest": modern.contentDigest,
+        "signature-input": modern.signatureInput,
+        signature: modern.signature
+      },
+      body: row.payload_json
+    });
+  } catch {
+    return relayJson({ error: "Main could not prepare the authorized ActivityPub request" }, 503);
+  }
+}
+async function acknowledgeFederationRelayJob(env: FederationEnv, jobId: string, ack: any): Promise<Response> {
+  if (!validRelayAck(ack, jobId)) return relayJson({ error: "Invalid relay acknowledgment" }, 400);
+  const now = Math.floor(Date.now() / 1000);
+  const acknowledgedAt = Math.floor(Date.parse(ack.acknowledged_at) / 1000);
+  if (Math.abs(now - acknowledgedAt) > 300) return relayJson({ error: "Relay acknowledgment timestamp expired" }, 400);
+  const row = await env.DB.prepare(\`SELECT id,status,relay_job_id,relay_lease_token,relay_lease_expires_at,attempts,last_status
+    FROM federation_delivery_jobs WHERE relay_job_id=? LIMIT 1\`).bind(jobId).first<any>();
+  if (!row) return relayJson({ error: "Relay job not found" }, 404);
+  const expectedIdempotency = "federation:" + row.id;
+  if (ack.delivery_id !== row.id || ack.idempotency_key !== expectedIdempotency ||
+      !relayConstantTimeEqual(String(row.relay_lease_token || ""), ack.lease_token) ||
+      ack.attempt !== Number(row.attempts || 0) - 1) return relayJson({ error: "Relay acknowledgment does not match the active D1 lease" }, 409);
+  const mappedStatus = ack.outcome === "delivered" ? "delivered" : ack.outcome === "dead" ? "dead" : "retry";
+  if (row.status === mappedStatus && Number(row.last_status || 0) === Number(ack.http_status || 0)) return relayNoContent();
+  if (row.status !== "sending" || Number(row.relay_lease_expires_at || 0) <= now) return relayJson({ error: "Relay lease is stale or expired" }, 409);
+  const delay = mappedStatus === "retry" ? (ack.outcome === "expired" ? 30 : federationRetryDelaySeconds(ack.attempt + 1, () => 0)) : 0;
+  const lastError = mappedStatus === "delivered" ? null : mappedStatus === "dead" ? "Remote inbox permanently rejected the ActivityPub delivery" : "Optional federation relay reported a retryable delivery failure";
+  const updated = await env.DB.prepare(\`UPDATE federation_delivery_jobs
+    SET status=?,next_attempt_at=?,last_status=?,last_error=?,relay_lease_expires_at=NULL,updated_at=CURRENT_TIMESTAMP
+    WHERE id=? AND status='sending' AND relay_job_id=? AND relay_lease_token=? AND relay_lease_expires_at>?\`)
+    .bind(mappedStatus, now + delay, Number(ack.http_status || 0), lastError, row.id, jobId, ack.lease_token, now).run();
+  if (Number(updated.meta?.changes || 0) !== 1) return relayJson({ error: "Relay lease changed before acknowledgment commit" }, 409);
+  if (mappedStatus === "retry") await wakeFederationDeliveryQueue(env);
+  return relayNoContent();
+}
+export async function handleFederationRelayRequest(
+  request: Request,
+  env: FederationEnv,
+  decrypt: (value: string) => Promise<string>
+): Promise<Response | null> {
+  const url = new URL(request.url);
+  const match = url.pathname.match(/^\/v1\/relay\/jobs\/([A-Za-z0-9_-]{1,128})\/(execution|ack)$/);
+  if (!match) return null;
+  if (url.hostname !== "api.blueski.top" || url.search) return relayJson({ error: "Invalid federation relay endpoint" }, 400);
+  const [, jobId, action] = match;
+  const expectedMethod = action === "execution" ? "GET" : "POST";
+  if (request.method !== expectedMethod) return relayJson({ error: "Method not allowed" }, 405);
+  const body = new Uint8Array(await request.arrayBuffer());
+  if (body.byteLength > FEDERATION_RELAY_MAX_REQUEST_BYTES) return relayJson({ error: "Relay request too large" }, 413);
+  try {
+    if (!await authenticateFederationRelayRequest(request, env, body)) return relayJson({ error: "Relay authentication failed" }, 401);
+  } catch {
+    return relayJson({ error: "Relay authentication unavailable" }, 503);
+  }
+  if (action === "execution") return federationRelayExecutionEnvelope(env, jobId, decrypt);
+  let ack: any;
+  try { ack = JSON.parse(new TextDecoder().decode(body)); } catch { return relayJson({ error: "Invalid acknowledgment JSON" }, 400); }
+  return acknowledgeFederationRelayJob(env, jobId, ack);
+}
+
 export async function handleFederationRequest(request: Request, env: FederationEnv, services: FederationServices): Promise<Response | null> {
   const url = new URL(request.url);
   const path = url.pathname;
