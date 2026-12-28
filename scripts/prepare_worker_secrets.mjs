@@ -118,6 +118,42 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
     }
   }
 
+  // Optional authenticated Instabox ActivityPub relay. Preserve existing
+  // Worker bindings and reject partial source or target configurations.
+  const relayNames = ["FEDERATION_RELAY_URL", "FEDERATION_RELAY_HMAC_KEY",
+    "FEDERATION_RELAY_ACCESS_CLIENT_ID", "FEDERATION_RELAY_ACCESS_CLIENT_SECRET"];
+  const existingRelayCount = relayNames.filter((name) => names.has(name)).length;
+  if (existingRelayCount !== 0 && existingRelayCount !== relayNames.length) {
+    throw new Error("The production Worker has a partial federation relay secret set; refusing to change it.");
+  }
+  if (existingRelayCount === 0) {
+    const relayValues = Object.fromEntries(relayNames.map((name) => [name, clean(source[name])]));
+    const suppliedRelayCount = relayNames.filter((name) => relayValues[name]).length;
+    if (suppliedRelayCount !== 0 && suppliedRelayCount !== relayNames.length) {
+      throw new Error("The federation relay source secret set is incomplete; provide all four values or none.");
+    }
+    if (suppliedRelayCount === relayNames.length) {
+      if (relayValues.FEDERATION_RELAY_URL !== "https://ingest.blueski.top") {
+        throw new Error("FEDERATION_RELAY_URL must be the approved private HTTPS origin https://ingest.blueski.top.");
+      }
+      if (Buffer.byteLength(relayValues.FEDERATION_RELAY_HMAC_KEY, "utf8") < 32) {
+        throw new Error("FEDERATION_RELAY_HMAC_KEY must contain at least 32 UTF-8 bytes.");
+      }
+      if (relayValues.FEDERATION_RELAY_HMAC_KEY === clean(source.VIDEO_INGEST_HMAC_KEY)) {
+        throw new Error("FEDERATION_RELAY_HMAC_KEY must be distinct from VIDEO_INGEST_HMAC_KEY.");
+      }
+      if (relayValues.FEDERATION_RELAY_ACCESS_CLIENT_ID === clean(source.VIDEO_INGEST_ACCESS_CLIENT_ID) ||
+          relayValues.FEDERATION_RELAY_ACCESS_CLIENT_SECRET === clean(source.VIDEO_INGEST_ACCESS_CLIENT_SECRET)) {
+        throw new Error("Federation relay Access credentials must be distinct from video-ingest Access credentials.");
+      }
+      if (/\\s/.test(relayValues.FEDERATION_RELAY_ACCESS_CLIENT_ID) ||
+          /\\s/.test(relayValues.FEDERATION_RELAY_ACCESS_CLIENT_SECRET)) {
+        throw new Error("Federation relay Access credentials must not contain whitespace.");
+      }
+      for (const name of relayNames) secrets[name] = relayValues[name];
+    }
+  }
+
   // This credential is only used to request a repository_dispatch in the
   // isolated video-ingest backend. Keep an existing Worker value untouched.
   if (!names.has("ACTIONS_RANK_DISPATCH_TOKEN")) {
