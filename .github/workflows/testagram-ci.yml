@@ -178,7 +178,7 @@ jobs:
       - name: Check bounded public-feed benchmark syntax
         run: node --check tool/benchmark_public_feed.mjs
       - name: Test nine-core production ownership plus supporting Data Centre contract
-        run: node --experimental-strip-types tool/test_repository_fusion.mjs
+        run: node --experimental-strip-types tool/test_repository_fusion.mjs && npm run test:federation-runtime
       - name: Test ten-node fusion mesh and event safety
         run: node --test tool/test_repository_fusion_mesh.mjs
       - name: Test YouTube source isolation from Blogger-native playback
