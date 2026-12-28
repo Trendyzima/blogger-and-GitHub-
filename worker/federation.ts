@@ -1138,7 +1138,9 @@ async function acknowledgeFederationRelayJob(env: FederationEnv, jobId: string, 
     WHERE id=? AND status='sending' AND relay_job_id=? AND relay_lease_token=? AND relay_lease_expires_at>?`)
     .bind(mappedStatus, now + delay, Number(ack.http_status || 0), lastError, row.id, jobId, ack.lease_token, now).run();
   if (Number(updated.meta?.changes || 0) !== 1) return relayJson({ error: "Relay lease changed before acknowledgment commit" }, 409);
-  if (mappedStatus === "retry") await wakeFederationDeliveryQueue(env);
+  if (mappedStatus === "retry") {
+    try { await wakeFederationDeliveryQueue(env); } catch { /* D1 is durable; the scheduled sweep remains the retry path. */ }
+  }
   return relayNoContent();
 }
 export async function handleFederationRelayRequest(
