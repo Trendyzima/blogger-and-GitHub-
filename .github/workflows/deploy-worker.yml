@@ -399,6 +399,7 @@ jobs:
           sed -i "s/REPLACE-WITH-D1-DATABASE-ID/$DB_ID/" wrangler.toml
           echo "Dedicated Blueski D1 metadata database resolved; member media bytes remain in each member's Blogger blog."
       - name: Preflight existing Worker secrets without changing them
+        id: worker_secret_preflight
         shell: bash
         env:
           SYNC_WORKER_SECRETS: ${{ inputs.sync_worker_secrets }}
@@ -470,14 +471,40 @@ jobs:
             exit 1
           fi
           if [[ "$VPS_SECRET_COUNT" == "0" ]]; then
+            echo "vps_ingest_enabled=false" >> "$GITHUB_OUTPUT"
             echo "Optional VPS ingestion lane is disabled; normal Blogger/Cloudflare feeds and federation remain independent."
           else
+            echo "vps_ingest_enabled=true" >> "$GITHUB_OUTPUT"
             npx wrangler d1 execute blueski-core --remote --command="SELECT id,status,expires_at FROM blogger_vps_video_ingest_candidates LIMIT 0" >/dev/null || {
               echo "VPS secrets are configured but the D1 ingestion-state/candidate migration is missing. Apply the D1 migration before enabling the lane."
               exit 1
             }
             echo "All VPS ingestion endpoint, HMAC and Cloudflare Access service-token secrets and D1 queue tables are present."
           fi
+      - name: Verify GitHub repository-dispatch permission for on-demand VPS wake
+        if: ${{ inputs.deploy_worker && steps.worker_secret_preflight.outputs.vps_ingest_enabled == 'true' }}
+        shell: bash
+        env:
+          ACTIONS_RANK_DISPATCH_TOKEN: ${{ secrets.ACTIONS_RANK_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$ACTIONS_RANK_DISPATCH_TOKEN" || {
+            echo "ACTIONS_RANK_DISPATCH_TOKEN is required when enabling the VPS lane."
+            exit 1
+          }
+          status=$(curl --silent --show-error --max-time 20 -o /tmp/blueski-vps-dispatch-preflight.json -w '%{http_code}' \
+            -X POST "https://api.github.com/repos/Trendyzima/Testagram-backend-/dispatches" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $ACTIONS_RANK_DISPATCH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -H "Content-Type: application/json" \
+            --data '{"event_type":"blueski-video-ingest-permission-check","client_payload":{"source":"main-worker-deploy-preflight"}}')
+          if [[ "$status" != "204" ]]; then
+            echo "The configured dispatch token cannot create repository_dispatch events in the isolated video-ingest backend (HTTP $status)."
+            jq -c '{message,errors}' /tmp/blueski-vps-dispatch-preflight.json 2>/dev/null || true
+            exit 1
+          fi
+          echo "PASS: the Main Worker dispatch credential can create backend repository events; the permission-check event is not subscribed to a workflow."
       - name: Validate and stage approved Worker secrets for one atomic release
         if: ${{ !inputs.audit_only && inputs.sync_worker_secrets }}
         shell: bash
