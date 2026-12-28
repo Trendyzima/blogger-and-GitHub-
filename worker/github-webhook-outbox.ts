@@ -1,6 +1,5 @@
 export interface GitHubWebhookOutboxEnv {
  DB: D1Database;
- ACTIONS_RANK_DISPATCH_TOKEN?: string;
  GITHUB_WEBHOOK_CONTROLLED_TEST?: string;
  GITHUB_WEBHOOK_LOCAL_D1_TEST?: string;
 }
@@ -46,28 +45,6 @@ async function readJson(url:string):Promise<any|null> {
   return await r.json();
  } catch { return null; }
 }
-async function publishToActionsRank(token:string,meta:any,controlledTest:boolean,localD1Test:boolean):Promise<void> {
- if(localD1Test)return;
- const response=await fetch("https://api.github.com/repos/Trendyzima/actions-rank/dispatches",{
-  method:"POST",
-  headers:{accept:"application/vnd.github+json",authorization:"Bearer "+token,"content-type":"application/json","x-github-api-version":"2022-11-28","user-agent":"Blueski-Webhook-Outbox"},
-  body:JSON.stringify({event_type:"blueski-webhook-outbox",client_payload:{
-   delivery_id:meta.deliveryId,event_id:meta.eventId,event_name:meta.eventName,
-   repository:typeof meta.repository==="string"&&meta.repository?meta.repository:"Trendyzima/blogger-and-GitHub-",payload_sha256:meta.digest,correlation_id:"blueski-webhook:"+meta.deliveryId,controlled_test:controlledTest,
-  }}),
-  signal:AbortSignal.timeout(8000),
- });
- if(response.status!==204){
-  const responseDetail=(await response.text().catch(()=>"")).slice(0,400).replace(/[\r\n\t]/g," ");
-  console.warn("Actions Rank repository_dispatch rejected",JSON.stringify({
-   status:response.status,
-   responseDetail,
-   tokenConfigured:Boolean(token),
-   tokenLength:token.length,
-  }));
-  throw new Error("actions_rank_dispatch_http_"+response.status);
- }
-}
 async function reconcileReceipts(eventId:string,meta:any):Promise<"missing"|"complete"|"conflict"> {
  if(!/^[0-9a-f-]{36}$/i.test(eventId))return "conflict";
  const event=await readJson("https://raw.githubusercontent.com/Trendyzima/actions-rank/testagram-mesh-events/mesh/events/"+eventId+".json") as MeshEvent|null;
@@ -84,6 +61,24 @@ async function reconcileReceipts(eventId:string,meta:any):Promise<"missing"|"com
  if(receipts.includes("conflict"))return "conflict";
  return receipts.every(x=>x==="accepted")?"complete":"missing";
 }
+export async function listPendingGitHubWebhookOutbox(env:GitHubWebhookOutboxEnv,limit=20):Promise<Array<{event_id:string;delivery_id:string;event_name:string;repository:string;payload_sha256:string;received_at:string;correlation_id:string}>> {
+ const rows=await env.DB.prepare(`SELECT delivery_id,event_metadata FROM github_webhook_outbox
+  WHERE status IN ('pending','retry','dispatched') AND available_at<=CURRENT_TIMESTAMP
+  ORDER BY created_at LIMIT ?`).bind(Math.max(1,Math.min(limit,25))).all<{delivery_id:string;event_metadata:string}>();
+ const output=[];
+ for(const row of rows.results||[]){
+  let meta:any;
+  try{meta=JSON.parse(row.event_metadata);}catch{continue;}
+  if(typeof meta.eventId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(meta.eventId))continue;
+  if(typeof meta.deliveryId!=="string"||meta.deliveryId!==row.delivery_id||typeof meta.eventName!=="string"||!/^[a-z_]+$/.test(meta.eventName))continue;
+  if(typeof meta.digest!=="string"||!/^[a-f0-9]{64}$/.test(meta.digest))continue;
+  const repository=typeof meta.repository==="string"&&meta.repository?meta.repository:"Trendyzima/blogger-and-GitHub-";
+  if(!NODES.some(([,name])=>name===repository))continue;
+  output.push({event_id:meta.eventId,delivery_id:meta.deliveryId,event_name:meta.eventName,repository,payload_sha256:meta.digest,received_at:meta.receivedAt,correlation_id:"blueski-webhook:"+meta.deliveryId});
+ }
+ return output;
+}
+
 function backoffSeconds(attempt:number):number {
  return Math.min(3600,Math.max(60,30*Math.pow(2,Math.min(attempt,6))));
 }
@@ -104,8 +99,6 @@ async function pruneWebhookRecords(env:GitHubWebhookOutboxEnv):Promise<void> {
 
 export async function processGitHubWebhookOutbox(env:GitHubWebhookOutboxEnv,limit=3):Promise<{claimed:number;dispatched:number;acknowledged:number;pending:number;deadLettered:number}> {
  await pruneWebhookRecords(env);
- const token=env.ACTIONS_RANK_DISPATCH_TOKEN;
- if(!token || token.length > 512)return {claimed:0,dispatched:0,acknowledged:0,pending:0,deadLettered:0};
  const due=await env.DB.prepare(`SELECT delivery_id,event_metadata,status,attempts
   FROM github_webhook_outbox
   WHERE status IN ('pending','retry','dispatched') AND available_at<=CURRENT_TIMESTAMP
@@ -124,12 +117,6 @@ export async function processGitHubWebhookOutbox(env:GitHubWebhookOutboxEnv,limi
    await env.DB.prepare("UPDATE github_webhook_outbox SET status='dead_letter',last_error_code='invalid_event_identity',lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?").bind(row.delivery_id).run();result.deadLettered++;continue;
   }
   try {
-   if(row.status==="pending"||row.status==="retry"){
-    await publishToActionsRank(token,meta,env.GITHUB_WEBHOOK_CONTROLLED_TEST==="true",env.GITHUB_WEBHOOK_LOCAL_D1_TEST==="true");
-    await env.DB.prepare(`UPDATE github_webhook_outbox SET status='dispatched',attempts=attempts+1,available_at=datetime('now','+1 minute'),lease_until=NULL,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?`).bind(row.delivery_id).run();
-    result.dispatched++;
-    continue;
-   }
    const receiptState=await reconcileReceipts(meta.eventId,meta);
    if(receiptState==="complete"){
     await env.DB.prepare("UPDATE github_webhook_outbox SET status='acknowledged',lease_until=NULL,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?").bind(row.delivery_id).run();
