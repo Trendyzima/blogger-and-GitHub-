@@ -298,11 +298,11 @@ export async function verifyVpsIngestRequestSignature(
   nowMs = Date.now()
 ): Promise<boolean> {
   if (new TextEncoder().encode(secret).length < 32) return false;
-  if (!/^\/[A-Za-z0-9/_-]{1,160}$/.test(path)) return false;
+  if (!path.startsWith("/") || !/^[A-Za-z0-9/_-]{1,160}$/.test(path.slice(1))) return false;
   const timestamp = headers.get("X-Testagram-Timestamp") || "";
   const nonce = headers.get("X-Testagram-Nonce") || "";
   const signature = headers.get("X-Testagram-Signature") || "";
-  if (!/^\d{10}$/.test(timestamp) || !/^[A-Za-z0-9_-]{16,128}$/.test(nonce) ||
+  if (!/^[0-9]{10}$/.test(timestamp) || !/^[A-Za-z0-9_-]{16,128}$/.test(nonce) ||
       !/^[a-f0-9]{64}$/i.test(signature)) return false;
   const timestampMs = Number(timestamp) * 1000;
   if (!Number.isSafeInteger(timestampMs) || Math.abs(nowMs - timestampMs) > 300_000) return false;
