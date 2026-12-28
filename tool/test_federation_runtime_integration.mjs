@@ -316,11 +316,29 @@ async function main() {
   const deliveries = [];
   const relayOffers = [];
   const deliveryStatuses = [];
+  let relayHealthUnavailable = false;
   let authorizedActorFetches = 0;
   globalThis.fetch = async (input, init = {}) => {
     const url = typeof input === "string" ? input : input.url;
     const method = String(init.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
     const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+
+    if (new URL(url).hostname === "ingest.blueski.top" && new URL(url).pathname === "/v1/relay/healthz" && method === "GET") {
+      assert.ok(headers.has("CF-Access-Client-Id") && headers.has("CF-Access-Client-Secret"), "relay health probe must use dedicated Cloudflare Access credentials");
+      assert.ok(headers.has("X-Testagram-Nonce") && headers.has("X-Testagram-Signature"), "relay health probe must be HMAC signed and nonce-bound");
+      const healthTimestamp = headers.get("X-Testagram-Timestamp");
+      const healthNonce = headers.get("X-Testagram-Nonce");
+      const emptyDigest = Buffer.from(await crypto.subtle.digest("SHA-256", new Uint8Array())).toString("hex");
+      const healthCanonical = ["GET", "/v1/relay/healthz", healthTimestamp, healthNonce, emptyDigest].join("\n");
+      const healthKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.FEDERATION_RELAY_HMAC_KEY),
+        { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      const expectedHealthSignature = Buffer.from(await crypto.subtle.sign("HMAC", healthKey, new TextEncoder().encode(healthCanonical))).toString("hex");
+      assert.equal(headers.get("X-Testagram-Signature"), expectedHealthSignature, "relay health probe HMAC must bind method, path, timestamp, nonce and empty-body digest");
+      assert.equal(init.body, undefined, "relay health probe must not send a request body");
+      if (relayHealthUnavailable) throw new Error("Instabox is asleep");
+      return new Response(JSON.stringify({ ok: true, capacity: { records_available: 200, bytes_available: 60000000 } }),
+        { status: 200, headers: { "content-type": "application/json" } });
+    }
 
     if (new URL(url).hostname === "ingest.blueski.top" && new URL(url).pathname === "/v1/relay/jobs" && method === "POST") {
       assert.ok(headers.has("CF-Access-Client-Id") && headers.has("CF-Access-Client-Secret"), "relay offer must use Cloudflare Access service credentials");
@@ -1053,6 +1071,35 @@ async function main() {
     assert.ok(relayed.relay_lease_expires_at > Math.floor(Date.now()/1000));
     assert.ok(relayOffers.some(offer => offer.activity_id === relayFallbackActivityId));
     assert.equal(deliveries.some(activity => activity.id === relayFallbackActivityId), false, "accepted relay offer must not race a direct POST");
+
+    // If the optional VPS is asleep before an offer begins, Main must not
+    // claim a D1 relay lease; it should immediately deliver through the
+    // authoritative dispatcher instead of waiting for a lease timeout.
+    const sleepingRelayDeliveryId = "relay-sleeping-vps-fallback";
+    const sleepingRelayActivityId = localActorUrl + "/activities/relay-sleeping-vps";
+    const sleepingRelayActivity = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: sleepingRelayActivityId,
+      type: "Create",
+      actor: localActorUrl,
+      object: { id: localActorUrl + "/posts/relay-sleeping-vps", type: "Note", content: "sleeping relay fallback fixture" }
+    };
+    DB.prepare("INSERT INTO federation_delivery_jobs(id,local_user_id,activity_id,inbox_url,payload_json,status,attempts,next_attempt_at) VALUES(?,?,?,?,?,'pending',0,0)")
+      .bind(sleepingRelayDeliveryId, localUserId, sleepingRelayActivityId, relayFallbackInboxUrl, JSON.stringify(sleepingRelayActivity)).run();
+    const relayOffersBeforeSleep = relayOffers.length;
+    relayHealthUnavailable = true;
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    relayHealthUnavailable = false;
+    const sleepingFallback = DB.prepare("SELECT status,attempts,relay_job_id,relay_lease_token,relay_lease_expires_at FROM federation_delivery_jobs WHERE id=?")
+      .bind(sleepingRelayDeliveryId).first();
+    assert.equal(sleepingFallback.status, "delivered", "sleeping Instabox must fall back immediately to Main delivery");
+    assert.equal(sleepingFallback.attempts, 1);
+    assert.equal(sleepingFallback.relay_job_id, null, "unavailable relay must not leave a relay job ID");
+    assert.equal(sleepingFallback.relay_lease_token, null, "unavailable relay must not create a D1 relay lease");
+    assert.equal(sleepingFallback.relay_lease_expires_at, null, "unavailable relay must not create a lease deadline");
+    assert.equal(relayOffers.length, relayOffersBeforeSleep, "Main must not POST an offer after the preflight health probe fails");
+    assert.ok(deliveries.some(activity => activity.id === sleepingRelayActivityId), "Main direct dispatcher must deliver while Instabox sleeps");
+
     env.FEDERATION_RELAY_URL = "";
     DB.prepare("UPDATE federation_delivery_jobs SET relay_lease_expires_at=? WHERE id=?")
       .bind(Math.floor(Date.now()/1000)-1, relayFallbackDeliveryId).run();
