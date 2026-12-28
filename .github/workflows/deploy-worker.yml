@@ -45,7 +45,7 @@ on:
         default: false
         type: boolean
       apply_federation_relay_lease_migration:
-        description: "Apply only the additive Main/D1 fencing columns that prevent direct ActivityPub dispatch from reclaiming an active optional Instabox relay lease. Does not enable or deploy the relay."
+        description: "Apply only the additive Main/D1 federation relay fencing columns and signed-request nonce ledger. Does not enable or deploy the relay."
         required: false
         default: false
         type: boolean
@@ -142,7 +142,7 @@ jobs:
             exit 1
           fi
           if [[ "${{ inputs.apply_federation_relay_lease_migration }}" == "true" && ( "${{ inputs.audit_only }}" == "true" || "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.apply_testagram_identity_migration }}" == "true" || "${{ inputs.apply_legal_documents_migration }}" == "true" || "${{ inputs.apply_member_profile_details_migration }}" == "true" || "${{ inputs.apply_comment_reply_depth_migration }}" == "true" || "${{ inputs.apply_blogger_video_migration }}" == "true" || "${{ inputs.apply_vps_video_ingest_migration }}" == "true" || "${{ inputs.preflight_blogger_video_migration }}" == "true" ) ]]; then
-            echo "The isolated federation relay lease migration requires every other migration, preflight and audit input to be false."
+            echo "The isolated federation relay schema migration requires every other migration, preflight and audit input to be false."
             exit 1
           fi
       - name: Enforce one production mutation per manual dispatch
@@ -819,6 +819,11 @@ jobs:
           fi
           npx wrangler d1 execute blueski-core --remote --command="SELECT relay_job_id,relay_lease_token,relay_lease_expires_at FROM federation_delivery_jobs LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="CREATE INDEX IF NOT EXISTS idx_federation_delivery_relay_lease ON federation_delivery_jobs(relay_lease_expires_at,status)"
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT nonce_hash,expires_at FROM federation_relay_request_nonces LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261228_federation_relay_nonce_ledger.sql
+          fi
+          npx wrangler d1 execute blueski-core --remote --command="SELECT nonce_hash,expires_at FROM federation_relay_request_nonces LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="CREATE INDEX IF NOT EXISTS idx_federation_relay_request_nonces_expiry ON federation_relay_request_nonces(expires_at)"
       - name: Apply bounded VPS video-ingestion state migration
         if: ${{ github.event_name == 'workflow_dispatch' && (inputs.apply_d1_migrations || inputs.apply_vps_video_ingest_migration) && !inputs.audit_only }}
         shell: bash
@@ -1315,6 +1320,10 @@ jobs:
           set -euo pipefail
           npx wrangler d1 execute blueski-core --remote --command="SELECT relay_job_id,relay_lease_token,relay_lease_expires_at FROM federation_delivery_jobs LIMIT 0" >/dev/null || {
             echo "The additive federation relay lease migration is missing. Apply and verify the isolated migration before deploying this Worker revision."
+            exit 1
+          }
+          npx wrangler d1 execute blueski-core --remote --command="SELECT nonce_hash,expires_at FROM federation_relay_request_nonces LIMIT 0" >/dev/null || {
+            echo "The signed federation relay nonce ledger is missing. Apply and verify the isolated migration before deploying this Worker revision."
             exit 1
           }
       - name: Deploy Cloudflare Worker
