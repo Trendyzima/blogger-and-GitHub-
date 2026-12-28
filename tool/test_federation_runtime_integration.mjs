@@ -329,7 +329,7 @@ async function main() {
       const healthTimestamp = headers.get("X-Testagram-Timestamp");
       const healthNonce = headers.get("X-Testagram-Nonce");
       const emptyDigest = Buffer.from(await crypto.subtle.digest("SHA-256", new Uint8Array())).toString("hex");
-      const healthCanonical = ["GET", "/v1/relay/healthz", healthTimestamp, healthNonce, emptyDigest].join("\\n");
+      const healthCanonical = ["GET", "/v1/relay/healthz", healthTimestamp, healthNonce, emptyDigest].join("\n");
       const healthKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.FEDERATION_RELAY_HMAC_KEY),
         { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
       const expectedHealthSignature = Buffer.from(await crypto.subtle.sign("HMAC", healthKey, new TextEncoder().encode(healthCanonical))).toString("hex");
