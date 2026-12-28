@@ -1900,18 +1900,20 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
       a.private_key_encrypted,a.key_id,a.enabled,COALESCE(c.is_private,0) AS is_private
     FROM federation_delivery_jobs j JOIN federation_accounts a ON a.user_id=j.local_user_id LEFT JOIN member_profile_controls c ON c.user_id=a.user_id
     WHERE ((j.status IN ('pending','retry') AND j.next_attempt_at<=?)
-       OR (j.status='sending' AND j.updated_at<datetime('now','-5 minutes')))
+       OR (j.status='sending' AND j.updated_at<datetime('now','-5 minutes'))
+       OR (j.status='sending' AND j.relay_job_id IS NOT NULL AND j.relay_lease_expires_at<=?))
       AND (j.relay_lease_expires_at IS NULL OR j.relay_lease_expires_at<=?)
-    ORDER BY j.created_at LIMIT 25`).bind(now,now).all<any>();
+    ORDER BY j.created_at LIMIT 25`).bind(now,now,now).all<any>();
   for (const job of due.results||[]) {
     const claim = await env.DB.prepare(`UPDATE federation_delivery_jobs SET status='sending',attempts=attempts+1,
         relay_job_id=NULL,relay_lease_token=NULL,relay_lease_expires_at=NULL,updated_at=CURRENT_TIMESTAMP
-      WHERE id=? AND (((status IN ('pending','retry') AND next_attempt_at<=?) OR (status='sending' AND updated_at<datetime('now','-5 minutes')))
-        AND (relay_lease_expires_at IS NULL OR relay_lease_expires_at<=?))`).bind(job.id,now,now).run();
+      WHERE id=? AND (((status IN ('pending','retry') AND next_attempt_at<=?) OR (status='sending' AND updated_at<datetime('now','-5 minutes'))
+        OR (status='sending' AND relay_job_id IS NOT NULL AND relay_lease_expires_at<=?))
+        AND (relay_lease_expires_at IS NULL OR relay_lease_expires_at<=?))`).bind(job.id,now,now,now).run();
     if (Number(claim.meta?.changes||0)!==1) continue;
     claimedCount += 1;
     const attempt = Number(job.attempts||0)+1;
-    const relayOffer = await offerFederationRelayJob(env, job, attempt, now);
+    const relayOffer = await offerFederationRelayJob(env, job, attempt, Math.floor(Date.now() / 1000));
     if (relayOffer === "accepted" || relayOffer === "held") continue;
     let queuedActivity: any;
     try { queuedActivity = JSON.parse(job.payload_json); } catch { queuedActivity = null; }
