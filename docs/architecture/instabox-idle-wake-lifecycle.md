@@ -1,0 +1,45 @@
+# InstaBox idle-aware video ingestion lifecycle
+
+## Operating model
+
+The InstaBox machine is optional, on-demand compute. It is not expected to remain running for two hours or any fixed wall-clock duration. The provider may pause it after its configured idle interval. Blueski must not send keep-alive traffic, fake work, or periodic wake requests to defeat that behavior.
+
+D1 remains the durable job queue and source of truth. Blogger remains the member-owned publishing and permanent video-media origin. The VPS only performs bounded public Blogger feed metadata discovery and temporary manifest staging.
+
+## Normal job cycle
+
+1. Main's existing five-minute scheduled Worker tick selects one eligible connected public Blogger blog using D1 ownership, role, privacy, lease and cooldown checks.
+2. Main claims the job in D1 before contacting the optional worker. The job identity and lease survive VPS sleep or restart.
+3. Main probes the private worker readiness endpoint.
+4. If ready, Main submits one bounded metadata-only job. It validates the returned manifest, independently re-fetches the exact Blogger post using the member's own Blogger grant, writes eligible candidates to D1, then acknowledges the manifest. The VPS deletes the manifest after the durable D1 acknowledgment.
+5. If the VPS is unavailable, Main releases the short job lease and requests a wake through a privacy-minimized GitHub repository-dispatch event. The event contains only a random wake request ID, timestamp, fixed source and fixed reason. It never contains member IDs, blog IDs, post IDs, OAuth credentials or media URLs.
+6. The backend GitHub Actions workflow uses its protected `INSTABOX_API_KEY` secret to inspect the named machine. It calls the provider's dedicated `POST /v1/machines/{id}/wake` endpoint only when provider metadata confirms automatic idle pause, then polls the operation and machine runtime readiness.
+7. Main retries the due D1 job on its next scheduled tick. The wake workflow does not carry job data and does not deploy the worker. If the wake fails, D1 retains the retry state and Main continues to serve existing content.
+
+## Rate and failure controls
+
+- D1 limits wake dispatch to one event per 15-minute window, including overlapping scheduled invocations.
+- A job whose worker is asleep is retried after five minutes while a wake is in flight. Other errors retain the existing exponential backoff.
+- GitHub workflow concurrency serializes machine lifecycle operations. The provider wake call carries an idempotency key; an existing provider operation is polled rather than duplicated.
+- A manual/operator pause without the provider's automatic-idle marker is never overridden.
+- If the dispatch token lacks permission for repository dispatch in `Trendyzima/Testagram-backend-`, the request fails closed. Grant only the narrow repository-dispatch permission needed for that repository; do not expose the Instabox API key to the Main Worker.
+- If GitHub Actions, the provider API, the machine, the private tunnel or the worker is unavailable, the ingestion lane defers. Existing D1 catalogue entries, normal Blogger sync, publishing, federation and playback remain available.
+
+## Capacity and storage
+
+The VPS runs one metadata-only worker, one concurrent Blogger feed fetch, with the existing 10 MiB / 100-manifest default spool, 256 KiB manifest ceiling and four-hour maximum TTL. Successful D1 acknowledgment deletes a manifest immediately. Startup, admission and periodic cleanup remove expired data. No video bytes, OAuth tokens, cookies, private posts or permanent media are stored on the VPS.
+
+The provider's live `autoSuspendAfterSeconds` value is read from machine metadata; it must not be hardcoded to two hours. The last observed machine metadata reported 1800 seconds for that field, while the user's observed stop interval is approximately two hours. Confirm the provider's effective policy from fresh machine metadata and provider audit details before changing it. The architecture works with either interval because it treats automatic pause as normal.
+
+## Required production acceptance
+
+Before calling the lifecycle production-ready, verify:
+
+- Main's deployed `ACTIONS_RANK_DISPATCH_TOKEN` can create `repository_dispatch` events in `Trendyzima/Testagram-backend-`.
+- The backend repository has the protected `INSTABOX_API_KEY` Actions secret and the correct machine-name variable.
+- A controlled due-job test causes exactly one wake event, the provider operation reaches succeeded, and the machine reports running plus runtime ready.
+- Main's next tick completes one metadata job, D1 candidate admission succeeds, exact Blogger ownership is rechecked, and the manifest is acknowledged and removed.
+- A second idle pause repeats the same event-driven wake path without manual intervention.
+- Manual pause, provider cooldown, API auth failure, GitHub dispatch denial, wake timeout and worker readiness failure all defer safely without touching unrelated containers or persistent data.
+
+No keep-alive watchdog is part of this design. The scheduled Main Worker is the job scheduler, not a VPS monitor: it requests a wake only when a real eligible job is due.
