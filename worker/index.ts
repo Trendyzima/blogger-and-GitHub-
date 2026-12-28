@@ -18,7 +18,7 @@ import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
 import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
-import { requestVpsVideoManifest, acknowledgeVpsVideoManifest } from "./video-ingest-vps";
+import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, dispatchInstaboxVideoIngestWake } from "./video-ingest-vps";
 import { isD1JournalConfigured, submitD1JournalCommand, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest } from "./d1-journal";
 import { verifyGoogleIdToken } from "./google-identity";
 interface Env {
@@ -4499,14 +4499,36 @@ async function dispatchVpsVideoIngestion(e:Env){
  }catch(error){
   const raw=error instanceof Error?error.message:"";
   const diagnosticCode=/^vps_ingest_[a-z0-9_]+$/.test(raw)?raw:"vps_ingest_failed";
+  let wakeRequested=false;
+  if(diagnosticCode==="vps_ingest_not_ready"&&e.ACTIONS_RANK_DISPATCH_TOKEN){
+   try{
+    // One wake event per 15 minutes across overlapping cron invocations.
+    // A prior event in this window is treated as in-flight, not duplicated.
+    const wakeEpoch=Math.floor(Date.now()/1000);
+    const wakeSlot=await e.DB.prepare(`INSERT INTO rate_limits(bucket_key,window_start,hits)
+     VALUES('vps_video_ingest_wake_dispatch',?,1)
+     ON CONFLICT(bucket_key) DO UPDATE SET
+      window_start=CASE WHEN rate_limits.window_start<=? THEN excluded.window_start ELSE rate_limits.window_start END,
+      hits=CASE WHEN rate_limits.window_start<=? THEN 1 ELSE rate_limits.hits+1 END
+     WHERE rate_limits.window_start<=? OR rate_limits.hits<1`)
+     .bind(wakeEpoch,wakeEpoch-900,wakeEpoch-900,wakeEpoch-900).run();
+    if(Number(wakeSlot.meta?.changes||0)===1){
+     await dispatchInstaboxVideoIngestWake(e.ACTIONS_RANK_DISPATCH_TOKEN,"wake_"+crypto.randomUUID().replaceAll("-",""));
+    }
+    wakeRequested=true;
+   }catch(wakeError){
+    console.warn("Optional InstaBox wake dispatch unavailable",wakeError instanceof Error?wakeError.message:"unknown");
+   }
+  }
   await e.DB.prepare(`UPDATE blogger_vps_video_ingest_state SET
     failure_count=MIN(failure_count+1,10),
-    retry_after=datetime('now','+'||MIN(3600,1800*(1 << MIN(failure_count,1)))||' seconds'),
+    retry_after=CASE WHEN ?=1 THEN datetime('now','+5 minutes')
+      ELSE datetime('now','+'||MIN(3600,1800*(1 << MIN(failure_count,1)))||' seconds') END,
     last_error_code=?,lease_token=NULL,lease_expires_at=NULL,updated_at=CURRENT_TIMESTAMP
    WHERE user_id=? AND blog_id=? AND lease_token=?`)
-   .bind(diagnosticCode,due.user_id,due.blog_id,leaseToken).run().catch(()=>{});
-  console.warn("Optional VPS Blogger video ingestion deferred",JSON.stringify({diagnosticCode,blogId:due.blog_id}));
-  return {disabled:false,dispatched:1,queued,error:diagnosticCode};
+   .bind(wakeRequested?1:0,diagnosticCode,due.user_id,due.blog_id,leaseToken).run().catch(()=>{});
+  console.warn("Optional VPS Blogger video ingestion deferred",JSON.stringify({diagnosticCode,wakeRequested}));
+  return {disabled:false,dispatched:1,queued,error:diagnosticCode,wakeRequested};
  }
 }
 
