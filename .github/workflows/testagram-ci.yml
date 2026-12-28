@@ -150,6 +150,8 @@ jobs:
         run: npm run test:cloudflare-free-tier
       - name: Test isolated Blogger video migration and Worker release controls
         run: npm run test:worker-code-only-deploy
+      - name: Test protected VPS and wake-dispatch Worker secret preparation
+        run: node --experimental-strip-types --test tool/test_prepare_worker_secrets.mjs
       - name: Test isolated Blueski API Worker staging and production preservation
         run: node --test tool/test_blueski_worker_staging_contract.mjs
       - name: Execute Blogger-only video reclassification against SQLite fixtures
