@@ -404,6 +404,7 @@ jobs:
         shell: bash
         env:
           SYNC_WORKER_SECRETS: ${{ inputs.sync_worker_secrets }}
+          ACTIONS_RANK_DISPATCH_TOKEN: ${{ secrets.ACTIONS_RANK_DISPATCH_TOKEN }}
           VIDEO_INGEST_URL: ${{ secrets.VIDEO_INGEST_URL }}
           VIDEO_INGEST_HMAC_KEY: ${{ secrets.VIDEO_INGEST_HMAC_KEY }}
           VIDEO_INGEST_ACCESS_CLIENT_ID: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_ID }}
@@ -505,6 +506,24 @@ jobs:
                 exit 1
               }
               echo "All VPS ingestion endpoint, HMAC and Cloudflare Access service-token secrets and D1 queue tables are present."
+            fi
+          fi
+          VPS_LANE_CONFIGURED=false
+          if [[ "$VPS_SECRET_COUNT" == "${#VPS_SECRET_NAMES[@]}" ]] || \
+             [[ "$VPS_SECRET_COUNT" == "0" && "$VPS_SOURCE_COUNT" == "${#VPS_SECRET_NAMES[@]}" && "$SYNC_WORKER_SECRETS" == "true" ]]; then
+            VPS_LANE_CONFIGURED=true
+          fi
+          if [[ "$VPS_LANE_CONFIGURED" == "true" ]]; then
+            HAS_DISPATCH_TOKEN="$(jq -r 'any(.[]; .name == "ACTIONS_RANK_DISPATCH_TOKEN")' /tmp/flixnet-worker-secrets.json)"
+            if [[ "$HAS_DISPATCH_TOKEN" != "true" ]]; then
+              if [[ "$SYNC_WORKER_SECRETS" == "true" && -n "$ACTIONS_RANK_DISPATCH_TOKEN" ]]; then
+                echo "ACTIONS_RANK_DISPATCH_TOKEN is absent from the incumbent Worker and will be added from the approved repository secret without replacing any existing secret."
+              else
+                echo "VPS ingestion cannot be enabled: ACTIONS_RANK_DISPATCH_TOKEN is missing from the incumbent Worker. Enable explicit secret synchronization with the existing repository credential."
+                exit 1
+              fi
+            else
+              echo "ACTIONS_RANK_DISPATCH_TOKEN binding exists on the incumbent Worker; its value is not read or changed."
             fi
           fi
       - name: Verify GitHub repository-dispatch permission for on-demand VPS wake
