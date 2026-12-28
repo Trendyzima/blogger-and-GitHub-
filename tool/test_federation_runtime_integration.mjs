@@ -129,7 +129,7 @@ async function main() {
   const localInboxUrl = localActorUrl + "/inbox";
   const remoteActorUrl = "https://remote.social/users/alice";
   const remoteInboxUrl = "https://remote.social/inbox";
-  const relayFallbackInboxUrl = "https://relay-fallback.example/inbox";
+  const relayFallbackInboxUrl = "https://relay-fallback.social/inbox";
   const remoteKeyId = remoteActorUrl + "#main-key";
   const localKeys = await generateKeys();
   const remoteKeys = await generateKeys();
