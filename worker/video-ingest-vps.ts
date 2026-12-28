@@ -225,22 +225,33 @@ export async function requestVpsVideoManifest(
     ...(input.last_modified ? { last_modified: input.last_modified } : {})
   });
   const signed = await signVpsIngestRequest(env.VIDEO_INGEST_HMAC_KEY!, "POST", url.pathname, body);
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json",
-      ...signed,
-      "CF-Access-Client-Id": env.VIDEO_INGEST_ACCESS_CLIENT_ID!,
-      "CF-Access-Client-Secret": env.VIDEO_INGEST_ACCESS_CLIENT_SECRET!
-    },
-    body,
-    redirect: "manual",
-    cache: "no-store",
-    signal: AbortSignal.timeout(20_000)
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json",
+        ...signed,
+        "CF-Access-Client-Id": env.VIDEO_INGEST_ACCESS_CLIENT_ID!,
+        "CF-Access-Client-Secret": env.VIDEO_INGEST_ACCESS_CLIENT_SECRET!
+      },
+      body,
+      redirect: "manual",
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000)
+    });
+  } catch {
+    throw new Error("vps_ingest_not_ready");
+  }
   if (response.status !== 200) {
     await response.body?.cancel().catch(() => {});
+    if ([502, 503, 504, 521, 522, 523, 524].includes(response.status)) {
+      throw new Error("vps_ingest_not_ready");
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new Error("vps_ingest_access_denied");
+    }
     throw new Error("vps_ingest_http_" + response.status);
   }
   const raw = await boundedText(response, MAX_MANIFEST_BYTES);
