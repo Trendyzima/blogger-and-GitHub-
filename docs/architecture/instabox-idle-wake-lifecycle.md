@@ -29,7 +29,7 @@ D1 remains the durable job queue and source of truth. Blogger remains the member
 
 The VPS runs one metadata-only worker, one concurrent Blogger feed fetch, with the existing 10 MiB / 100-manifest default spool, 256 KiB manifest ceiling and four-hour maximum TTL. Successful D1 acknowledgment deletes a manifest immediately. Startup, admission and periodic cleanup remove expired data. No video bytes, OAuth tokens, cookies, private posts or permanent media are stored on the VPS.
 
-The provider's live `autoSuspendAfterSeconds` value is read from machine metadata; it must not be hardcoded to two hours. The last observed machine metadata reported 1800 seconds for that field, while the user's observed stop interval is approximately two hours. Confirm the provider's effective policy from fresh machine metadata and provider audit details before changing it. The architecture works with either interval because it treats automatic pause as normal.
+The provider's live `autoSuspendAfterSeconds` and `maxRunMinutes` values are read from machine metadata; neither is hardcoded. They are different controls: the free plan pauses after 30 minutes idle (`autoSuspendAfterSeconds=1800`), while its maximum continuous run starts at 120 minutes and can grow with use up to 480 minutes. Therefore a repeatable two-hour stop may be a max-run pause rather than an idle pause. Inspect `runStartedAt`, `maxRunMinutes`, `autoSuspendedAt`, `cooldownUntil` and `cooldownReason` together before classifying it. A max-run cooldown is respected; the worker waits for a later scheduled job instead of trying to defeat the provider's limit. The architecture works with either pause trigger because it treats automatic pause as normal.
 
 ## Provisioning credentials and private network
 
