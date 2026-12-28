@@ -995,6 +995,7 @@ async function publishLocalPost(env: FederationEnv, user: FederationUser, postKe
 }
 
 const FEDERATION_RELAY_MAX_REQUEST_BYTES = 16 * 1024;
+const FEDERATION_RELAY_MAX_TTL_SECONDS = 15 * 60;
 const FEDERATION_RELAY_LEASE_SECONDS = 90;
 const FEDERATION_RELAY_MAX_ATTEMPT = 4;
 
