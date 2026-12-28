@@ -105,3 +105,12 @@ test("staging wrapper refuses non-smoke paths and non-GET methods", async () => 
   assert.equal(post.status, 404);
   assert.deepEqual(calls, ["/health"]);
 });
+
+const stagingWorkflowSource = readFileSync(new URL("../.github/workflows/deploy-blueski-api.yml", import.meta.url), "utf8");
+
+test("isolated staging reads only staging-specific VAPID secrets", () => {
+  assert.ok(stagingWorkflowSource.includes("secrets.BLUESKI_STAGING_VAPID_PUBLIC_KEY"));
+  assert.ok(stagingWorkflowSource.includes("secrets.BLUESKI_STAGING_VAPID_PRIVATE_KEY"));
+  assert.ok(!stagingWorkflowSource.includes("secrets.TESTAGRAM_VAPID_PUBLIC_KEY"));
+  assert.ok(!stagingWorkflowSource.includes("secrets.TESTAGRAM_VAPID_PRIVATE_KEY"));
+});
