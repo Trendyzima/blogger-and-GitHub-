@@ -1848,12 +1848,53 @@ function federationRelaySchemaMissing(error: unknown): boolean {
     (message.includes("relay_job_id") || message.includes("relay_lease_token") || message.includes("relay_lease_expires_at"));
 }
 type FederationRelayOfferResult = "accepted" | "held" | "direct";
-async function offerFederationRelayJob(env: FederationEnv, job: any, attempt: number, now: number, nonceSchemaAvailable: boolean): Promise<FederationRelayOfferResult> {
+async function isFederationRelayAvailable(env: FederationEnv): Promise<boolean> {
   const relayUrl = env.FEDERATION_RELAY_URL || "";
   const hmacSecret = env.FEDERATION_RELAY_HMAC_KEY || "";
   const accessId = env.FEDERATION_RELAY_ACCESS_CLIENT_ID || "";
   const accessSecret = env.FEDERATION_RELAY_ACCESS_CLIENT_SECRET || "";
-  if (!nonceSchemaAvailable || !relayUrl || hmacSecret.length < 32 || !accessId || !accessSecret ||
+  if (!relayUrl || hmacSecret.length < 32 || !accessId || !accessSecret) return false;
+  if ((env.VIDEO_INGEST_HMAC_KEY && relayConstantTimeEqual(hmacSecret, env.VIDEO_INGEST_HMAC_KEY)) ||
+      (env.VIDEO_INGEST_ACCESS_CLIENT_ID && relayConstantTimeEqual(accessId, env.VIDEO_INGEST_ACCESS_CLIENT_ID)) ||
+      (env.VIDEO_INGEST_ACCESS_CLIENT_SECRET && relayConstantTimeEqual(accessSecret, env.VIDEO_INGEST_ACCESS_CLIENT_SECRET))) return false;
+  let origin: URL;
+  try {
+    origin = new URL(relayUrl);
+    if (origin.protocol !== "https:" || origin.hostname !== "ingest.blueski.top" || origin.port ||
+        origin.username || origin.password || (origin.pathname !== "/" && origin.pathname !== "")) return false;
+  } catch { return false; }
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const nonce = relayHex(crypto.getRandomValues(new Uint8Array(24)));
+  const body = new Uint8Array();
+  const digest = await relaySha256Hex(body);
+  const canonical = ["GET", "/v1/relay/healthz", timestamp, nonce, digest].join("\n");
+  const key = await crypto.subtle.importKey("raw", te.encode(hmacSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = relayHex(new Uint8Array(await crypto.subtle.sign("HMAC", key, te.encode(canonical))));
+  try {
+    const response = await fetch(new URL("/v1/relay/healthz", origin).toString(), {
+      method: "GET",
+      redirect: "manual",
+      signal: AbortSignal.timeout(2500),
+      headers: {
+        "CF-Access-Client-Id": accessId,
+        "CF-Access-Client-Secret": accessSecret,
+        "X-Testagram-Timestamp": timestamp,
+        "X-Testagram-Nonce": nonce,
+        "X-Testagram-Signature": signature
+      }
+    });
+    const mediaType = (response.headers.get("content-type") || "").split(";", 1)[0].trim().toLowerCase();
+    return response.status === 200 && mediaType === "application/json";
+  } catch {
+    return false;
+  }
+}
+async function offerFederationRelayJob(env: FederationEnv, job: any, attempt: number, now: number, nonceSchemaAvailable: boolean, relayAvailable: boolean): Promise<FederationRelayOfferResult> {
+  const relayUrl = env.FEDERATION_RELAY_URL || "";
+  const hmacSecret = env.FEDERATION_RELAY_HMAC_KEY || "";
+  const accessId = env.FEDERATION_RELAY_ACCESS_CLIENT_ID || "";
+  const accessSecret = env.FEDERATION_RELAY_ACCESS_CLIENT_SECRET || "";
+  if (!nonceSchemaAvailable || !relayAvailable || !relayUrl || hmacSecret.length < 32 || !accessId || !accessSecret ||
       (env.VIDEO_INGEST_HMAC_KEY && relayConstantTimeEqual(hmacSecret, env.VIDEO_INGEST_HMAC_KEY)) ||
       (env.VIDEO_INGEST_ACCESS_CLIENT_ID && relayConstantTimeEqual(accessId, env.VIDEO_INGEST_ACCESS_CLIENT_ID)) ||
       (env.VIDEO_INGEST_ACCESS_CLIENT_SECRET && relayConstantTimeEqual(accessSecret, env.VIDEO_INGEST_ACCESS_CLIENT_SECRET)) ||
@@ -1864,34 +1905,6 @@ async function offerFederationRelayJob(env: FederationEnv, job: any, attempt: nu
     if (origin.protocol !== "https:" || origin.hostname !== "ingest.blueski.top" || origin.port ||
         origin.username || origin.password || (origin.pathname !== "/" && origin.pathname !== "")) return "direct";
   } catch { return "direct"; }
-  // Probe the optional relay before claiming a D1 lease. If Instabox is
-  // asleep/unreachable, Main can deliver immediately without creating an
-  // ambiguous remote offer. Once the offer POST begins, failures remain held.
-  const healthTimestamp = String(Math.floor(Date.now() / 1000));
-  const healthNonce = relayHex(crypto.getRandomValues(new Uint8Array(24)));
-  const healthBody = new Uint8Array();
-  const healthDigest = await relaySha256Hex(healthBody);
-  const healthCanonical = ["GET", "/v1/relay/healthz", healthTimestamp, healthNonce, healthDigest].join("\n");
-  const healthKey = await crypto.subtle.importKey("raw", te.encode(hmacSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const healthSignature = relayHex(new Uint8Array(await crypto.subtle.sign("HMAC", healthKey, te.encode(healthCanonical))));
-  try {
-    const health = await fetch(new URL("/v1/relay/healthz", origin).toString(), {
-      method: "GET",
-      redirect: "manual",
-      signal: AbortSignal.timeout(2500),
-      headers: {
-        "CF-Access-Client-Id": accessId,
-        "CF-Access-Client-Secret": accessSecret,
-        "X-Testagram-Timestamp": healthTimestamp,
-        "X-Testagram-Nonce": healthNonce,
-        "X-Testagram-Signature": healthSignature
-      }
-    });
-    const mediaType = (health.headers.get("content-type") || "").split(";", 1)[0].trim().toLowerCase();
-    if (health.status !== 200 || mediaType !== "application/json") return "direct";
-  } catch {
-    return "direct";
-  }
   const jobId = crypto.randomUUID();
   const leaseToken = relayHex(crypto.getRandomValues(new Uint8Array(32)));
   const leaseExpiresAt = now + FEDERATION_RELAY_LEASE_SECONDS;
@@ -1962,6 +1975,7 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
       else throw error;
     }
   }
+  const relayAvailable = relayNonceSchemaAvailable ? await isFederationRelayAvailable(env) : false;
   let claimedCount = 0;
   let dueRows: any[] = [];
   try {
@@ -2007,7 +2021,7 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
       continue;
     }
     const attempt = Number(job.attempts||0)+1;
-    const relayOffer = await offerFederationRelayJob(env, job, attempt, Math.floor(Date.now() / 1000), relayNonceSchemaAvailable);
+    const relayOffer = await offerFederationRelayJob(env, job, attempt, Math.floor(Date.now() / 1000), relayNonceSchemaAvailable, relayAvailable);
     if (relayOffer === "accepted" || relayOffer === "held") continue;
     try {
       const inbox = safeRemoteUrl(job.inbox_url,"delivery inbox");
