@@ -564,7 +564,7 @@ async function main() {
       id: remoteNoteId,
       type: "Note",
       attributedTo: remoteActorUrl,
-      content: "<p>Remote hello <script>window.pwned=true</script><a href=\"javascript:alert(1)\">unsafe</a></p>",
+      content: "<p>Remote hello from Alice on the Fediverse <script>window.pwned=true</script><a href=\"javascript:alert(1)\">unsafe</a></p>",
       published: "2026-12-14T10:00:00Z",
       url: "https://remote.social/@alice/1",
       to: [PUBLIC],
@@ -601,6 +601,55 @@ async function main() {
     );
     assert.equal((await json(duplicateCreate, "duplicate Create")).duplicate, true);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_objects WHERE object_id=?").bind(remoteNoteId).first().total, 1);
+
+    // The public discovery API must enforce authentication and its scoped rate
+    // limit, then return bounded pagination over accepted public remote follows.
+    const unauthenticatedDiscovery = await handleFederationRequest(
+      new Request(apiOrigin + "/api/federation/discovery?limit=1&offset=0"),
+      env,
+      { ...services, current: async () => null }
+    );
+    assert.equal(unauthenticatedDiscovery.status, 401);
+    const rateLimitedDiscovery = await handleFederationRequest(
+      new Request(apiOrigin + "/api/federation/discovery?limit=1&offset=0"),
+      env,
+      { ...services, rateLimitScoped: async () => true }
+    );
+    assert.equal(rateLimitedDiscovery.status, 429);
+
+    const secondRemoteNote = {
+      ...remoteNote,
+      id: "https://remote.social/notes/post-2",
+      content: "<p>A second public remote post proves discovery pagination works.</p>",
+      published: "2026-12-14T10:01:00Z",
+      url: "https://remote.social/@alice/2"
+    };
+    const secondRemoteCreate = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/create-post-2",
+      type: "Create",
+      actor: remoteActorUrl,
+      object: secondRemoteNote,
+      to: [PUBLIC]
+    };
+    const secondCreateResponse = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, secondRemoteCreate, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal(secondCreateResponse.status, 202);
+    const discoveryResponse = await handleFederationRequest(
+      new Request(apiOrigin + "/api/federation/discovery?limit=1&offset=0"),
+      env, services
+    );
+    assert.equal(discoveryResponse.status, 200);
+    const discoveryBody = await json(discoveryResponse, "authenticated federated discovery");
+    assert.equal(discoveryBody.posts.length, 1);
+    assert.equal(discoveryBody.limit, 1);
+    assert.equal(discoveryBody.offset, 0);
+    assert.equal(discoveryBody.hasMore, true);
+    assert.equal(discoveryBody.nextOffset, 1);
+    assert.equal(discoveryBody.posts[0].source, "federation");
+    assert.equal(discoveryBody.posts[0].attachments.every(item => item.storage === "remote-reference" && item.importRequired === false), true);
 
     const updatedNote = {
       ...remoteNote,
