@@ -426,6 +426,10 @@ async function main() {
     assert.equal(unsigned.status, 401);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total, beforeInvalid);
 
+    // Earlier relay expiry fixtures may have emitted their own durable retry wake.
+    // Measure the Follow enqueue delta rather than assuming the queue starts empty.
+    const queueWakeMessagesBeforeFollow = queueWakeMessages.length;
+
     // Inbound signed Follow -> accepted local follow row -> signed outbound Accept delivery.
     const inboundFollow = {
       "@context": "https://www.w3.org/ns/activitystreams",
@@ -445,7 +449,7 @@ async function main() {
       .bind(localUserId, remoteActorUrl).first();
     assert.equal(inboundFollowRow.status, "accepted");
     assert.equal(inboundFollowRow.inbox_url, remoteInboxUrl);
-    assert.equal(queueWakeMessages.length, 1, "a newly committed D1 delivery must emit one queue wake hint");
+    assert.equal(queueWakeMessages.length, queueWakeMessagesBeforeFollow + 1, "a newly committed D1 delivery must emit exactly one additional queue wake hint");
     assert.deepEqual(queueWakeMessages[0], { kind: "federation.delivery.wake", version: 1 },
       "queue messages must contain only a versioned wake hint, never activity or recipient data");
 
@@ -457,7 +461,7 @@ async function main() {
     assert.equal((await json(duplicate, "duplicate Follow")).duplicate, true);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE json_extract(payload_json, ?) = ?").bind("$.type", "Accept").first().total, 1,
       "duplicate inbound Follow must not enqueue another Accept");
-    assert.equal(queueWakeMessages.length, 1, "duplicate activity delivery must not emit a second queue wake");
+    assert.equal(queueWakeMessages.length, queueWakeMessagesBeforeFollow + 1, "duplicate activity delivery must not emit a second queue wake");
 
     // An active optional relay lease fences the ordinary direct dispatcher.
     // The lease is durable in D1; sleeping/unavailable relay fallback is handled
