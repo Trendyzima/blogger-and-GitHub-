@@ -97,8 +97,8 @@ jobs:
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          BLUESKI_STAGING_VAPID_PUBLIC_KEY: ${{ secrets.BLUESKI_STAGING_VAPID_PUBLIC_KEY }}
-          BLUESKI_STAGING_VAPID_PRIVATE_KEY: ${{ secrets.BLUESKI_STAGING_VAPID_PRIVATE_KEY }}
+          BLUESKI_STAGING_VAPID_PUBLIC_KEY: ${{ secrets.TESTAGRAM_VAPID_PUBLIC_KEY }}
+          BLUESKI_STAGING_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           umask 077
