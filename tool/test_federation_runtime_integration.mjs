@@ -221,6 +221,11 @@ async function main() {
     { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" }
   ), env, async () => localKeys.privateKeyPem);
   assert.equal(wrongContentTypeAck.status, 415, "relay acknowledgments must require JSON content type");
+  const jsonpContentTypeAck = await handleFederationRelayRequest(new Request(
+    relayApiOrigin + "/v1/relay/jobs/" + relayJobId + "/ack",
+    { method: "POST", headers: { "content-type": "application/jsonp" }, body: "{}" }
+  ), env, async () => localKeys.privateKeyPem);
+  assert.equal(jsonpContentTypeAck.status, 415, "JSONP must not pass the exact JSON media-type check");
 
   const relayAck = {
     version: 1,
