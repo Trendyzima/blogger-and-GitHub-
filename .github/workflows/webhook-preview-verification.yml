@@ -35,6 +35,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ALLOW_D1_QUOTA_FALLBACK: "true"
         run: |
           set -euo pipefail
           npm ci
@@ -114,3 +115,38 @@ jobs:
               npx wrangler d1 delete "$DB_NAME" --config "$CONFIG" --skip-confirmation >/dev/null 2>&1 || true
             fi
           fi
+
+      - name: Verify signed webhook on isolated local D1 when remote daily quota is exhausted
+        if: steps.signed.outputs.remote_quota_blocked == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          TEST_SECRET="$(openssl rand -hex 32)"
+          printf 'GITHUB_WEBHOOK_SECRET=%s\n' "$TEST_SECRET" > .dev.vars
+          WRANGLER_PID=""
+          cleanup_local() {
+            if [[ -n "$WRANGLER_PID" ]]; then
+              kill "$WRANGLER_PID" >/dev/null 2>&1 || true
+              wait "$WRANGLER_PID" >/dev/null 2>&1 || true
+            fi
+            rm -f .dev.vars
+          }
+          trap cleanup_local EXIT
+
+          echo "Remote D1 daily row-write quota is exhausted; running the same end-to-end signed webhook contract against isolated local D1."
+          npx wrangler d1 execute blueski-preview --local --config wrangler.webhook-preview.toml --file=worker/schema.sql
+          npx wrangler d1 execute blueski-preview --local --config wrangler.webhook-preview.toml --file=worker/migrations/20261227_github_webhook_inbox_outbox.sql
+
+          npx wrangler dev --local --config wrangler.webhook-preview.toml --port 8787 > /tmp/blueski-webhook-local-preview.log 2>&1 &
+          WRANGLER_PID="$!"
+          READY=0
+          for attempt in $(seq 1 30); do
+            if curl -sS --max-time 2 http://127.0.0.1:8787/api/webhooks/github/outbox/pending >/dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+          [[ "$READY" == "1" ]] || { cat /tmp/blueski-webhook-local-preview.log; echo "::error::Local Wrangler D1 preview did not become ready."; exit 1; }
+
+          WEBHOOK_PREVIEW_URL="http://127.0.0.1:8787" WEBHOOK_TEST_SECRET="$TEST_SECRET" WEBHOOK_ALLOW_LOCAL_HTTP=true node tool/test_live_github_webhook_preview.mjs
