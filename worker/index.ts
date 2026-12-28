@@ -975,7 +975,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  if(p==="/api/internal/instabox/wake/pending"){
   if(r.method!=="GET")return json({error:"Method not allowed"},405);
   const pending=await e.DB.prepare("SELECT window_start FROM rate_limits WHERE bucket_key='vps_video_ingest_wake_dispatch' AND hits=1 LIMIT 1").first<{window_start:number}>();
-  if(!pending)return json({ok:true,pending:false},200,{"cache-control":"no-store"});
+  if(!pending)return json({ok:true,pending:false},200);
   const epoch=Number(pending.window_start);
   if(!Number.isSafeInteger(epoch)||epoch<1)return json({ok:true,pending:false},200,{"cache-control":"no-store"});
   return json({ok:true,pending:true,request_id:"wake_"+String(epoch),requested_at:new Date(epoch*1000).toISOString()},200,{"cache-control":"no-store"});
