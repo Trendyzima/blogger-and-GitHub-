@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
 import {
   acknowledgeVpsVideoManifest,
+  dispatchInstaboxVideoIngestWake,
   assertVpsVideoIngestReady,
   requestVpsVideoManifest,
   signVpsIngestRequest,
@@ -55,6 +56,23 @@ const env = {
   VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret"
 };
 const originalFetch = globalThis.fetch;
+{
+  let dispatch;
+  globalThis.fetch = async (url, init) => {
+    dispatch = { url: new URL(String(url)), init, payload: JSON.parse(init.body) };
+    return new Response(null, { status: 204 });
+  };
+  await dispatchInstaboxVideoIngestWake("github-token", "wake_1234567890123456", timestamp);
+  assert.equal(dispatch.url.pathname, "/repos/Trendyzima/Testagram-backend-/dispatches");
+  assert.equal(dispatch.init.method, "POST");
+  assert.equal(dispatch.payload.event_type, "blueski-video-ingest-wake");
+  assert.equal(dispatch.payload.client_payload.request_id, "wake_1234567890123456");
+  assert.equal(dispatch.payload.client_payload.source, "main-worker");
+  assert.equal(Object.keys(dispatch.payload.client_payload).some(key => /blog|member|post|token|secret/i.test(key)), false);
+  globalThis.fetch = async () => new Response(null, { status: 403 });
+  await assert.rejects(dispatchInstaboxVideoIngestWake("github-token", "wake_1234567890123456"), /dispatch_http_403/);
+  await assert.rejects(dispatchInstaboxVideoIngestWake("", "wake_1234567890123456"), /not_configured/);
+}
 let captured;
 try {
   const observed = [];
@@ -86,6 +104,28 @@ try {
   assert.equal(sent.etag, '"feed-old"');
   assert.equal(sent.last_modified, new Date(now - 10_000).toUTCString());
 
+  let requestCount = 0;
+  globalThis.fetch = async () => {
+    requestCount += 1;
+    if (requestCount === 1) return new Response(JSON.stringify({ ready: true, role: "metadata-ingest" }), { status: 200 });
+    return new Response("upstream unavailable", { status: 503 });
+  };
+  await assert.rejects(requestVpsVideoManifest(env, {
+    job_id: manifest.job_id, blog_id: manifest.blog_id
+  }), /not_ready/);
+  assert.equal(requestCount, 2);
+
+  requestCount = 0;
+  globalThis.fetch = async () => {
+    requestCount += 1;
+    if (requestCount === 1) return new Response(JSON.stringify({ ready: true, role: "metadata-ingest" }), { status: 200 });
+    throw new TypeError("machine paused during submission");
+  };
+  await assert.rejects(requestVpsVideoManifest(env, {
+    job_id: manifest.job_id, blog_id: manifest.blog_id
+  }), /not_ready/);
+  assert.equal(requestCount, 2);
+
   globalThis.fetch = async (url, init) => {
     captured = { url: new URL(String(url)), init };
     return new Response(null, { status: 204 });
@@ -99,6 +139,10 @@ try {
   await assert.rejects(requestVpsVideoManifest(env, {
     job_id: manifest.job_id, blog_id: manifest.blog_id
   }), /not_ready/);
+  globalThis.fetch = async () => new Response("denied", { status: 403 });
+  await assert.rejects(assertVpsVideoIngestReady(env), /access_denied/);
+  globalThis.fetch = async () => { throw new TypeError("network unavailable"); };
+  await assert.rejects(assertVpsVideoIngestReady(env), /not_ready/);
 
 } finally {
   globalThis.fetch = originalFetch;

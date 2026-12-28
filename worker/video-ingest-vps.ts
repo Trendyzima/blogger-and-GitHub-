@@ -172,20 +172,34 @@ export function validateVpsVideoManifest(
 
 export async function assertVpsVideoIngestReady(env: VpsVideoIngestEnv): Promise<void> {
   const url = endpoint(env, "/readyz");
-  const response = await fetch(url, {
-    method: "GET",
-    headers: {
-      accept: "application/json",
-      "CF-Access-Client-Id": env.VIDEO_INGEST_ACCESS_CLIENT_ID!,
-      "CF-Access-Client-Secret": env.VIDEO_INGEST_ACCESS_CLIENT_SECRET!
-    },
-    redirect: "manual",
-    cache: "no-store",
-    signal: AbortSignal.timeout(5_000)
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "GET",
+      headers: {
+        accept: "application/json",
+        "CF-Access-Client-Id": env.VIDEO_INGEST_ACCESS_CLIENT_ID!,
+        "CF-Access-Client-Secret": env.VIDEO_INGEST_ACCESS_CLIENT_SECRET!
+      },
+      redirect: "manual",
+      cache: "no-store",
+      signal: AbortSignal.timeout(5_000)
+    });
+  } catch {
+    // A sleeping machine or unavailable private tunnel commonly surfaces as
+    // a network error/timeout. Those are wakeable; auth and contract failures
+    // below are deliberately not translated into a wake request.
+    throw new Error("vps_ingest_not_ready");
+  }
   if (response.status !== 200) {
     await response.body?.cancel().catch(() => {});
-    throw new Error("vps_ingest_not_ready");
+    if ([502, 503, 504, 521, 522, 523, 524].includes(response.status)) {
+      throw new Error("vps_ingest_not_ready");
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new Error("vps_ingest_access_denied");
+    }
+    throw new Error("vps_ingest_readiness_http_" + response.status);
   }
   const raw = await boundedText(response, 4 * 1024);
   let status: unknown;
@@ -211,22 +225,33 @@ export async function requestVpsVideoManifest(
     ...(input.last_modified ? { last_modified: input.last_modified } : {})
   });
   const signed = await signVpsIngestRequest(env.VIDEO_INGEST_HMAC_KEY!, "POST", url.pathname, body);
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json",
-      ...signed,
-      "CF-Access-Client-Id": env.VIDEO_INGEST_ACCESS_CLIENT_ID!,
-      "CF-Access-Client-Secret": env.VIDEO_INGEST_ACCESS_CLIENT_SECRET!
-    },
-    body,
-    redirect: "manual",
-    cache: "no-store",
-    signal: AbortSignal.timeout(20_000)
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json",
+        ...signed,
+        "CF-Access-Client-Id": env.VIDEO_INGEST_ACCESS_CLIENT_ID!,
+        "CF-Access-Client-Secret": env.VIDEO_INGEST_ACCESS_CLIENT_SECRET!
+      },
+      body,
+      redirect: "manual",
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000)
+    });
+  } catch {
+    throw new Error("vps_ingest_not_ready");
+  }
   if (response.status !== 200) {
     await response.body?.cancel().catch(() => {});
+    if ([502, 503, 504, 521, 522, 523, 524].includes(response.status)) {
+      throw new Error("vps_ingest_not_ready");
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new Error("vps_ingest_access_denied");
+    }
     throw new Error("vps_ingest_http_" + response.status);
   }
   const raw = await boundedText(response, MAX_MANIFEST_BYTES);
@@ -256,5 +281,43 @@ export async function acknowledgeVpsVideoManifest(env: VpsVideoIngestEnv, jobId:
   if (response.status !== 204) {
     await response.body?.cancel().catch(() => {});
     throw new Error("vps_ingest_ack_http_" + response.status);
+  }
+}
+
+/**
+ * Ask the isolated backend deployment workflow to wake the optional VPS.
+ * The event contains no member, blog, post, OAuth or video metadata. The
+ * workflow owns the provider API key; Main never receives that credential.
+ */
+export async function dispatchInstaboxVideoIngestWake(
+  token: string,
+  requestId: string,
+  nowMs = Date.now()
+): Promise<void> {
+  if (!token || token.length > 512) throw new Error("vps_wake_dispatch_not_configured");
+  if (!/^[A-Za-z0-9_-]{16,96}$/.test(requestId)) throw new Error("vps_wake_request_id_invalid");
+  const response = await fetch("https://api.github.com/repos/Trendyzima/Testagram-backend-/dispatches", {
+    method: "POST",
+    headers: {
+      accept: "application/vnd.github+json",
+      authorization: "Bearer " + token,
+      "content-type": "application/json",
+      "x-github-api-version": "2022-11-28",
+      "user-agent": "Blueski-Optional-Video-Ingest-Wake"
+    },
+    body: JSON.stringify({
+      event_type: "blueski-video-ingest-wake",
+      client_payload: {
+        request_id: requestId,
+        requested_at: new Date(nowMs).toISOString(),
+        source: "main-worker",
+        reason: "video_ingest_worker_unreachable"
+      }
+    }),
+    signal: AbortSignal.timeout(5_000)
+  });
+  if (response.status !== 204) {
+    await response.body?.cancel().catch(() => {});
+    throw new Error("vps_wake_dispatch_http_" + response.status);
   }
 }

@@ -82,6 +82,50 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
     secrets.GEMINI_API_KEY = clean(source.GEMINI_API_KEY);
   }
 
+  // Optional on-demand VPS video lane. Never replace an existing Worker
+  // secret; require the complete four-secret set before enabling the lane.
+  const vpsNames = [
+    "VIDEO_INGEST_URL",
+    "VIDEO_INGEST_HMAC_KEY",
+    "VIDEO_INGEST_ACCESS_CLIENT_ID",
+    "VIDEO_INGEST_ACCESS_CLIENT_SECRET"
+  ];
+  const existingVpsCount = vpsNames.filter((name) => names.has(name)).length;
+  if (existingVpsCount !== 0 && existingVpsCount !== vpsNames.length) {
+    throw new Error("The production Worker has a partial VPS ingestion secret set; refusing to change it.");
+  }
+  if (existingVpsCount === 0) {
+    const vpsValues = Object.fromEntries(vpsNames.map((name) => [name, clean(source[name])]));
+    const suppliedVpsCount = vpsNames.filter((name) => vpsValues[name]).length;
+    if (suppliedVpsCount !== 0 && suppliedVpsCount !== vpsNames.length) {
+      throw new Error("The VPS ingestion source secret set is incomplete; provide all four values or none.");
+    }
+    if (suppliedVpsCount === vpsNames.length) {
+      if (vpsValues.VIDEO_INGEST_URL !== "https://ingest.blueski.top") {
+        throw new Error("VIDEO_INGEST_URL must be the approved private HTTPS origin https://ingest.blueski.top.");
+      }
+      if (Buffer.byteLength(vpsValues.VIDEO_INGEST_HMAC_KEY, "utf8") < 32) {
+        throw new Error("VIDEO_INGEST_HMAC_KEY must contain at least 32 UTF-8 bytes.");
+      }
+      secrets.VIDEO_INGEST_URL = vpsValues.VIDEO_INGEST_URL;
+      secrets.VIDEO_INGEST_HMAC_KEY = vpsValues.VIDEO_INGEST_HMAC_KEY;
+      secrets.VIDEO_INGEST_ACCESS_CLIENT_ID = vpsValues.VIDEO_INGEST_ACCESS_CLIENT_ID;
+      secrets.VIDEO_INGEST_ACCESS_CLIENT_SECRET = vpsValues.VIDEO_INGEST_ACCESS_CLIENT_SECRET;
+    }
+  }
+
+  // This credential is only used to request a repository_dispatch in the
+  // isolated video-ingest backend. Keep an existing Worker value untouched.
+  if (!names.has("ACTIONS_RANK_DISPATCH_TOKEN")) {
+    const dispatchToken = clean(source.ACTIONS_RANK_DISPATCH_TOKEN);
+    if (dispatchToken) {
+      if (dispatchToken.length > 512 || /\s/.test(dispatchToken)) {
+        throw new Error("ACTIONS_RANK_DISPATCH_TOKEN is malformed.");
+      }
+      secrets.ACTIONS_RANK_DISPATCH_TOKEN = dispatchToken;
+    }
+  }
+
   const hasPublic = names.has("VAPID_PUBLIC_KEY");
   const hasPrivate = names.has("VAPID_PRIVATE_KEY");
   if (hasPublic !== hasPrivate) {
