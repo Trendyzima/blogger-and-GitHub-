@@ -135,9 +135,7 @@ export async function processGitHubWebhookOutbox(env:GitHubWebhookOutboxEnv,limi
    const attempts=row.attempts+1;
    const seconds=backoffSeconds(attempts);
    const message=error instanceof Error?error.message.toLowerCase():"";
-   const dispatchStatus=message.match(/^actions_rank_dispatch_http_(\d{3})$/)?.[1];
-   const diagnosticCode=dispatchStatus?"actions_rank_dispatch_http_"+dispatchStatus:
-    /timeout|timed out|abort/.test(message)?"actions_rank_dispatch_timeout":"dispatch_or_reconciliation_error";
+   const diagnosticCode=/timeout|timed out|abort/.test(message)?"mesh_reconciliation_timeout":"mesh_reconciliation_error";
    await env.DB.prepare(`UPDATE github_webhook_outbox SET status='retry',attempts=attempts+1,available_at=datetime('now',?),lease_until=NULL,last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE delivery_id=?`).bind("+"+seconds+" seconds",diagnosticCode,row.delivery_id).run().catch(()=>undefined);
    result.pending++;
    console.warn("Webhook outbox processing deferred",JSON.stringify({diagnosticCode,errorName:error instanceof Error?error.name:"unknown"}));
