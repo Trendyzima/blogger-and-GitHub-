@@ -1654,7 +1654,7 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
     ORDER BY j.created_at LIMIT 25`).bind(now,now).all<any>();
   for (const job of due.results||[]) {
     const claim = await env.DB.prepare(`UPDATE federation_delivery_jobs SET status='sending',attempts=attempts+1,
-        relay_job_id=NULL,relay_lease_token=NULL,relay_lease_expires_at=NULL,updated_at=CURRENT_TIMESTAMP
+        relay_job_id=NULL,relay_lease_token=NULL,relay_lease_expires_at=NULL,relay_state='none',relay_capability_hash=NULL,relay_ack_status=NULL,relay_acknowledged_at=NULL,relay_last_event_at=NULL,updated_at=CURRENT_TIMESTAMP
       WHERE id=? AND (((status IN ('pending','retry') AND next_attempt_at<=?) OR (status='sending' AND updated_at<datetime('now','-5 minutes')))
         AND (relay_lease_expires_at IS NULL OR relay_lease_expires_at<=?))`).bind(job.id,now,now).run();
     if (Number(claim.meta?.changes||0)!==1) continue;
