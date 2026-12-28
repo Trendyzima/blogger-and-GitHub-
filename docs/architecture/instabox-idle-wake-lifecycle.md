@@ -13,7 +13,7 @@ D1 remains the durable job queue and source of truth. Blogger remains the member
 3. Main probes the private worker readiness endpoint.
 4. If ready, Main submits one bounded metadata-only job. It validates the returned manifest, independently re-fetches the exact Blogger post using the member's own Blogger grant, writes eligible candidates to D1, then acknowledges the manifest. The VPS deletes the manifest after the durable D1 acknowledgment.
 5. If the VPS is unavailable, Main releases the short job lease and requests a wake through a privacy-minimized GitHub repository-dispatch event. The event contains only a random wake request ID, timestamp, fixed source and fixed reason. It never contains member IDs, blog IDs, post IDs, OAuth credentials or media URLs.
-6. The backend GitHub Actions workflow uses its protected `INSTABOX_API_KEY` secret to inspect the named machine. When provider metadata confirms automatic idle pause and no cooldown is active, it sends a harmless authenticated `POST /v1/machines/{id}/exec` command (`argv: [\"true\"]`). InstaBox documents that the next command automatically resumes an idle-paused machine. The workflow then polls machine state and runtime readiness; it does not call an undocumented `/wake` endpoint or reset the maximum-runtime allowance.
+6. The backend GitHub Actions workflow uses its protected `INSTABOX_API_KEY` secret to inspect the named machine. When provider metadata confirms automatic idle pause and no cooldown is active, it sends a harmless authenticated `POST /v1/machines/{id}/exec` command (`argv: [\"true\"]`). InstaBox documents that the next command automatically resumes an idle-paused machine. After readiness, the same event-driven workflow checks the isolated worker and tunnel; if either is missing or unhealthy, it provisions only those two Compose services from pinned images and protected secret files, then verifies the private Access route. It does not call an undocumented `/wake` endpoint, reset the maximum-runtime allowance, or touch unrelated containers.
 7. Main retries the due D1 job on its next scheduled tick. The wake workflow does not carry job data and does not deploy the worker. If the wake fails, D1 retains the retry state and Main continues to serve existing content.
 
 ## Rate and failure controls
@@ -45,7 +45,7 @@ The same randomly generated `VIDEO_INGEST_HMAC_KEY` (at least 32 bytes) must be 
 
 The Main production deployment workflow now has a preflight that sends an unsubscribed permission-check event to the backend repository before enabling the VPS lane. A successful HTTP 204 proves the configured repository token can dispatch; the event type is not subscribed to a workflow and does not wake the machine. The secret preparation helper preserves existing Worker secrets and stages the optional VPS and dispatch credentials only when explicitly requested and complete.
 
-A successful machine wake is not a successful worker deployment. The private tunnel token, matching HMAC key file, immutable worker image, Compose deployment and live `/readyz` response must all be verified before Main's VPS lane is enabled.
+The event-driven workflow treats a successful machine wake as only the first stage. It provisions the private tunnel token, matching HMAC key file, immutable worker image and Compose services when needed, then requires both local `/readyz` and the external Cloudflare Access `/readyz` route to pass before Main's retry can admit work.
 
 ## Required production acceptance
 
