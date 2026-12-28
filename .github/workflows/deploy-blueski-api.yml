@@ -128,11 +128,11 @@ jobs:
                 echo "Optional staging push credentials validated."
               else
                 echo "::warning::Invalid optional VAPID pair omitted from isolated staging; push notifications remain disabled there."
-                unset TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY
+                unset BLUESKI_STAGING_VAPID_PUBLIC_KEY BLUESKI_STAGING_VAPID_PRIVATE_KEY
               fi
             else
               echo "::warning::Incomplete optional VAPID pair omitted from isolated staging; push notifications remain disabled there."
-              unset TESTAGRAM_VAPID_PUBLIC_KEY TESTAGRAM_VAPID_PRIVATE_KEY
+              unset BLUESKI_STAGING_VAPID_PUBLIC_KEY BLUESKI_STAGING_VAPID_PRIVATE_KEY
             fi
           fi
           node --input-type=module <<'NODE'
