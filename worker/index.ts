@@ -975,6 +975,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  if(p==="/api/webhooks/github")return handleGitHubWebhook(r,e);
  if(p==="/api/webhooks/github/outbox/pending"){
   if(r.method!=="GET")return json({error:"Method not allowed"},405);
+  if(await rateLimited(r,e,"github-webhook-outbox-poll",20,60,"global"))return json({error:"Outbox polling is temporarily rate limited"},429);
   const rawLimit=Number(u.searchParams.get("limit")||"20");
   if(!Number.isInteger(rawLimit)||rawLimit<1||rawLimit>25)return json({error:"Limit must be an integer between 1 and 25"},400);
   const events=await listPendingGitHubWebhookOutbox(e,rawLimit);
