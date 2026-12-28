@@ -155,6 +155,18 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
   }
 
 
+  // Preserve the existing optional Instabox wake credential. The webhook
+  // outbox no longer consumes it; it remains isolated to the VPS wake lane.
+  if (!names.has("ACTIONS_RANK_DISPATCH_TOKEN")) {
+    const dispatchToken = clean(source.BLUESKI_ACTIONS_WEBHOOK_TOKEN);
+    if (dispatchToken) {
+      if (dispatchToken.length > 512 || /\\s/.test(dispatchToken)) {
+        throw new Error("BLUESKI_ACTIONS_WEBHOOK_TOKEN is malformed.");
+      }
+      secrets.ACTIONS_RANK_DISPATCH_TOKEN = dispatchToken;
+    }
+  }
+
   const hasPublic = names.has("VAPID_PUBLIC_KEY");
   const hasPrivate = names.has("VAPID_PRIVATE_KEY");
   if (hasPublic !== hasPrivate) {
