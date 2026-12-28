@@ -122,7 +122,7 @@ test("dead-letters malformed event and delivery UUIDs before any external dispat
   globalThis.fetch = async () => { fetched = true; return new Response(null, { status: 204 }); };
   try {
     const db = fakeDb(row("pending", 0, { ...metadata, eventId: "not-a-uuid" }));
-    const result = await processGitHubWebhookOutbox({ DB: db, ACTIONS_RANK_DISPATCH_TOKEN: "test-token" });
+    const result = await processGitHubWebhookOutbox({ DB: db });
     assert.equal(result.deadLettered, 1);
     assert.equal(fetched, false);
     assert.ok(db.statements.some(x => x.sql.includes("status='dead_letter'") && x.sql.includes("invalid_event_identity")));
@@ -179,7 +179,7 @@ test("marks the outbox acknowledged only after ten independent matching receipts
   };
   try {
     const db = fakeDb(row("dispatched", 1));
-    const result = await processGitHubWebhookOutbox({ DB: db, ACTIONS_RANK_DISPATCH_TOKEN: "test-token" });
+    const result = await processGitHubWebhookOutbox({ DB: db });
     assert.deepEqual(result, { claimed: 1, dispatched: 0, acknowledged: 1, pending: 0, deadLettered: 0 });
     assert.ok(db.statements.some(x => x.sql.includes("status='acknowledged'")));
   } finally {
@@ -201,7 +201,7 @@ test("keeps the delivery pending when even one repository receipt is missing", a
   };
   try {
     const db = fakeDb(row("dispatched", 1));
-    const result = await processGitHubWebhookOutbox({ DB: db, ACTIONS_RANK_DISPATCH_TOKEN: "test-token" });
+    const result = await processGitHubWebhookOutbox({ DB: db });
     assert.deepEqual(result, { claimed: 1, dispatched: 0, acknowledged: 0, pending: 1, deadLettered: 0 });
     assert.ok(db.statements.some(x => x.sql.includes("attempts=attempts+1") && x.sql.includes("available_at")));
     assert.ok(!db.statements.some(x => x.sql.includes("status='acknowledged'")));
@@ -225,7 +225,7 @@ test("dead-letters a receipt whose digest or repository identity does not match"
   };
   try {
     const db = fakeDb(row("dispatched", 1));
-    const result = await processGitHubWebhookOutbox({ DB: db, ACTIONS_RANK_DISPATCH_TOKEN: "test-token" });
+    const result = await processGitHubWebhookOutbox({ DB: db });
     assert.deepEqual(result, { claimed: 1, dispatched: 0, acknowledged: 0, pending: 0, deadLettered: 1 });
     assert.ok(db.statements.some(x => x.sql.includes("status='dead_letter'") && x.sql.includes("mesh_receipt_conflict")));
   } finally {
@@ -243,7 +243,7 @@ test("dead-letters a ledger event whose source-node payload digest reference dif
   };
   try {
     const db = fakeDb(row("dispatched", 1));
-    const result = await processGitHubWebhookOutbox({ DB: db, ACTIONS_RANK_DISPATCH_TOKEN: "test-token" });
+    const result = await processGitHubWebhookOutbox({ DB: db });
     assert.deepEqual(result, { claimed: 1, dispatched: 0, acknowledged: 0, pending: 0, deadLettered: 1 });
     assert.ok(db.statements.some(x => x.sql.includes("status='dead_letter'") && x.sql.includes("mesh_receipt_conflict")));
   } finally {
@@ -256,7 +256,7 @@ test("bounds missing-receipt reconciliation without expiring before scheduled re
   globalThis.fetch = async () => new Response(null, { status: 404 });
   try {
     const db = fakeDb(row("dispatched", 72));
-    const result = await processGitHubWebhookOutbox({ DB: db, ACTIONS_RANK_DISPATCH_TOKEN: "test-token" });
+    const result = await processGitHubWebhookOutbox({ DB: db });
     assert.deepEqual(result, { claimed: 1, dispatched: 0, acknowledged: 0, pending: 0, deadLettered: 1 });
     assert.ok(db.statements.some(x => x.sql.includes("status='dead_letter'") && x.sql.includes("mesh_event_or_receipts_timeout")));
   } finally {
