@@ -1828,7 +1828,8 @@ export async function deleteLocalReply(env: FederationEnv, userId: string, comme
 
 function federationRelayNonceSchemaMissing(error: unknown): boolean {
   const message = String(error || "").toLowerCase();
-  return message.includes("no such table") && message.includes("federation_relay_request_nonces");
+  return (message.includes("no such table") && message.includes("federation_relay_request_nonces")) ||
+    (message.includes("no such column") && (message.includes("nonce_hash") || message.includes("expires_at")));
 }
 function federationRelaySchemaMissing(error: unknown): boolean {
   const message = String(error || "").toLowerCase();
