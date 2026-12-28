@@ -51,8 +51,10 @@ Explicit “not interested” feedback and media preferences now synchronize thr
 Only the compact author/topic signal summary is synchronized. It is not sent to Gemini. Gemini continues to receive public post metadata only, and its shared semantic cache never contains account preferences or reading history.
 
 
-## Actions Rank event bridge
+## Asynchronous ranking evaluation
 
-After a successful cache-miss Gemini public-topic annotation batch, the Main Worker can emit an aggregate-only `feed-impulse` event to `Trendyzima/actions-rank`. It sends a signal ID, timestamp, model alias, and bounded candidate/annotation counts only. It does not send post content, topic names, user IDs, reading histories, private data or engagement histories. Main globally throttles dispatch to one event per ten minutes. Actions Rank uses the event to trigger GitHub Actions ranking-quality evaluation; this work is asynchronous and never delays the live feed.
+Gemini topic annotation and live feed ranking remain inside Main. Main does not dispatch Gemini annotation events to Actions Rank and does not require a cross-repository GitHub Personal Access Token. The live feed never waits for Actions Rank.
 
-Activate the optional bridge by setting `ACTIONS_RANK_DISPATCH_TOKEN` as a Cloudflare Worker secret. Use a fine-grained GitHub token restricted to the `Trendyzima/actions-rank` repository with only the repository `Contents: read and write` permission needed for `repository_dispatch`. Keep `GEMINI_API_KEY` exclusively in Main's Worker secret store. Do not add Gemini credentials to Actions Rank or GitHub Actions. If the dispatch token is absent or dispatch fails, Gemini annotation and the deterministic live ranker continue without interruption; scheduled Actions Rank evaluations continue every ten minutes.
+Actions Rank runs its own scheduled quality evaluations against the pinned, read-only Main source. Separately, signed GitHub webhook events are persisted in Main's metadata-only outbox. When the canonical API registry explicitly activates mesh transport, Actions Rank polls the outbox and publishes immutable event identities using its own repository-scoped `GITHUB_TOKEN`. This webhook transport does not carry Gemini prompts, post text, member IDs, private content, OAuth data or raw webhook bodies.
+
+The optional Instabox video-ingestion wake path is a separate VPS control-plane concern. It is not an Actions Rank ranking bridge and must not be described as a cross-repository PAT for feed evaluation.
