@@ -29,6 +29,9 @@ interface FederationEnv {
   FEDERATION_RELAY_HMAC_KEY?: string;
   FEDERATION_RELAY_ACCESS_CLIENT_ID?: string;
   FEDERATION_RELAY_ACCESS_CLIENT_SECRET?: string;
+  VIDEO_INGEST_HMAC_KEY?: string;
+  VIDEO_INGEST_ACCESS_CLIENT_ID?: string;
+  VIDEO_INGEST_ACCESS_CLIENT_SECRET?: string;
 }
 interface FederationDeliveryQueueMessage {
   body: unknown;
@@ -1828,6 +1831,8 @@ async function offerFederationRelayJob(env: FederationEnv, job: any, attempt: nu
   const accessSecret = env.FEDERATION_RELAY_ACCESS_CLIENT_SECRET || "";
   if (!relayUrl || hmacSecret.length < 32 || !accessId || !accessSecret ||
       (env.VIDEO_INGEST_HMAC_KEY && relayConstantTimeEqual(hmacSecret, env.VIDEO_INGEST_HMAC_KEY)) ||
+      (env.VIDEO_INGEST_ACCESS_CLIENT_ID && relayConstantTimeEqual(accessId, env.VIDEO_INGEST_ACCESS_CLIENT_ID)) ||
+      (env.VIDEO_INGEST_ACCESS_CLIENT_SECRET && relayConstantTimeEqual(accessSecret, env.VIDEO_INGEST_ACCESS_CLIENT_SECRET)) ||
       attempt < 1 || attempt > FEDERATION_RELAY_MAX_ATTEMPT + 1) return "direct";
   let origin: URL;
   try {
