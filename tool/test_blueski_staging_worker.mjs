@@ -113,4 +113,5 @@ test("isolated staging reads only staging-specific VAPID secrets", () => {
   assert.ok(stagingWorkflowSource.includes("secrets.BLUESKI_STAGING_VAPID_PRIVATE_KEY"));
   assert.ok(!stagingWorkflowSource.includes("secrets.TESTAGRAM_VAPID_PUBLIC_KEY"));
   assert.ok(!stagingWorkflowSource.includes("secrets.TESTAGRAM_VAPID_PRIVATE_KEY"));
+  assert.ok(stagingWorkflowSource.includes("unset BLUESKI_STAGING_VAPID_PUBLIC_KEY BLUESKI_STAGING_VAPID_PRIVATE_KEY"));
 });
