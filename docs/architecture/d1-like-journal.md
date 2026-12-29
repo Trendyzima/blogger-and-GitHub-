@@ -5,7 +5,7 @@
 The source implementation now exists in Main Worker code (worker/d1-journal.ts plus the D1 replay path) and the isolated backend journal service (cmd/d1-journal). This is **not operational failover**: D1_JOURNAL_ENABLED is unset/false, the private ingest.blueski.top/v1/journal/* path is not configured, no journal HMAC or Access secrets have been provisioned, and the service is not part of the approved root Compose runtime. No DNS or production route has been changed. Keep it disabled until the migration, private ingress, account-specific D1 capacity classifier and staging fault-injection gates below are verified.
 
 
-**Status:** implementation branch; feature flag remains disabled until the D1 migration, private VPS ingress and account-specific quota error evidence are verified.
+**Enablement gate:** keep the source-only implementation disabled until the D1 migration, private VPS ingress and account-specific quota error evidence are verified.
 
 ## One operation only
 
