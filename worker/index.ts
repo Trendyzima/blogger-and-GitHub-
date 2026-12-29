@@ -18,7 +18,7 @@ import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidat
 import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, verifyVpsIngestRequestSignature } from "./video-ingest-vps";
-import { isD1JournalConfigured, submitD1JournalCommand, reportD1QuotaFailure, dispatchVpsWakeSignal, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest } from "./d1-journal";
+import { isD1JournalConfigured, submitD1JournalCommand, reportD1QuotaFailure, dispatchVpsWakeSignal, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest, putPublicFeedSnapshot, getPublicFeedSnapshot } from "./d1-journal";
 import { classifyD1QuotaFailure, isD1WriteCapacityError } from "./d1-quota";
 import { verifyGoogleIdToken } from "./google-identity";
 import { handleGitHubWebhook } from "./github-webhook";
@@ -1642,12 +1642,19 @@ if(p==="/api/public/posts"&&r.method==="GET"){
   ]);
  }catch(error){
   if(classifyD1QuotaFailure(error)==="rows_read"){
-   const [wakeResult,signalResult]=await Promise.allSettled([
+   const snapshotKey="public-posts:v1:"+maxResults+":"+startIndex;
+   const snapshotConfigured=isD1JournalConfigured(e);
+   const [wakeResult,signalResult,snapshotResult]=await Promise.allSettled([
     dispatchVpsWakeSignal(e,"d1.rows_read"),
-    reportD1QuotaFailure(e,"d1.rows_read")
+    reportD1QuotaFailure(e,"d1.rows_read"),
+    snapshotConfigured?getPublicFeedSnapshot(e,snapshotKey):Promise.resolve(null)
    ]);
    if(wakeResult.status==="rejected")console.error("Team VPS wake dispatch failed",wakeResult.reason instanceof Error?wakeResult.reason.message:"unknown");
    if(signalResult.status==="rejected")console.warn("VPS D1 read-quota signal failed",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
+   if(snapshotResult.status==="fulfilled"&&snapshotResult.value){
+    return new Response(JSON.stringify(snapshotResult.value),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","warning":'110 - "D1 read quota exhausted; serving short-lived public snapshot"',"x-testagram-cache":"VPS_PUBLIC_SNAPSHOT","x-content-type-options":"nosniff"}});
+   }
+   if(snapshotResult.status==="rejected")console.warn("VPS public feed snapshot unavailable",snapshotResult.reason instanceof Error?snapshotResult.reason.message:"unknown");
    return json({error:"The public feed is temporarily unavailable while D1 read capacity is exhausted.",code:"D1_READ_QUOTA_EXHAUSTED",continuity:wakeResult.status==="fulfilled"?"vps_wake_requested":"vps_wake_dispatch_failed"},503);
   }
   throw error;
@@ -1658,6 +1665,9 @@ if(p==="/api/public/posts"&&r.method==="GET"){
   const videoId=String(row.youtube_video_id||"");const safeTitle=String(row.title||"Video").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");const externalWatchUrl="https://www.youtube.com/watch?v="+encodeURIComponent(videoId);const contentHtml=row.provider==="youtube"&&/^[A-Za-z0-9_-]{11}$/.test(videoId)?'<p><a href="'+externalWatchUrl+'" rel="noopener noreferrer">Open external video source</a></p>':String(row.content_html||"");return {id:{$t:String(row.post_key)},provider:String(row.provider||"blogger"),title:{$t:String(row.title||"Testagram update")},content:{$t:contentHtml},published:{$t:String(row.published_at)},updated:{$t:String(row.source_updated_at||row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram member")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:[...labels.map(term=>({term})),...(row.provider==="youtube"?[{term:"YouTube"}]:[])],...(row.youtube_thumbnail_url?{"media$thumbnail":{url:String(row.youtube_thumbnail_url)}}:{}),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};
  });
  const payload={feed:{title:{$t:"Testagram community posts"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}};
+ const snapshotKey="public-posts:v1:"+maxResults+":"+startIndex;
+ const saveSnapshot=()=>putPublicFeedSnapshot(e,snapshotKey,payload).catch(error=>console.warn("VPS public feed snapshot write deferred",error instanceof Error?error.message:"unknown"));
+ if(entries.length<=100){if(ctx)ctx.waitUntil(saveSnapshot());else await saveSnapshot()}
  return new Response(JSON.stringify(payload),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-testagram-cache":"BYPASS","x-content-type-options":"nosniff"}});
 }
 
