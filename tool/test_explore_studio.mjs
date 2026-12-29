@@ -116,7 +116,7 @@ assert.ok(component.includes('gridEntries = categorySpotlight') && component.inc
 assert.ok(component.includes('todayNewsEntries') && component.includes('WHAT\'S HAPPENING'), 'Explore home must preview real public news conversations');
 assert.ok(component.includes('categoryTrends') && component.includes('Trending in sports') && component.includes('Trending in entertainment'), 'Sports and Entertainment must surface real matching topic momentum');
 assert.ok(component.includes('explore-studio-category-desk-'), 'News, Sports and Entertainment must share the source-attributed editorial desk pattern');
-assert.ok(component.includes('setCategory("explore"); setMode("for-you")') && component.includes('setCategory(initialCategory); setMode(initialCategory === "explore" ? "for-you" : "fresh")'), 'Returning to the Explore category must restore the shared For you discovery mix');
+assert.ok(component.includes('onNavigate("explore")') && component.includes('setCategory(initialCategory); setMode(initialCategory === "explore" ? "for-you" : "fresh")'), 'Returning to Explore must navigate to the shared Explore route and restore the For you discovery mix');
 assert.ok(component.indexOf('todayNewsEntries.length') < component.indexOf('explore-studio-trend-strip'), 'Explore news preview must appear before trends and creator discovery');
 assert.ok(component.indexOf('categoryIntro && mode') < component.indexOf('explore-studio-trend-strip'), 'Editorial category desk must appear before trend and creator modules');
 console.log('Explore editorial category contract passed: attributed News lead, recent conversations, image/video previews, transparent sourcing and mobile layout.');
