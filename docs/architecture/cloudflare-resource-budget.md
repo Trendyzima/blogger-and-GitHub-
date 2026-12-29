@@ -195,6 +195,7 @@ An exact D1 daily row-read or row-write hard-limit classification must trigger a
 - The existing five-minute D1 wake-queue poll remains as a fallback for queue-backed ingestion wake requests. Dispatch-triggered wake events do not depend on a D1 acknowledgement row, because D1 row-write exhaustion can make that acknowledgement impossible.
 - A wake workflow success is not itself proof of D1 continuity. It must verify machine state, journal readiness, gateway readiness and the existing private tunnel route before declaring the service ready. D1 read fallback and journal replay remain separately gated by their own verification.
 - GitHub Actions is used only for rare, exact provider hard-limit lifecycle events, not per-member traffic or ordinary likes/views/posts. The repository event is a wake-up control signal, not an application data queue.
+- A `d1.rows_read` wake currently brings up the approved bounded stack but does not by itself make public feeds available: the public-only snapshot service and Worker read-fallback integration remain separately unimplemented and disabled. Read requests stay fail-closed with HTTP 503 until those pieces are built and verified. A `d1.rows_written` wake prepares the journal path, but accepted reaction continuity additionally requires the complete Worker journal secret set and successful durable journal acceptance.
 
 **Deployment prerequisites and credential ownership:**
 
