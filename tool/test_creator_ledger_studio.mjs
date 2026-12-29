@@ -13,6 +13,8 @@ assert.ok(component.includes("if(revision!==refreshRevision.current)return"), "A
 assert.ok(component.includes("const [mineData,publicData,analyticsData,membershipData,mineExclusiveData,accessibleData]=await Promise.all("), "Creator responses must be parsed as one refresh snapshot");
 assert.ok(component.indexOf("if(revision!==refreshRevision.current)return")<component.indexOf("setDashboard(mineData)"), "The revision guard must run before any dashboard snapshot is applied");
 assert.ok(component.includes("if(revision===refreshRevision.current)setLoading(false)"), "Only the current dashboard refresh may clear loading state");
+assert.match(component,/ledger_posted\?:number/);
+assert.match(component,/tx\.status==="paid"&&!tx\.ledger_posted\?"reconciliation_hold":tx\.status/,"paid activity without a balanced journal must not be displayed as reconciled");
 assert.ok(component.includes("if(document.visibilityState===\"visible\")void refresh()"), "Creator data must reconcile when the user returns to the visible app");
 assert.match(component,/setTimeout\(\(\)=>URL\.revokeObjectURL\(url\),1000\)/);
 assert.equal(csvCell("=HYPERLINK(\"https://evil.example\",\"click\")"),"\"'=HYPERLINK(\"\"https://evil.example\"\",\"\"click\"\")\"");
