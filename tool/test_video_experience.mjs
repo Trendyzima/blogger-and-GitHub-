@@ -451,6 +451,12 @@ test("unified player fallback browsers retain viewport-gated playback without In
  assert.ok(unifiedPlayer.includes('scrollTarget.addEventListener("scroll", measure, { passive: true })'));
  assert.ok(unifiedPlayer.includes('scrollTarget.removeEventListener("scroll", measure)'));
 });
+test("unified player releases native media resources outside the preload window and on observer cleanup",()=>{
+ assert.ok(unifiedPlayer.includes('if (!near && node.hasAttribute("src"))'));
+ assert.ok(unifiedPlayer.includes('node.removeAttribute("src")'));
+ assert.ok(unifiedPlayer.includes('node.load()'));
+ assert.ok(unifiedPlayer.includes('videoRef.current.removeAttribute("src")'));
+});
 test("unified autoplay rejection is visible and has a user-gesture recovery",()=>{
  assert.ok(unifiedPlayer.includes('setAutoplayBlocked(true)'));
  assert.ok(unifiedPlayer.includes('className="unified-video-autoplay-fallback"'));
