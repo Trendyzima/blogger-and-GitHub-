@@ -32,8 +32,9 @@ test("collection UI uses owner-authenticated API operations and private-only sem
     "Add to collection",
     "Load more posts",
   ]) assert.ok(component.includes(token), "Missing bookmark collection UI contract: " + token);
-  assert.match(worker, /saved_post_collections/);
-  assert.match(worker, /visibility='private'/);
+  assert.match(worker, /INSERT INTO saved_post_collections\(id,owner_id,name,description,visibility\) VALUES\(\?,\?,\?,\?,'private'\)/);
+  const schema = read("../worker/schema.sql");
+  assert.match(schema, /saved_post_collections[^;]*visibility TEXT NOT NULL DEFAULT 'private' CHECK\(visibility='private'\)/);
 });
 
 test("collection UI is responsive, accessible and avoids rendering untrusted HTML", () => {
