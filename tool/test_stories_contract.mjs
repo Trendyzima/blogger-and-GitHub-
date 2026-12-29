@@ -62,6 +62,9 @@ test("Story owners can open a responsive, cursor-paginated viewer list", () => {
   assert.match(worker, /ORDER BY sv\.viewed_at DESC,sv\.viewer_id DESC LIMIT \?/);
   assert.match(worker, /FROM user_blocks b WHERE \(b\.blocker_id=\? AND b\.blocked_id=sv\.viewer_id\) OR \(b\.blocker_id=sv\.viewer_id AND b\.blocked_id=\?\)/);
   assert.match(worker, /viewers:page\.map/);
+  assert.match(worker, /viewerId\.length>128/);
+  assert.match(worker, /viewerId\.includes\("\\n"\)/);
+  assert.match(worker, /has_more:\(rows\.results\|\|\[\]\)\.length>limit/);
   assert.match(client, /\/api\/stories\//);
   assert.match(client, /\/viewers\?/);
   assert.match(client, /Story viewers/);
@@ -69,6 +72,14 @@ test("Story owners can open a responsive, cursor-paginated viewer list", () => {
   assert.match(client, /active\.user_id === accountKey/);
   assert.match(client, /viewerGeneration/);
   assert.match(readFileSync(new URL("../src/stories.css", import.meta.url), "utf8"), /\.blueski-story-viewers-overlay/);
+});
+
+test("Story detail reads and reaction removal share Main visibility and ownership policy", () => {
+  assert.ok(worker.includes('if(p.match(/^\\/api\\/stories\\/'));
+  assert.match(worker, /WHERE s\.id=\? AND s\.status='active' AND s\.expires_at>CURRENT_TIMESTAMP/);
+  assert.match(worker, /if\(p==="\/api\/stories\/reaction"&&r\.method==="DELETE"\)/);
+  assert.match(worker, /DELETE FROM story_reactions WHERE story_id=\? AND user_id=\?/);
+  assert.match(worker, /You cannot remove a reaction from your own Story/);
 });
 
 test("Story views are idempotent and reactions are constrained and rate limited before writes", () => {
