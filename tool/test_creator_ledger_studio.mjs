@@ -6,6 +6,8 @@ const css=readFileSync("src/monetization.css","utf8");
 for(const token of ["transactionQuery","transactionStatus","transactionSort","visibleTransactions","Search creator transactions","Filter creator transactions by status","Sort creator transactions","Highest amount","Newest first","Oldest first","transactionStatuses","testagram-creator-transactions.csv","Platform fee KES","Creator net KES","Export CSV","recent records"]) assert.ok(component.includes(token),token);
 assert.match(component,/tx\.supporter_name,tx\.offer_title\|\|"",tx\.id/);
 assert.match(component,/toCsv\(rows\)/);
+assert.ok(component.includes("Number.isFinite(aTime)?aTime:0") && component.includes("Number.isFinite(bTime)?bTime:0"), "Creator transaction ordering must safely handle incomplete timestamps");
+assert.ok(component.includes("||a.id.localeCompare(b.id)"), "Creator transaction ordering must be deterministic for equal or invalid sort values");
 assert.match(component,/setTimeout\(\(\)=>URL\.revokeObjectURL\(url\),1000\)/);
 assert.equal(csvCell("=HYPERLINK(\"https://evil.example\",\"click\")"),"\"'=HYPERLINK(\"\"https://evil.example\"\",\"\"click\"\")\"");
 assert.equal(csvCell("  +SUM(1,2)"),"\"'  +SUM(1,2)\"");
