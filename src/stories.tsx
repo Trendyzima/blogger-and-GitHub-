@@ -80,7 +80,10 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
     return () => { active = false; };
   }, [apiBase, signedIn, accountKey]);
   React.useEffect(() => {
-    if (!signedIn || !apiBase) { setArchiveAvailable(false); return; }
+    setArchiveAvailable(false);
+    setArchiveOpen(false);
+    setArchiveStories([]);
+    if (!signedIn || !apiBase) return;
     let active = true;
     void request<{ stories?: Story[] }>(apiBase, "/api/stories/archive?limit=1")
       .then(() => { if (active) setArchiveAvailable(true); })
