@@ -23,3 +23,13 @@ assert.match(theme, /:focus-visible/, "Interactive elements must retain visible 
 assert.match(theme, /@media\(max-width:760px\)/, "Mobile shell must be included in the shared visual layer");
 assert.ok(packageJson.scripts["test:theme-balance"], "A dedicated balanced-theme regression command must be available");
 console.log("Testagram balanced theme contract passed.");
+
+for (const selector of [".testagram-action-dialog",".short-video-card",".dm-layout",".marketplace",".monetization-page",".compose-media-picker",".thread-media-picker",".question-discovery-toolbar",".notification-center",".video-history-panel"]) {
+  assert.ok(theme.includes(selector), `End-to-end surface theme coverage missing: ${selector}`);
+}
+for (const token of ["--blueski-ease","--blueski-ring","--tg-accent:#75bfff","--tg-surface-2:#192a40"]) {
+  assert.ok(theme.includes(token), `Blueski finishing token missing: ${token}`);
+}
+assert.match(theme, /@media\(min-width:761px\) and \(max-width:1120px\)/, "Tablet layout must have a deliberate two-column composition");
+assert.match(theme, /@media\(max-width:560px\)/, "Compact phone layout must be explicitly supported");
+assert.match(theme, /button:disabled/, "Disabled control states must remain legible");
