@@ -26,7 +26,7 @@ type FeedPostLike = {
 const clean = (value: unknown) => typeof value === "string"
   ? value.normalize("NFKC").trim().toLocaleLowerCase()
   : "";
-const topic = (value: string) => clean(value.replace(/^#/, "")).replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+const topic = (value: string) => clean(value.replace(/^#/, "")).replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 const list = (value: unknown): string[] => Array.isArray(value)
   ? Array.from(new Set(value.filter((item): item is string => typeof item === "string").map(item => item.trim()).filter(Boolean)))
   : [];
