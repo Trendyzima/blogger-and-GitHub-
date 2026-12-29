@@ -6,6 +6,7 @@ const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const stories = readFileSync(new URL("../src/stories.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/stories.css", import.meta.url), "utf8");
 const globalCss = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
+const homeCss = readFileSync(new URL("../src/home-feed-experience.css", import.meta.url), "utf8");
 
 test("Home prioritizes the social timeline and keeps destination catalogues off the feed", () => {
   assert.doesNotMatch(main, /page==="home"&&<HomeFeatureMosaic/);
@@ -40,3 +41,16 @@ test("first-run guidance is a compact inline nudge rather than a feature panel",
 });
 
 console.log("Blueski compact feed-first Home contract passed.");
+
+
+test("Home uses an editorial social-feed hierarchy rather than a control-panel layout", () => {
+  assert.match(main, /import "\.\/home-feed-experience\.css";/);
+  assert.match(homeCss, /\.main-feed\[data-page="home"\]/);
+  assert.match(homeCss, /\.home-category-tabs/);
+  assert.match(homeCss, /\.stories-panel\{[\s\S]*?order:3/);
+  assert.match(homeCss, /\.composer\{[\s\S]*?order:5/);
+  assert.match(homeCss, /\.posts-list/);
+  assert.match(homeCss, /@media\(max-width:760px\)/);
+  assert.match(homeCss, /data-theme="dark"/);
+  assert.match(homeCss, /prefers-reduced-motion:reduce/);
+});
