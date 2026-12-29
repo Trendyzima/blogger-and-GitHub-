@@ -4,9 +4,10 @@ import "./stories.css";
 type Story = {
   id: string; user_id: string; body: string; audience: "public" | "followers";
   created_at: string; expires_at: string; display_name: string; avatar_url?: string | null;
-  handle?: string; viewer_count: number; reaction_count: number; viewed: number;
+  handle?: string; media_asset_id?: string | null; media_url?: string | null; mime_type?: string | null; alt_text?: string | null; width?: number | null; height?: number | null; duration_seconds?: number | null; viewer_count: number; reaction_count: number; viewed: number;
   my_reaction?: string | null;
 };
+type MediaAsset = { id: string; filename: string; mime_type: string; width?: number | null; height?: number | null; duration_seconds?: number | null };
 type Props = { apiBase: string; signedIn: boolean; accountKey: string; onSignIn: () => void };
 
 async function request<T>(base: string, path: string, init?: RequestInit): Promise<T> {
@@ -28,6 +29,8 @@ function timeLeft(value: string) {
 export function StoriesPanel({ apiBase, signedIn, accountKey, onSignIn }: Props) {
   const [stories, setStories] = React.useState<Story[]>([]);
   const [body, setBody] = React.useState("");
+  const [mediaAssets, setMediaAssets] = React.useState<MediaAsset[]>([]);
+  const [selectedMediaId, setSelectedMediaId] = React.useState("");
   const [audience, setAudience] = React.useState<"public" | "followers">("public");
   const [active, setActive] = React.useState<Story | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -50,6 +53,17 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, onSignIn }: Props)
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 60000);
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [load, accountKey]);
+  React.useEffect(() => {
+    if (!signedIn || !apiBase) { setMediaAssets([]); setSelectedMediaId(""); return; }
+    let active = true;
+    void request<{ media?: MediaAsset[] }>(apiBase, "/api/media")
+      .then(data => { if (active) setMediaAssets((data.media || []).filter(item =>
+        item && typeof item.id === "string" &&
+        (/^image\/(jpeg|png|gif|webp|avif)$/i.test(item.mime_type) || /^video\//i.test(item.mime_type))
+      )); })
+      .catch(() => { if (active) setMediaAssets([]); });
+    return () => { active = false; };
+  }, [apiBase, signedIn, accountKey]);
   const groups = React.useMemo(() => {
     const map = new Map<string, Story[]>();
     for (const story of stories) {
@@ -65,10 +79,10 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, onSignIn }: Props)
     setBusy(true); setError(""); setNotice("");
     try {
       const data = await request<{ story: Story }>(apiBase, "/api/stories", {
-        method: "POST", body: JSON.stringify({ body: body.trim(), audience })
+        method: "POST", body: JSON.stringify({ body: body.trim(), audience, ...(selectedMediaId ? { mediaAssetId: selectedMediaId } : {}) })
       });
       setStories(current => [data.story, ...current]);
-      setBody(""); setNotice("Your Story is live for 24 hours.");
+      setBody(""); setSelectedMediaId(""); setNotice("Your Story is live for 24 hours.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not publish Story."); }
     finally { setBusy(false); }
   };
@@ -103,12 +117,17 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, onSignIn }: Props)
       <label htmlFor="blueski-story-body">Share a quick moment</label>
       <textarea id="blueski-story-body" value={body} onChange={event => setBody(event.currentTarget.value)} maxLength={2000} rows={2} placeholder="What's happening right now?" />
       <div className="blueski-story-compose-footer">
-        <select aria-label="Story audience" value={audience} onChange={event => setAudience(event.currentTarget.value as "public" | "followers")}>
+        <select aria-label="Story audience" value={audience} onChange={event => { const next = event.currentTarget.value as "public" | "followers"; setAudience(next); if (next === "followers") setSelectedMediaId(""); }}>
           <option value="public">Everyone</option><option value="followers">Followers only</option>
         </select>
+        <select aria-label="Attach verified Blogger media" value={selectedMediaId} disabled={audience === "followers" || mediaAssets.length === 0} onChange={event => setSelectedMediaId(event.currentTarget.value)}>
+          <option value="">No media attachment</option>
+          {mediaAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.mime_type.startsWith("video/") ? "Video" : "Photo"} · {asset.filename || asset.id}</option>)}
+        </select>
         <small>{body.length}/2,000 · 24 hours</small>
-        <button type="submit" disabled={busy || !body.trim()}>{busy ? "Publishing…" : "＋ Share Story"}</button>
+        <button type="submit" disabled={busy || (!body.trim() && !selectedMediaId)}>{busy ? "Publishing…" : "＋ Share Story"}</button>
       </div>
+      {audience === "followers" && <small className="blueski-story-media-note">Followers-only Stories are text-only. Public Blogger media cannot be made private.</small>}
     </form>}
     {!signedIn && <button className="blueski-story-signin" onClick={onSignIn}>Sign in to share your Story</button>}
     {error && <p className="blueski-story-error" role="alert">{error}</p>}
@@ -126,7 +145,10 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, onSignIn }: Props)
       <article className="blueski-story-viewer">
         <div className="blueski-story-progress"><span /></div>
         <header><span className="blueski-story-avatar">{active.avatar_url ? <img src={active.avatar_url} alt="" /> : active.display_name.slice(0,1).toUpperCase()}</span><div><b>{active.display_name}</b><small>{timeLeft(active.expires_at)} · {active.audience === "public" ? "Public" : "Followers"}</small></div><button type="button" aria-label="Close Story" onClick={() => setActive(null)}>×</button></header>
-        <div className="blueski-story-copy">{active.body}</div>
+        {active.media_url && active.mime_type?.startsWith("image/") && <div className="blueski-story-media"><img src={active.media_url} alt={active.alt_text || "Story media"} /></div>}
+        {active.media_url && active.mime_type === "video/x-blogger-embed" && <div className="blueski-story-media"><iframe src={active.media_url} title="Blogger Story video" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></div>}
+        {active.media_url && active.mime_type?.startsWith("video/") && active.mime_type !== "video/x-blogger-embed" && <div className="blueski-story-media"><video src={active.media_url} controls playsInline preload="metadata" /></div>}
+        {active.body && <div className="blueski-story-copy">{active.body}</div>}
         <footer>
           {active.user_id === accountKey ? <><span>{active.viewer_count} views · {active.reaction_count} reactions</span><button type="button" onClick={() => void remove(active)}>Delete</button></> :
             <><span>{active.my_reaction ? "You reacted" : "React"}</span>{(["heart","clap","laugh","fire"] as const).map((reaction, index) => <button type="button" key={reaction} aria-label={reaction} aria-pressed={active.my_reaction === reaction} onClick={() => void reactTo(active, reaction)}>{["❤️","👏","😂","🔥"][index]}</button>)}</>}
