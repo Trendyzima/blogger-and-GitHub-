@@ -28,3 +28,45 @@
 .blueski-story-archive-open{display:grid;gap:4px;flex:1;min-width:0;text-align:left;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
 .blueski-story-archive-open b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .blueski-story-archive-open small{opacity:.65;font-size:11px}
+
+.blueski-story-viewers-overlay{position:fixed;inset:0;z-index:10002;display:grid;place-items:center;padding:20px;background:rgba(8,12,20,.72);backdrop-filter:blur(5px)}
+.blueski-story-viewers{width:min(100%,520px);max-height:min(82vh,720px);overflow:auto;border:1px solid var(--border-color,#d9dee8);border-radius:18px;background:var(--surface,#fff);color:var(--text-color,inherit);box-shadow:0 24px 80px rgba(0,0,0,.28);padding:16px}
+.blueski-story-viewers>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--border-color,#d9dee8)}
+.blueski-story-viewers>header>div{display:grid;gap:3px}
+.blueski-story-viewers>header small,.blueski-story-viewer-row>span small{display:block;opacity:.68;font-size:12px}
+.blueski-story-viewers>header button{width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:inherit;font-size:25px;cursor:pointer}
+.blueski-story-viewer-list{display:grid;gap:2px}
+.blueski-story-viewer-row{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid var(--border-color,#d9dee8)}
+.blueski-story-viewer-row>span:nth-child(2){min-width:0}
+.blueski-story-viewer-row>span:nth-child(2)>b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.blueski-story-viewer-row time{font-size:11px;opacity:.65}
+.blueski-story-viewers-more{display:block;width:100%;margin-top:12px;padding:10px;border:1px solid var(--border-color,#d9dee8);border-radius:10px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+@media(max-width:600px){.blueski-story-viewers-overlay{align-items:end;padding:8px}.blueski-story-viewers{width:100%;max-height:78vh;border-radius:18px 18px 12px 12px}}
+
+.blueski-story-heading-actions{display:flex;align-items:center;gap:10px}
+.blueski-story-heading-actions button,.blueski-story-archive-row>button:last-child{border:1px solid var(--border-color,#d9dee8);border-radius:999px;padding:7px 12px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.blueski-story-archive-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border-color,#d9dee8)}
+.blueski-story-archive-open{display:grid;gap:4px;flex:1;min-width:0;text-align:left;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.blueski-story-archive-open b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.blueski-story-archive-open small{opacity:.65;font-size:11px}
+
+.blueski-story-viewer{max-height:92vh;overflow-y:auto}
+.blueski-story-replies{padding:10px 14px 14px;border-top:1px solid #ffffff30;display:grid;gap:8px;min-height:0}
+.blueski-story-replies-heading{display:flex;align-items:center;justify-content:space-between;font-size:.82rem}
+.blueski-story-replies-heading small,.blueski-story-reply small{font-size:.68rem;color:#ffffffa8}
+.blueski-story-reply-list{display:grid;gap:8px;max-height:180px;overflow:auto;overscroll-behavior:contain}
+.blueski-story-reply{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:start;gap:8px}
+.blueski-story-reply-avatar{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:#ffffff25;font-size:.75rem;font-weight:700}
+.blueski-story-reply-avatar img{width:100%;height:100%;object-fit:cover}
+.blueski-story-reply>div{min-width:0}
+.blueski-story-reply>div>b{font-size:.75rem;margin-right:6px}
+.blueski-story-reply p{margin:3px 0 0;font-size:.78rem;white-space:pre-wrap;overflow-wrap:anywhere;color:#fff}
+.blueski-story-reply>button{border:0;background:transparent;color:#ffffffb8;font-size:1.1rem;cursor:pointer}
+.blueski-story-reply-empty{margin:0;font-size:.74rem;color:#ffffffa8}
+.blueski-story-replies-more{border:1px solid #ffffff45;border-radius:999px;padding:6px 10px;background:#ffffff12;color:white;font:inherit;font-size:.72rem;cursor:pointer}
+.blueski-story-reply-form{display:flex;gap:8px;align-items:center}
+.blueski-story-reply-form input{flex:1;min-width:0;border:1px solid #ffffff55;border-radius:999px;padding:9px 12px;background:#ffffff15;color:white;font:inherit;font-size:.78rem}
+.blueski-story-reply-form input::placeholder{color:#ffffffa8}
+.blueski-story-reply-form button,.blueski-story-replies-signin{border:0;border-radius:999px;padding:8px 12px;background:#ffffff;color:#172b4a;font-weight:700;cursor:pointer}
+.blueski-story-reply-form button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:600px){.blueski-story-viewer{max-height:94vh;min-height:0}.blueski-story-reply-list{max-height:130px}.blueski-story-replies{padding:9px 12px 12px}}

@@ -249,6 +249,10 @@ CREATE INDEX IF NOT EXISTS idx_user_saved_searches_user_updated
   ON user_saved_searches(user_id, updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS saved_posts(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,post_key TEXT NOT NULL,saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(user_id,post_key));
+CREATE TABLE IF NOT EXISTS saved_post_collections (id TEXT PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 80),description TEXT NOT NULL DEFAULT '' CHECK(length(description)<=280),visibility TEXT NOT NULL DEFAULT 'private' CHECK(visibility='private'),created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(owner_id,name),UNIQUE(id,owner_id));
+CREATE INDEX IF NOT EXISTS idx_saved_post_collections_owner_updated ON saved_post_collections(owner_id,updated_at DESC,id);
+CREATE TABLE IF NOT EXISTS saved_post_collection_items (collection_id TEXT NOT NULL REFERENCES saved_post_collections(id) ON DELETE CASCADE,post_key TEXT NOT NULL,tags_json TEXT NOT NULL DEFAULT '[]',note TEXT NOT NULL DEFAULT '' CHECK(length(note)<=280),added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(collection_id,post_key));
+CREATE INDEX IF NOT EXISTS idx_saved_post_collection_items_order ON saved_post_collection_items(collection_id,added_at DESC,post_key DESC);
 CREATE INDEX IF NOT EXISTS idx_saved_posts_user ON saved_posts(user_id,saved_at DESC);
 CREATE INDEX IF NOT EXISTS idx_saved_posts_post ON saved_posts(post_key,saved_at DESC);
 CREATE TABLE IF NOT EXISTS feed_engagement_versions(
@@ -378,6 +382,20 @@ CREATE TABLE IF NOT EXISTS story_archives (
 );
 CREATE INDEX IF NOT EXISTS idx_story_archives_owner_time
  ON story_archives(user_id,archived_at DESC,story_id DESC);
+
+-- Replies belong to the ephemeral Story and are removed with it on expiry cleanup.
+-- Text-only replies avoid leaking public Blogger media into follower-only conversations.
+CREATE TABLE IF NOT EXISTS story_replies (
+ id TEXT PRIMARY KEY,
+ story_id TEXT NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ body TEXT NOT NULL CHECK(length(trim(body)) BETWEEN 1 AND 1000),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_story_replies_story_time
+ ON story_replies(story_id,created_at DESC,id DESC);
+CREATE INDEX IF NOT EXISTS idx_story_replies_user_time
+ ON story_replies(user_id,created_at DESC);
 
 
 -- Link verified Blogger media to the exact Blogger post that references it.

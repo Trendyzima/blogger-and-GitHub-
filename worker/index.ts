@@ -57,6 +57,44 @@ async function checkSocialPostVisibility(db:any,postKey:string,viewerId:string):
  }
  return "visible";
 }
+async function listSavedPosts(db:any,userId:string,limit:number,cursor?:{savedAt:string;postKey:string},collectionId?:string,query?:string){
+ const collectionFilter=collectionId?" AND EXISTS(SELECT 1 FROM saved_post_collection_items ci WHERE ci.collection_id=? AND ci.post_key=saved.post_key)":"";
+ const searchText=(query||"").trim().toLowerCase().slice(0,80);
+ const searchFilter=searchText
+  ? collectionId
+    ? " AND (lower(COALESCE(saved.title,'')) LIKE ? OR lower(COALESCE(saved.content,'')) LIKE ? OR EXISTS(SELECT 1 FROM saved_post_collection_items ci JOIN json_each(ci.tags_json) tag WHERE ci.collection_id=? AND ci.post_key=saved.post_key AND lower(CAST(tag.value AS TEXT)) LIKE ?))"
+    : " AND (lower(COALESCE(saved.title,'')) LIKE ? OR lower(COALESCE(saved.content,'')) LIKE ?)"
+  : "";
+ const cursorFilter=cursor?" AND (saved.saved_at<? OR (saved.saved_at=? AND saved.post_key<?))":"";
+ const sql="WITH saved AS ("+
+  "SELECT s.saved_at,s.post_key,s.post_key AS id,p.title,p.content_html AS content,p.published_at AS created_at,u.id AS author_id,u.display_name AS author_name,u.avatar_url AS author_avatar,'' AS author_username,'blogger' AS source "+
+  "FROM saved_posts s JOIN blogger_post_owners b ON b.post_key=s.post_key JOIN blogger_public_posts p ON p.post_key=b.post_key AND p.owner_id=b.owner_id JOIN users u ON u.id=b.owner_id LEFT JOIN member_profile_controls pc ON pc.user_id=b.owner_id "+
+  "WHERE s.user_id=? AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=b.owner_id) OR (ub.blocker_id=b.owner_id AND ub.blocked_id=?)) AND (b.owner_id=? OR COALESCE(pc.is_private,0)=0 OR EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=b.owner_id)) AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=b.owner_id AND cb.blog_id=b.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR')) "+
+  "UNION ALL "+
+  "SELECT s.saved_at,s.post_key,n.post_key AS id,n.title,n.content_html AS content,n.published_at AS created_at,u.id AS author_id,u.display_name AS author_name,u.avatar_url AS author_avatar,'' AS author_username,'native' AS source "+
+  "FROM saved_posts s JOIN testagram_native_posts n ON n.post_key=s.post_key AND n.status='published' JOIN users u ON u.id=n.owner_id LEFT JOIN member_profile_controls pc ON pc.user_id=n.owner_id "+
+  "WHERE s.user_id=? AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=n.owner_id) OR (ub.blocker_id=n.owner_id AND ub.blocked_id=?)) AND (n.owner_id=? OR COALESCE(pc.is_private,0)=0 OR EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=n.owner_id)) "+
+  "UNION ALL "+
+  "SELECT s.saved_at,s.post_key,fo.object_id AS id,'' AS title,fo.content_html AS content,fo.published_at AS created_at,ra.actor_url AS author_id,COALESCE(NULLIF(ra.display_name,''),ra.preferred_username) AS author_name,ra.avatar_url AS author_avatar,ra.preferred_username AS author_username,'federation' AS source "+
+  "FROM saved_posts s JOIN federation_objects fo ON fo.object_id=s.post_key AND fo.deleted=0 AND fo.visibility='public' JOIN federation_remote_actors ra ON ra.actor_url=fo.actor_url AND ra.disabled=0 "+
+  "WHERE s.user_id=? AND NOT EXISTS(SELECT 1 FROM federation_moderation fm WHERE fm.object_id=fo.object_id AND fm.moderator_id=s.user_id)"+
+  ") SELECT saved.* FROM saved WHERE 1=1"+collectionFilter+searchFilter+cursorFilter+" ORDER BY saved.saved_at DESC,saved.post_key DESC LIMIT ?";
+ const binds:any[]=[userId,userId,userId,userId,userId,userId,userId,userId,userId,userId,userId];
+ if(collectionId)binds.push(collectionId);
+ if(searchText){const pattern="%"+searchText+"%";binds.push(pattern,pattern);if(collectionId)binds.push(collectionId,pattern);}
+ if(cursor)binds.push(cursor.savedAt,cursor.savedAt,cursor.postKey);
+ binds.push(limit+1);
+ const result:any=await db.prepare(sql).bind(...binds).all();
+ const rows=result.results||[];
+ const hasMore=rows.length>limit;
+ const page=rows.slice(0,limit).map((row:any)=>({
+  id:row.id,post_key:row.post_key,title:row.title||"",content:row.content||"",created_at:row.created_at,saved_at:row.saved_at,source:row.source,
+  author:{id:row.author_id,username:row.author_username||"",display_name:row.author_name||"Member",avatar_url:row.author_avatar||null}
+ }));
+ const last=page[page.length-1];
+ return {posts:page,has_more:hasMore,next_cursor:hasMore&&last?String(last.saved_at)+"\n"+String(last.post_key):""};
+}
+
 type CachedBloggerToken={value:string;expiresAt:number};
 const bloggerTokenCache=new Map<string,CachedBloggerToken>();
 const bloggerTokenRefreshes=new Map<string,Promise<string>>();
@@ -446,7 +484,7 @@ async function resolveBloggerOnboardingNotices(e:Env,userId:string,status:"conne
 }
 async function notifyUser(e:Env,userId:string,actorId:string|null,kind:string,entityKey:string,eventIdOverride?:string){
  const pref=await e.DB.prepare("SELECT likes,comments,follows,reposts,messages,commerce FROM notification_preferences WHERE user_id=?").bind(userId).first<any>();
- const key=kind==="like"?"likes":kind==="comment"||kind.startsWith("answer")||kind==="mention"||kind==="community_post"||kind.startsWith("community_")||kind==="page_post"?"comments":kind.startsWith("follow")||kind==="page_follow"||kind==="community_join"?"follows":kind==="repost"?"reposts":kind==="message"?"messages":kind.startsWith("market_")||kind.startsWith("seller_verification_")?"commerce":"";
+ const key=kind==="like"?"likes":kind==="comment"||kind==="story_reply"||kind.startsWith("answer")||kind==="mention"||kind==="community_post"||kind.startsWith("community_")||kind==="page_post"?"comments":kind.startsWith("follow")||kind==="page_follow"||kind==="community_join"?"follows":kind==="repost"?"reposts":kind==="message"?"messages":kind.startsWith("market_")||kind.startsWith("seller_verification_")?"commerce":"";
  if(key&&pref&&Number(pref[key])===0)return;
  if(eventIdOverride&&await e.DB.prepare("SELECT 1 FROM notification_events WHERE id=?").bind(eventIdOverride).first())return;
  const eventId=eventIdOverride||rnd(16);if(kind==="like"){
@@ -2687,6 +2725,51 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   await e.DB.prepare("INSERT OR IGNORE INTO story_views(story_id,viewer_id) VALUES(?,?)").bind(storyId,me.id).run();
   return json({viewed:true});
  }
+ if(p==="/api/stories/replies"&&r.method==="GET"){
+  const me=await current(r,e),storyId=(u.searchParams.get("storyId")||"").trim();
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(storyId))return json({error:"A valid Story ID is required."},400);
+  if(await rateLimited(r,e,"story-replies-read",60,60,me?.id))return json({error:"Story replies are refreshing too quickly. Please wait a moment."},429);
+  const story=await e.DB.prepare("SELECT s.id FROM stories s WHERE s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP AND (s.user_id=? OR (s.audience='public' AND NOT EXISTS(SELECT 1 FROM member_profile_controls privacy WHERE privacy.user_id=s.user_id AND privacy.is_private=1)) OR (s.audience='followers' AND ?<>'' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=s.user_id))) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=s.user_id) OR (b.blocker_id=s.user_id AND b.blocked_id=?))").bind(storyId,me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"").first<any>();
+  if(!story)return json({error:"Story not found or unavailable."},404);
+  const rawLimit=u.searchParams.get("limit"),limit=rawLimit===null?30:Number(rawLimit);
+  if(!Number.isInteger(limit)||limit<1||limit>50)return json({error:"Reply limit must be an integer between 1 and 50."},400);
+  const before=u.searchParams.get("before");let cursor:{createdAt:string;replyId:string}|undefined;
+  if(before!==null){
+   const split=before.indexOf("\n");
+   if(split<1||split===before.length-1)return json({error:"Invalid Story reply cursor."},400);
+   const createdAt=before.slice(0,split),replyId=before.slice(split+1);
+   if(!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(createdAt)||!/^[A-Za-z0-9_-]{1,128}$/.test(replyId))return json({error:"Invalid Story reply cursor."},400);
+   cursor={createdAt,replyId};
+  }
+  const cursorFilter=cursor?" AND (sr.created_at<? OR (sr.created_at=? AND sr.id<?))":"";
+  const rows=await e.DB.prepare("SELECT sr.id,sr.story_id,sr.user_id,sr.body,sr.created_at,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,COALESCE(tp.handle,'') AS handle FROM story_replies sr JOIN users u ON u.id=sr.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN testagram_member_profiles tp ON tp.user_id=u.id WHERE sr.story_id=? AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=sr.user_id) OR (b.blocker_id=sr.user_id AND b.blocked_id=?))"+cursorFilter+" ORDER BY sr.created_at DESC,sr.id DESC LIMIT ?").bind(storyId,me?.id||"",me?.id||"",...(cursor?[cursor.createdAt,cursor.createdAt,cursor.replyId]:[]),limit+1).all<any>();
+  const page=(rows.results||[]).slice(0,limit),last=page[page.length-1];
+  return json({replies:page,has_more:(rows.results||[]).length>limit,next_cursor:(rows.results||[]).length>limit&&last?String(last.created_at)+"\n"+String(last.id):""});
+ }
+ if(p==="/api/stories/replies"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"write:story-reply",15,60,me.id))return json({error:"You are replying to Stories too quickly. Please wait a moment."},429);
+  let body:{storyId?:string;body?:string};try{const bytes=await readBoundedRequestBody(r,4*1024);body=JSON.parse(new TextDecoder().decode(bytes)) as typeof body}catch(error){return json({error:error instanceof RangeError?"Story reply request exceeds the 4 KB limit":"Invalid Story reply request"},error instanceof RangeError?413:400)}
+  const storyId=String(body.storyId||"").trim(),replyBody=String(body.body||"").normalize("NFKC").trim();
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(storyId)||!replyBody||replyBody.length>1000)return json({error:"A valid Story and a reply of 1–1,000 characters are required."},400);
+  if(!generalAudienceTextAllowed(replyBody))return json({error:"This reply is not allowed on the general-audience platform."},400);
+  const story=await e.DB.prepare("SELECT s.id,s.user_id FROM stories s WHERE s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP AND (s.user_id=? OR (s.audience='public' AND NOT EXISTS(SELECT 1 FROM member_profile_controls privacy WHERE privacy.user_id=s.user_id AND privacy.is_private=1)) OR (s.audience='followers' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=s.user_id))) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=s.user_id) OR (b.blocker_id=s.user_id AND b.blocked_id=?))").bind(storyId,me.id,me.id,me.id,me.id).first<any>();
+  if(!story)return json({error:"Story not found or unavailable."},404);
+  const replyId="str_"+rnd(16);
+  await e.DB.prepare("INSERT INTO story_replies(id,story_id,user_id,body) VALUES(?,?,?,?)").bind(replyId,storyId,me.id,replyBody).run();
+  const row=await e.DB.prepare("SELECT sr.id,sr.story_id,sr.user_id,sr.body,sr.created_at,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,COALESCE(tp.handle,'') AS handle FROM story_replies sr JOIN users u ON u.id=sr.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN testagram_member_profiles tp ON tp.user_id=u.id WHERE sr.id=? AND sr.user_id=?").bind(replyId,me.id).first<any>();
+  if(story.user_id!==me.id)await notifyUser(e,story.user_id,me.id,"story_reply",storyId);
+  return json({created:true,reply:row},201);
+ }
+ if(p.match(/^\/api\/stories\/replies\/[A-Za-z0-9_-]{1,128}$/)&&r.method==="DELETE"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"write:story-reply-delete",30,60,me.id))return json({error:"You are removing Story replies too quickly. Please wait a moment."},429);
+  const replyId=p.slice("/api/stories/replies/".length);
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(replyId))return json({error:"A valid Story reply ID is required."},400);
+  const removed=await e.DB.prepare("DELETE FROM story_replies WHERE id=? AND (story_replies.user_id=? OR EXISTS(SELECT 1 FROM stories s WHERE s.id=story_replies.story_id AND s.user_id=?)) AND EXISTS(SELECT 1 FROM stories s WHERE s.id=story_replies.story_id AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP)").bind(replyId,me.id,me.id).run();
+  if(Number(removed.meta?.changes||0)!==1)return json({error:"Story reply not found or you cannot remove it."},404);
+  return json({deleted:true});
+ }
  if(p==="/api/stories/reaction"&&r.method==="DELETE"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   let b:{storyId?:string};try{const bytes=await readBoundedRequestBody(r,2*1024);b=JSON.parse(new TextDecoder().decode(bytes)) as typeof b}catch(error){return json({error:error instanceof RangeError?"Story reaction removal request exceeds the 2 KB limit":"Invalid Story reaction removal request"},error instanceof RangeError?413:400)}
@@ -3493,8 +3576,156 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  if(p==="/api/answers/accept"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {answerId?:string};if(!b.answerId)return json({error:"answerId required"},400);const a=await e.DB.prepare("SELECT a.id,a.question_id,a.user_id FROM answers a JOIN questions q ON q.id=a.question_id WHERE a.id=? AND a.status='visible' AND q.user_id=? AND q.status='open'").bind(b.answerId,me.id).first<{id:string;question_id:string;user_id:string}>();if(!a)return json({error:"Only the question author can accept an answer"},403);const restricted=await e.DB.prepare("SELECT c.id FROM community_question_links l JOIN communities c ON c.id=l.community_id WHERE l.question_id=? AND c.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?) LIMIT 1").bind(a.question_id,me.id).first();if(restricted)return json({error:"Membership required"},403);await e.DB.prepare("INSERT INTO accepted_answers(question_id,answer_id,accepted_by) VALUES(?,?,?) ON CONFLICT(question_id) DO UPDATE SET answer_id=excluded.answer_id,accepted_by=excluded.accepted_by,created_at=CURRENT_TIMESTAMP").bind(a.question_id,a.id,me.id).run();if(a.user_id!==me.id&&await communityQuestionVisibleTo(e,a.question_id,a.user_id))await notifyUser(e,a.user_id,me.id,"answer_accepted",a.id);return json({accepted:true,answerId:a.id})}
 
  if(p==="/api/likes"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const rows=await e.DB.prepare("SELECT post_key,created_at FROM reactions WHERE user_id=? AND reaction='like' ORDER BY created_at DESC LIMIT 1000").bind(me.id).all();return json({likes:rows.results||[]})}
- if(p==="/api/bookmarks"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const rows=await e.DB.prepare("SELECT post_key,saved_at FROM saved_posts WHERE user_id=? ORDER BY saved_at DESC LIMIT 1000").bind(me.id).all();return json({bookmarks:rows.results||[]})}
- if(p==="/api/bookmarks"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {postKey?:string};if(!b.postKey||b.postKey.length>2048)return json({error:"Valid postKey required"},400);if(r.method==="POST")await e.DB.prepare("INSERT OR IGNORE INTO saved_posts(user_id,post_key) VALUES(?,?)").bind(me.id,b.postKey).run();else await e.DB.prepare("DELETE FROM saved_posts WHERE user_id=? AND post_key=?").bind(me.id,b.postKey).run();await invalidateFeedEngagementCounts(e,[b.postKey]);return json({saved:r.method==="POST"})}
+ if(p==="/api/bookmarks"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"bookmarks-read:"+me.id,60,60))return json({error:"Bookmarks are refreshing too quickly. Please wait a moment."},429);
+  const rawLimit=u.searchParams.get("limit"),limit=rawLimit===null?20:Number(rawLimit);
+  if(!Number.isInteger(limit)||limit<1||limit>50)return json({error:"Bookmark limit must be an integer between 1 and 50."},400);
+  const before=u.searchParams.get("before");let cursor:{savedAt:string;postKey:string}|undefined;
+  if(before!==null){
+   const split=before.indexOf("\n");
+   if(split<1||split===before.length-1)return json({error:"Invalid bookmark cursor."},400);
+   const savedAt=before.slice(0,split),postKey=before.slice(split+1);
+   if(!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(savedAt)||postKey.length<1||postKey.length>2048||postKey.includes("\n"))return json({error:"Invalid bookmark cursor."},400);
+   cursor={savedAt,postKey};
+  }
+  const data=await listSavedPosts(e.DB,me.id,limit,cursor);
+  return json({data,bookmarks:data.posts.map((post:any)=>({post_key:post.post_key,saved_at:post.saved_at}))});
+ }
+ if(p==="/api/bookmarks"&&(r.method==="POST"||r.method==="DELETE")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  let body:any;try{body=await r.json()}catch{return json({error:"A valid JSON body is required."},400)}
+  const postKey=typeof body?.postKey==="string"?body.postKey.trim():"";
+  if(!postKey||postKey.length>2048)return json({error:"Valid postKey required"},400);
+  if(r.method==="POST"){
+   if(await rateLimited(r,e,"bookmark-write:"+me.id,120,60))return json({error:"Bookmark changes are happening too quickly. Please wait a moment."},429);
+   const localVisibility=await checkSocialPostVisibility(e.DB,postKey,me.id);
+   const remote=await e.DB.prepare("SELECT 1 AS visible FROM federation_objects fo JOIN federation_remote_actors ra ON ra.actor_url=fo.actor_url AND ra.disabled=0 WHERE fo.object_id=? AND fo.deleted=0 AND fo.visibility='public' AND NOT EXISTS(SELECT 1 FROM federation_moderation fm WHERE fm.object_id=fo.object_id AND fm.moderator_id=?)").bind(postKey,me.id).first<any>();
+   if(localVisibility!=="visible"&&!remote)return json({error:"This post is not available to bookmark."},404);
+   await e.DB.prepare("INSERT OR IGNORE INTO saved_posts(user_id,post_key) VALUES(?,?)").bind(me.id,postKey).run();
+  }else{
+   await e.DB.batch([
+    e.DB.prepare("DELETE FROM saved_post_collection_items WHERE post_key=? AND collection_id IN (SELECT id FROM saved_post_collections WHERE owner_id=?)").bind(postKey,me.id),
+    e.DB.prepare("DELETE FROM saved_posts WHERE user_id=? AND post_key=?").bind(me.id,postKey)
+   ]);
+  }
+  await invalidateFeedEngagementCounts(e,[postKey]);
+  return json({saved:r.method==="POST"});
+ }
+
+ if(p==="/api/bookmark-collections"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"bookmark-collections-read:"+me.id,60,60))return json({error:"Collections are refreshing too quickly. Please wait a moment."},429);
+  const rows=await e.DB.prepare("SELECT c.id,c.name,c.description,c.visibility,c.created_at,c.updated_at,(SELECT COUNT(*) FROM saved_post_collection_items ci JOIN saved_posts s ON s.post_key=ci.post_key AND s.user_id=c.owner_id WHERE ci.collection_id=c.id) AS item_count FROM saved_post_collections c WHERE c.owner_id=? ORDER BY c.updated_at DESC,c.id LIMIT 100").bind(me.id).all<any>();
+  return json({collections:rows.results||[]});
+ }
+ if(p==="/api/bookmark-collections"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"bookmark-collections-write:"+me.id,20,60))return json({error:"You are creating collections too quickly. Please wait a moment."},429);
+  let body:any;try{const raw=await readBoundedRequestBody(r,8*1024);body=JSON.parse(new TextDecoder().decode(raw))}catch(error){return json({error:error instanceof RangeError?"Request body is too large.":"A valid JSON body is required."},error instanceof RangeError?413:400)}
+  const name=typeof body?.name==="string"?body.name.trim():"";
+  const description=typeof body?.description==="string"?body.description.trim():"";
+  if(!name||name.length>80||description.length>280)return json({error:"Collection names must be 1–80 characters and descriptions at most 280 characters."},400);
+  const id="bkc_"+crypto.randomUUID().replace(/-/g,"");
+  try{
+   await e.DB.prepare("INSERT INTO saved_post_collections(id,owner_id,name,description,visibility) VALUES(?,?,?,?,'private')").bind(id,me.id,name,description).run();
+  }catch(error){
+   if(String(error).toLowerCase().includes("unique"))return json({error:"You already have a collection with that name."},409);
+   throw error;
+  }
+  return json({created:true,collection:{id,name,description,visibility:"private"}},201);
+ }
+ const bookmarkCollectionMatch=p.match(/^\/api\/bookmark-collections\/([A-Za-z0-9_-]{1,80})(\/items)?$/);
+ if(bookmarkCollectionMatch){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const collectionId=bookmarkCollectionMatch[1],isItems=bookmarkCollectionMatch[2]==="/items";
+  const collection=await e.DB.prepare("SELECT id,name,description,visibility,created_at,updated_at FROM saved_post_collections WHERE id=? AND owner_id=?").bind(collectionId,me.id).first<any>();
+  if(!collection)return json({error:"Private bookmark collection not found."},404);
+  if(!isItems&&r.method==="GET"){
+   const count=await e.DB.prepare("SELECT COUNT(*) AS count FROM saved_post_collection_items ci JOIN saved_posts s ON s.post_key=ci.post_key AND s.user_id=? WHERE ci.collection_id=?").bind(me.id,collectionId).first<any>();
+   return json({collection:{...collection,item_count:Number(count?.count||0)}});
+  }
+  if(!isItems&&r.method==="PATCH"){
+   if(await rateLimited(r,e,"bookmark-collections-write:"+me.id,30,60))return json({error:"Collection updates are happening too quickly. Please wait a moment."},429);
+   let body:any;try{const raw=await readBoundedRequestBody(r,8*1024);body=JSON.parse(new TextDecoder().decode(raw))}catch(error){return json({error:error instanceof RangeError?"Request body is too large.":"A valid JSON body is required."},error instanceof RangeError?413:400)}
+   const name=body?.name===undefined?collection.name:(typeof body.name==="string"?body.name.trim():"");
+   const description=body?.description===undefined?collection.description:(typeof body.description==="string"?body.description.trim():"");
+   if(!name||name.length>80||description.length>280)return json({error:"Collection names must be 1–80 characters and descriptions at most 280 characters."},400);
+   try{
+    await e.DB.prepare("UPDATE saved_post_collections SET name=?,description=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(name,description,collectionId,me.id).run();
+   }catch(error){
+    if(String(error).toLowerCase().includes("unique"))return json({error:"You already have a collection with that name."},409);
+    throw error;
+   }
+   return json({updated:true,collection:{...collection,name,description}});
+  }
+  if(!isItems&&r.method==="DELETE"){
+   const result=await e.DB.prepare("DELETE FROM saved_post_collections WHERE id=? AND owner_id=?").bind(collectionId,me.id).run();
+   if(Number(result.meta?.changes||0)<1)return json({error:"Private bookmark collection not found."},404);
+   return json({deleted:true,bookmarksPreserved:true});
+  }
+  if(isItems&&r.method==="GET"){
+   if(await rateLimited(r,e,"bookmark-collection-items-read:"+me.id,60,60))return json({error:"Collection items are refreshing too quickly. Please wait a moment."},429);
+   const rawLimit=u.searchParams.get("limit"),limit=rawLimit===null?20:Number(rawLimit);
+   if(!Number.isInteger(limit)||limit<1||limit>50)return json({error:"Collection item limit must be an integer between 1 and 50."},400);
+   const before=u.searchParams.get("before");let cursor:{savedAt:string;postKey:string}|undefined;
+   if(before!==null){
+    const split=before.indexOf("\n");
+    if(split<1||split===before.length-1)return json({error:"Invalid collection cursor."},400);
+    const savedAt=before.slice(0,split),postKey=before.slice(split+1);
+    if(!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(savedAt)||postKey.length<1||postKey.length>2048||postKey.includes("\n"))return json({error:"Invalid collection cursor."},400);
+    cursor={savedAt,postKey};
+   }
+   const query=(u.searchParams.get("q")||"").trim().slice(0,80);
+   const data=await listSavedPosts(e.DB,me.id,limit,cursor,collectionId,query);
+   if(data.posts.length){
+    const keys=JSON.stringify(data.posts.map((post:any)=>post.post_key));
+    const meta=await e.DB.prepare("SELECT post_key,tags_json,note,added_at FROM saved_post_collection_items WHERE collection_id=? AND post_key IN (SELECT value FROM json_each(?))").bind(collectionId,keys).all<any>();
+    const byKey=new Map((meta.results||[]).map((row:any)=>[row.post_key,row]));
+    for(const post of data.posts){
+     const row:any=byKey.get(post.post_key);
+     if(row){
+      let tags:string[]=[];try{const parsed=JSON.parse(row.tags_json||"[]");if(Array.isArray(parsed))tags=parsed.filter((tag:any)=>typeof tag==="string").slice(0,10)}catch{}
+      post.collection={tags,note:row.note||"",added_at:row.added_at};
+     }
+    }
+   }
+   return json({collection,data});
+  }
+  if(isItems&&r.method==="POST"){
+   if(await rateLimited(r,e,"bookmark-collection-items-write:"+me.id,60,60))return json({error:"Collection changes are happening too quickly. Please wait a moment."},429);
+   let body:any;try{const raw=await readBoundedRequestBody(r,8*1024);body=JSON.parse(new TextDecoder().decode(raw))}catch(error){return json({error:error instanceof RangeError?"Request body is too large.":"A valid JSON body is required."},error instanceof RangeError?413:400)}
+   const postKey=typeof body?.postKey==="string"?body.postKey.trim():"";
+   const note=typeof body?.note==="string"?body.note.trim():"";
+   if(!postKey||postKey.length>2048||note.length>280)return json({error:"A valid saved post and a note of at most 280 characters are required."},400);
+   const rawTags=body?.tags===undefined?[]:body.tags;
+   if(!Array.isArray(rawTags)||rawTags.length>10)return json({error:"A collection item can have at most 10 tags."},400);
+   const tags:string[]=[];
+   for(const raw of rawTags){
+    if(typeof raw!=="string")return json({error:"Collection tags must be text."},400);
+    const tag=raw.trim().toLowerCase();
+    if(!tag||tag.length>32)return json({error:"Collection tags must be 1–32 characters."},400);
+    if(!tags.includes(tag))tags.push(tag);
+   }
+   const saved=await e.DB.prepare("SELECT 1 AS saved FROM saved_posts WHERE user_id=? AND post_key=?").bind(me.id,postKey).first<any>();
+   if(!saved)return json({error:"Save this post to Bookmarks before adding it to a collection."},409);
+   const localVisibility=await checkSocialPostVisibility(e.DB,postKey,me.id);
+   const remote=await e.DB.prepare("SELECT 1 AS visible FROM federation_objects fo JOIN federation_remote_actors ra ON ra.actor_url=fo.actor_url AND ra.disabled=0 WHERE fo.object_id=? AND fo.deleted=0 AND fo.visibility='public' AND NOT EXISTS(SELECT 1 FROM federation_moderation fm WHERE fm.object_id=fo.object_id AND fm.moderator_id=?)").bind(postKey,me.id).first<any>();
+   if(localVisibility!=="visible"&&!remote)return json({error:"This saved post is no longer visible and cannot be added to a collection."},404);
+   await e.DB.prepare("INSERT INTO saved_post_collection_items(collection_id,post_key,tags_json,note) VALUES(?,?,?,?) ON CONFLICT(collection_id,post_key) DO UPDATE SET tags_json=excluded.tags_json,note=excluded.note,added_at=CURRENT_TIMESTAMP").bind(collectionId,postKey,JSON.stringify(tags),note).run();
+   await e.DB.prepare("UPDATE saved_post_collections SET updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(collectionId,me.id).run();
+   return json({saved:true,collectionId,postKey,tags,note});
+  }
+  if(isItems&&r.method==="DELETE"){
+   let body:any;try{const raw=await readBoundedRequestBody(r,8*1024);body=JSON.parse(new TextDecoder().decode(raw))}catch(error){return json({error:error instanceof RangeError?"Request body is too large.":"A valid JSON body is required."},error instanceof RangeError?413:400)}
+   const postKey=typeof body?.postKey==="string"?body.postKey.trim():"";
+   if(!postKey||postKey.length>2048)return json({error:"A valid postKey is required."},400);
+   if(await rateLimited(r,e,"bookmark-collection-items-write:"+me.id,60,60))return json({error:"Collection changes are happening too quickly. Please wait a moment."},429);
+   const result=await e.DB.prepare("DELETE FROM saved_post_collection_items WHERE collection_id=? AND post_key=?").bind(collectionId,postKey).run();
+   return json({removed:Number(result.meta?.changes||0)>0});
+  }
+  return json({error:"Method not allowed."},405);
+ }
 
  if(p==="/api/saved-searches"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
