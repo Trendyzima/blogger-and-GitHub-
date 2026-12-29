@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 const migration = read("../worker/migrations/20261229_ephemeral_stories.sql");
+const archiveMigration = read("../worker/migrations/20261229_story_archive.sql");
 const schema = read("../worker/schema.sql");
 const worker = read("../worker/index.ts");
 const client = read("../src/stories.tsx");
@@ -99,7 +100,7 @@ test("Story archive is opt-in, owner-scoped, rate-limited and cursor-paginated",
   assert.match(worker, /sa\.archived_at<\? OR \(sa\.archived_at=\? AND sa\.story_id<\?\)/);
   assert.match(worker, /ORDER BY sa\.archived_at DESC,sa\.story_id DESC LIMIT \?/);
   assert.match(worker, /DELETE FROM story_archives WHERE user_id=\? AND story_id=\?/);
-  assert.match(migration, /CREATE TABLE IF NOT EXISTS story_archives/);
+  assert.match(archiveMigration, /CREATE TABLE IF NOT EXISTS story_archives/);
   assert.match(schema, /CREATE TABLE IF NOT EXISTS story_archives/);
 });
 
