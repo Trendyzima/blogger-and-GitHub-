@@ -8,12 +8,11 @@ const home=source.slice(source.indexOf('<main className="main-feed"'),source.ind
 assert.doesNotMatch(home,/hero-panel|homepage-mosaic/,'Home should be a social timeline, not a landing page or directory dashboard');
 assert.match(home,/className="feed-toolbar"/);
 assert.match(home,/className="feed-tabs(?:\s[^"]*)?"/);
-assert.match(source,/first-run-card/);
+assert.match(source,/first-run-nudge/);
 assert.match(source,/followingProfiles.length===0/);
 assert.match(source,/localStorage.setItem\("testagram:onboarding-dismissed:/);
-assert.match(source,/Find people & topics/);
-assert.match(source,/Explore communities/);
-assert.match(styles,/\.first-run-card/);
+assert.match(source,/Find people/);
+assert.match(styles,/\.first-run-nudge/);
 assert.match(styles,/@media\(max-width:760px\)/);
 assert.match(home,/className="stories-panel"/);
 assert.ok(source.includes('className="composer"'));

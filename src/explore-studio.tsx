@@ -1,6 +1,7 @@
 import React from "react";
 import { ExploreDestinationDirectory } from "./home-feature-mosaic";
 import "./explore-studio.css";
+import "./home-feature-mosaic.css";
 import type { SocialPost } from "./blogger";
 import { rankSocialFeed } from "./social-feed-ranking.ts";
 import { mixCommunityFeed, type FederatedDiscoveryPost } from "./organic-feed";

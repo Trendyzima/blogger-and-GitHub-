@@ -31,6 +31,7 @@ function timeLeft(value: string) {
 export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = false, onSignIn }: Props) {
   const [stories, setStories] = React.useState<Story[]>([]);
   const [body, setBody] = React.useState("");
+  const [composerOpen, setComposerOpen] = React.useState(false);
   const [mediaAssets, setMediaAssets] = React.useState<MediaAsset[]>([]);
   const [selectedMediaId, setSelectedMediaId] = React.useState("");
   const [audience, setAudience] = React.useState<"public" | "followers">(privateProfile ? "followers" : "public");
@@ -123,7 +124,10 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
       const data = await request<{ stories?: Story[] }>(apiBase, "/api/stories?limit=80", { signal });
       if (!signal?.aborted) { setStories(Array.isArray(data.stories) ? data.stories : []); setError(""); }
     } catch (cause) {
-      if (!signal?.aborted) setError(cause instanceof Error ? cause.message : "Could not load Stories.");
+      if (!signal?.aborted) {
+        const message = cause instanceof Error ? cause.message : "";
+        setError(/internal server error|\b5\d\d\b|failed to fetch|networkerror/i.test(message) ? "Stories are taking a break. Your home feed is still available." : (message || "Stories are temporarily unavailable."));
+      }
     } finally { if (!signal?.aborted) setLoading(false); }
   }, [apiBase, accountKey]);
   React.useEffect(() => {
@@ -180,7 +184,7 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
       });
       setStories(current => [data.story, ...current]);
       setBody(""); setSelectedMediaId(""); setNotice("Your Story is live for 24 hours.");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not publish Story."); }
+    } catch (cause) { const message = cause instanceof Error ? cause.message : ""; setError(/internal server error|\b5\d\d\b|failed to fetch|networkerror/i.test(message) ? "We couldn’t publish that Story just now. Please try again." : (message || "Could not publish Story.")); }
     finally { setBusy(false); }
   };
   const open = async (story: Story) => {
@@ -294,10 +298,16 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
     if (next) void open(next);
   };
   return <section className="stories-panel" aria-label="Stories">
-    <div className="stories-heading"><div><b>Stories</b><span>Share a moment. It disappears after 24 hours.</span></div><div className="blueski-story-heading-actions"><small>{groups.length} {groups.length === 1 ? "creator" : "creators"}</small>{signedIn && archiveAvailable && <button type="button" onClick={() => { setArchiveOpen(true); void loadArchive(true); }}>Archive</button>}</div></div>
-    {signedIn && <form className="blueski-story-composer" onSubmit={publish}>
-      <label htmlFor="blueski-story-body">Share a quick moment</label>
-      <textarea id="blueski-story-body" value={body} onChange={event => setBody(event.currentTarget.value)} maxLength={2000} rows={2} placeholder="What's happening right now?" />
+    <div className="stories-heading">
+      <div><b>Stories</b><span>Quick moments from your community</span></div>
+      <div className="blueski-story-heading-actions">
+        {signedIn && <button type="button" className="blueski-story-add" aria-expanded={composerOpen} onClick={() => setComposerOpen(value => !value)}>{composerOpen ? "Close" : "＋ Add story"}</button>}
+        {signedIn && archiveAvailable && <button type="button" onClick={() => { setArchiveOpen(true); void loadArchive(true); }}>Archive</button>}
+      </div>
+    </div>
+    {composerOpen && signedIn && <form className="blueski-story-composer" onSubmit={publish}>
+      <label htmlFor="blueski-story-body">A moment worth sharing</label>
+      <textarea id="blueski-story-body" value={body} onChange={event => setBody(event.currentTarget.value)} maxLength={2000} rows={2} placeholder="What's happening right now?" autoFocus />
       <div className="blueski-story-compose-footer">
         <select aria-label="Story audience" value={audience} disabled={privateProfile} onChange={event => { const next = event.currentTarget.value as "public" | "followers"; setAudience(next); if (next === "followers") setSelectedMediaId(""); }}>
           <option value="public">Everyone</option><option value="followers">Followers only</option>
@@ -307,21 +317,25 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
           {mediaAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.mime_type.startsWith("video/") ? "Video" : "Photo"} · {asset.filename || asset.id}</option>)}
         </select>
         <small>{body.length}/2,000 · 24 hours</small>
-        <button type="submit" disabled={busy || (!body.trim() && !selectedMediaId)}>{busy ? "Publishing…" : "＋ Share Story"}</button>
+        <button type="submit" disabled={busy || (!body.trim() && !selectedMediaId)}>{busy ? "Publishing…" : "Share Story"}</button>
       </div>
       {(audience === "followers" || privateProfile) && <small className="blueski-story-media-note">{privateProfile ? "Private profiles cannot attach publicly reachable Blogger media to Stories." : "Followers-only Stories are text-only. Public Blogger media cannot be made private."}</small>}
     </form>}
     {!signedIn && <button className="blueski-story-signin" onClick={onSignIn}>Sign in to share your Story</button>}
-    {error && <p className="blueski-story-error" role="alert">{error}</p>}
+    {error && <div className="blueski-story-status" role="status"><span>{error}</span><button type="button" onClick={() => { setLoading(true); void load(); }}>Try again</button></div>}
     {notice && <p className="blueski-story-notice" role="status">{notice}</p>}
     <div className="blueski-story-list">
-      {groups.map(group => <button type="button" className={"blueski-story-person" + (group.latest.viewed ? " viewed" : "")} key={group.userId} onClick={() => void open(group.latest)}>
+      {signedIn && <button type="button" className="blueski-story-person blueski-story-own" onClick={() => groups.some(group => group.userId === accountKey) ? void open(groups.find(group => group.userId === accountKey)!.latest) : setComposerOpen(true)} aria-label={groups.some(group => group.userId === accountKey) ? "Open your Story" : "Add your first Story"}>
+        <span className="blueski-story-avatar">{groups.some(group => group.userId === accountKey) && groups.find(group => group.userId === accountKey)!.latest.avatar_url ? <img src={groups.find(group => group.userId === accountKey)!.latest.avatar_url!} alt="" loading="lazy"/> : <span aria-hidden="true">＋</span>}</span>
+        <b>Your story</b><small>{groups.some(group => group.userId === accountKey) ? "View yours" : "Add a moment"}</small>
+      </button>}
+      {groups.filter(group => group.userId !== accountKey).map(group => <button type="button" className={"blueski-story-person" + (group.latest.viewed ? " viewed" : "")} key={group.userId} onClick={() => void open(group.latest)}>
         <span className="blueski-story-avatar">{group.latest.avatar_url ? <img src={group.latest.avatar_url} alt="" loading="lazy" /> : group.latest.display_name.slice(0,1).toUpperCase()}</span>
-        <b>{group.latest.user_id === accountKey ? "Your Story" : group.latest.display_name}</b>
+        <b>{group.latest.display_name}</b>
         <small>{group.items.length} {group.items.length === 1 ? "moment" : "moments"}</small>
       </button>)}
-      {!groups.length && !loading && <p className="blueski-story-empty">No active Stories yet. Share the first moment with your community.</p>}
-      {loading && <p className="blueski-story-empty">Loading Stories…</p>}
+      {!groups.length && !loading && !error && <p className="blueski-story-empty">No new moments yet. Start with a quick Story or keep scrolling.</p>}
+      {loading && <p className="blueski-story-empty">Finding fresh Stories…</p>}
     </div>
     {active && <div className="blueski-story-overlay" role="dialog" aria-modal="true" aria-label="Story viewer" onMouseDown={event => { if (event.target === event.currentTarget) setActive(null); }}>
       <article className="blueski-story-viewer">
