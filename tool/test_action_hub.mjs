@@ -16,7 +16,7 @@ test("discovery stays on Home while community, personal and creator destinations
   }
   for (const label of ["Create a post", "Refresh current feed", "Switch appearance"]) assert.ok(component.includes(label), "Missing quick action: " + label);
   assert.doesNotMatch(main, /page==="home"&&<HomeFeatureMosaic/);
-  assert.match(main, /page==="explore"&&<DeferredSectionBoundary sectionName="Explore Studio">[\s\S]*?<ExploreStudio/);
+  assert.match(main, /(page==="explore"||page==="news"||page==="sports")&&<DeferredSectionBoundary[\s\S]*?<ExploreStudio/);
   assert.match(main, /page==="home"&&<DeferredSectionBoundary sectionName="Stories">/);
   assert.match(mosaic, /EXPLORER_GROUPS/);
   assert.match(mosaic, /export function ExploreDestinationDirectory/);
