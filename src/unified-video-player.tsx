@@ -106,7 +106,11 @@ export function UnifiedVideoPlayer({
     return () => {
       activeObserver.disconnect();
       preloadObserver.disconnect();
-      if (videoRef.current) videoRef.current.pause();
+      if (videoRef.current) {
+        videoRef.current.pause();
+        videoRef.current.removeAttribute("src");
+        videoRef.current.load();
+      }
     };
   }, [src, immersive, !!trustedEmbed]);
 
