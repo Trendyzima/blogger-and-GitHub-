@@ -7,7 +7,7 @@ const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const stylesheet = readFileSync(new URL("../src/action-hub.css", import.meta.url), "utf8");
 const mosaic = readFileSync(new URL("../src/home-feature-mosaic.tsx", import.meta.url), "utf8");
 const mosaicStyles = readFileSync(new URL("../src/home-feature-mosaic.css", import.meta.url), "utf8");
-test("discovery stays on Home while community, personal and creator destinations move to Explore", () => {
+test("Home stays feed-first while the complete feature directory remains discoverable in Explore", () => {
   for (const label of ["Explore", "Search everything", "Trending", "All posts", "Watch videos", "Topics & hashtags", "Photos & media", "Communities", "Community Pages", "People", "Questions & answers", "Custom feeds", "Fediverse", "Lists & starter packs", "Home timeline", "Your profile", "Messages", "Notifications", "Saved posts", "Mentions", "Video history", "Marketplace", "Creator Studio", "Moderation", "Settings", "About Testagram"]) {
     assert.ok(mosaic.includes(label), "Missing destination definition: " + label);
   }
@@ -15,7 +15,7 @@ test("discovery stays on Home while community, personal and creator destinations
     assert.ok(!component.includes(label), "Navigation destination must not remain in floating actions: " + label);
   }
   for (const label of ["Create a post", "Refresh current feed", "Switch appearance"]) assert.ok(component.includes(label), "Missing quick action: " + label);
-  assert.match(main, /page==="home"&&<HomeFeatureMosaic/);
+  assert.doesNotMatch(main, /page==="home"&&<HomeFeatureMosaic/);\n  assert.match(main, /page==="explore"&&<DeferredSectionBoundary sectionName="Explore Studio">[\\s\\S]*?<ExploreStudio/);\n  assert.match(main, /page==="home"&&<DeferredSectionBoundary sectionName="Stories">/);
   assert.match(mosaic, /HOME_GROUPS = GROUPS\.filter\(group => group\.id === "discover"\)/);
   assert.match(mosaic, /EXPLORER_GROUPS = GROUPS\.filter\(group => group\.id !== "discover"\)/);
   assert.match(mosaic, /export function ExploreDestinationDirectory/);
