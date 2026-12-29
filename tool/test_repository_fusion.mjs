@@ -131,7 +131,7 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(server, /loopbackAddress\(addr\)/);
   assert.match(server, /addr\s*=\s*"127\.0\.0\.1:8791"/);
   assert.doesNotMatch(server, /database\/sql|sql\.Open|postgres/i);
-  assert.match(readme, /only allowlisted operation: `reaction\.set\.v1`/);
+  assert.match(readme, /one allowlisted operation: `reaction\.set\.v1`/);
   assert.match(readme, /never connects to D1 and never executes SQL/);
   assert.match(readme, /one active lease at a time/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS d1_journal_applied_commands/);
