@@ -54,6 +54,23 @@ test("Story viewer lists are owner-only, rate-limited, block-aware and cursor-pa
   assert.match(worker, /next_cursor:/);
 });
 
+test("Story owners can open a responsive, cursor-paginated viewer list", () => {
+  assert.match(worker, /story-viewers-read:/);
+  assert.match(worker, /SELECT id FROM stories WHERE id=\? AND user_id=\? AND status='active' AND expires_at>CURRENT_TIMESTAMP/);
+  assert.match(worker, /viewer limit must be an integer between 1 and 50/i);
+  assert.match(worker, /sv\.viewed_at<\? OR \(sv\.viewed_at=\? AND sv\.viewer_id<\?\)/);
+  assert.match(worker, /ORDER BY sv\.viewed_at DESC,sv\.viewer_id DESC LIMIT \?/);
+  assert.match(worker, /FROM user_blocks b WHERE \(b\.blocker_id=\? AND b\.blocked_id=sv\.viewer_id\) OR \(b\.blocker_id=sv\.viewer_id AND b\.blocked_id=\?\)/);
+  assert.match(worker, /viewers:page\.map/);
+  assert.match(client, /\/api\/stories\//);
+  assert.match(client, /\/viewers\?/);
+  assert.match(client, /Story viewers/);
+  assert.match(client, /Load more viewers/);
+  assert.match(client, /active\.user_id === accountKey/);
+  assert.match(client, /viewerGeneration/);
+  assert.match(readFileSync(new URL("../src/stories.css", import.meta.url), "utf8"), /\.blueski-story-viewers-overlay/);
+});
+
 test("Story views are idempotent and reactions are constrained and rate limited before writes", () => {
   assert.match(worker, /INSERT OR IGNORE INTO story_views/);
   assert.match(worker, /write:story-reaction",30,60,me\.id/);
