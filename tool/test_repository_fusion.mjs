@@ -907,7 +907,7 @@ test("active Flutter Main API consumers match the public OpenAPI and Worker rout
   const consumerOperations = new Set();
 
   for (const match of flutterApi.matchAll(/_request\(\s*'([A-Z]+)'\s*,\s*'([^']+)'/g)) {
-    consumerOperations.add(match[1] + " " + match[2]);
+    consumerOperations.add(match[1] + " " + match[2].replace(/\$\{Uri\.encodeComponent\(([^)]+)\)\}/g, (_, variable) => variable === "id" ? "{storyId}" : "{" + variable + "}"));
   }
   for (const match of flutterApi.matchAll(/_request\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\?\s*'POST'\s*:\s*'DELETE'\s*,\s*'([^']+)'/g)) {
     consumerOperations.add("POST " + match[2]);
