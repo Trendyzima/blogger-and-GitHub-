@@ -27,15 +27,15 @@ test("Home leads with compact timeline controls and a low-friction composer", ()
 
 test("large discovery modules stay off the primary Home timeline", () => {
   assert.doesNotMatch(main, /page==="home"&&view==="latest"&&!activeFeedId&&<HomeDiscovery/);
-  assert.match(main, /page==="explore"&&<DeferredSectionBoundary[^>]*><React\.Suspense/);
+  assert.ok(main.includes('(page==="explore"||page==="news"||page==="sports")&&<DeferredSectionBoundary'), "Explore, News and Sports share a route-level lazy boundary");
   const homeStart = main.indexOf('{page==="home"&&<DeferredSectionBoundary sectionName="Stories">');
-  const exploreStart = main.indexOf('{page==="explore"&&<DeferredSectionBoundary sectionName="Explore Studio">');
+  const exploreStart = main.indexOf('{(page==="explore"||page==="news"||page==="sports")&&<DeferredSectionBoundary');
   assert.ok(homeStart >= 0 && exploreStart > homeStart, "Home and Explore route boundaries must be present");
   const homeRoute = main.slice(homeStart, exploreStart);
   assert.doesNotMatch(homeRoute, /<HomeDiscovery\b/, "HomeDiscovery must stay off the primary Home timeline");
   assert.match(main, /page==="explore"&&<DeferredSectionBoundary sectionName="Home discovery"[^]*?<HomeDiscovery\b/, "Explore must retain complementary discovery modules");
   assert.equal([...main.matchAll(/<ExploreStudio\b/g)].length, 1, "Explore must mount one unified discovery experience");
-  assert.equal(main.split('page==="explore"&&<DeferredSectionBoundary').length - 1, 2, "Explore must have two distinct route-level lazy boundaries");
+  assert.equal(main.split('page==="explore"&&<DeferredSectionBoundary').length - 1, 1, "Explore must retain its separate Home discovery boundary");
 });
 
 test("composer remains wired to the existing authenticated publish flow", () => {
