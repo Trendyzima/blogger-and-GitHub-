@@ -3235,3 +3235,10 @@ body:has(.app-shell[data-theme="dark"]){background:#0d1423;color:#edf2ff;color-s
 .first-run-nudge>.first-run-nudge-dismiss{width:28px;height:28px;padding:0;background:transparent;color:var(--tg-muted,#687b94);font-size:1.1rem}
 @media(max-width:600px){.first-run-nudge{margin:6px 0;padding:7px 9px;gap:7px;font-size:.7rem}}
 @media(prefers-reduced-motion:reduce){.first-run-nudge *{transition:none!important}}
+
+
+/* Home stays calm: two primary timelines, with secondary views in one compact selector. */
+.app-shell .home-category-tabs{align-items:center;gap:8px}
+.app-shell .home-category-tabs .home-feed-more-select{flex:0 0 auto;min-height:38px;max-width:170px;padding:0 30px 0 12px;border:1px solid var(--tg-line,#e3eaf3);border-radius:999px;background:var(--tg-surface,#fff);color:var(--tg-text,#14243b);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.app-shell .home-category-tabs .home-feed-more-select:focus-visible{outline:3px solid color-mix(in srgb,var(--tg-accent,#176fb5) 42%,transparent);outline-offset:2px}
+@media(max-width:620px){.app-shell .home-category-tabs{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain}.app-shell .home-category-tabs .home-feed-more-select{max-width:142px;min-height:40px}}
