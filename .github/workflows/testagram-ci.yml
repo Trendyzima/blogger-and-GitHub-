@@ -90,6 +90,19 @@ jobs:
       - name: Run Blogger media delivery compatibility tests
         working-directory: cdn-compat
         run: go test ./...
+      - name: Set up Go for bounded D1 journal tests
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.0"
+          cache: true
+          cache-dependency-path: video-worker/go.sum
+      - name: Test bounded D1 journal service
+        working-directory: video-worker
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          go test -race -count=1 ./cmd/d1-journal
+          go vet ./cmd/d1-journal
       - name: Link Main, Flutter, CDN, Data Centre and Federation sources for ten-repository contract verification
         run: |
           ln -s "$GITHUB_WORKSPACE" actions-rank-contract/testagram-source
