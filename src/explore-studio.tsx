@@ -362,7 +362,7 @@ export function ExploreStudio({
         {savedSearchError && <p className="explore-studio-search-error" role="alert">{savedSearchError}</p>}
       </section>}
 
-      <nav className="explore-studio-primary-tabs" aria-label="Explore destinations">
+      <nav className="explore-studio-primary-tabs" aria-label="Explore categories"><span className="explore-studio-category-label">Explore categories</span>
         <button type="button" aria-current={category === "explore" ? "page" : undefined} className={category === "explore" ? "is-active" : ""} onClick={() => onNavigate("explore")}>Explore</button>
         <button type="button" onClick={() => onNavigate("trending")}>↗ Trending</button>
         <button type="button" aria-current={category === "news" ? "page" : undefined} className={category === "news" ? "is-active" : ""} onClick={() => onNavigate("news")}>News</button>
