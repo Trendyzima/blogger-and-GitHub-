@@ -3133,12 +3133,14 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const b=await r.json() as {communityId?:string;action?:string;targetUserId?:string;postId?:string;reason?:string};
   if(!b.communityId||!b.action)return json({error:"communityId and action required"},400);
+  if(await rateLimited(r,e,"write:community-moderation",24,60,me.id))return json({error:"Too many moderation actions. Please wait before trying again."},429);
   const c=await e.DB.prepare("SELECT owner_id FROM communities WHERE id=? AND status='active'").bind(b.communityId).first<any>();
   if(!c)return json({error:"Community not found"},404);
   const actor=await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(b.communityId,me.id).first<any>();
   const isOwner=c.owner_id===me.id,isStaff=isOwner||["admin","moderator"].includes(actor?.role||"");
   if(!isStaff)return json({error:"Moderator access required"},403);
   const reason=String(b.reason||"").trim().slice(0,500);
+  if(["remove_member","ban_member","remove_post"].includes(b.action)&&reason.length<8)return json({error:"A clear moderation reason of at least 8 characters is required."},400);
   if(["remove_member","ban_member","unban_member","promote_contributor","demote_contributor"].includes(b.action)&&!(await hasCommunityPermission(e,b.communityId,me.id,"manage_members")))return json({error:"Member-management permission required"},403);
   if(["remove_post","restore_post"].includes(b.action)&&!(await hasCommunityPermission(e,b.communityId,me.id,"moderate_content")))return json({error:"Content moderation permission required"},403);
   if(["pin_post","unpin_post"].includes(b.action)&&!(await hasCommunityPermission(e,b.communityId,me.id,"pin_posts")))return json({error:"Pinning permission required"},403);
