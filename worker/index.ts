@@ -2568,6 +2568,8 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
     e.DB.prepare("DELETE FROM follows WHERE (follower_id=? AND followed_id=?) OR (follower_id=? AND followed_id=?)").bind(me.id,targetId,targetId,me.id),
     e.DB.prepare("DELETE FROM follow_requests WHERE (requester_id=? AND target_id=?) OR (requester_id=? AND target_id=?)").bind(me.id,targetId,targetId,me.id),
     e.DB.prepare("DELETE FROM profile_follows WHERE (follower_id=? AND profile_url=(SELECT blogger_profile_url FROM social_profiles WHERE user_id=?)) OR (follower_id=? AND profile_url=(SELECT blogger_profile_url FROM social_profiles WHERE user_id=?))").bind(me.id,targetId,targetId,me.id),
+    e.DB.prepare("DELETE FROM custom_feed_follows WHERE user_id=? AND feed_id IN (SELECT id FROM custom_feeds WHERE owner_id=?)").bind(me.id,targetId),
+    e.DB.prepare("DELETE FROM custom_feed_follows WHERE user_id=? AND feed_id IN (SELECT id FROM custom_feeds WHERE owner_id=?)").bind(targetId,me.id),
    ]);
   }else{
    await e.DB.prepare("DELETE FROM user_blocks WHERE blocker_id=? AND blocked_id=?").bind(me.id,targetId).run();
@@ -3983,7 +3985,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const me=await current(r,e);
   if(r.method==="GET"){
    const rows=me
-    ? await e.DB.prepare("SELECT f.id,f.owner_id,f.name,f.description,f.rules_json,f.visibility,f.created_at,f.updated_at,u.display_name AS owner_name,COALESCE(pb.avatar_url,u.avatar_url) AS owner_avatar_url,(f.owner_id=?) AS is_owner,EXISTS(SELECT 1 FROM custom_feed_follows ff WHERE ff.feed_id=f.id AND ff.user_id=?) AS is_following,(SELECT COUNT(*) FROM custom_feed_follows fc WHERE fc.feed_id=f.id) AS followers FROM custom_feeds f JOIN users u ON u.id=f.owner_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE f.visibility='public' OR f.owner_id=? ORDER BY is_owner DESC,is_following DESC,f.updated_at DESC LIMIT 100").bind(me.id,me.id,me.id).all<any>()
+    ? await e.DB.prepare("SELECT f.id,f.owner_id,f.name,f.description,f.rules_json,f.visibility,f.created_at,f.updated_at,u.display_name AS owner_name,COALESCE(pb.avatar_url,u.avatar_url) AS owner_avatar_url,(f.owner_id=?) AS is_owner,EXISTS(SELECT 1 FROM custom_feed_follows ff WHERE ff.feed_id=f.id AND ff.user_id=?) AS is_following,(SELECT COUNT(*) FROM custom_feed_follows fc WHERE fc.feed_id=f.id) AS followers FROM custom_feeds f JOIN users u ON u.id=f.owner_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE (f.visibility='public' OR f.owner_id=?) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=f.owner_id) OR (b.blocker_id=f.owner_id AND b.blocked_id=?)) ORDER BY is_owner DESC,is_following DESC,f.updated_at DESC LIMIT 100").bind(me.id,me.id,me.id,me.id,me.id).all<any>()
     : await e.DB.prepare("SELECT f.id,f.owner_id,f.name,f.description,f.rules_json,f.visibility,f.created_at,f.updated_at,u.display_name AS owner_name,COALESCE(pb.avatar_url,u.avatar_url) AS owner_avatar_url,0 AS is_owner,0 AS is_following,(SELECT COUNT(*) FROM custom_feed_follows fc WHERE fc.feed_id=f.id) AS followers FROM custom_feeds f JOIN users u ON u.id=f.owner_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE f.visibility='public' ORDER BY f.updated_at DESC LIMIT 100").all<any>();
    return json({feeds:(rows.results||[]).map((x:any)=>({...x,rules:(()=>{try{return JSON.parse(x.rules_json||"{}")}catch{return {}}})()}))});
   }
@@ -4008,8 +4010,11 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(action==="follow"&&(r.method==="POST"||r.method==="DELETE")){
    if(feed.owner_id===me.id)return json({error:"You already own this feed."},409);
    if(feed.visibility!=="public")return json({error:"This feed is private."},403);
-   if(r.method==="POST")await e.DB.prepare("INSERT OR IGNORE INTO custom_feed_follows(feed_id,user_id) VALUES(?,?)").bind(feedId,me.id).run();
-   else await e.DB.prepare("DELETE FROM custom_feed_follows WHERE feed_id=? AND user_id=?").bind(feedId,me.id).run();
+   if(r.method==="POST"){
+    const blocked=await e.DB.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?) LIMIT 1").bind(me.id,feed.owner_id,feed.owner_id,me.id).first();
+    if(blocked)return json({error:"This feed owner is blocked."},403);
+    await e.DB.prepare("INSERT OR IGNORE INTO custom_feed_follows(feed_id,user_id) VALUES(?,?)").bind(feedId,me.id).run();
+   }else await e.DB.prepare("DELETE FROM custom_feed_follows WHERE feed_id=? AND user_id=?").bind(feedId,me.id).run();
    return json({following:r.method==="POST",feedId});
   }
   if(feed.owner_id!==me.id)return json({error:"Only the feed owner can change or delete this feed."},403);
