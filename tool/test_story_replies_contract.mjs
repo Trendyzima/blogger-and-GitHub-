@@ -40,6 +40,7 @@ test("Story reply writes are authenticated, rate-limited, content-filtered and b
   assert.match(worker, /generalAudienceTextAllowed\(replyBody\)/);
   assert.match(worker, /INSERT INTO story_replies\(id,story_id,user_id,body\) VALUES\(\?,\?,\?,\?\)/);
   assert.match(worker, /notifyUser\(e,story\.user_id,me\.id,"story_reply",storyId\)/);
+  assert.match(worker, /kind==="comment"\|\|kind==="story_reply"\|\|kind\.startsWith\("answer"\)/);
   assert.match(read("../src/main.tsx"), /n\.kind==="story_reply"[\s\S]{0,180}navigatePage\("home"\)/);
 });
 
