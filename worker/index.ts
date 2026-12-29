@@ -436,10 +436,10 @@ async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSecon
   const row=await e.DB.prepare("SELECT hits FROM rate_limits WHERE bucket_key=?").bind(bucket).first<{hits:number}>();return Number(row?.hits||0)>limit
  }catch(error){
   // D1's daily read ceiling must not make Google sign-in unavailable. Degrade
-  // only this endpoint to a stricter one-attempt-per-minute edge guard; all
+  // only this endpoint to a stricter one-attempt-per-two-minute-bucket edge guard; all
   // other D1 failures remain fail-closed and are surfaced to the caller.
   if(scope==="oauth-start"&&isD1DailyRowReadLimitError(error)&&e.API_RATE_LIMITER){
-   const fallback=await e.API_RATE_LIMITER.limit({key:await digest("oauth-start:d1-read-quota|"+subject),delta:90});
+   const fallback=await e.API_RATE_LIMITER.limit({key:await digest("oauth-start:d1-read-quota|"+subject+"|"+Math.floor(now/120)),delta:90});
    return !fallback.success;
   }
   throw error;
