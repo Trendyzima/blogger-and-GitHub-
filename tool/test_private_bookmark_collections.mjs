@@ -30,6 +30,12 @@ for (const source of [schema, migration]) {
   assert.match(source, /idx_saved_post_collection_items_order/);
 }
 assert.match(migration, /deleting a collection never deletes the underlying saved_posts records/i);
-assert.equal(worker.split("readBoundedRequestBody(r,8*1024)").length-1,4);
+const collectionRoutes = worker.slice(
+  worker.indexOf('if(p==="/api/bookmark-collections"&&r.method==="GET")'),
+  worker.indexOf('if(p==="/api/saved-searches"&&r.method==="GET")')
+);
+assert.ok(collectionRoutes.length > 0, "Bookmark collection routes must remain present");
+assert.equal(collectionRoutes.split("readBoundedRequestBody(r,8*1024)").length-1,4,
+  "Every collection mutation route must enforce the 8 KB request-body bound");
 assert.match(worker, /bookmark-collection-items-write:/);
 console.log("Private bookmark collections: canonical route, cursor pagination, privacy, tags, search, lifecycle and schema contracts passed.");
