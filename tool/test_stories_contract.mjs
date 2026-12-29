@@ -90,6 +90,19 @@ test("Story views are idempotent and reactions are constrained and rate limited 
   assert.match(worker, /if\(changed\)await notifyUser\(e,story\.user_id,me\.id,"story_reaction",storyId\)/);
 });
 
+test("Story archive is opt-in, owner-scoped, rate-limited and cursor-paginated", () => {
+  assert.match(worker, /CREATE TABLE IF NOT EXISTS story_archives/);
+  assert.match(worker, /story-archive-read:/);
+  assert.match(worker, /write:story-archive/);
+  assert.match(worker, /Only your own active, unexpired Stories can be archived/);
+  assert.match(worker, /sa\.user_id=\? AND s\.user_id=\?/);
+  assert.match(worker, /sa\.archived_at<\? OR \(sa\.archived_at=\? AND sa\.story_id<\?\)/);
+  assert.match(worker, /ORDER BY sa\.archived_at DESC,sa\.story_id DESC LIMIT \?/);
+  assert.match(worker, /DELETE FROM story_archives WHERE user_id=\? AND story_id=\?/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS story_archives/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS story_archives/);
+});
+
 test("Expired Story metadata is eventually reclaimed by the bounded daily retention sweep", () => {
   assert.match(worker, /DELETE FROM stories WHERE id IN \(SELECT id FROM stories WHERE expires_at<=datetime\('now','-7 days'\) ORDER BY expires_at ASC LIMIT 250\)/);
 });
