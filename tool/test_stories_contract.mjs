@@ -44,6 +44,16 @@ test("Story creation is authenticated, rate limited, bounded and capped per crea
   assert.match(worker, /datetime\('now','\+24 hours'\)/);
 });
 
+test("Story viewer lists are owner-only, rate-limited, block-aware and cursor-paginated", () => {
+  assert.match(worker, /story-viewers-read:/);
+  assert.match(worker, /SELECT id FROM stories WHERE id=\? AND user_id=\? AND status='active' AND expires_at>CURRENT_TIMESTAMP/);
+  assert.match(worker, /viewer limit must be an integer between 1 and 50/i);
+  assert.match(worker, /sv\.viewed_at<\? OR \(sv\.viewed_at=\? AND sv\.viewer_id<\?\)/);
+  assert.match(worker, /ORDER BY sv\.viewed_at DESC,sv\.viewer_id DESC LIMIT \?/);
+  assert.match(worker, /FROM user_blocks b WHERE \(b\.blocker_id=\? AND b\.blocked_id=sv\.viewer_id\) OR \(b\.blocker_id=sv\.viewer_id AND b\.blocked_id=\?\)/);
+  assert.match(worker, /next_cursor:/);
+});
+
 test("Story views are idempotent and reactions are constrained and rate limited before writes", () => {
   assert.match(worker, /INSERT OR IGNORE INTO story_views/);
   assert.match(worker, /write:story-reaction",30,60,me\.id/);
