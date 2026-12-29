@@ -27,7 +27,8 @@ test("Google sign-in remains safely throttled when D1 daily row reads are exhaus
   assert.match(worker, /function isD1DailyRowReadLimitError/);
   assert.match(worker, /scope==="oauth-start"&&isD1DailyRowReadLimitError\(error\)&&e\.API_RATE_LIMITER/);
   assert.match(worker, /oauth-start:d1-read-quota/);
-  assert.match(worker, /delta:90/);\n  assert.match(worker, /Math\\.floor\\(now\\/120\\)/);
+  assert.match(worker, /delta:90/);
+  assert.match(worker, /Math\.floor\(now\/120\)/);
   assert.match(worker, /d1_daily_row_read_limit/);
 });
 
