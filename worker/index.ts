@@ -38,14 +38,17 @@ type FederationDeliveryWakeMessage={kind:"federation.delivery.wake";version:1};
 type User={id:string;google_sub:string;email:string;email_verified:number;display_name:string;avatar_url:string|null;locale:string|null};
 type RateLimitBinding={limit(input:{key:string;delta?:number}):Promise<{success:boolean}>};
 type SocialPostVisibility="visible"|"not_found"|"private";
-function isD1WriteCapacityError(error:unknown):boolean{
- const message=String(error instanceof Error?error.message:error||"");
- // Exact observed Cloudflare free-tier daily row-write failure, plus the
- // documented numeric quota/capacity variants. Generic D1 errors never queue.
- return /D1_ERROR:\s*Your account has exceeded D1's free tier daily row write limit\b/i.test(message)||
-  (/D1_ERROR:\s*7500\b/i.test(message)&&/\b(daily|quota|row writes?|write limit)\b/i.test(message))||
-  (/D1_ERROR:\s*7501\b/i.test(message)&&/\b(over capacity|capacity)\b/i.test(message));
+function classifyD1QuotaFailure(error:unknown):"rows_read"|"rows_written"|null{
+ const message=String(error instanceof Error?error.message:error||"").trim();
+ // Match only Cloudflare's explicit daily row quota messages. Generic D1,
+ // SQLITE, network and application errors must never activate takeover.
+ if(/(?:D1_ERROR:\\s*)?Your account has exceeded D1's free tier daily row read limit\\. Upgrade to a paid plan or wait until tomorrow \\(midnight UTC\\) to continue\\.?/i.test(message))return "rows_read";
+ if(/(?:D1_ERROR:\\s*)?Your account has exceeded D1's free tier daily row write limit\\. Upgrade to a paid plan or wait until tomorrow \\(midnight UTC\\) to continue\\.?/i.test(message))return "rows_written";
+ if(/D1_ERROR:\\s*7500\\b/i.test(message)&&/\\b(daily|quota|row reads?|read limit)\\b/i.test(message))return "rows_read";
+ if(/D1_ERROR:\\s*7501\\b/i.test(message)&&/\\b(daily|quota|row writes?|write limit)\\b/i.test(message))return "rows_written";
+ return null;
 }
+function isD1WriteCapacityError(error:unknown):boolean{return classifyD1QuotaFailure(error)==="rows_written";}
 async function checkSocialPostVisibility(db:any,postKey:string,viewerId:string):Promise<SocialPostVisibility>{
  const post=await db.prepare("SELECT owner_id FROM (SELECT p.owner_id FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') WHERE p.post_key=? UNION ALL SELECT p.owner_id FROM testagram_native_posts p WHERE p.post_key=? AND p.status='published' UNION ALL SELECT p.owner_id FROM youtube_public_videos p WHERE p.canonical_url=? AND p.excluded_at IS NULL AND p.privacy_status='public' AND p.embeddable=1) LIMIT 1").bind(postKey,postKey,postKey).first() as {owner_id:string}|null;
  if(!post)return "not_found";
