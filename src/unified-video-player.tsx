@@ -18,79 +18,126 @@ export type UnifiedVideoPlayerProps = {
 
 /**
  * One source-neutral HTML5 player for Blogger and origin-hosted ActivityPub media.
- * It never proxies bytes: the browser requests the validated source URL directly.
+ * Direct media bytes are requested from their validated owner URL, never proxied.
+ *
+ * Visibility and source readiness are deliberately coordinated: the source is
+ * attached before an active player is asked to play, and canplay retries the
+ * request if the browser was not ready on the first attempt.
  */
 export function UnifiedVideoPlayer({
   src, title = "Community video", muted = true, poster, captions = [],
   immersive = false, onPlayback, onError, onLoadedData, onDoubleClick, className = "",
 }: UnifiedVideoPlayerProps) {
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
+  const frameRef = React.useRef<HTMLDivElement | null>(null);
   const playedRef = React.useRef(false);
   const lastTouchRef = React.useRef(0);
-  const handlePlay = () => { if (!playedRef.current) { playedRef.current = true; onPlayback?.(); } };
-  const handlePointerUp = (event: React.PointerEvent<HTMLVideoElement>) => {
-    if (event.pointerType !== "touch" || !onDoubleClick) return;
-    const now = Date.now();
-    if (now - lastTouchRef.current <= 300) { lastTouchRef.current = 0; onDoubleClick(); }
-    else lastTouchRef.current = now;
-  };
   const [near, setNear] = React.useState(false);
   const [active, setActive] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = React.useState(false);
+  const trustedEmbed = resolveTrustedVideoEmbed(src, muted, window.location.origin);
 
+  const handlePlay = () => {
+    setAutoplayBlocked(false);
+    if (!playedRef.current) {
+      playedRef.current = true;
+      onPlayback?.();
+    }
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLVideoElement>) => {
+    if (event.pointerType !== "touch" || !onDoubleClick) return;
+    const now = Date.now();
+    if (now - lastTouchRef.current <= 300) {
+      lastTouchRef.current = 0;
+      onDoubleClick();
+    } else lastTouchRef.current = now;
+  };
+
+  // Observe the actual rendered surface. Blogger's cross-origin player is an
+  // iframe and therefore needs its own visibility target; native media uses video.
   React.useEffect(() => {
-    const node = videoRef.current;
-    if (!node) return;
-    node.setAttribute("referrerpolicy", "no-referrer");
-    const root = immersive ? node.closest<HTMLElement>(".short-video-feed") : null;
+    const target: Element | null = trustedEmbed ? frameRef.current : videoRef.current;
+    if (!target) return;
+    const root = immersive ? target.closest<HTMLElement>(".short-video-feed") : null;
     if (typeof IntersectionObserver === "undefined") {
       setNear(true);
       setActive(true);
-      return () => node.pause();
+      return () => {
+        if (videoRef.current) videoRef.current.pause();
+      };
     }
     const activeObserver = new IntersectionObserver(entries => {
       for (const entry of entries) {
-        if (entry.target === node) setActive(entry.isIntersecting && entry.intersectionRatio >= 0.62);
+        if (entry.target === target) {
+          setActive(entry.isIntersecting && entry.intersectionRatio >= 0.62);
+        }
       }
     }, { root, threshold: [0, 0.35, 0.62, 0.9] });
     const preloadObserver = new IntersectionObserver(entries => {
-      for (const entry of entries) if (entry.target === node) setNear(entry.isIntersecting);
+      for (const entry of entries) {
+        if (entry.target === target) setNear(entry.isIntersecting);
+      }
     }, { root, rootMargin: "700px 0px 700px 0px", threshold: 0.01 });
-    activeObserver.observe(node);
-    preloadObserver.observe(node);
+    activeObserver.observe(target);
+    preloadObserver.observe(target);
     return () => {
       activeObserver.disconnect();
       preloadObserver.disconnect();
-      node.pause();
+      if (videoRef.current) videoRef.current.pause();
     };
-  }, [src, immersive]);
+  }, [src, immersive, !!trustedEmbed]);
+
+  const requestPlayback = React.useCallback(() => {
+    const node = videoRef.current;
+    if (!node || !active || !near || failed || document.visibilityState !== "visible") return;
+    // Set the DOM properties as well as React props before requesting playback.
+    // This is important on mobile browsers which gate autoplay on muted + inline.
+    node.muted = muted;
+    node.defaultMuted = muted;
+    node.playsInline = true;
+    if (muted) node.setAttribute("muted", "");
+    else node.removeAttribute("muted");
+    node.setAttribute("playsinline", "");
+    node.autoplay = true;
+    try {
+      const attempt = node.play();
+      if (attempt && typeof attempt.catch === "function") {
+        void attempt.catch(error => {
+          if (error?.name !== "AbortError") setAutoplayBlocked(true);
+        });
+      }
+    } catch {
+      setAutoplayBlocked(true);
+    }
+  }, [active, near, failed, muted]);
 
   React.useEffect(() => {
     const node = videoRef.current;
     if (!node) return;
     const onVisibility = () => {
-      if (document.visibilityState !== "visible") {
-        node.pause();
-      } else if (active && !failed) {
-        node.muted = muted;
-        void node.play().catch(() => undefined);
-      }
+      if (document.visibilityState !== "visible") node.pause();
+      else requestPlayback();
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [active, muted, failed, src]);
+  }, [requestPlayback]);
 
   React.useEffect(() => {
     const node = videoRef.current;
     if (!node) return;
-    if (active && document.visibilityState === "visible" && !failed) {
-      node.muted = muted;
-      void node.play().catch(() => undefined);
-    } else node.pause();
-  }, [active, muted, failed, src]);
+    if (active && near && document.visibilityState === "visible" && !failed) {
+      requestPlayback();
+    } else {
+      node.autoplay = false;
+      node.pause();
+    }
+  }, [active, near, failed, requestPlayback]);
 
   React.useEffect(() => {
     setFailed(false);
+    setAutoplayBlocked(false);
     playedRef.current = false;
     lastTouchRef.current = 0;
     setNear(false);
@@ -102,44 +149,67 @@ export function UnifiedVideoPlayer({
   }, [src]);
 
   if (!src) return <div className="video-player-fallback" role="status">Video unavailable</div>;
-  const trustedEmbed = resolveTrustedVideoEmbed(src, muted, window.location.origin);
+
   if (trustedEmbed) {
     return (
-      <div className={["unified-video-embed", immersive ? "is-immersive" : ""].join(" ")}>
-        <iframe src={trustedEmbed.url} title={title} loading="lazy"
+      <div ref={frameRef} className={["unified-video-embed", immersive ? "is-immersive" : ""].join(" ")}>
+        {near && <iframe src={trustedEmbed.url} title={title}
+          loading={active ? "eager" : "lazy"}
           referrerPolicy="strict-origin-when-cross-origin"
-          allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />}
         <a href={trustedEmbed.watchUrl} target="_blank" rel="noopener noreferrer">Open original Blogger video ↗</a>
       </div>
     );
   }
 
   return (
-    <video
-      ref={videoRef}
-      className={["unified-video-player", immersive ? "is-immersive" : "", className].filter(Boolean).join(" ")}
-      src={near ? src : undefined}
-      poster={poster}
-      title={title}
-      aria-label={title}
-      style={{ width: "100%", height: "100%", objectFit: "cover" }}
-      autoPlay={active}
-      muted={muted}
-      playsInline
-      loop
-      controls
-      preload={active ? "auto" : near ? "metadata" : "none"}
-      disablePictureInPicture={false}
-      onError={() => { setFailed(true); onError?.(); }}
-      onLoadedData={() => { setFailed(false); onLoadedData?.(); }}
-      onPlay={handlePlay}
-      onPointerUp={handlePointerUp}
-      onDoubleClick={event => { event.preventDefault(); onDoubleClick?.(); }}
-    >
-      {captions.slice(0, 8).map((track, index) => (
-        <track key={track.src + ":" + index} kind={track.kind} src={track.src}
-          srcLang={track.srclang} label={track.label} default={!!track.default} />
-      ))}
-    </video>
+    <div className={["unified-video-surface", immersive ? "is-immersive" : ""].join(" ")}>
+      <video
+        ref={videoRef}
+        className={["unified-video-player", immersive ? "is-immersive" : "", className].filter(Boolean).join(" ")}
+        src={near ? src : undefined}
+        poster={poster}
+        title={title}
+        aria-label={title}
+        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+        autoPlay={active && near && !failed}
+        muted={muted}
+        playsInline
+        loop
+        controls
+        preload={active ? "auto" : near ? "metadata" : "none"}
+        disablePictureInPicture={false}
+        onError={() => { setFailed(true); setAutoplayBlocked(false); onError?.(); }}
+        onLoadedData={() => { setFailed(false); onLoadedData?.(); }}
+        onCanPlay={requestPlayback}
+        onPlay={handlePlay}
+        onPointerUp={handlePointerUp}
+        onDoubleClick={event => { event.preventDefault(); onDoubleClick?.(); }}
+      >
+        {captions.slice(0, 8).map((track, index) => (
+          <track key={track.src + ":" + index} kind={track.kind} src={track.src}
+            srcLang={track.srclang} label={track.label} default={!!track.default} />
+        ))}
+      </video>
+      {autoplayBlocked && active && !failed && (
+        <button
+          type="button"
+          className="unified-video-autoplay-fallback"
+          onClick={() => {
+            const node = videoRef.current;
+            if (!node) return;
+            node.muted = true;
+            node.defaultMuted = true;
+            node.setAttribute("muted", "");
+            node.setAttribute("playsinline", "");
+            const attempt = node.play();
+            if (attempt && typeof attempt.catch === "function") {
+              void attempt.then(() => setAutoplayBlocked(false)).catch(() => setAutoplayBlocked(true));
+            }
+          }}
+          aria-label="Play video"
+        >▶ Tap to play</button>
+      )}
+    </div>
   );
 }
