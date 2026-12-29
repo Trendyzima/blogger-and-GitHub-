@@ -25,15 +25,15 @@ The following route identifiers are registered in the `AppPage` type and accepte
 | `media` | Photos and media | `src/main.tsx` | Responsive gallery, media filters and creator portfolio navigation |
 | `notifications` | Notifications | `src/notification-center.tsx` | Grouping, priority, filters, read state and notification preferences |
 | `messages` | Direct messages | `src/direct-messages.tsx` | Inbox, unread states, conversation search, media and safe messaging |
-| `communities` | Communities | `src/main.tsx`, `src/community-events.tsx`, `src/community-intelligence.ts` |
-| `events` | Community events workspace | `src/events-workspace.tsx`, `src/community-events.tsx` | Cross-community event discovery, community selection, RSVP and event hosting using the existing community event API | Community home, events, roles, discussions and member discovery |
+| `communities` | Communities | `src/main.tsx`, `src/community-events.tsx`, `src/community-intelligence.ts` | Community home, roles, discussions, governance and member discovery |
+| `events` | Community events workspace | `src/events-workspace.tsx`, `src/community-events.tsx` | Cross-community event discovery, community selection, RSVP and event hosting using the existing community event API |
 | `pages` | Community Pages | `src/page-experience.tsx`, `src/page-studio.tsx` | Page branding, publishing, team, followers and insights |
-| `questions` | Questions and Answers | `src/main.tsx` | Question discovery, answer quality, accepted answers and expertise |
+| `questions` | Ask / Questions and Answers | `src/main.tsx` | Quora-inspired topic discovery, question feeds, answer quality, citations, accepted answers and expertise |
 | `moderation` | Moderation | `src/main.tsx`, community governance modules | Reports, queues, appeals, safety controls and moderator workflows |
 | `marketplace` | Marketplace | `src/marketplace.tsx` | Product discovery, seller profiles, trust, orders and social commerce |
 | `monetization` | Creator Studio | `src/monetization.tsx`, `src/page-studio.tsx` | Earnings, memberships, offers, analytics and creator tools |
 | `feeds` | Custom feeds | `src/curation.tsx`, `src/main.tsx` | User-controlled algorithms, feed builder, include/exclude topics |
-| `curation` | Lists and starter packs | `src/curation.tsx` | Curated creator lists, topic packs and shareable discovery collections |
+| `curation` | Lists and starter packs | `src/curation.tsx` | X-inspired people lists, Bluesky-inspired starter packs, curated creator collections and shareable discovery |
 | `settings` | Settings | `src/main.tsx` | Privacy, accessibility, notification, media and account controls |
 | `about` | About Testagram | `src/main.tsx` | Platform story, federation transparency, help and trust |
 
@@ -87,3 +87,20 @@ These are product patterns to learn from, not a request to copy proprietary layo
 - Mastodon-compatible hashtag discovery is now part of outbound ActivityPub Note serialization: Blogger post labels and authored hashtags become bounded, normalized ActivityStreams `Hashtag` tags. The federation package validates inbound tag shape, HTTPS hrefs, maximum count, syntax and duplicate names.
 - This protocol support does not create a second hashtag graph: Testagram's main Worker remains the owner of followed topics, mute preferences, ranking and D1 persistence.
 - Search and discovery must continue to use the existing unified search and topic-follow APIs; remote protocol tags are untrusted input and do not bypass moderation or visibility checks.
+
+
+## Inspiration-to-screen mapping
+
+| Inspiration | Product pattern retained | Blueski/Testagram screen and ownership |
+|---|---|---|
+| X | Home timeline, Lists, search, alerts, profiles and conversation context | Home, Search, Notifications, Profile, Lists & Starter Packs; existing Main Worker records remain authoritative. |
+| Mastodon | Local/federated timelines, moderation and account-aware discovery | Federation-aware feeds, moderation and community controls; the existing federation package remains the protocol boundary. |
+| Bluesky | Custom feeds, feed discovery, starter packs and user-controlled algorithms | Explore, Custom Feeds, Lists & Starter Packs and feed controls; no second ranking or curation data store. |
+| Quora | Topic following, question discovery, answers, citations and accepted answers | Ask workspace and topic/question screens; the native app now uses the canonical Main question/answer API. |
+| Instagram | Stories, creator profiles, media galleries and direct conversations | Existing Stories strip/viewer, Profile, Media and Messages screens; no duplicate Stories destination is introduced. |
+| TikTok | Immersive vertical video, creator actions and mixed-media discovery | Existing Reels/Video experience with For You, Following and Latest; short video remains naturally interleaved in eligible feeds. |
+| Facebook | Groups, community roles, events and local discovery | Communities plus the new dedicated cross-community Events workspace, reusing the existing event API and membership checks. |
+| Threads | Text-first conversations and readable reply context | Existing post/thread detail and reply-tree components; no parallel thread data model is added. |
+| Elk | Clean federated timelines, familiar follow/boost/bookmark actions and grouped activity | Federation-aware timelines, notifications and account controls; Elk is treated as a Mastodon client inspiration, not a separate platform dependency. |
+
+The rule is to reuse a working service and give it a clearer screen when a destination is missing. Do not clone an existing feature under a new name. The desktop rail remains intentionally compact; the complete screen directory stays available through the accessible workspace drawer.
