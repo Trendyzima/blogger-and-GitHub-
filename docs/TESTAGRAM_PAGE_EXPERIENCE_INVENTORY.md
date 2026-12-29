@@ -25,7 +25,8 @@ The following route identifiers are registered in the `AppPage` type and accepte
 | `media` | Photos and media | `src/main.tsx` | Responsive gallery, media filters and creator portfolio navigation |
 | `notifications` | Notifications | `src/notification-center.tsx` | Grouping, priority, filters, read state and notification preferences |
 | `messages` | Direct messages | `src/direct-messages.tsx` | Inbox, unread states, conversation search, media and safe messaging |
-| `communities` | Communities | `src/main.tsx`, `src/community-events.tsx`, `src/community-intelligence.ts` | Community home, events, roles, discussions and member discovery |
+| `communities` | Communities | `src/main.tsx`, `src/community-events.tsx`, `src/community-intelligence.ts` |
+| `events` | Community events workspace | `src/events-workspace.tsx`, `src/community-events.tsx` | Cross-community event discovery, community selection, RSVP and event hosting using the existing community event API | Community home, events, roles, discussions and member discovery |
 | `pages` | Community Pages | `src/page-experience.tsx`, `src/page-studio.tsx` | Page branding, publishing, team, followers and insights |
 | `questions` | Questions and Answers | `src/main.tsx` | Question discovery, answer quality, accepted answers and expertise |
 | `moderation` | Moderation | `src/main.tsx`, community governance modules | Reports, queues, appeals, safety controls and moderator workflows |
@@ -36,7 +37,7 @@ The following route identifiers are registered in the `AppPage` type and accepte
 | `settings` | Settings | `src/main.tsx` | Privacy, accessibility, notification, media and account controls |
 | `about` | About Testagram | `src/main.tsx` | Platform story, federation transparency, help and trust |
 
-There are 26 distinct registered route identifiers. The inventory deliberately distinguishes the single `profile` route's own-profile studio, Blogger-connected creator profile and member-profile view, rather than counting them as separate hash routes.
+There are 27 distinct registered route identifiers. The inventory deliberately distinguishes the single `profile` route's own-profile studio, Blogger-connected creator profile and member-profile view, rather than counting them as separate hash routes.
 
 ## Current implementation slice
 
