@@ -21,10 +21,10 @@ test("Home prioritizes the social timeline and keeps destination catalogues off 
   assert.match(primaryTabs, />Following</);
   assert.doesNotMatch(primaryTabs, /home-feed-more-select/, "Feed navigation must not use a select control");
   assert.doesNotMatch(primaryTabs, /option value="more"|More feeds|home-feed-more-rail/, "Home must not hide feed destinations in a dropdown or nested tray");
-  assert.match(primaryTabs, />Testagram<);
-  assert.match(primaryTabs, />Federated<);
+  assert.match(primaryTabs, />Testagram</);
+  assert.match(primaryTabs, />Federated</);
   assert.match(primaryTabs, /\["News","Fashion","Sports","Entertainment"\]\.map\(category=>/);
-  assert.match(primaryTabs, />Saved posts<);
+  assert.match(primaryTabs, />Saved posts</);
 
   assert.doesNotMatch(main, /className="first-run-card"/);
   assert.match(main, /className="first-run-nudge"/);
