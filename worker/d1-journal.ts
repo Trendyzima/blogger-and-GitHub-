@@ -159,6 +159,20 @@ export async function submitD1JournalCommand(
   return result;
 }
 
+export async function reportD1QuotaFailure(
+  env: D1JournalEnv,
+  resource: "d1.rows_read" | "d1.rows_written"
+): Promise<void> {
+  const result = await journalPost<{ resource: string; state: string; accepted: boolean }>(
+    env,
+    "/v1/continuity/quota-signal",
+    { resource, window: "daily", observed_at: Math.floor(Date.now() / 1000) }
+  );
+  if (result.resource !== resource || result.state !== "takeover" || result.accepted !== true) {
+    throw new Error("d1_quota_signal_response_invalid");
+  }
+}
+
 export async function leaseD1JournalCommands(
   env: D1JournalEnv,
   limit = 10
