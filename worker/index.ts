@@ -1648,7 +1648,7 @@ if(p==="/api/public/posts"&&r.method==="GET"){
    ]);
    if(wakeResult.status==="rejected")console.error("Team VPS wake dispatch failed",wakeResult.reason instanceof Error?wakeResult.reason.message:"unknown");
    if(signalResult.status==="rejected")console.warn("VPS D1 read-quota signal failed",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
-   return json({error:"The public feed is temporarily unavailable while D1 read capacity is exhausted.",code:"D1_READ_QUOTA_EXHAUSTED",continuity:"vps_takeover_signalled"},503);
+   return json({error:"The public feed is temporarily unavailable while D1 read capacity is exhausted.",code:"D1_READ_QUOTA_EXHAUSTED",continuity:wakeResult.status==="fulfilled"?"vps_wake_requested":"vps_wake_dispatch_failed"},503);
   }
   throw error;
  }
@@ -2226,7 +2226,11 @@ if(p==="/api/post-interactions"&&r.method==="GET"){
    ]);
   }catch(err){
    if(!isD1WriteCapacityError(err))throw err;
-   if(!isD1JournalConfigured(e))return json({error:"Like updates are temporarily unavailable",code:"D1_WRITE_UNAVAILABLE"},503);
+   if(!isD1JournalConfigured(e)){
+    let wakeRequested=false;
+    try{await dispatchVpsWakeSignal(e,"d1.rows_written");wakeRequested=true}catch(wakeError){console.error("Team VPS wake dispatch failed",wakeError instanceof Error?wakeError.message:"unknown")}
+    return json({error:"Like updates are temporarily unavailable",code:"D1_WRITE_UNAVAILABLE",continuity:wakeRequested?"vps_wake_requested":"vps_wake_dispatch_failed"},503);
+   }
    const created=Math.floor(Date.now()/1000);
    const command={command_id:crypto.randomUUID(),operation:"reaction.set.v1" as const,actor_id:me.id,post_key:b.postKey,liked,created_at:created,expires_at:created+86400};
    const [wakeResult,signalResult,journalResult]=await Promise.allSettled([
@@ -2238,7 +2242,7 @@ if(p==="/api/post-interactions"&&r.method==="GET"){
    if(signalResult.status==="rejected")console.warn("VPS quota takeover signal was not recorded",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
    if(journalResult.status==="rejected"){
     console.error("D1 journal rejected continuity command",journalResult.reason instanceof Error?journalResult.reason.message:"unknown");
-    return json({error:"Like updates are temporarily unavailable",code:"D1_WRITE_AND_JOURNAL_UNAVAILABLE"},503);
+    return json({error:"Like updates are temporarily unavailable",code:"D1_WRITE_AND_JOURNAL_UNAVAILABLE",continuity:wakeResult.status==="fulfilled"?"vps_wake_requested":"vps_wake_dispatch_failed"},503);
    }
    const accepted=journalResult.value;
    return json({liked,count:Math.max(0,countBefore+(liked?1:-1)),pending:true,commandId:accepted.command_id},202);
