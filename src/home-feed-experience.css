@@ -324,3 +324,10 @@
     .app-shell .page-grid:has(.main-feed[data-page="home"])>.right-rail{display:none}
   }
 }
+
+
+.app-shell .main-feed[data-page="home"]>.home-category-tabs>.home-feed-more-label{flex:0 0 auto;align-self:center;color:var(--tg-muted);font-size:11px;font-weight:700;white-space:nowrap}
+.app-shell .main-feed[data-page="home"]>.home-category-tabs>.home-feed-more-rail{display:flex;align-items:center;gap:clamp(16px,2.2vw,24px);flex:0 1 min(58vw,620px);min-width:0;max-width:58vw;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;touch-action:pan-x}
+.app-shell .main-feed[data-page="home"]>.home-category-tabs>.home-feed-more-rail::-webkit-scrollbar{display:none}
+.app-shell .main-feed[data-page="home"]>.home-category-tabs>.home-feed-more-rail button{flex:0 0 auto;scroll-snap-align:start}
+@media(max-width:600px){.app-shell .main-feed[data-page="home"]>.home-category-tabs>.home-feed-more-rail{flex-basis:56vw;max-width:56vw;gap:18px}.app-shell .main-feed[data-page="home"]>.home-category-tabs>.home-feed-more-label{font-size:10px}}
