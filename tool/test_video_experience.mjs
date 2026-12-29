@@ -456,7 +456,8 @@ test("unified player releases native media resources outside the preload window 
  assert.ok(unifiedPlayer.includes('node.removeAttribute("src")'));
  assert.ok(unifiedPlayer.includes('node.load()'));
  assert.ok(unifiedPlayer.includes('videoRef.current.removeAttribute("src")'));
-});
+  assert.ok(unifiedPlayer.includes('activeObserver.disconnect();\n      preloadObserver.disconnect();\n      if (videoRef.current) {\n        videoRef.current.pause();\n        videoRef.current.removeAttribute("src");\n        videoRef.current.load();\n      }'), "IntersectionObserver teardown must release the media source and decoder resources");
+ });
 test("unified autoplay rejection is visible and has a user-gesture recovery",()=>{
  assert.ok(unifiedPlayer.includes('setAutoplayBlocked(true)'));
  assert.ok(unifiedPlayer.includes('className="unified-video-autoplay-fallback"'));
