@@ -109,7 +109,7 @@ test("Story archive is opt-in, owner-scoped, rate-limited and cursor-paginated",
 });
 
 test("Expired Story metadata is eventually reclaimed by the bounded daily retention sweep", () => {
-  assert.match(worker, /DELETE FROM stories WHERE id IN \(SELECT id FROM stories WHERE expires_at<=datetime\('now','-7 days'\) ORDER BY expires_at ASC LIMIT 250\)/);
+  assert.match(worker, /DELETE FROM stories WHERE id IN \(SELECT s\.id FROM stories s WHERE s\.expires_at<=datetime\('now','-7 days'\) AND NOT EXISTS\(SELECT 1 FROM story_archives sa WHERE sa\.story_id=s\.id\) ORDER BY s\.expires_at ASC LIMIT 250\)/);
 });
 
 test("Home uses the real Stories API component instead of grouping ordinary posts as Stories", () => {
