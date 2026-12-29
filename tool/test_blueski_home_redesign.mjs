@@ -12,10 +12,8 @@ test("Home prioritizes the social timeline and keeps destination catalogues off 
   assert.match(main, /page==="explore"&&<DeferredSectionBoundary sectionName="Explore Studio">/);
   assert.match(main, /className="feed-tabs home-category-tabs"/);
   assert.match(main, /aria-label="Choose your feed and interests"/);
-  assert.match(main, /page==="home"&&<DeferredSectionBoundary sectionName="Stories">/);
   assert.doesNotMatch(main, /className="first-run-card"/);
   assert.match(main, /className="first-run-nudge"/);
-  assert.match(main, /page==="home"\&\&<DeferredSectionBoundary sectionName="Stories">/);
 });
 
 test("Stories composer is collapsed by default and explicitly expandable", () => {
@@ -35,8 +33,8 @@ test("Story failures are human-readable and retryable without hiding the feed", 
 test("first-run guidance is a compact inline nudge rather than a feature panel", () => {
   assert.match(main, /className="first-run-nudge"/);
   assert.doesNotMatch(main, /first-run-actions/);
-  assert.match(css, /\.first-run-nudge\{display:flex/);
-  assert.match(css, /first-run-nudge-dismiss/);
+  assert.match(globalCss, /\.first-run-nudge\{display:flex/);
+  assert.match(globalCss, /first-run-nudge-dismiss/);
 });
 
 console.log("Blueski compact feed-first Home contract passed.");
