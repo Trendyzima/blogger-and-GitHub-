@@ -16,6 +16,7 @@ const homeFeedCss = readFileSync(new URL("../src/home-feed-experience.css", impo
 assert.match(homeFeedCss, /home-category-tabs[\s\S]*?flex-wrap:\s*nowrap/, "The feed rail must remain a single horizontal row");
 assert.match(homeFeedCss, /home-category-tabs[\s\S]*?overflow-x:\s*auto/, "The feed rail must support horizontal scrolling");
 assert.match(homeFeedCss, /-webkit-overflow-scrolling:\s*touch/, "The feed rail must support native touch momentum scrolling");
+assert.match(homeFeedCss, /@media\(prefers-reduced-motion:reduce\)[\s\S]*?home-category-tabs[\s\S]*?scroll-behavior:auto/, "The feed rail must disable smooth scrolling for reduced-motion users");
 assert.match(source, /page!=="post"&&page!=="desk"&&page!=="explore"&&page!=="news"&&page!=="sports"&&<>[\s\S]*className="feed-toolbar"/, "The feed toolbar must be hidden on post-detail, desk and discovery pages");
 assert.match(source, /page!=="post"&&page!=="explore"&&page!=="news"&&page!=="sports"&&page!=="desk"&&<>[\s\S]*className="topic-chips"/, "Topic chips must stay out of post-detail, desk and discovery pages");
 assert.match(source, /compose-media-mode[\s\S]*Photos[\s\S]*Videos/, "Composer must expose an obvious Photos / Videos selector");
