@@ -17,6 +17,12 @@ test("only classified D1 quota/capacity failures may queue Like or Unlike", () =
   for (const value of ["isD1WriteCapacityError", "submitD1JournalCommand", "pending:true", "D1_WRITE_AND_JOURNAL_UNAVAILABLE"]) has(worker, value);
 });
 
+test("D1 write exhaustion is reported to the VPS independently of durable command acceptance", () => {
+  for (const value of ['"/v1/continuity/quota-signal"', 'resource, window: "daily"', "observed_at: Math.floor(Date.now() / 1000)", 'result.state !== "takeover"']) has(client, value);
+  has(worker, 'reportD1QuotaFailure(e,"d1.rows_written")');
+  has(worker, "Promise.allSettled([");
+});
+
 test("replay verifies payload, actor, visibility, idempotency and commits before acknowledgement", () => {
   const start = worker.indexOf("async function replayD1Journal");
   const end = worker.indexOf("async function communityQuestionVisibleTo");
