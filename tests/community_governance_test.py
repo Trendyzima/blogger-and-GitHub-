@@ -150,6 +150,8 @@ class CommunityGovernanceTests(unittest.TestCase):
             db.execute("SELECT action FROM community_audit_log WHERE id='audit'").fetchone()[0],
             "ban_member",
         )
+        self.assertIn('COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url', self.worker)
+        self.assertIn('canManage:!!me&&await hasCommunityPermission(e,id,me.id,"manage_members")', self.worker)
         self.assertIn('p==="/api/communities/bans"', self.worker)
         self.assertIn("You cannot moderate another staff member", self.worker)
 
