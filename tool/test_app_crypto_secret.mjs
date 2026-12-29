@@ -103,7 +103,7 @@ test("Worker crypto requires the dedicated root but Wrangler deployment does not
   assert.doesNotMatch(deploy, /wrangler secret put APP_CRYPTO_SECRET/);
 });
 
-test("Worker secret preparation stages only complete wake and D1 journal credentials", () => {
+test("Worker secret preparation stages only complete wake and D1 journal credentials", async () => {
   const base = ["BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET", "APP_CRYPTO_SECRET"];
   const source = {
     BLUESKI_ACTIONS_WEBHOOK_TOKEN: "fine-grained-test-token-with-enough-length",
@@ -113,7 +113,7 @@ test("Worker secret preparation stages only complete wake and D1 journal credent
     D1_JOURNAL_ACCESS_CLIENT_ID: "test-access-client-id",
     D1_JOURNAL_ACCESS_CLIENT_SECRET: "test-access-client-secret"
   };
-  const staged = prepareWorkerSecrets(base, source);
+  const staged = await prepareWorkerSecrets(base, source);
   assert.equal(staged.BLUESKI_ACTIONS_WEBHOOK_TOKEN, source.BLUESKI_ACTIONS_WEBHOOK_TOKEN);
   for (const name of ["D1_JOURNAL_ENABLED", "D1_JOURNAL_URL", "D1_JOURNAL_HMAC_KEY",
     "D1_JOURNAL_ACCESS_CLIENT_ID", "D1_JOURNAL_ACCESS_CLIENT_SECRET"]) {
@@ -122,16 +122,16 @@ test("Worker secret preparation stages only complete wake and D1 journal credent
   const existing = [...base, "BLUESKI_ACTIONS_WEBHOOK_TOKEN", "D1_JOURNAL_ENABLED",
     "D1_JOURNAL_URL", "D1_JOURNAL_HMAC_KEY", "D1_JOURNAL_ACCESS_CLIENT_ID",
     "D1_JOURNAL_ACCESS_CLIENT_SECRET"];
-  assert.deepEqual(prepareWorkerSecrets(existing, {
+  assert.deepEqual(await prepareWorkerSecrets(existing, {
     ...source,
     BLUESKI_ACTIONS_WEBHOOK_TOKEN: "replacement-token-must-not-overwrite",
     D1_JOURNAL_HMAC_KEY: "replacement-d1-journal-key"
   }), {});
-  assert.throws(() => prepareWorkerSecrets(base, {
+  await assert.rejects(() => prepareWorkerSecrets(base, {
     ...source,
     D1_JOURNAL_ACCESS_CLIENT_SECRET: ""
   }), /D1 journal source secret set is incomplete/);
-  assert.throws(() => prepareWorkerSecrets(base, {
+  await assert.rejects(() => prepareWorkerSecrets(base, {
     ...source,
     BLUESKI_ACTIONS_WEBHOOK_TOKEN: "bad token with whitespace"
   }), /BLUESKI_ACTIONS_WEBHOOK_TOKEN/);
