@@ -160,7 +160,10 @@ test("the ten-organ platform service webhook schema is pinned and privacy-bounde
   assert.deepEqual(schema.properties.producer.enum, registry.platformServiceEventContract.producers);
   assert.equal(registry.platformServiceEventContract.schema, "contracts/events/platform-service-webhook-v1.schema.json");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes("Cross-organ signed service webhooks"));
-  assert.ok(read("docs/REPOSITORY_FUSION.md").includes("56cd16823d103f38fa095f1393313fcac2c7645c"));
+  const workflow = read(".github/workflows/testagram-ci.yml");
+  const apiPin = workflow.match(/repository: Trendyzima\/testagram-api\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  assert.ok(apiPin, "Main CI must pin the central API contract");
+  assert.ok(read("docs/REPOSITORY_FUSION.md").includes(apiPin), "fusion documentation must match the current central API contract pin");
 });
 
 test("Actions Rank is checked out as a read-only contract, never a runtime", () => {
@@ -609,7 +612,7 @@ test("signed inbound and outbound federation lifecycle is exercised against SQLi
   const runtimeTest = read("tool/test_federation_runtime_integration.mjs");
   const packageJson = JSON.parse(read("package.json"));
   const ci = read(".github/workflows/testagram-ci.yml");
-  assert.equal(packageJson.scripts["test:federation-runtime"], "node --experimental-strip-types tool/test_federation_runtime_integration.mjs");
+  assert.equal(packageJson.scripts["test:federation-runtime"], "node --experimental-strip-types tool/test_federation_runtime_integration.mjs && node --test tool/test_federation_api_route_contract.mjs");
   assert.ok(ci.includes("npm run test:federation-runtime"));
   for (const required of [
     'from "node:sqlite"',
@@ -894,4 +897,103 @@ test("Cloudflare blueprint remains a greenfield build with no legacy data transf
   assert.match(blueprint, /Do not import or transfer legacy rows/);
   assert.match(blueprint, /supporting greenfield conformance organ/);
   assert.doesNotMatch(blueprint, /Backend migration source|Release and migration gates|Cut traffic only/);
+});
+
+
+test("active Flutter Main API consumers match the public OpenAPI and Worker route inventory", () => {
+  const flutterApi = read("flutter-client/lib/core/main_blogger_api.dart");
+  const openapi = read("api-contracts/contracts/openapi/testagram-v1.yaml");
+  const inventory = JSON.parse(read("api-contracts/contracts/route-inventory/backend-public-routes.json"));
+  const consumerOperations = new Set();
+
+  for (const match of flutterApi.matchAll(/_request\(\s*'([A-Z]+)'\s*,\s*'([^']+)'/g)) {
+    consumerOperations.add(match[1] + " " + match[2]);
+  }
+  for (const match of flutterApi.matchAll(/_request\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\?\s*'POST'\s*:\s*'DELETE'\s*,\s*'([^']+)'/g)) {
+    consumerOperations.add("POST " + match[2]);
+    consumerOperations.add("DELETE " + match[2]);
+  }
+  assert.ok(flutterApi.includes("baseUri.resolve('/api/media/upload')"));
+  consumerOperations.add("POST /api/media/upload");
+
+  const contracted = new Set(inventory.routes
+    .filter((route) => route.status === "contracted")
+    .map((route) => route.method + " " + route.path));
+  const openapiOperations = new Set();
+  const openapiLines = openapi.split(/\r?\n/);
+  for (let index = 0; index < openapiLines.length; index += 1) {
+    const pathMatch = openapiLines[index].match(/^  (\/[^:]+):$/);
+    if (!pathMatch) continue;
+    let end = index + 1;
+    while (end < openapiLines.length && !/^  \//.test(openapiLines[end])) end += 1;
+    for (const line of openapiLines.slice(index + 1, end)) {
+      const methodMatch = line.match(/^    (get|post|put|patch|delete|options|head):$/);
+      if (methodMatch) openapiOperations.add(methodMatch[1].toUpperCase() + " " + pathMatch[1]);
+    }
+  }
+
+  for (const operation of consumerOperations) {
+    assert.ok(contracted.has(operation), "Flutter Main API consumer is not contracted: " + operation);
+    assert.ok(openapiOperations.has(operation), "Flutter Main API consumer is absent from OpenAPI: " + operation);
+  }
+  assert.equal(consumerOperations.size, 24, "The active Flutter Main API surface changed; review and reconcile it explicitly.");
+});
+
+test("all current Main web deep links resolve to a visible Flutter Main shell tab", () => {
+  const appNavigation = read("src/app-navigation.ts");
+  const flutterDeepLink = read("flutter-client/lib/core/testagram_deep_link.dart");
+  const flutterNavigation = read("flutter-client/lib/features/main_blogger/main_blogger_navigation.dart");
+  const flutterApp = read("flutter-client/lib/app.dart");
+  const flutterShell = read("flutter-client/lib/features/main_blogger/main_blogger_shell.dart");
+  const routeStart = appNavigation.indexOf("export const APP_ROUTES");
+  const routeEnd = appNavigation.indexOf("];", routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart, "Main APP_ROUTES registry is missing.");
+  const routes = [...appNavigation.slice(routeStart, routeEnd).matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  const destinationStart = flutterDeepLink.indexOf("_destinations");
+  const destinationEnd = flutterDeepLink.indexOf("};", destinationStart);
+  const destinationRegistry = flutterDeepLink.slice(destinationStart, destinationEnd);
+  for (const route of routes) {
+    assert.ok(destinationRegistry.includes("'" + route + "'"), "Flutter deep-link parser does not recognize Main route: " + route);
+    assert.ok(flutterNavigation.includes("'" + route + "'"), "Flutter shell has no owning tab for Main route: " + route);
+  }
+  assert.ok(flutterApp.includes("initialDeepLink: _pendingDeepLink"), "Main-authenticated Flutter shell must receive cold-start deep links.");
+  assert.ok(flutterShell.includes("mainBloggerTabForDeepLink(TestagramDeepLink.parse(widget.initialDeepLink))"),
+    "Main-authenticated Flutter shell must route the initial deep link.");
+  assert.equal(routes.length, 28, "Review Main route changes against the Flutter deep-link map.");
+});
+
+test("Flutter Main route errors preserve authorization and safe failure boundaries", () => {
+  const flutterApi = read("flutter-client/lib/core/main_blogger_api.dart");
+  const flutterApiTests = read("flutter-client/test/core/main_blogger_api_test.dart");
+  const mobileClientTests = read("flutter-client/test/main_api_client_test.dart");
+  const openapi = read("api-contracts/contracts/openapi/testagram-v1.yaml");
+  assert.ok(flutterApi.includes("error.statusCode"), "Flutter must preserve Main HTTP status codes.");
+  assert.ok(flutterApiTests.includes("preserves Main authorization and conflict status codes for Federation failures"));
+  assert.ok(mobileClientTests.includes("refreshes the Testagram session once after Main returns 401"));
+  assert.ok(mobileClientTests.includes("E2EE_NOT_READY"));
+  assert.ok(openapi.includes("FederationUnauthorized:") && openapi.includes("FederationConflict:"));
+});
+
+
+test("Main Federation discovery has one authenticated, bounded pagination handler", () => {
+  const worker = read("worker/federation.ts");
+  const route = 'path === "/api/federation/discovery" && request.method === "GET"';
+  assert.equal(worker.split(route).length - 1, 1, "only one discovery handler may exist");
+  const start = worker.indexOf(route);
+  const end = worker.indexOf('if (path === "/api/federation/keys/rotate"', start);
+  assert.ok(start >= 0 && end > start, "discovery handler must be the active route branch");
+  const handler = worker.slice(start, end);
+  for (const token of [
+    "services.current()",
+    "federation-discovery:",
+    'searchParams.get("limit")',
+    'searchParams.get("offset")',
+    "nextOffset",
+    "Math.min(100",
+    "Math.min(50000",
+    "429",
+  ]) {
+    assert.ok(handler.includes(token), "discovery handler is missing " + token);
+  }
+  assert.match(handler, /Sign in required/);
 });
