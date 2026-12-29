@@ -973,6 +973,7 @@ test("active Flutter Main API consumers match the public OpenAPI and Worker rout
   const flutterApi = read("flutter-client/lib/core/main_blogger_api.dart");
   const openapi = read("api-contracts/contracts/openapi/testagram-v1.yaml");
   const inventory = JSON.parse(read("api-contracts/contracts/route-inventory/backend-public-routes.json"));
+  const worker = read("worker/index.ts");
   const consumerOperations = new Set();
 
   for (const match of flutterApi.matchAll(/_request\(\s*'([A-Z]+)'\s*,\s*'([^']+)'/g)) {
