@@ -4,6 +4,7 @@ import test from "node:test";
 
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const client = readFileSync(new URL("../worker/d1-journal.ts", import.meta.url), "utf8");
+const quota = readFileSync(new URL("../worker/d1-quota.ts", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../worker/migrations/20261227_d1_like_journal.sql", import.meta.url), "utf8");
 const has = (source, fragment) => assert.ok(source.includes(fragment), "missing expected source fragment: " + fragment);
 
@@ -12,7 +13,8 @@ test("journal client signs exact requests and pins its private ingress host", ()
 });
 
 test("only classified D1 quota/capacity failures may queue Like or Unlike", () => {
-  for (const value of ["function classifyD1QuotaFailure", '"rows_read"|"rows_written"|null', "Your account has exceeded D1's free tier daily row read limit", "Your account has exceeded D1's free tier daily row write limit", "function isD1WriteCapacityError", "submitD1JournalCommand", "pending:true", "D1_WRITE_AND_JOURNAL_UNAVAILABLE"]) has(worker, value);
+  for (const value of ["classifyD1QuotaFailure", '"rows_read"|"rows_written"|null', "Your account has exceeded D1's free tier daily row read limit", "Your account has exceeded D1's free tier daily row write limit", "isD1WriteCapacityError"]) has(quota, value);
+  for (const value of ["isD1WriteCapacityError", "submitD1JournalCommand", "pending:true", "D1_WRITE_AND_JOURNAL_UNAVAILABLE"]) has(worker, value);
 });
 
 test("replay verifies payload, actor, visibility, idempotency and commits before acknowledgement", () => {
