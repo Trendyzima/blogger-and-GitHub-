@@ -2627,7 +2627,8 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  }
  if(p==="/api/stories/view"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const b=await r.json().catch(()=>({})) as {storyId?:string},storyId=String(b.storyId||"").trim();
+  let b:{storyId?:string};try{const bytes=await readBoundedRequestBody(r,2*1024);b=JSON.parse(new TextDecoder().decode(bytes)) as typeof b}catch(error){return json({error:error instanceof RangeError?"Story view request exceeds the 2 KB limit":"Invalid Story view request"},error instanceof RangeError?413:400)}
+  const storyId=String(b.storyId||"").trim();
   if(!storyId||storyId.length>128)return json({error:"Valid storyId required"},400);
   const story=await e.DB.prepare("SELECT s.id,s.user_id FROM stories s WHERE s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP AND (s.user_id=? OR s.audience='public' OR (s.audience='followers' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=s.user_id))) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=s.user_id) OR (b.blocker_id=s.user_id AND b.blocked_id=?))").bind(storyId,me.id,me.id,me.id,me.id).first<any>();
   if(!story)return json({error:"Story not found or unavailable"},404);
@@ -2637,14 +2638,15 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  }
  if(p==="/api/stories/reaction"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const b=await r.json().catch(()=>({})) as {storyId?:string;reaction?:string},storyId=String(b.storyId||"").trim(),reaction=String(b.reaction||"");
+  let b:{storyId?:string;reaction?:string};try{const bytes=await readBoundedRequestBody(r,2*1024);b=JSON.parse(new TextDecoder().decode(bytes)) as typeof b}catch(error){return json({error:error instanceof RangeError?"Story reaction request exceeds the 2 KB limit":"Invalid Story reaction request"},error instanceof RangeError?413:400)}
+  const storyId=String(b.storyId||"").trim(),reaction=String(b.reaction||"");
   if(!storyId||storyId.length>128||!["heart","clap","laugh","fire"].includes(reaction))return json({error:"Choose a valid Story and reaction."},400);
   const story=await e.DB.prepare("SELECT s.id,s.user_id FROM stories s WHERE s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP AND (s.user_id=? OR s.audience='public' OR (s.audience='followers' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=s.user_id))) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=s.user_id) OR (b.blocker_id=s.user_id AND b.blocked_id=?))").bind(storyId,me.id,me.id,me.id,me.id).first<any>();
   if(!story)return json({error:"Story not found or unavailable"},404);
   if(story.user_id===me.id)return json({error:"You cannot react to your own Story."},400);
+  if(await rateLimited(r,e,"write:story-reaction",30,60,me.id))return json({error:"You are reacting to Stories too quickly. Please wait a moment."},429);
   await e.DB.prepare("INSERT INTO story_reactions(story_id,user_id,reaction) VALUES(?,?,?) ON CONFLICT(story_id,user_id) DO UPDATE SET reaction=excluded.reaction,created_at=CURRENT_TIMESTAMP").bind(storyId,me.id,reaction).run();
   await notifyUser(e,story.user_id,me.id,"story_reaction",storyId);
-  if(await rateLimited(r,e,"write:story-reaction",30,60,me.id))return json({error:"You are reacting to Stories too quickly. Please wait a moment."},429);
   return json({reacted:true,reaction});
  }
  if(p.startsWith("/api/stories/")&&r.method==="DELETE"){
