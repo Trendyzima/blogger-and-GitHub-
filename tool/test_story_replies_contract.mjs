@@ -42,7 +42,7 @@ test("Story reply writes are authenticated, rate-limited, content-filtered and b
 });
 
 test("Story reply deletion is limited to the author or Story owner while the Story is active", () => {
-  assert.match(worker, /api\\\/stories\\\/replies\\\//);
+  assert.match(worker, /replyId=p\.slice\("\/api\/stories\/replies\/"\.length\)/);
   assert.match(worker, /story_replies\.user_id=\? OR EXISTS\(SELECT 1 FROM stories s WHERE s\.id=story_replies\.story_id AND s\.user_id=\?\)/);
   assert.match(worker, /s\.status='active' AND s\.expires_at>CURRENT_TIMESTAMP/);
 });
