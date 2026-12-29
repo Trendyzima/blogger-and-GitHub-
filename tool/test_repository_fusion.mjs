@@ -1007,6 +1007,20 @@ test("active Flutter Main API consumers match the public OpenAPI and Worker rout
     assert.ok(openapiOperations.has(operation), "Flutter Main API consumer is absent from OpenAPI: " + operation);
   }
   assert.equal(consumerOperations.size, 55, "The active Flutter Main API surface changed; review and reconcile it explicitly.");
+assert.ok(
+  worker.includes("NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=f.owner_id) OR (b.blocker_id=f.owner_id AND b.blocked_id=?))"),
+  "Custom-feed discovery must exclude owners blocked in either direction.",
+);
+assert.ok(
+  worker.includes("SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?) LIMIT 1"),
+  "Custom-feed follows must reject blocked relationships in either direction.",
+);
+const customFeedBlockCleanup = "DELETE FROM custom_feed_follows WHERE user_id=? AND feed_id IN (SELECT id FROM custom_feeds WHERE owner_id=?)";
+assert.ok(
+  worker.split(customFeedBlockCleanup).length - 1 >= 2,
+  "Blocking a member must remove custom-feed follows in both directions.",
+);
+
 });
 
 test("all current Main web deep links resolve to a visible Flutter Main shell tab", () => {
