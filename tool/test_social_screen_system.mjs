@@ -40,4 +40,23 @@ test("dark mode, keyboard focus and reduced-motion accessibility are covered", (
   assert.match(css, /prefers-reduced-motion:reduce/);
 });
 
+
+test("Explore topic chips filter the discovery stream in place and expose their state", () => {
+  const explore = readFileSync(new URL("../src/explore-studio.tsx", import.meta.url), "utf8");
+  assert.match(explore, /aria-label="Explore destinations"/);
+  assert.match(explore, /aria-pressed=\{!activeTopic\}/);
+  assert.match(explore, /aria-pressed=\{normalize\(activeTopic\) === normalize\(topic\)\}/);
+  assert.match(explore, /onClick=\{\(\) => setActiveTopic\(topic\)\}/);
+  assert.doesNotMatch(explore, /onClick=\{\(\) => onOpenHashtag\(topic\)\}/);
+  assert.match(explore, /aria-pressed=\{mode === item\.id\}/);
+});
+
+test("mobile inbox state is driven by the selected recipient in the real message component", () => {
+  const messages = readFileSync(new URL("../src/direct-messages.tsx", import.meta.url), "utf8");
+  assert.match(messages, /"dm-layout" \+ \(messageRecipient \? " has-active-thread" : ""\)/);
+  assert.match(messages, /onClick=\{onBackToInbox\}/);
+  assert.match(messages, /Message content hidden until secure messaging is verified/);
+  assert.match(messages, /disabled aria-label="Secure messaging is not yet available"/);
+});
+
 console.log("Unified social screen system contract passed.");
