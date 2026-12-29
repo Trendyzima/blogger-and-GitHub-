@@ -4,6 +4,7 @@ export type D1JournalEnv = {
   D1_JOURNAL_HMAC_KEY?: string;
   D1_JOURNAL_ACCESS_CLIENT_ID?: string;
   D1_JOURNAL_ACCESS_CLIENT_SECRET?: string;
+  BLUESKI_ACTIONS_WEBHOOK_TOKEN?: string;
 };
 
 export type D1JournalCommand = {
@@ -26,6 +27,58 @@ export type D1JournalLeasedCommand = D1JournalCommand & {
 };
 
 const JOURNAL_HOST = "ingest.blueski.top";
+
+const WAKE_REPOSITORY = "Trendyzima/Testagram-backend-";
+const WAKE_EVENT = "blueski-vps-wake";
+const wakeDispatches = new Map<string, Promise<void>>();
+
+export async function dispatchVpsWakeSignal(
+  env: D1JournalEnv,
+  resource: "d1.rows_read" | "d1.rows_written"
+): Promise<void> {
+  const token = env.BLUESKI_ACTIONS_WEBHOOK_TOKEN?.trim() || "";
+  if (token.length < 20) throw new Error("vps_wake_dispatch_not_configured");
+  const bucket = resource + "/" + Math.floor(Date.now() / 60_000);
+  const existing = wakeDispatches.get(bucket);
+  if (existing) return existing;
+  const task = (async () => {
+    const requestedAt = new Date().toISOString();
+    const epoch = Math.floor(Date.now() / 1000);
+    const body = JSON.stringify({
+      event_type: WAKE_EVENT,
+      client_payload: {
+        request_id: "wake_" + String(epoch),
+        requested_at: requestedAt,
+        resource,
+        source: "blueski-main-worker"
+      }
+    });
+    const response = await fetch("https://api.github.com/repos/" + WAKE_REPOSITORY + "/dispatches", {
+      method: "POST",
+      headers: {
+        "Accept": "application/vnd.github+json",
+        "Authorization": "Bearer " + token,
+        "Content-Type": "application/json",
+        "X-GitHub-Api-Version": "2022-11-28"
+      },
+      body,
+      redirect: "manual",
+      signal: AbortSignal.timeout(5000)
+    });
+    if (response.status !== 204) {
+      await response.body?.cancel().catch(() => {});
+      throw new Error("vps_wake_dispatch_failed_http_" + response.status);
+    }
+  })();
+  wakeDispatches.set(bucket, task);
+  try {
+    await task;
+  } catch (error) {
+    wakeDispatches.delete(bucket);
+    throw error;
+  }
+}
+
 const MAX_RESPONSE_BYTES = 64 * 1024;
 const COMMAND_ID = /^[A-Za-z0-9_-]{16,96}$/;
 const SHA256 = /^[a-f0-9]{64}$/;
