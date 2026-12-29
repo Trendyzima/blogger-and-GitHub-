@@ -8,6 +8,9 @@ const entries = [
   {id:"3",post:{title:"A quiet journal entry",labels:["Personal"],authorUrl:"https://blueski.top/@c",html:"Today I learned something"}},
 ];
 assert.equal(matchesCustomFeedRules(entries[0].post,{includeTopics:["technology"]}),true);
+const localTitleTopic={title:"Technology for small farms",labels:["Agriculture"],authorUrl:"https://blueski.top/@farmer",html:"A practical field report",image:"https://cdn.example/farm.jpg"};
+assert.equal(matchesCustomFeedRules(localTitleTopic,{includeTopics:["technology"]}),true,"topic rules should match normalized post text, not labels alone");
+assert.equal(matchesCustomFeedRules(localTitleTopic,{mediaTypes:["image"]}),true,"image media type should be evaluated by the shared post classifier");
 assert.equal(matchesCustomFeedRules(entries[1].post,{includeTopics:["technology"]}),false);
 assert.equal(matchesCustomFeedRules({title:"A party for everyone",labels:[]},{includeTopics:["art"]}),false);
 assert.equal(matchesCustomFeedRules(entries[0].post,{excludeTopics:["sports"]}),true);
@@ -31,6 +34,9 @@ assert.equal(filterCustomFeedPosts(entries,{}).length,3);
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 assert.match(app, /filterCustomFeedPosts\(mixedFeed,activeCustomFeed\.rules/);
+const filteredBaseBlock=app.slice(app.indexOf("const filteredBase="),app.indexOf("const filtered="));
+assert.ok(filteredBaseBlock.length>0,"base feed selector should exist");
+assert.doesNotMatch(filteredBaseBlock,/activeCustomFeed/,"custom feed rules must not pre-filter local posts before the shared mixed-feed evaluator");
 const federatedEligibility=app.slice(app.indexOf("const federatedFeedBase="),app.indexOf("const shouldMixCommunityFeed="));
 assert.ok(federatedEligibility.length>0,"federated eligibility stage should exist");
 assert.doesNotMatch(federatedEligibility,/mediaOnly|mediaTypes|includeTopics|excludeTopics|includeKeywords|excludeKeywords/,"federated entries must reach the shared custom-rule evaluator without a divergent pre-filter");
