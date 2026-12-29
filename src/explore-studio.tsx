@@ -122,7 +122,7 @@ export function ExploreStudio({
   mutedAuthors = Array.isArray(mutedAuthors) ? mutedAuthors : [];
   mutedTopics = Array.isArray(mutedTopics) ? mutedTopics : [];
   notInterestedIds = Array.isArray(notInterestedIds) ? notInterestedIds : [];
-  const [mode, setMode] = React.useState<Mode>("for-you");
+  const [mode, setMode] = React.useState<Mode>(initialCategory === "explore" ? "for-you" : "fresh");
   const [category, setCategory] = React.useState<ExploreCategory>(initialCategory);
   React.useEffect(() => { setCategory(initialCategory); setMode(initialCategory === "explore" ? "for-you" : "fresh"); setActiveTopic(""); }, [initialCategory]);
   const [query, setQuery] = React.useState("");
@@ -359,10 +359,10 @@ export function ExploreStudio({
       </section>}
 
       <nav className="explore-studio-primary-tabs" aria-label="Explore categories" role="tablist">
-        <button type="button" role="tab" aria-selected={category === "explore"} className={category === "explore" ? "is-active" : ""} onClick={() => { setCategory("explore"); setMode("for-you"); }}>Explore</button>
+        <button type="button" role="tab" aria-selected={category === "explore"} className={category === "explore" ? "is-active" : ""} onClick={() => onNavigate("explore")}>Explore</button>
         <button type="button" onClick={() => onNavigate("trending")}>↗ Trending</button>
-        <button type="button" role="tab" aria-selected={category === "news"} className={category === "news" ? "is-active" : ""} onClick={() => { setCategory("news"); setMode("fresh"); }}>News</button>
-        <button type="button" role="tab" aria-selected={category === "sports"} className={category === "sports" ? "is-active" : ""} onClick={() => { setCategory("sports"); setMode("fresh"); }}>Sports</button>
+        <button type="button" role="tab" aria-selected={category === "news"} className={category === "news" ? "is-active" : ""} onClick={() => onNavigate("news")}>News</button>
+        <button type="button" role="tab" aria-selected={category === "sports"} className={category === "sports" ? "is-active" : ""} onClick={() => onNavigate("sports")}>Sports</button>
         <button type="button" role="tab" aria-selected={category === "entertainment"} className={category === "entertainment" ? "is-active" : ""} onClick={() => { setCategory("entertainment"); setMode("fresh"); }}>Entertainment</button>
       </nav>
 
