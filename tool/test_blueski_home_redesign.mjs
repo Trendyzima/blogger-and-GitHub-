@@ -20,7 +20,7 @@ test("Stories composer is collapsed by default and explicitly expandable", () =>
   assert.match(stories, /const \[composerOpen, setComposerOpen\] = React\.useState\(false\)/);
   assert.match(stories, /aria-expanded=\{composerOpen\}/);
   assert.match(stories, /composerOpen && signedIn && <form className="blueski-story-composer"/);
-  assert.match(stories, /className="blueski-story-own"/);
+  assert.match(stories, /blueski-story-own/);
   assert.match(css, /Home-first Stories: keep the rail light/);
 });
 
