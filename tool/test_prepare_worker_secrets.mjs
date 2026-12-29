@@ -157,4 +157,4 @@ await assert.rejects(
   /BLUESKI_ACTIONS_WEBHOOK_TOKEN/
 );
 
-process.stdout.write("PASS optional VPS and federation relay secret staging, all-or-none validation, immutable existing secrets and no cross-repository GitHub PAT binding.\n");
+process.stdout.write("PASS optional VPS/federation secrets, authenticated wake and D1 journal staging, all-or-none validation and immutable existing secrets.\n");
