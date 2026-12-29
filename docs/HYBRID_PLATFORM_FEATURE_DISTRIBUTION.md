@@ -116,7 +116,7 @@ A feature is complete only when its UI, authenticated Main API, persistence, own
 
 **Genuine gaps / partial work**
 - Ephemeral Stories are implemented end-to-end in Main through the dedicated Stories domain and API; they are separate from ordinary community-post highlights. The current audience/media policy deliberately keeps followers-only stories text-only because Blogger-hosted media is publicly reachable.
-- Remaining Stories gaps: close-friends/private audience lists, replies, stickers/polls, Highlights, owner-controlled resharing, and safe private-media delivery. Owner-only paginated viewer lists, reactions, expiry/deletion, single-Story detail and an opt-in owner-only archive are implemented in Main; the archive addition is pending its own CI/merge gate.
+- Remaining Stories gaps: close-friends/private audience lists, replies, stickers/polls, Highlights, owner-controlled resharing, and safe private-media delivery. Owner-only paginated viewer lists, reactions, expiry/deletion, single-Story detail and the opt-in owner-only archive are merged in Main (PRs #914 and #915). The Story archive D1 migration remains a separate explicit operator-approved action and has not been applied to production.
 - Collaborative/co-authored posts with explicit invitations, acceptance, ownership attribution, edit permissions, notification and takedown behavior.
 - Creator broadcast channels and announcement subscriptions with clear posting/member roles, opt-in notifications, mute/leave and moderation controls.
 - Product tags and creator/brand collaboration disclosure integrated with the existing Marketplace; paid placement must be labeled and cannot silently influence organic ranking.
