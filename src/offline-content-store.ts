@@ -1,5 +1,5 @@
 const DB_NAME = "blueski-offline-content-v1";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = "items";
 export const OFFLINE_CONTENT_LIMIT_BYTES = 2 * 1024 * 1024 * 1024;
 const MAX_ITEM_BYTES = 512 * 1024 * 1024;
@@ -183,6 +183,48 @@ export async function clearOfflineMedia(accountId?: string): Promise<void> {
     }
     const items = (await allItems(db)).filter(item => item.accountId === accountId);
     await removeItems(db, items.map(item => item.id));
+  } finally {
+    db.close();
+  }
+}
+
+const FEED_SNAPSHOT_KEY = "blueski-public-feed-snapshot";
+
+export async function saveOfflineFeedSnapshot(accountId: string, posts: unknown[]): Promise<void> {
+  if (!accountId.trim() || !Array.isArray(posts) || !posts.length) return;
+  const safePosts = posts.slice(0, 80);
+  const blob = new Blob([JSON.stringify({ version: 1, savedAt: Date.now(), posts: safePosts })], { type: "application/json" });
+  if (blob.size > 8 * 1024 * 1024) throw new Error("Feed snapshot exceeds its 8 MiB limit.");
+  const id = await itemId(accountId, FEED_SNAPSHOT_KEY);
+  const db = await openDatabase();
+  try {
+    await makeRoom(db, blob.size, id);
+    const now = Date.now();
+    await writeItem(db, {
+      id, accountId, url: FEED_SNAPSHOT_KEY, blob, bytes: blob.size,
+      contentType: "application/json", savedAt: now, lastAccessed: now,
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function loadOfflineFeedSnapshot(accountId: string): Promise<unknown[] | null> {
+  if (!accountId.trim()) return null;
+  const id = await itemId(accountId, FEED_SNAPSHOT_KEY);
+  const db = await openDatabase();
+  try {
+    const tx = db.transaction(STORE, "readonly");
+    const item = await requestValue(tx.objectStore(STORE).get(id)) as OfflineItem | undefined;
+    if (!item || item.accountId !== accountId || item.contentType !== "application/json" ||
+        Date.now() - item.savedAt > 7 * 24 * 60 * 60 * 1000) return null;
+    item.lastAccessed = Date.now();
+    const update = db.transaction(STORE, "readwrite");
+    update.objectStore(STORE).put(item);
+    const parsed = JSON.parse(await item.blob.text());
+    return parsed?.version === 1 && Array.isArray(parsed.posts) ? parsed.posts : null;
+  } catch {
+    return null;
   } finally {
     db.close();
   }
