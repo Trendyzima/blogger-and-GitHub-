@@ -9,12 +9,12 @@ test("Home leads with the X-style timeline controls and composer", () => {
   const tabs = main.indexOf('<section className="feed-tabs home-category-tabs"');
   const composer = main.indexOf('<section className="composer">');
   const firstRun = main.indexOf('<section className="first-run-card"');
-  const stories = main.indexOf('<section className="stories-panel">');
+  const stories = main.indexOf("<StoriesPanel apiBase={API_BASE}");
   const posts = main.indexOf('className="posts-list"');
   assert.ok(toolbar >= 0 && tabs > toolbar, "Home heading and For you/Following tabs should lead");
   assert.ok(composer > tabs, "Composer should immediately follow the feed controls");
   assert.ok(firstRun > composer, "First-run onboarding must not displace the composer");
-  assert.ok(stories > composer, "Community highlights must follow the composer");
+  assert.ok(stories > composer, "Real Stories must follow the composer");
   assert.ok(posts > composer, "The public timeline must follow the composer");
   assert.match(main, /page==="home"\?"HOME"/);
   assert.match(main, /page==="home"&&!activeCustomFeed\?"Home"/);
