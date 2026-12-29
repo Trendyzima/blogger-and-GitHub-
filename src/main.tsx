@@ -1027,8 +1027,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
         <optgroup label="Topics">{["News","Fashion","Sports","Entertainment"].map(category=><option key={category} value={"topic:"+category}>{category}</option>)}</optgroup>
         <option value="media">Media</option>
         <option value="saved">Saved posts</option>
-        {activeCustomFeed&&!pinnedFeedIds.includes(activeCustomFeed.id)&&<option value={"custom:"+activeCustomFeed.id}>{activeCustomFeed.name}</option>}
-        {pinnedFeedIds.map(id=>{const feed=customFeeds.find(item=>item.id===id);return feed?<option key={id} value={"custom:"+id}>{feed.name}</option>:null})}
+        {customFeeds.filter((feed:any)=>pinnedFeedIds.includes(feed.id)||feed.id===activeFeedId).map(feed=><option key={feed.id} value={"custom:"+feed.id}>{feed.name}</option>)}
       </select>
     </section></>}
     {(page==="home"||page==="posts")&&<section className="composer"><div className="composer-avatar">F</div><div className="composer-main"><b>What's on your mind?</b><span>Start a conversation with the community</span></div><button onClick={openComposer} className="composer-button">＋ Create post</button></section>}
