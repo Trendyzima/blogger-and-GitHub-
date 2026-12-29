@@ -351,6 +351,7 @@ function App(){
    .catch(()=>{if(!cancelled){setNativeTextPublishingAvailable(false)}});
   return()=>{cancelled=true};
  },[]);
+ const offlineSnapshotAccount=React.useRef("");
  const commentRequestRevision=React.useRef(0);const commentSubmitLock=React.useRef(false);const socialActionLocks=React.useRef(new Set<string>());const engagementMutationRevision=React.useRef(new Map<string,number>());const engagementAccountRevision=React.useRef(0);const markEngagementMutation=(postKey:string)=>{const revisions=engagementMutationRevision.current;revisions.set(postKey,(revisions.get(postKey)||0)+1)};
  const [page,setPage]=React.useState<AppPage>(pageFromHash),[routeRevision,setRouteRevision]=React.useState(0);const [mediaPreview,setMediaPreview]=React.useState<{url:string;title:string;alt:string;mime:string}|null>(null);const [quotedPost,setQuotedPost]=React.useState<{url:string;title:string;author:string;authorImage?:string}|null>(null);const [selectedPostKey,setSelectedPostKey]=React.useState(postKeyFromHash);const [videoMuted,setVideoMuted]=React.useState(true),[videoFeedMode,setVideoFeedMode]=React.useState<"for-you"|"following"|"latest">("for-you"),[videoTopicFilter,setVideoTopicFilter]=React.useState("");
  const [publicTopicTrends,setPublicTopicTrends]=React.useState<Array<{tag:string;count:number;rising:boolean;emerging:boolean;velocityPerHour:number}>>([]);
@@ -378,7 +379,9 @@ function App(){
     if(!cancelled&&cached?.length)setPosts(current=>current.length?current:cached as SocialPost[]);
    }catch(error){console.warn("Offline feed snapshot could not be restored",error)}
   };
-  snapshot();
+  const accountChanged=offlineSnapshotAccount.current!==accountId;
+  offlineSnapshotAccount.current=accountId;
+  if(!accountChanged)snapshot();
   void restore();
   window.addEventListener("offline",restore);
   return()=>{cancelled=true;window.removeEventListener("offline",restore)};
