@@ -24,5 +24,6 @@ assert.match(source, /compose-registered-videos/, "Video mode must expose regist
 assert.match(source, /media-load-failed/, "Broken media library thumbnails must fail gracefully");
 assert.match(source, /post-more-menu/, "Secondary feed actions must be grouped under More");
 const blogger = readFileSync(new URL("../src/blogger.ts", import.meta.url), "utf8");
-assert.match(blogger, /same-title and same-body copies published within 48 hours/, "Feed merge must suppress duplicate cross-source posts");
+assert.match(blogger, /const contentSeen=new Map<string,number>\(\)/, "Feed merge must track normalized content duplicates");
+assert.match(blogger, /48\*60\*60\*1000/, "Near-identical content must be deduplicated within the documented 48-hour window");
 console.log("PASS: single feed switcher, visible video workflow, resilient media previews, deduplicated feed and compact actions");
