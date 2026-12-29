@@ -1,13 +1,13 @@
 export type AppPage =
   | "home" | "mentions" | "post" | "videos" | "video-history" | "posts"
-  | "hashtags" | "search" | "explore" | "notifications" | "messages"
+  | "hashtags" | "search" | "explore" | "news" | "sports" | "notifications" | "messages"
   | "profile" | "saved" | "people" | "trending" | "media" | "settings"
   | "about" | "pages" | "communities" | "questions" | "moderation"
   | "marketplace" | "monetization" | "feeds" | "curation" | "federation" | "desk";
 
 export const APP_ROUTES: readonly AppPage[] = [
   "home", "mentions", "post", "videos", "video-history", "posts", "hashtags",
-  "search", "explore", "notifications", "messages", "profile", "saved",
+  "search", "explore", "news", "sports", "notifications", "messages", "profile", "saved",
   "people", "trending", "media", "settings", "about", "pages", "communities",
   "questions", "moderation", "marketplace", "monetization", "feeds", "curation",
   "federation", "desk",
@@ -45,6 +45,8 @@ export const APP_NAV_ITEMS = [
   { page: "videos", label: "Reels", icon: "▷", section: "Discover" },
   { page: "hashtags", label: "Hashtags", icon: "#", section: "Discover" },
   { page: "trending", label: "Trending", icon: "↗", section: "Discover" },
+  { page: "news", label: "News", icon: "▤", section: "Discover" },
+  { page: "sports", label: "Sports", icon: "⚽", section: "Discover" },
   { page: "people", label: "People", icon: "♙", section: "Community" },
   { page: "communities", label: "Communities", icon: "◉", section: "Community" },
   { page: "questions", label: "Questions & answers", icon: "❔", section: "Community" },
