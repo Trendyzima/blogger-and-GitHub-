@@ -443,6 +443,14 @@ test("the actual immersive unified player attaches the source before retrying au
  assert.ok(unifiedPlayer.includes('node.setAttribute("playsinline", "")'));
  assert.doesNotMatch(unifiedPlayer,/play\(\)\.catch\(\(\)\s*=>\s*undefined\)/);
 });
+test("unified player fallback browsers retain viewport-gated playback without IntersectionObserver",()=>{
+ assert.ok(unifiedPlayer.includes('if (typeof IntersectionObserver === "undefined")'));
+ assert.ok(unifiedPlayer.includes('const measure = () =>'));
+ assert.ok(unifiedPlayer.includes('rect.bottom >= rootTop - 700 && rect.top <= rootBottom + 700'));
+ assert.ok(unifiedPlayer.includes('height / Math.max(1, Math.min(rect.height, rootHeight)) >= 0.62'));
+ assert.ok(unifiedPlayer.includes('scrollTarget.addEventListener("scroll", measure, { passive: true })'));
+ assert.ok(unifiedPlayer.includes('scrollTarget.removeEventListener("scroll", measure)'));
+});
 test("unified autoplay rejection is visible and has a user-gesture recovery",()=>{
  assert.ok(unifiedPlayer.includes('setAutoplayBlocked(true)'));
  assert.ok(unifiedPlayer.includes('className="unified-video-autoplay-fallback"'));
