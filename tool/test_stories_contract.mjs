@@ -59,6 +59,10 @@ test("Home uses the real Stories API component instead of grouping ordinary post
   assert.match(client, /\/api\/stories/);
   assert.match(client, /24 hours/);
   assert.match(client, /\(!body\.trim\(\) && !selectedMediaId\)/);
+  assert.match(client, /privateProfile \? "followers" : "public"/);
+  assert.match(client, /disabled=\{privateProfile\}/);
+  assert.match(client, /moveStory\(1\)/);
+  assert.match(client, /moveStory\(-1\)/);
   assert.match(app, /StoriesPanel apiBase=\{API_BASE\}/);
   assert.doesNotMatch(app, /Community highlights[\s\S]{0,800}accountPosts/);
 });
