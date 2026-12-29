@@ -57,12 +57,13 @@ test("OAuth D1 read-quota fallback applies a bounded edge throttle and leaves ot
   assert.match(worker, /oauthD1ReadQuotaFallback/);
 });
 
-test("Google sign-in remains safely throttled when D1 daily row reads are exhausted", () => {
-  assert.match(worker, /function isD1DailyRowReadLimitError/);
-  assert.match(worker, /scope==="oauth-start"&&isD1DailyRowReadLimitError\(error\)&&e\.API_RATE_LIMITER/);
-  assert.match(worker, /oauth-start:d1-read-quota/);
-  assert.match(worker, /delta:90/);
-  assert.match(worker, /Math\.floor\(now\/120\)/);
+test("Google sign-in remains safely throttled when D1 daily row reads are exhausted", async () => {
+  const fallbackModule = await readFile(new URL("../worker/rate-limit-fallback.ts", import.meta.url), "utf8");
+  assert.match(fallbackModule, /function isD1DailyRowReadLimitError/);
+  assert.match(worker, /oauthD1ReadQuotaFallback/);
+  assert.match(fallbackModule, /oauth-start:d1-read-quota/);
+  assert.match(fallbackModule, /delta: 90/);
+  assert.match(fallbackModule, /Math\\.floor\\(input\\.now \\/ 120\\)/);
   assert.match(worker, /d1_daily_row_read_limit/);
 });
 
