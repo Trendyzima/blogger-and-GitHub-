@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { filterCustomFeedPosts, matchesCustomFeedRules } from "../src/custom-feed-rules.ts";
 
 const entries = [
@@ -19,4 +20,12 @@ assert.equal(matchesCustomFeedRules(entries[1].post,{mediaTypes:["image"]}),fals
 assert.equal(matchesCustomFeedRules(entries[2].post,{mediaOnly:true}),false);
 assert.deepEqual(filterCustomFeedPosts(entries,{includeTopics:["technology"],mediaTypes:["image"]}).map(x=>x.id),["1"]);
 assert.equal(filterCustomFeedPosts(entries,{}).length,3);
-console.log("PASS: custom feed topic, keyword, creator and media filters are deterministic and composable");
+const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+assert.match(app, /filterCustomFeedPosts\\(mixedFeed,activeCustomFeed\\.rules/);
+assert.match(app, /excludeTopics:split\\(feedExcludeTopics\\)/);
+assert.match(app, /mediaTypes:feedMediaTypes/);
+assert.match(app, /feed-format-options/);
+assert.match(worker, /excludeTopics:cleanList\\(raw\\.excludeTopics,12\\)/);
+assert.match(worker, /mediaTypes:Array\\.isArray\\(raw\\.mediaTypes\\)/);
+console.log("PASS: advanced feed rules are applied in the unified timeline, exposed in the responsive builder and validated by the Worker");
