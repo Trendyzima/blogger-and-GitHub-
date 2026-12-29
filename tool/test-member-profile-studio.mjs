@@ -24,6 +24,8 @@ assert.match(component, /Read featured story/);
 assert.match(component, /setFollowing\(!!next\.is_following\)/, "profile refresh must synchronize the canonical follow state");
 assert.match(component, /current\.request_pending===next\.request_pending/, "profile refresh must reconcile pending follow requests");
 assert.match(component, /current\.followers===next\.followers&&current\.following===next\.following/, "profile refresh must reconcile both social counts");
+assert.match(component, /const followStateRevision=React\.useRef\(0\)/, "follow mutations must advance a revision that stale refreshes cannot overwrite");
+assert.match(component, /if\(followRevision===followStateRevision\.current\)setFollowing\(!!next\.is_following\)/, "a stale profile response must not revert the latest follow action");
 assert.match(component, /member-about-studio/);
 assert.match(component, /Clear filters/);
 assert.match(css, /member-post-tools/);
