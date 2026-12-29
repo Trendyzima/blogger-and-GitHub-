@@ -120,7 +120,7 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(client, /acknowledgeD1JournalCommand/);
   assert.match(worker, /replayD1Journal/);
 
-  assert.match(server, /command\.Operation !== "reaction\.set\.v1"/);
+  assert.match(server, /command\.Operation != "reaction\.set\.v1"/);
   assert.match(server, /maxBodyBytes\s*=\s*8\s*\*\s*1024/);
   assert.match(server, /maxStateBytes\s*=\s*1\s*<<\s*20/);
   assert.match(server, /maxCommands\s*=\s*1000/);
