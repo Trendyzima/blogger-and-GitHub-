@@ -224,9 +224,9 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
     def test_frontend_offers_pin_reorder_default_and_independent_timelines(self):
         for token in ('pinnedFeedIds', 'defaultFeedId', 'movePinnedFeed', 'chooseDefaultFeed', 'Pin to Home', 'Your pinned timelines'):
             self.assertIn(token, self.app + self.feed_directory)
-        self.assertIn('value={"custom:"+id}', self.app)
-        self.assertIn('selectCustomFeed(value.slice(7))', self.app)
-        self.assertIn('className="home-feed-more-select"', self.app)
+        self.assertIn('customFeeds.filter((feed:any)=>pinnedFeedIds.includes(feed.id)||feed.id===activeFeedId)', self.app)
+        self.assertIn('onClick={()=>selectCustomFeed(feed.id)}', self.app)
+        self.assertIn('className="pinned-feed-manager feed-management-panel"', self.app)
         self.assertIn('fetch(API_BASE+"/api/feed-preferences"', self.app)
 
     def test_home_discovery_studio_merges_sources_and_prioritizes_member_interests(self):
