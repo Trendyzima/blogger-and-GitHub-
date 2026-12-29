@@ -124,12 +124,3 @@
 @media(prefers-reduced-motion:reduce){
   .blueski-story-person,.blueski-story-avatar{transition:none}
 }
-
-
-/* Keep first-run guidance subordinate to the timeline. */
-.first-run-nudge{display:flex;align-items:center;gap:10px;min-width:0;margin:8px 0;padding:8px 11px;border:1px solid var(--tg-line,#e3eaf3);border-radius:12px;background:var(--tg-surface-2,#f7f9fd);color:var(--tg-muted,#687b94);font-size:.76rem;line-height:1.35}
-.first-run-nudge>span{min-width:0;flex:1}
-.first-run-nudge>button{flex:none;border:0;border-radius:999px;padding:6px 10px;background:color-mix(in srgb,var(--tg-accent,#176fb5) 9%,var(--tg-surface,#fff));color:var(--tg-accent,#176fb5);font:inherit;font-weight:750;cursor:pointer}
-.first-run-nudge>.first-run-nudge-dismiss{width:28px;height:28px;padding:0;background:transparent;color:var(--tg-muted,#687b94);font-size:1.1rem}
-@media(max-width:600px){.first-run-nudge{margin:6px 0;padding:7px 9px;gap:7px;font-size:.7rem}}
-@media(prefers-reduced-motion:reduce){.first-run-nudge *{transition:none!important}}
