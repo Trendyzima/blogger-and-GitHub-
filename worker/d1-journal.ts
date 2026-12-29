@@ -30,7 +30,7 @@ const JOURNAL_HOST = "ingest.blueski.top";
 
 const WAKE_REPOSITORY = "Trendyzima/Testagram-backend-";
 const WAKE_EVENT = "blueski-vps-wake";
-const wakeDispatches = new Map<string, Promise<void>>();
+const wakeDispatches = new Map<string, { until: number; promise: Promise<void> }>();
 
 export async function dispatchVpsWakeSignal(
   env: D1JournalEnv,
@@ -38,9 +38,9 @@ export async function dispatchVpsWakeSignal(
 ): Promise<void> {
   const token = env.BLUESKI_ACTIONS_WEBHOOK_TOKEN?.trim() || "";
   if (token.length < 20) throw new Error("vps_wake_dispatch_not_configured");
-  const bucket = resource + "/" + Math.floor(Date.now() / 60_000);
-  const existing = wakeDispatches.get(bucket);
-  if (existing) return existing;
+  const now = Date.now();
+  const existing = wakeDispatches.get(resource);
+  if (existing && existing.until > now) return existing.promise;
   const task = (async () => {
     const requestedAt = new Date().toISOString();
     const epoch = Math.floor(Date.now() / 1000);
@@ -70,11 +70,12 @@ export async function dispatchVpsWakeSignal(
       throw new Error("vps_wake_dispatch_failed_http_" + response.status);
     }
   })();
-  wakeDispatches.set(bucket, task);
+  wakeDispatches.set(resource, { until: now + 60_000, promise: task });
   try {
     await task;
   } catch (error) {
-    wakeDispatches.delete(bucket);
+    const current = wakeDispatches.get(resource);
+    if (current?.promise === task) wakeDispatches.delete(resource);
     throw error;
   }
 }
