@@ -49,7 +49,7 @@ export function EventsWorkspace({ apiBase, communities, onBrowseCommunities }: P
         </div>
         <div className="events-workspace-count" aria-live="polite">
           <strong>{available.length}</strong>
-          <span>communities with event spaces</span>
+          <span>available communities</span>
         </div>
       </header>
 
