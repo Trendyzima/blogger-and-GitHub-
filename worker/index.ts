@@ -2690,7 +2690,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  if(p==="/api/stories/replies"&&r.method==="GET"){
   const me=await current(r,e),storyId=(u.searchParams.get("storyId")||"").trim();
   if(!/^[A-Za-z0-9_-]{1,128}$/.test(storyId))return json({error:"A valid Story ID is required."},400);
-  if(await rateLimited(r,e,"story-replies-read",60,60,me?.id||"anonymous"))return json({error:"Story replies are refreshing too quickly. Please wait a moment."},429);
+  if(await rateLimited(r,e,"story-replies-read",60,60,me?.id))return json({error:"Story replies are refreshing too quickly. Please wait a moment."},429);
   const story=await e.DB.prepare("SELECT s.id FROM stories s WHERE s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP AND (s.user_id=? OR (s.audience='public' AND NOT EXISTS(SELECT 1 FROM member_profile_controls privacy WHERE privacy.user_id=s.user_id AND privacy.is_private=1)) OR (s.audience='followers' AND ?<>'' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=s.user_id))) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=s.user_id) OR (b.blocker_id=s.user_id AND b.blocked_id=?))").bind(storyId,me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"").first<any>();
   if(!story)return json({error:"Story not found or unavailable."},404);
   const rawLimit=u.searchParams.get("limit"),limit=rawLimit===null?30:Number(rawLimit);
