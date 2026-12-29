@@ -91,7 +91,7 @@ async function writeWithQuotaRecovery(db: IDBDatabase, item: OfflineItem): Promi
   } catch (error) {
     const name = error instanceof DOMException ? error.name : "";
     if (name !== "QuotaExceededError") throw error;
-    const existing = (await allItems(db)).filter(row => row.id !== item.id)
+    const existing = (await allItems(db)).filter(row => row.id !== item.id && row.accountId === item.accountId)
       .sort((a, b) => a.lastAccessed - b.lastAccessed);
     for (const victim of existing) {
       await removeItems(db, [victim.id]);
@@ -107,11 +107,11 @@ async function writeWithQuotaRecovery(db: IDBDatabase, item: OfflineItem): Promi
   }
 }
 
-async function makeRoom(db: IDBDatabase, incoming: number, replacingId: string): Promise<void> {
+async function makeRoom(db: IDBDatabase, incoming: number, replacingId: string, ownerKey: string): Promise<void> {
   if (incoming > MAX_ITEM_BYTES || incoming > OFFLINE_CONTENT_LIMIT_BYTES) {
     throw new Error("This file exceeds the 512 MiB per-item offline limit.");
   }
-  const items = (await allItems(db)).filter(item => item.id !== replacingId);
+  const items = (await allItems(db)).filter(item => item.id !== replacingId && item.accountId === ownerKey);
   let used = items.reduce((sum, item) => sum + item.bytes, 0);
   const victims: string[] = [];
   items.sort((a, b) => a.lastAccessed - b.lastAccessed);
@@ -121,7 +121,7 @@ async function makeRoom(db: IDBDatabase, incoming: number, replacingId: string):
     used -= victim.bytes;
   }
   if (used + incoming > OFFLINE_CONTENT_LIMIT_BYTES) {
-    throw new Error("There is not enough device storage for this item.");
+    throw new Error("There is not enough offline cache space for this account on this device.");
   }
   await removeItems(db, victims);
 }
@@ -147,15 +147,16 @@ export async function saveOfflineMedia(accountId: string, rawUrl: string): Promi
   if (declared > MAX_ITEM_BYTES) throw new Error("This file exceeds the 512 MiB per-item limit.");
   const blob = await response.blob();
   if (blob.size > MAX_ITEM_BYTES) throw new Error("This file exceeds the 512 MiB per-item limit.");
+  const ownerKey = await accountKey(accountId);
   const id = await itemId(accountId, url.href);
   const db = await openDatabase();
   try {
     if (navigator.storage?.persist) await navigator.storage.persist().catch(() => false);
-    await makeRoom(db, blob.size, id);
+    await makeRoom(db, blob.size, id, ownerKey);
     const now = Date.now();
     await writeWithQuotaRecovery(db, {
       id,
-      accountId: await accountKey(accountId),
+      accountId: ownerKey,
       url: url.href,
       blob,
       bytes: blob.size,
@@ -185,10 +186,11 @@ export async function getOfflineMedia(accountId: string, rawUrl: string): Promis
   }
 }
 
-export async function offlineStorageUsage(): Promise<{ usedBytes: number; limitBytes: number; browserQuotaBytes: number | null }> {
+export async function offlineStorageUsage(accountId?: string): Promise<{ usedBytes: number; limitBytes: number; browserQuotaBytes: number | null }> {
   const db = await openDatabase();
   try {
-    const items = await allItems(db);
+    const ownerKey = accountId?.trim() ? await accountKey(accountId) : null;
+    const items = (await allItems(db)).filter(item => !ownerKey || item.accountId === ownerKey);
     const usedBytes = items.reduce((sum, item) => sum + item.bytes, 0);
     const estimate = await navigator.storage?.estimate?.();
     return {
@@ -223,13 +225,14 @@ export async function saveOfflineFeedSnapshot(accountId: string, posts: unknown[
   const safePosts = posts.slice(0, 80);
   const blob = new Blob([JSON.stringify({ version: 1, savedAt: Date.now(), posts: safePosts })], { type: "application/json" });
   if (blob.size > 8 * 1024 * 1024) throw new Error("Feed snapshot exceeds its 8 MiB limit.");
+  const ownerKey = await accountKey(accountId);
   const id = await itemId(accountId, FEED_SNAPSHOT_KEY);
   const db = await openDatabase();
   try {
-    await makeRoom(db, blob.size, id);
+    await makeRoom(db, blob.size, id, ownerKey);
     const now = Date.now();
     await writeWithQuotaRecovery(db, {
-      id, accountId: await accountKey(accountId), url: FEED_SNAPSHOT_KEY, blob, bytes: blob.size,
+      id, accountId: ownerKey, url: FEED_SNAPSHOT_KEY, blob, bytes: blob.size,
       contentType: "application/json", savedAt: now, lastAccessed: now,
     });
   } finally {
