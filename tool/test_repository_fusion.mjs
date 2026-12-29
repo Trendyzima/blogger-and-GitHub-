@@ -979,8 +979,9 @@ test("active Flutter Main API consumers match the public OpenAPI and Worker rout
     consumerOperations.add(match[1] + " " + match[2].replace(/\$\{Uri\.encodeComponent\(([^)]+)\)\}/g, (_, variable) => variable === "id" ? "{storyId}" : "{" + variable + "}"));
   }
   for (const match of flutterApi.matchAll(/_request\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\?\s*'POST'\s*:\s*'DELETE'\s*,\s*'([^']+)'/g)) {
-    consumerOperations.add("POST " + match[2]);
-    consumerOperations.add("DELETE " + match[2]);
+    const path = match[2].replace(/\$\{Uri\.encodeComponent\(([^)]+)\)\}/g, (_, variable) => variable === "id" ? "{storyId}" : "{" + variable + "}");
+    consumerOperations.add("POST " + path);
+    consumerOperations.add("DELETE " + path);
   }
   assert.ok(flutterApi.includes("baseUri.resolve('/api/media/upload')"));
   consumerOperations.add("POST /api/media/upload");
@@ -1005,7 +1006,7 @@ test("active Flutter Main API consumers match the public OpenAPI and Worker rout
     assert.ok(contracted.has(operation), "Flutter Main API consumer is not contracted: " + operation);
     assert.ok(openapiOperations.has(operation), "Flutter Main API consumer is absent from OpenAPI: " + operation);
   }
-  assert.equal(consumerOperations.size, 35, "The active Flutter Main API surface changed; review and reconcile it explicitly.");
+  assert.equal(consumerOperations.size, 55, "The active Flutter Main API surface changed; review and reconcile it explicitly.");
 });
 
 test("all current Main web deep links resolve to a visible Flutter Main shell tab", () => {
