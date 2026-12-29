@@ -116,7 +116,7 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
     finally { setBusy(""); }
   }
 
-  const upcoming = events.filter(item => !isPast(item.starts_at)).sort((a, b) => (eventTime(a.starts_at) ?? Number.MAX_SAFE_INTEGER) - (eventTime(b.starts_at) ?? Number.MAX_SAFE_INTEGER));
+  const upcoming = events.filter(item => eventTime(item.starts_at) !== null && !isPast(item.starts_at)).sort((a, b) => (eventTime(a.starts_at) ?? Number.MAX_SAFE_INTEGER) - (eventTime(b.starts_at) ?? Number.MAX_SAFE_INTEGER));
   const past = events.filter(item => isPast(item.starts_at)).sort((a, b) => (eventTime(b.starts_at) ?? 0) - (eventTime(a.starts_at) ?? 0));
   const undated = events.filter(item => eventTime(item.starts_at) === null);
   return <section className="community-events" aria-labelledby="community-events-title">
