@@ -1,0 +1,56 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
+const migration = read("../worker/migrations/20261229_ephemeral_stories.sql");
+const worker = read("../worker/index.ts");
+const client = read("../src/stories.tsx");
+const app = read("../src/main.tsx");
+const packageJson = JSON.parse(read("../package.json"));
+
+test("Stories are separate, expiring D1 records with bounded audience values", () => {
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS stories/);
+  assert.match(migration, /CHECK\(audience IN \('public','followers'\)\)/);
+  assert.match(migration, /expires_at TEXT NOT NULL/);
+  assert.match(migration, /CHECK\(length\(body\) > 0 OR media_asset_id IS NOT NULL\)/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS story_views/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS story_reactions/);
+});
+
+test("Story reads enforce follow-only audience and bilateral block exclusions", () => {
+  assert.match(worker, /s\.audience='followers'.{0,180}FROM follows f WHERE f\.follower_id=\? AND f\.followed_id=s\.user_id/s);
+  assert.match(worker, /FROM user_blocks b WHERE \(b\.blocker_id=\? AND b\.blocked_id=s\.user_id\) OR \(b\.blocker_id=s\.user_id AND b\.blocked_id=\?\)/);
+  assert.match(worker, /s\.expires_at>CURRENT_TIMESTAMP/);
+});
+
+test("Story creation is authenticated, rate limited, bounded and capped per creator", () => {
+  assert.match(worker, /write:story",10,60,me\.id/);
+  assert.match(worker, /readBoundedRequestBody\(r,8\*1024\)/);
+  assert.match(worker, /body\.length>2000/);
+  assert.match(worker, /COUNT\(\*\) AS total FROM stories WHERE user_id=\?/);
+  assert.match(worker, /datetime\('now','\+24 hours'\)/);
+});
+
+test("Story views are idempotent and reactions are constrained and rate limited before writes", () => {
+  assert.match(worker, /INSERT OR IGNORE INTO story_views/);
+  assert.match(worker, /write:story-reaction",30,60,me\.id/);
+  assert.match(worker, /reaction IN \('heart','clap','laugh','fire'\)/);
+  assert.match(worker, /INSERT INTO story_reactions/);
+});
+
+test("Expired Story metadata is eventually reclaimed by the bounded daily retention sweep", () => {
+  assert.match(worker, /DELETE FROM stories WHERE expires_at<=datetime\('now','-7 days'\)/);
+});
+
+test("Home uses the real Stories API component instead of grouping ordinary posts as Stories", () => {
+  assert.match(client, /\/api\/stories/);
+  assert.match(client, /24 hours/);
+  assert.match(app, /StoriesPanel apiBase=\{API_BASE\}/);
+  assert.doesNotMatch(app, /Community highlights[\s\S]{0,800}accountPosts/);
+});
+
+test("Stories D1 migration is explicit and is not silently run by normal build", () => {
+  assert.match(packageJson.scripts["db:migrate:stories"], /wrangler d1 execute blueski-core --remote --file=worker\/migrations\/20261229_ephemeral_stories\.sql/);
+  assert.doesNotMatch(packageJson.scripts.build, /db:migrate:stories/);
+});
