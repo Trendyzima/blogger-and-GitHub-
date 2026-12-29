@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { csvCell, toCsv } from "../src/csv-export.ts";
 const component=readFileSync("src/monetization.tsx","utf8");
 const css=readFileSync("src/monetization.css","utf8");
+const worker=readFileSync("worker/index.ts","utf8");
 for(const token of ["transactionQuery","transactionStatus","transactionSort","visibleTransactions","Search creator transactions","Filter creator transactions by status","Sort creator transactions","Highest amount","Newest first","Oldest first","transactionStatuses","testagram-creator-transactions.csv","Platform fee KES","Creator net KES","Export CSV","recent records"]) assert.ok(component.includes(token),token);
 assert.match(component,/tx\.supporter_name,tx\.offer_title\|\|"",tx\.id/);
 assert.match(component,/toCsv\(rows\)/);
@@ -15,6 +16,8 @@ assert.ok(component.indexOf("if(revision!==refreshRevision.current)return")<comp
 assert.ok(component.includes("if(revision===refreshRevision.current)setLoading(false)"), "Only the current dashboard refresh may clear loading state");
 assert.match(component,/ledger_posted\?:number/);
 assert.match(component,/tx\.status==="paid"&&!tx\.ledger_posted\?"reconciliation_hold":tx\.status/,"paid activity without a balanced journal must not be displayed as reconciled");
+assert.ok(worker.includes("LEFT JOIN creator_journal_balances b ON b.journal_id=j.id AND b.debit_total_minor=b.credit_total_minor AND b.line_count>=2"), "Creator ledger activity must only be marked posted when the journal is balanced and has valid lines");
+assert.ok(worker.includes("CASE WHEN b.journal_id IS NULL THEN 0 ELSE 1 END AS ledger_posted"), "The API must expose balanced-journal reconciliation state, not journal-row existence alone");
 assert.ok(component.includes("if(document.visibilityState===\"visible\")void refresh()"), "Creator data must reconcile when the user returns to the visible app");
 assert.match(component,/setTimeout\(\(\)=>URL\.revokeObjectURL\(url\),1000\)/);
 assert.equal(csvCell("=HYPERLINK(\"https://evil.example\",\"click\")"),"\"'=HYPERLINK(\"\"https://evil.example\"\",\"\"click\"\")\"");
