@@ -577,3 +577,225 @@ html[data-theme="light"],body[data-theme="light"],body:has(.app-shell[data-theme
   .app-shell .member-profile-page{border-left:0;border-right:0;border-radius:0}
   .app-shell .member-profile-main{padding-inline:15px}
 }
+
+
+/* -------------------------------------------------------------------------
+   BLUESKI end-to-end finishing pass.
+   Shared component states, responsive behavior and accessible interaction
+   treatment for the existing product surfaces. Presentation-only.
+   ------------------------------------------------------------------------- */
+.app-shell{
+  --blueski-ease:cubic-bezier(.2,.75,.25,1);
+  --blueski-ring:0 0 0 3px color-mix(in srgb,var(--tg-accent) 22%,transparent);
+  --blueski-divider:color-mix(in srgb,var(--tg-line) 86%,transparent);
+  accent-color:var(--tg-accent);
+}
+.app-shell[data-theme="dark"]{
+  --tg-bg:#0b1422;
+  --tg-surface:#121f31;
+  --tg-surface-2:#192a40;
+  --tg-surface-3:#223750;
+  --tg-text:#edf4ff;
+  --tg-muted:#a8b9cf;
+  --tg-line:#2a3d56;
+  --tg-accent:#75bfff;
+  --tg-accent-strong:#a4d5ff;
+  --tg-accent-soft:#1b3854;
+  --tg-focus:0 0 0 4px rgba(117,191,255,.2);
+}
+.app-shell :is(.testagram-action-dialog,.compose-modal,.modal-panel,.account-modal,.post-detail-panel,.dialog-panel,.popover-panel,.menu-panel){
+  color:var(--tg-text);
+  background:var(--tg-surface);
+  border:1px solid var(--tg-line);
+  border-radius:var(--tg-radius-panel);
+  box-shadow:var(--tg-shadow-lg);
+}
+.app-shell :is(.testagram-action-backdrop,.modal-backdrop,.dialog-backdrop){
+  background:rgba(7,17,32,.48);
+  -webkit-backdrop-filter:blur(9px) saturate(125%);
+  backdrop-filter:blur(9px) saturate(125%);
+}
+.app-shell :is(.testagram-action-search,.explore-studio-search,.trending-search,.hashtag-studio-search,.dm-search,.market-search,.question-search){
+  min-height:46px;
+  color:var(--tg-text);
+  background:var(--tg-surface-2);
+  border:1px solid var(--tg-line);
+  border-radius:14px;
+}
+.app-shell :is(.testagram-action-item,.explore-studio-creator,.explore-studio-post,.trending-topic-card,.trending-person-card,.hashtag-topic-card,.hashtag-post,.dm-thread,.dm-conversation,.market-product,.monetization-card,.page-experience-panel,.notification-popover-row,.video-history-row){
+  color:var(--tg-text);
+  border-color:var(--tg-line);
+}
+.app-shell :is(.testagram-action-item,.notification-popover-row,.dm-thread,.video-history-row){
+  transition:background 150ms var(--blueski-ease),border-color 150ms var(--blueski-ease);
+}
+.app-shell :is(.testagram-action-item,.notification-popover-row,.dm-thread,.video-history-row):hover{
+  background:var(--tg-surface-2);
+}
+.app-shell :is(.compose-kind-tabs,.explore-studio-primary-tabs,.explore-studio-modes,.trending-tabs,.hashtag-studio-tabs,.market-tabs,.profile-content-tabs){
+  display:flex;
+  min-width:0;
+  gap:6px;
+  border-color:var(--tg-line);
+}
+.app-shell :is(.compose-kind-tabs button,.explore-studio-primary-tabs button,.explore-studio-modes button,.trending-tabs button,.hashtag-studio-tabs button,.market-tabs button,.profile-content-tabs button){
+  min-height:42px;
+  border:1px solid transparent;
+  border-radius:12px;
+  color:var(--tg-muted);
+  font-weight:680;
+}
+.app-shell :is(.compose-kind-tabs button.active,.explore-studio-primary-tabs button.active,.explore-studio-modes button.active,.trending-tabs button.active,.hashtag-studio-tabs button.active,.market-tabs button.active,.profile-content-tabs button.selected){
+  color:var(--tg-accent-strong);
+  background:var(--tg-accent-soft);
+  border-color:color-mix(in srgb,var(--tg-accent) 35%,var(--tg-line));
+}
+.app-shell :is(.compose-label,.compose-count,.compose-kicker,.modal-kicker,.search-suggestion-kind,.short-video-provider,.feed-reason){
+  color:var(--tg-muted);
+}
+.app-shell :is(.compose-media-picker,.compose-media-library,.compose-poll-builder,.compose-preview,.compose-blog-destination,.compose-pending-uploads,.compose-youtube-secondary,.youtube-upload-panel,.thread-media-picker,.thread-compose-context,.question-starter-kit,.question-discovery-toolbar,.market-form,.market-orders,.monetization-guidance,.monetization-payment-state,.notification-discovery-tools,.video-history-panel,.community-pulse){
+  color:var(--tg-text);
+  background:var(--tg-surface);
+  border-color:var(--tg-line);
+}
+.app-shell :is(.compose-local-media-item,.compose-registered-media-item,.compose-video-library-item,.thread-media-picker-item,.thread-selected-media-item,.compose-poll-option){
+  color:var(--tg-text);
+  background:var(--tg-surface-2);
+  border:1px solid var(--tg-line);
+  border-radius:13px;
+}
+.app-shell :is(.compose-local-media-item.selected,.compose-registered-media-item.selected,.compose-video-library-item.selected,.thread-media-picker-item.selected,.compose-poll-option.selected){
+  border-color:var(--tg-accent);
+  background:var(--tg-accent-soft);
+  box-shadow:var(--blueski-ring);
+}
+.app-shell :is(.thread-empty,.thread-status,.thread-load-error,.comment-status,.market-empty,.short-video-empty,.panel-empty,.first-run-card,.empty-state,.video-player-fallback,.unified-video-autoplay-fallback){
+  color:var(--tg-muted);
+  background:var(--tg-surface-2);
+  border:1px solid var(--tg-line);
+  border-radius:16px;
+}
+.app-shell :is(.short-video-card,.short-video-media,.unified-video-surface,.immersive-video-player,.video-player-fallback){
+  background:#091321;
+  border-color:var(--tg-line);
+}
+.app-shell :is(.short-video-overlay,.short-video-copy,.short-video-actions,.reel-player-controls){
+  color:#fff;
+}
+.app-shell :is(.short-video-actions button,.reel-control-buttons button,.video-player-status button){
+  min-width:42px;
+  min-height:42px;
+  border-radius:999px;
+}
+.app-shell :is(.notification-center,.notification-popover,.dm-inbox,.dm-layout,.dm-conversation,.marketplace,.monetization-page,.explore-studio,.trending-discovery,.hashtag-studio,.page-experience){
+  color:var(--tg-text);
+}
+.app-shell :is(.notification-popover,.notification-center,.dm-thread-list,.dm-inbox,.dm-conversation,.market-form,.market-orders,.monetization-card,.page-experience-panel,.member-profile-page){
+  border-color:var(--tg-line);
+}
+.app-shell :is(.market-primary,.market-secondary,.monetization-secondary-action,.secondary-btn,.text-button){
+  border-radius:12px;
+  font-weight:700;
+}
+.app-shell :is(.primary-button,.publish-btn,.market-primary,.hero-cta,.settings-action){
+  min-height:44px;
+  border-radius:13px;
+  font-weight:760;
+}
+.app-shell :is(.post-menu,.post-more-menu,.dropdown-menu,.menu-panel,[role="menu"]){
+  color:var(--tg-text);
+  background:var(--tg-surface);
+  border:1px solid var(--tg-line);
+  border-radius:14px;
+  box-shadow:var(--tg-shadow-md);
+}
+.app-shell :is(.post-menu button,.post-more-menu button,.dropdown-menu button,[role="menuitem"]){
+  min-height:42px;
+  color:inherit;
+  border-radius:9px;
+}
+.app-shell :is(.post-menu button:hover,.post-more-menu button:hover,.dropdown-menu button:hover,[role="menuitem"]:hover){
+  background:var(--tg-surface-2);
+}
+.app-shell :is(.status-panel,.publish-readiness,.compose-autosave-note,.compose-media-error,.compose-media-gate,.integrity-note,.market-payment-note){
+  border-color:var(--tg-line);
+  border-radius:13px;
+}
+.app-shell :is(.status-success,.notice,.publish-readiness[data-state="ready"]){
+  color:var(--tg-success);
+}
+.app-shell :is(.status-error,.compose-media-error,.thread-load-error,.comment-load-error){
+  color:var(--tg-danger);
+}
+.app-shell :is(button,a,input,textarea,select,[role="button"],[role="tab"],[role="menuitem"],[tabindex]):focus-visible{
+  outline:2px solid var(--tg-accent);
+  outline-offset:3px;
+  box-shadow:var(--blueski-ring);
+}
+.app-shell :is(button:disabled,input:disabled,textarea:disabled,select:disabled,[aria-disabled="true"]){
+  cursor:not-allowed;
+  opacity:.58;
+}
+.app-shell :is(button,a,[role="button"],[role="tab"],[role="menuitem"]){
+  -webkit-tap-highlight-color:transparent;
+}
+.app-shell ::selection{
+  color:var(--tg-text);
+  background:color-mix(in srgb,var(--tg-accent) 24%,transparent);
+}
+@media(min-width:761px) and (max-width:1120px){
+  .app-shell .page-grid{
+    grid-template-columns:minmax(175px,215px) minmax(0,1fr);
+    gap:18px;
+    padding-inline:20px;
+  }
+  .app-shell .right-rail{display:none}
+}
+@media(max-width:760px){
+  .app-shell .page-grid{
+    display:block;
+    width:100%;
+    margin-top:10px;
+    padding-inline:10px;
+  }
+  .app-shell .left-rail,.app-shell .right-rail{display:none}
+  .app-shell .main-feed{width:100%;max-width:none}
+  .app-shell .topbar{padding-inline:12px;gap:8px}
+  .app-shell :is(.post-card,.composer,.stories-panel,.question-card,.answer-card,.community-card,.directory-panel,.member-card,.side-panel){
+    border-radius:16px;
+  }
+  .app-shell :is(.feed-tabs,.home-category-tabs,.compose-kind-tabs,.explore-studio-primary-tabs,.trending-tabs,.hashtag-studio-tabs,.market-tabs,.profile-content-tabs){
+    max-width:100%;
+    overflow-x:auto;
+    overscroll-behavior-x:contain;
+    scrollbar-width:none;
+    white-space:nowrap;
+  }
+  .app-shell :is(.feed-tabs,.home-category-tabs,.compose-kind-tabs,.explore-studio-primary-tabs,.trending-tabs,.hashtag-studio-tabs,.market-tabs,.profile-content-tabs)::-webkit-scrollbar{display:none}
+  .app-shell :is(.post-actions button,.short-video-actions button,.reel-control-buttons button){min-height:42px}
+  .app-shell .notification-center,.app-shell .dm-layout,.app-shell .marketplace,.app-shell .monetization-page{min-width:0;max-width:100%}
+}
+@media(max-width:560px){
+  .app-shell{font-size:14px}
+  .app-shell .page-grid{padding-inline:8px}
+  .app-shell .post-card{padding:14px}
+  .app-shell .post-avatar{width:40px;height:40px}
+  .app-shell :is(.compose-modal,.testagram-action-dialog,.modal-panel,.dialog-panel){
+    width:min(100vw - 16px,560px);
+    max-height:min(90dvh,820px);
+    border-radius:18px;
+  }
+  .app-shell :is(.compose-footer,.market-form-actions,.monetization-hero-actions){
+    flex-wrap:wrap;
+    gap:9px;
+  }
+  .app-shell :is(.compose-footer button,.market-form-actions button,.modal-close){min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){
+  .app-shell,.app-shell *,.app-shell *::before,.app-shell *::after{
+    scroll-behavior:auto!important;
+    animation-duration:.01ms!important;
+    animation-iteration-count:1!important;
+    transition-duration:.01ms!important;
+  }
+}
