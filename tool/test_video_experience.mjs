@@ -21,7 +21,7 @@ test("vertical video feed has a real empty state and per-post snap cards",()=>{
 });
 
 test("autoplay is intersection-gated, pauses when hidden and avoids eager downloads",()=>{
- for(const token of [`new IntersectionObserver`,`entry.intersectionRatio>=0.5`,`document.visibilityState===\"visible\"`,`src={near?src:undefined}`,`preload={active?\"auto\":near?\"metadata\":\"none\"}`,`ref.current?.pause()`,`prefers-reduced-motion: reduce`,`setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))`]) assert.ok(main.includes(token),token);
+ for(const token of [`new IntersectionObserver`,`entry.intersectionRatio>=0.5`,`document.visibilityState===\"visible\"`,`src={near?playbackSource:undefined}`,`preload={active?\"auto\":near?\"metadata\":\"none\"}`,`ref.current?.pause()`,`prefers-reduced-motion: reduce`,`setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))`]) assert.ok(main.includes(token),token);
 });
 
 test("every inactive or off-screen native video is explicitly paused before autoplay state resets",()=>{
@@ -118,7 +118,7 @@ test("cross-origin Blogger embeds expose loading, timeout recovery and a retry w
 
 test("Blogger videos are rendered through the shared visibility-aware native player in both vertical video discovery and ordinary post feeds",()=>{
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"the vertical video feed must use the common player for every discovered Blogger video");
- assert.ok(main.includes('<AutoplayVideo src={p.video} title={p.title}/>'),"ordinary unified posts must render Blogger videos through the same visibility-aware player");
+ assert.ok(main.includes('<AutoplayVideo src={p.video} title={p.title} accountId={accountUser?.id}/>'),"ordinary unified posts must render Blogger videos through the same visibility-aware player");
  assert.ok(blogger.includes('/api/public/blogger-video?postKey=')&&blogger.includes("isBloggerNativeVideoUrl")&&blogger.includes("isBloggerDirectVideoUrl")&&blogger.includes("resolveVideoSources"),"native Blogger editor uploads must be resolved into a playable player URL before rendering");
  assert.ok(blogger.includes("loadBloggerVideoFeedBatch")&&main.includes("loadBloggerVideoFeedBatch(30,1,API_BASE)"),"the dedicated community video feed must fetch the shared Blogger video inventory");
  assert.ok(main.includes('autoPlay={active&&!userPaused}')&&main.includes('muted={muted}')&&main.includes("entry.intersectionRatio>=0.5"),"native video elements must autoplay muted only when their feed card is visible");
@@ -375,7 +375,7 @@ test("Blogger native player URLs preserve only the opaque signed token and safe 
  assert.equal(resolveTrustedVideoEmbed("https://vimeo.com/123456789",true,"https://testagram.site"),null);
  assert.ok(main.includes('className="embedded-video-open-link"'));
  assert.ok(main.includes('href={trustedEmbed.watchUrl}')&&main.includes('rel="noopener noreferrer"'));
- assert.ok(main.includes('const trustedEmbed=resolveTrustedVideoEmbed(src,muted,window.location.origin),embedded=!!trustedEmbed'));
+ assert.ok(main.includes('const trustedEmbed=offlineSrc?null:resolveTrustedVideoEmbed(playbackSource,muted,window.location.origin),embedded=!!trustedEmbed'));
 });
 test("Blogger-native Reels reject YouTube and Vimeo playback fallbacks",()=>{
  assert.ok(videoEmbed.includes('provider:"Blogger"'));
@@ -387,7 +387,7 @@ test("Blogger-native Reels reject YouTube and Vimeo playback fallbacks",()=>{
  assert.ok(nativeFeed.includes("FROM blogger_public_posts"));
  assert.ok(!nativeFeed.includes("youtube_public_videos"));
  assert.ok(!nativeFeed.includes("'youtube' AS provider"));
- assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}')&&main.includes('<AutoplayVideo src={p.video} title={p.title}/>'));
+ assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}')&&main.includes('<AutoplayVideo src={p.video} title={p.title} accountId={accountUser?.id}/>'));
 });
  
 test("Blogger-native video feed excludes YouTube as a storage or playback dependency",()=>{
