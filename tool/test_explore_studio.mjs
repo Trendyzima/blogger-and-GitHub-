@@ -32,14 +32,15 @@ assert.ok(app.includes("onOpenCreator={openProfile}"));
 assert.ok(component.includes("rankSocialFeed") && component.includes("maxPerAuthor: 2") && component.includes("maxPerTopic: 4"), "Explore For You and Visual discovery must apply creator/topic diversity ranking");
 assert.ok(component.includes("followedAuthors") && component.includes("mutedAuthors") && component.includes("notInterestedIds"), "Explore ranking must respect follows, mutes and not-interested feedback");
 assert.ok(app.includes("posts={explorePosts}") && app.includes("followedAuthors={followingProfiles}") && app.includes("followedTopics={topics.filter") && app.includes("mutedTopics={mutedKeywords}") && app.includes("notInterestedIds={notInterestedIds}"), "Explore must consume the shared public inventory with the viewer's discovery preferences");
-const exploreRouteStart = app.indexOf('page==="explore"&&<DeferredSectionBoundary');
+const exploreRouteStart = app.indexOf('(page==="explore"||page==="news"||page==="sports")&&<DeferredSectionBoundary');
 const exploreRouteEnd = app.indexOf("</DeferredSectionBoundary>", exploreRouteStart);
 const exploreStudioStart = app.indexOf("<ExploreStudio ", exploreRouteStart);
 assert.ok(exploreRouteStart >= 0 && exploreStudioStart > exploreRouteStart && exploreStudioStart < exploreRouteEnd, "Explore must render its unified discovery studio inside the lazy route boundary");
 assert.equal([...app.matchAll(/<ExploreStudio\b/g)].length, 1, "Explore must mount one unified discovery studio");
 assert.ok(app.includes('const HomeDiscovery=React.lazy(()=>import("./home-discovery")'), "Complementary HomeDiscovery must remain independently lazy-loaded");
 assert.match(app, /page==="explore"&&<DeferredSectionBoundary sectionName="Home discovery"[^]*?<HomeDiscovery\b/, "Explore must retain the complementary Home discovery modules");
-assert.equal(app.split('page==="explore"&&<DeferredSectionBoundary').length - 1, 2, "Explore must mount exactly two distinct lazy sections");
+assert.equal(app.split('page==="explore"&&<DeferredSectionBoundary').length - 1, 1, "Explore must retain its complementary Home discovery section");
+assert.ok(app.includes('(page==="explore"||page==="news"||page==="sports")&&<DeferredSectionBoundary'), "Explore, News and Sports must share one discovery implementation");
 assert.ok(app.includes('componentDidCatch(error:Error,info:React.ErrorInfo){console.error("[Testagram] Deferred section failed to render"'), "Lazy section failures must retain diagnostic details in the browser console");
 assert.ok(!app.includes('label="Loading community creators"'), "Legacy duplicate creator panel must not render beside Explore Studio");
 assert.ok(!app.includes("page===\"explore\"&&<section className=\"stories-panel\""), "Explore must not duplicate the Home stories row");
@@ -71,8 +72,8 @@ assert.ok(component.includes("questions.map((item)"), "Explore directory must sh
 assert.ok(component.includes("pages.map((item)"), "Explore directory must show every supplied publication");
 assert.ok(!component.includes("visiblePosts.slice(0, 12)"), "Explore must not cap discovery at twelve posts");
 
-assert.ok(app.includes('{page!==\"explore\"&&<section className=\"feed-tabs home-category-tabs\"'), "Explore must not show unrelated Home feed tabs");
-assert.ok(app.includes('{page!=="post"&&page!=="explore"&&page!=="desk"&&<> <div className="topic-chips">'), "Explore and Social Desk must not duplicate the Home topic filter rail");
+assert.ok(app.includes('{page!=="explore"&&page!=="news"&&page!=="sports"&&<section className="feed-tabs home-category-tabs"'), "Explore, News and Sports must not show unrelated Home feed tabs");
+assert.ok(app.includes('{page!=="post"&&page!=="explore"&&page!=="news"&&page!=="sports"&&page!=="desk"&&<> <div className="topic-chips">'), "Explore, News, Sports and Social Desk must not duplicate the Home topic filter rail");
 assert.ok(component.includes("onFollowCreator") && component.includes("explore-studio-creator-follow"), "Creator discovery must expose a separate, working follow action");
 assert.ok(component.includes("aria-pressed={following}"), "Creator follow state must be accessible and reflect the shared follow graph");
 assert.ok(app.includes("onFollowCreator={toggleSuggestedCreatorFollow}"), "Explore creator follows must use the authoritative Testagram follow API");
