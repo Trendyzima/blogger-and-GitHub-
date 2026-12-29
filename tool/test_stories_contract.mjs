@@ -52,12 +52,13 @@ test("Story views are idempotent and reactions are constrained and rate limited 
 });
 
 test("Expired Story metadata is eventually reclaimed by the bounded daily retention sweep", () => {
-  assert.match(worker, /DELETE FROM stories WHERE expires_at<=datetime\('now','-7 days'\)/);
+  assert.match(worker, /DELETE FROM stories WHERE id IN \(SELECT id FROM stories WHERE expires_at<=datetime\('now','-7 days'\) ORDER BY expires_at ASC LIMIT 250\)/);
 });
 
 test("Home uses the real Stories API component instead of grouping ordinary posts as Stories", () => {
   assert.match(client, /\/api\/stories/);
   assert.match(client, /24 hours/);
+  assert.match(client, /\(!body\.trim\(\) && !selectedMediaId\)/);
   assert.match(app, /StoriesPanel apiBase=\{API_BASE\}/);
   assert.doesNotMatch(app, /Community highlights[\s\S]{0,800}accountPosts/);
 });
