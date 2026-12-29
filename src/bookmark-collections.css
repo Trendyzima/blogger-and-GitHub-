@@ -1,0 +1,34 @@
+.bookmark-collections{margin:0 0 18px;padding:18px;border:1px solid var(--feed-line,#e4eaf4);border-radius:16px;background:var(--surface,#fff);color:var(--text,#17233d)}
+.bookmark-collections-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:14px}
+.bookmark-collections-heading h3{margin:3px 0 4px;font-size:20px;font-weight:850}
+.bookmark-collections-heading p,.bookmark-collection-empty,.bookmark-collection-status{margin:0;color:var(--muted,#71809a);font-size:13px;line-height:1.5}
+.bookmark-collections-count{flex:none;padding:5px 9px;border-radius:999px;background:var(--surface-soft,#eef2f7);font-size:12px;font-weight:750}
+.bookmark-collection-create,.bookmark-collection-edit,.bookmark-collection-add,.bookmark-collection-search{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.bookmark-collection-create label,.bookmark-collection-edit label,.bookmark-collection-add label,.bookmark-collection-search label{display:grid;gap:5px;min-width:0;color:var(--muted,#65738b);font-size:12px;font-weight:700}
+.bookmark-collection-create input,.bookmark-collection-edit input,.bookmark-collection-add input,.bookmark-collection-add select,.bookmark-collection-search input{width:100%;min-width:0;min-height:40px;padding:8px 10px;border:1px solid var(--feed-line,#dce3ed);border-radius:9px;background:var(--surface,#fff);color:var(--text,#17233d);font:inherit}
+.bookmark-collection-create button,.bookmark-collection-edit button,.bookmark-collection-add button,.bookmark-collection-search button,.bookmark-collection-more{align-self:end;min-height:40px;padding:8px 13px;border:0;border-radius:9px;background:var(--accent,#1769d2);color:white;font-weight:750;cursor:pointer}
+.bookmark-collection-create button:disabled,.bookmark-collection-edit button:disabled,.bookmark-collection-add button:disabled,.bookmark-collection-search button:disabled,.bookmark-collection-more:disabled{opacity:.5;cursor:not-allowed}
+.bookmark-collection-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px;margin:14px 0}
+.bookmark-collection-grid button{display:grid;gap:4px;min-width:0;padding:12px;text-align:left;border:1px solid var(--feed-line,#e4eaf4);border-radius:11px;background:var(--surface-soft,#f7f9fc);color:var(--text,#17233d);cursor:pointer}
+.bookmark-collection-grid button.active{border-color:var(--accent,#1769d2);box-shadow:inset 0 0 0 1px var(--accent,#1769d2)}
+.bookmark-collection-grid strong{overflow-wrap:anywhere;font-size:14px}
+.bookmark-collection-grid span,.bookmark-collection-grid small{color:var(--muted,#71809a);font-size:11px}
+.bookmark-collection-detail{margin-top:15px;padding-top:14px;border-top:1px solid var(--feed-line,#e4eaf4)}
+.bookmark-collection-edit{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bookmark-collection-edit .danger,.bookmark-collection-item-actions .danger{background:var(--surface-soft,#eef2f7);color:var(--danger,#a72c36)}
+.bookmark-collection-search{grid-template-columns:minmax(0,1fr) auto auto;align-items:end}
+.bookmark-collection-add{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px;border-radius:12px;background:var(--surface-soft,#f7f9fc)}
+.bookmark-collection-add label:first-child{grid-column:1/-1}
+.bookmark-collection-items{display:grid;gap:9px;margin-top:12px}
+.bookmark-collection-items article{min-width:0;padding:13px;border:1px solid var(--feed-line,#e4eaf4);border-radius:12px;background:var(--surface,#fff)}
+.bookmark-collection-item-meta{display:flex;gap:9px;color:var(--muted,#71809a);font-size:10px;text-transform:uppercase;letter-spacing:.05em}
+.bookmark-collection-items h4{margin:7px 0 5px;font-size:15px}
+.bookmark-collection-items p{margin:0;color:var(--muted,#65738b);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.bookmark-collection-items blockquote{margin:9px 0;padding:8px 10px;border-left:3px solid var(--accent,#1769d2);background:var(--surface-soft,#f7f9fc);font-size:12px}
+.bookmark-collection-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.bookmark-collection-tags span{padding:3px 7px;border-radius:999px;background:var(--surface-soft,#eef2f7);color:var(--muted,#65738b);font-size:11px}
+.bookmark-collection-item-actions{display:flex;gap:8px;margin-top:10px}
+.bookmark-collection-item-actions button{padding:7px 10px;border:1px solid var(--feed-line,#dce3ed);border-radius:8px;background:var(--surface,#fff);color:var(--text,#17233d);font-size:12px;font-weight:700;cursor:pointer}
+.bookmark-collection-more{display:block;margin:12px auto 0}
+.bookmark-collections-error{padding:8px 10px;border-radius:8px;background:#fff1f1;color:#a72c36;font-size:12px}
+@media(max-width:620px){.bookmark-collections{padding:13px}.bookmark-collection-create,.bookmark-collection-edit,.bookmark-collection-add{grid-template-columns:1fr}.bookmark-collection-search{grid-template-columns:1fr 1fr}.bookmark-collection-search label{grid-column:1/-1}.bookmark-collection-create button,.bookmark-collection-edit button,.bookmark-collection-add button{width:100%}}
