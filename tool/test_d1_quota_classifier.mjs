@@ -30,6 +30,7 @@ test("does not turn unrelated D1 and Worker failures into quota takeover", () =>
 });
 
 test("numeric capacity signals require resource-specific corroboration", () => {
+  assert.equal(classifyD1QuotaFailure("D1_ERROR: 7500 daily row reads quota"), "rows_read");
   assert.equal(classifyD1QuotaFailure("D1_ERROR: 7500 daily row writes quota"), "rows_written");
   assert.equal(classifyD1QuotaFailure("D1_ERROR: 7500"), null);
   assert.equal(classifyD1QuotaFailure("D1_ERROR: 7501 over capacity"), "rows_written");
