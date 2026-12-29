@@ -39,6 +39,7 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
   const [error, setError] = React.useState("");
   const [notice, setNotice] = React.useState("");
   const [archiveOpen, setArchiveOpen] = React.useState(false);
+  const [archiveAvailable, setArchiveAvailable] = React.useState(false);
   const [archiveStories, setArchiveStories] = React.useState<Story[]>([]);
   const [archiveCursor, setArchiveCursor] = React.useState("");
   const [archiveHasMore, setArchiveHasMore] = React.useState(false);
@@ -76,6 +77,17 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
         (/^image\/(jpeg|png|gif|webp|avif)$/i.test(item.mime_type) || /^video\//i.test(item.mime_type))
       )); })
       .catch(() => { if (active) setMediaAssets([]); });
+    return () => { active = false; };
+  }, [apiBase, signedIn, accountKey]);
+  React.useEffect(() => {
+    setArchiveAvailable(false);
+    setArchiveOpen(false);
+    setArchiveStories([]);
+    if (!signedIn || !apiBase) return;
+    let active = true;
+    void request<{ stories?: Story[] }>(apiBase, "/api/stories/archive?limit=1")
+      .then(() => { if (active) setArchiveAvailable(true); })
+      .catch(() => { if (active) setArchiveAvailable(false); });
     return () => { active = false; };
   }, [apiBase, signedIn, accountKey]);
   React.useEffect(() => {
@@ -178,6 +190,7 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
       const data = await request<{ stories?: Story[]; next_cursor?: string; has_more?: boolean }>(
         apiBase, "/api/stories/archive?" + query.toString()
       );
+      setArchiveAvailable(true);
       const page = Array.isArray(data.stories) ? data.stories : [];
       setArchiveStories(current => reset ? page : [...current, ...page.filter(item => !current.some(existing => existing.id === item.id))]);
       setArchiveCursor(data.next_cursor || "");
@@ -216,7 +229,7 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
     if (next) void open(next);
   };
   return <section className="stories-panel" aria-label="Stories">
-    <div className="stories-heading"><div><b>Stories</b><span>Share a moment. It disappears after 24 hours.</span></div><div className="blueski-story-heading-actions"><small>{groups.length} {groups.length === 1 ? "creator" : "creators"}</small>{signedIn && <button type="button" onClick={() => { setArchiveOpen(true); void loadArchive(true); }}>Archive</button>}</div></div>
+    <div className="stories-heading"><div><b>Stories</b><span>Share a moment. It disappears after 24 hours.</span></div><div className="blueski-story-heading-actions"><small>{groups.length} {groups.length === 1 ? "creator" : "creators"}</small>{signedIn && archiveAvailable && <button type="button" onClick={() => { setArchiveOpen(true); void loadArchive(true); }}>Archive</button>}</div></div>
     {signedIn && <form className="blueski-story-composer" onSubmit={publish}>
       <label htmlFor="blueski-story-body">Share a quick moment</label>
       <textarea id="blueski-story-body" value={body} onChange={event => setBody(event.currentTarget.value)} maxLength={2000} rows={2} placeholder="What's happening right now?" />
@@ -255,12 +268,12 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
         {active.body && <div className="blueski-story-copy">{active.body}</div>}
         <div className="blueski-story-navigation"><button type="button" disabled={!activeGroup || activeIndex <= 0} onClick={() => moveStory(-1)}>Newer</button><span>{activeGroup && activeIndex >= 0 ? `${activeIndex + 1} of ${activeGroup.items.length}` : "Story"}</span><button type="button" disabled={!activeGroup || activeIndex >= activeGroup.items.length - 1} onClick={() => moveStory(1)}>Older</button></div>
         <footer>
-          {active.user_id === accountKey ? <><span>{active.viewer_count} views · {active.reaction_count} reactions</span>{archiveStories.some(item => item.id === active.id) ? <button type="button" onClick={() => void unarchive(active)}>Unarchive</button> : <button type="button" onClick={() => void archive(active)}>Archive</button>}<button type="button" onClick={() => void loadViewers(active, true)}>Viewers</button><button type="button" onClick={() => void remove(active)}>Delete</button></> :
+          {active.user_id === accountKey ? <><span>{active.viewer_count} views · {active.reaction_count} reactions</span>{archiveAvailable && (archiveStories.some(item => item.id === active.id) ? <button type="button" onClick={() => void unarchive(active)}>Unarchive</button> : <button type="button" onClick={() => void archive(active)}>Archive</button>)}<button type="button" onClick={() => void loadViewers(active, true)}>Viewers</button><button type="button" onClick={() => void remove(active)}>Delete</button></> :
             <><span>{active.my_reaction ? "You reacted" : "React"}</span>{(["heart","clap","laugh","fire"] as const).map((reaction, index) => <button type="button" key={reaction} aria-label={reaction} aria-pressed={active.my_reaction === reaction} onClick={() => void reactTo(active, reaction)}>{["❤️","👏","😂","🔥"][index]}</button>)}</>}
         </footer>
       </article>
     </div>}
-    {archiveOpen && <div className="blueski-story-viewers-overlay" role="dialog" aria-modal="true" aria-label="Story archive" onMouseDown={event => { if (event.target === event.currentTarget) setArchiveOpen(false); }}>
+    {archiveAvailable && archiveOpen && <div className="blueski-story-viewers-overlay" role="dialog" aria-modal="true" aria-label="Story archive" onMouseDown={event => { if (event.target === event.currentTarget) setArchiveOpen(false); }}>
       <section className="blueski-story-viewers blueski-story-archive">
         <header><div><b>Your Story archive</b><small>Only you can see Stories saved here, including after their 24-hour expiry.</small></div><button type="button" aria-label="Close Story archive" onClick={() => setArchiveOpen(false)}>×</button></header>
         {archiveError && <p className="blueski-story-error" role="alert">{archiveError}</p>}
