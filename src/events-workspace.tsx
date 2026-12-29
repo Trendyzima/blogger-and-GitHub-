@@ -64,11 +64,10 @@ export function EventsWorkspace({ apiBase, communities, onBrowseCommunities }: P
               onChange={event => setSearch(event.currentTarget.value)}
               placeholder="Search communities"
             />
-            <div className="events-community-list" role="list">
+            <div className="events-community-list" aria-label="Available communities">
               {filtered.map(community => (
                 <button
                   type="button"
-                  role="listitem"
                   key={community.id}
                   className={community.id === selectedCommunityId ? "selected" : ""}
                   aria-pressed={community.id === selectedCommunityId}
