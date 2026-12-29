@@ -436,7 +436,7 @@ test("the actual immersive unified player attaches the source before retrying au
  assert.ok(unifiedPlayer.includes('const target: Element | null = trustedEmbed ? frameRef.current : videoRef.current'));
  assert.ok(unifiedPlayer.includes('src={near ? src : undefined}'));
  assert.ok(unifiedPlayer.includes('autoPlay={active && near && !failed}'));
- assert.ok(unifiedPlayer.includes('}, [active, near, failed, requestPlayback])'));
+ assert.ok(unifiedPlayer.includes('}, [active, near, pageVisible, failed, requestPlayback])'));
  assert.ok(unifiedPlayer.includes('onCanPlay={requestPlayback}'));
  assert.ok(unifiedPlayer.includes('node.defaultMuted = muted'));
  assert.ok(unifiedPlayer.includes('node.playsInline = true'));
