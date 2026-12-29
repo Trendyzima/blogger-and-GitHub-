@@ -6,10 +6,15 @@ const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const stories = readFileSync(new URL("../src/stories.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/stories.css", import.meta.url), "utf8");
 
-test("Home prioritizes the social timeline instead of a feature directory", () => {
+test("Home prioritizes the social timeline and keeps destination catalogues off the feed", () => {
   assert.doesNotMatch(main, /page==="home"&&<HomeFeatureMosaic/);
   assert.match(main, /page==="explore"&&<DeferredSectionBoundary sectionName="Explore Studio">/);
-  assert.match(main, /home-category-tabs/);
+  assert.match(main, /className="feed-tabs home-category-tabs"/);
+  assert.match(main, /aria-label="Choose your feed and interests"/);
+  assert.match(main, /page==="home"&&<DeferredSectionBoundary sectionName="Stories">/);
+  assert.doesNotMatch(main, /className="first-run-card"/);
+  assert.match(main, /className="first-run-nudge"/);
+  assert.match(main, /page==="home"\&\&<DeferredSectionBoundary sectionName="Stories">/);
 });
 
 test("Stories composer is collapsed by default and explicitly expandable", () => {
@@ -20,10 +25,17 @@ test("Stories composer is collapsed by default and explicitly expandable", () =>
   assert.match(css, /Home-first Stories: keep the rail light/);
 });
 
-test("Story server failures are human-readable and retryable", () => {
+test("Story failures are human-readable and retryable without hiding the feed", () => {
   assert.match(stories, /Stories are taking a break\. Your home feed is still available\./);
   assert.match(stories, /className="blueski-story-status"/);
   assert.match(stories, /Try again/);
 });
 
-console.log("Blueski home-first experience contract passed.");
+test("first-run guidance is a compact inline nudge rather than a feature panel", () => {
+  assert.match(main, /className="first-run-nudge"/);
+  assert.doesNotMatch(main, /first-run-actions/);
+  assert.match(css, /\.first-run-nudge\{display:flex/);
+  assert.match(css, /first-run-nudge-dismiss/);
+});
+
+console.log("Blueski compact feed-first Home contract passed.");
