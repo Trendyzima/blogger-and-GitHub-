@@ -70,6 +70,8 @@ test("Story owners can open a responsive, cursor-paginated viewer list", () => {
   assert.match(client, /\/viewers\?/);
   assert.match(client, /Story viewers/);
   assert.match(client, /Your Story archive/);
+  assert.match(client, /archiveAvailable/);
+  assert.match(client, /\/api\/stories\/archive\?limit=1/);
   assert.match(client, /\/api\/stories\/archive/);
   assert.match(client, /Only you can see Stories saved here/);
   assert.match(client, /method: "POST", body: JSON.stringify\(\{ storyId: story.id \}\)/);
