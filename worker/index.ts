@@ -84,7 +84,7 @@ async function listSavedPosts(db:any,userId:string,limit:number,cursor?:{savedAt
  if(searchText){const pattern="%"+searchText+"%";binds.push(pattern,pattern);if(collectionId)binds.push(collectionId,pattern);}
  if(cursor)binds.push(cursor.savedAt,cursor.savedAt,cursor.postKey);
  binds.push(limit+1);
- const result=await db.prepare(sql).bind(...binds).all<any>();
+ const result:any=await db.prepare(sql).bind(...binds).all();
  const rows=result.results||[];
  const hasMore=rows.length>limit;
  const page=rows.slice(0,limit).map((row:any)=>({
