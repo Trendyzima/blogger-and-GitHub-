@@ -24,7 +24,9 @@ assert.match(worker, /DELETE FROM saved_post_collection_items WHERE post_key=\?/
 for (const source of [schema, migration]) {
   assert.match(source, /saved_post_collections/);
   assert.match(source, /saved_post_collection_items/);
-  assert.match(source, /visibility TEXT NOT NULL DEFAULT 'private' CHECK\(visibility='private'\)/);
+  // SQL formatting is intentionally not part of the contract: accept compact
+  // schema.sql and formatted migration DDL while enforcing the same private-only invariant.
+  assert.match(source, /visibility\s*TEXT\s*NOT\s*NULL\s*DEFAULT\s*'private'\s*CHECK\s*\(\s*visibility\s*=\s*'private'\s*\)/i);
   assert.match(source, /idx_saved_post_collection_items_order/);
 }
 assert.match(migration, /deleting a collection never deletes the underlying saved_posts records/i);
