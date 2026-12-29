@@ -44,6 +44,7 @@ type Props = {
   onFollowCreator: (url: string, currentlyFollowing: boolean) => Promise<void>;
   onNavigate: (page: string) => void;
   isModerator?: boolean;
+  initialCategory?: ExploreCategory;
   hasMore: boolean;
   loadingMore: boolean;
   loadError: boolean;
@@ -106,7 +107,7 @@ export function ExploreStudio({
   apiBase = "", signedIn = false,
   posts, federatedPosts = [], mixWindow = 0, labels, communities, questions, pages, creators, trends, onOpenPost, onOpenHashtag, onOpenCreator, onFollowCreator, onNavigate, isModerator = false,
   hasMore, loadingMore, loadError, initialLoading = false, onLoadMore,
-  followedAuthors = [], followedTopics = [], mutedAuthors = [], mutedTopics = [], notInterestedIds = [],
+  followedAuthors = [], followedTopics = [], mutedAuthors = [], mutedTopics = [], notInterestedIds = [], initialCategory = "explore",
 }: Props) {
   posts = Array.isArray(posts) ? posts : [];
   federatedPosts = Array.isArray(federatedPosts) ? federatedPosts : [];
@@ -122,7 +123,8 @@ export function ExploreStudio({
   mutedTopics = Array.isArray(mutedTopics) ? mutedTopics : [];
   notInterestedIds = Array.isArray(notInterestedIds) ? notInterestedIds : [];
   const [mode, setMode] = React.useState<Mode>("for-you");
-  const [category, setCategory] = React.useState<ExploreCategory>("explore");
+  const [category, setCategory] = React.useState<ExploreCategory>(initialCategory);
+  React.useEffect(() => { setCategory(initialCategory); setMode(initialCategory === "explore" ? "for-you" : "fresh"); setActiveTopic(""); }, [initialCategory]);
   const [query, setQuery] = React.useState("");
   const [savedSearches, setSavedSearches] = React.useState<SavedSearch[]>([]);
   const [savedSearchLoading, setSavedSearchLoading] = React.useState(false);
