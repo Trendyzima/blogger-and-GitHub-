@@ -421,6 +421,7 @@ jobs:
         env:
           SYNC_WORKER_SECRETS: ${{ inputs.sync_worker_secrets }}
           ACTIONS_RANK_DISPATCH_TOKEN: ${{ secrets.ACTIONS_RANK_DISPATCH_TOKEN }}
+          BLUESKI_ACTIONS_WEBHOOK_TOKEN: ${{ secrets.BLUESKI_ACTIONS_WEBHOOK_TOKEN }}
           VIDEO_INGEST_URL: ${{ secrets.VIDEO_INGEST_URL }}
           VIDEO_INGEST_HMAC_KEY: ${{ secrets.VIDEO_INGEST_HMAC_KEY }}
           VIDEO_INGEST_ACCESS_CLIENT_ID: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_ID }}
