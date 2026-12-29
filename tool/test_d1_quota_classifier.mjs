@@ -33,6 +33,7 @@ test("numeric capacity signals require resource-specific corroboration", () => {
   assert.equal(classifyD1QuotaFailure("D1_ERROR: 7500 daily row reads quota"), "rows_read");
   assert.equal(classifyD1QuotaFailure("D1_ERROR: 7500 daily row writes quota"), "rows_written");
   assert.equal(classifyD1QuotaFailure("D1_ERROR: 7500"), null);
+  assert.equal(classifyD1QuotaFailure("D1_ERROR: 7500 daily quota exhausted"), null);
   assert.equal(classifyD1QuotaFailure("D1_ERROR: 7501 over capacity"), "rows_written");
   assert.equal(classifyD1QuotaFailure("D1_ERROR: 7501"), null);
 });
