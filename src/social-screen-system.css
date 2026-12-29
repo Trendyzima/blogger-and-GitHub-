@@ -236,3 +236,15 @@
 @media(prefers-reduced-motion:reduce){
   .app-shell :where(.rail-menu button,.posts-list>.post-card){transition:none}
 }
+
+/* Home is the daily conversation surface: editorial title, horizontal feed switcher and an uncluttered stream. */
+.app-shell .main-feed[data-page="home"]>.feed-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.app-shell .main-feed[data-page="home"]>.feed-toolbar>div{min-width:0}
+.app-shell .main-feed[data-page="home"]>.feed-toolbar h2{font-size:clamp(24px,3vw,30px)}
+.app-shell .main-feed[data-page="home"]>.home-category-tabs{position:sticky;top:66px;z-index:14}
+.app-shell .main-feed[data-page="home"]>.posts-list>.post-card{padding:17px 19px}
+.app-shell .main-feed[data-page="home"]>.posts-list>.post-card+.post-card{border-top:1px solid var(--screen-line)}
+@media(max-width:760px){
+  .app-shell .main-feed[data-page="home"]>.home-category-tabs{top:58px}
+  .app-shell .main-feed[data-page="home"]>.posts-list>.post-card{padding:15px}
+}
