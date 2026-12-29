@@ -2905,7 +2905,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const c=await e.DB.prepare("SELECT id,owner_id,privacy FROM communities WHERE id=? AND status='active'").bind(id).first<any>();if(!c)return json({error:"Community not found"},404);
   const member=me?await e.DB.prepare("SELECT role FROM community_members WHERE community_id=? AND user_id=?").bind(id,me.id).first<any>():null;
   if(c.privacy==="private"&&!member)return json({error:"Membership required"},403);
-  const rows=await e.DB.prepare("SELECT m.user_id,m.role,m.created_at,u.display_name,COALESCE(pb.avatar_url,u.avatar_url),CASE WHEN m.user_id=? THEN 1 ELSE 0 END AS is_self FROM community_members m JOIN users u ON u.id=m.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE m.community_id=? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'moderator' THEN 2 ELSE 3 END,m.created_at ASC LIMIT 200").bind(c.owner_id,id).all();
+  const rows=await e.DB.prepare("SELECT m.user_id,m.role,m.created_at,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,CASE WHEN m.user_id=? THEN 1 ELSE 0 END AS is_self FROM community_members m JOIN users u ON u.id=m.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE m.community_id=? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'moderator' THEN 2 ELSE 3 END,m.created_at ASC LIMIT 200").bind(c.owner_id,id).all();
   return json({members:rows.results||[],canManage:!!me&&await hasCommunityPermission(e,id,me.id,"manage_members")});
  }
  if(p==="/api/communities/questions"&&r.method==="GET"){
