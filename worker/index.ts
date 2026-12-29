@@ -3471,7 +3471,26 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const data=await listSavedPosts(e.DB,me.id,limit,cursor);
   return json({data,bookmarks:data.posts.map((post:any)=>({post_key:post.post_key,saved_at:post.saved_at}))});
  }
- if(p==="/api/bookmarks"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {postKey?:string};if(!b.postKey||b.postKey.length>2048)return json({error:"Valid postKey required"},400);if(r.method==="POST")await e.DB.prepare("INSERT OR IGNORE INTO saved_posts(user_id,post_key) VALUES(?,?)").bind(me.id,b.postKey).run();else await e.DB.prepare("DELETE FROM saved_posts WHERE user_id=? AND post_key=?").bind(me.id,b.postKey).run();await invalidateFeedEngagementCounts(e,[b.postKey]);return json({saved:r.method==="POST"})}
+ if(p==="/api/bookmarks"&&(r.method==="POST"||r.method==="DELETE")){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  let body:any;try{body=await r.json()}catch{return json({error:"A valid JSON body is required."},400)}
+  const postKey=typeof body?.postKey==="string"?body.postKey.trim():"";
+  if(!postKey||postKey.length>2048)return json({error:"Valid postKey required"},400);
+  if(r.method==="POST"){
+   if(await rateLimited(r,e,"bookmark-write:"+me.id,120,60))return json({error:"Bookmark changes are happening too quickly. Please wait a moment."},429);
+   const localVisibility=await checkSocialPostVisibility(e.DB,postKey,me.id);
+   const remote=await e.DB.prepare("SELECT 1 AS visible FROM federation_objects fo JOIN federation_remote_actors ra ON ra.actor_url=fo.actor_url AND ra.disabled=0 WHERE fo.object_id=? AND fo.deleted=0 AND fo.visibility='public' AND NOT EXISTS(SELECT 1 FROM federation_moderation fm WHERE fm.object_id=fo.object_id AND fm.moderator_id=?)").bind(postKey,me.id).first<any>();
+   if(localVisibility!=="visible"&&!remote)return json({error:"This post is not available to bookmark."},404);
+   await e.DB.prepare("INSERT OR IGNORE INTO saved_posts(user_id,post_key) VALUES(?,?)").bind(me.id,postKey).run();
+  }else{
+   await e.DB.batch([
+    e.DB.prepare("DELETE FROM saved_post_collection_items WHERE post_key=? AND collection_id IN (SELECT id FROM saved_post_collections WHERE owner_id=?)").bind(postKey,me.id),
+    e.DB.prepare("DELETE FROM saved_posts WHERE user_id=? AND post_key=?").bind(me.id,postKey)
+   ]);
+  }
+  await invalidateFeedEngagementCounts(e,[postKey]);
+  return json({saved:r.method==="POST"});
+ }
 
  if(p==="/api/bookmark-collections"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
