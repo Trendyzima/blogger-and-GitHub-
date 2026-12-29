@@ -80,12 +80,12 @@ test("public snapshot client uses signed private journal requests and treats mis
     await putPublicFeedSnapshot(env, "public-posts:v1:20:1", payload, 1000000);
     const got = await getPublicFeedSnapshot(env, "public-posts:v1:20:1", 1001000);
     assert.deepEqual(got, { feed: { entry: [] } });
-    assert.equal(calls.length, 3);
-    assert.ok(calls.every(call => call.init.method === "POST" && call.init.redirect === "manual"));
-    assert.ok(calls.every(call => call.init.headers["X-Testagram-Signature"]));
     assert.equal(calls[0].body.scope, "public-posts");
     assert.equal(calls[1].body.key, "public-posts:v1:20:1");
     assert.equal(await getPublicFeedSnapshot(env, "public-posts:v1:20:1", 1001000), null);
+    assert.equal(calls.length, 3);
+    assert.ok(calls.every(call => call.init.method === "POST" && call.init.redirect === "manual"));
+    assert.ok(calls.every(call => call.init.headers["X-Testagram-Signature"]));
   } finally {
     globalThis.fetch = originalFetch;
   }
