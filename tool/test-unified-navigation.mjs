@@ -8,6 +8,9 @@ const [routes, app, deepLinks] = await Promise.all([
 ]);
 
 assert.match(routes, /"federation"/, "Fediverse must be a registered application route");
+assert.match(routes, /"news".*"sports"/, "News and Sports must be registered application routes");
+assert.match(routes, /page: "news", label: "News"/, "News must be visible in the feature directory");
+assert.match(routes, /page: "sports", label: "Sports"/, "Sports must be visible in the feature directory");
 assert.match(routes, /export function isAppPage/, "hash routing must use the shared route registry");
 const routeBlock = routes.match(/export const APP_ROUTES: readonly AppPage\[\] = \[([\s\S]*?)\];/);
 assert.ok(routeBlock, "the complete application route registry must be statically discoverable");
