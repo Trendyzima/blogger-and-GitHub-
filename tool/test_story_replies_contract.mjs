@@ -39,6 +39,8 @@ test("Story reply writes are authenticated, rate-limited, content-filtered and b
   assert.match(worker, /replyBody\.length>1000/);
   assert.match(worker, /generalAudienceTextAllowed\(replyBody\)/);
   assert.match(worker, /INSERT INTO story_replies\(id,story_id,user_id,body\) VALUES\(\?,\?,\?,\?\)/);
+  assert.match(worker, /notifyUser\(e,story\.user_id,me\.id,"story_reply",storyId\)/);
+  assert.match(read("../src/main.tsx"), /n\.kind==="story_reply"[\s\S]{0,180}navigatePage\("home"\)/);
 });
 
 test("Story reply deletion is limited to the author or Story owner while the Story is active", () => {
