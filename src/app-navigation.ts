@@ -17,14 +17,10 @@ export function isAppPage(value: string): value is AppPage { return APP_ROUTE_SE
 
 export const PRIMARY_NAV_ITEMS = [
   { page: "home", label: "Home", icon: "⌂" },
-  { page: "search", label: "Search", icon: "⌕", ariaLabel: "Open unified search" },
+  { page: "explore", label: "Explore", icon: "✦" },
   { page: "feeds", label: "Feeds", icon: "☷" },
   { page: "videos", label: "Reels", icon: "▷" },
-  { page: "posts", label: "Posts", icon: "▤" },
-  { page: "hashtags", label: "Tags", icon: "#" },
-  { page: "marketplace", label: "Market", icon: "♧" },
-  { page: "pages", label: "Pages", icon: "▣" },
-  { page: "communities", label: "Groups", icon: "◉" },
+  { page: "communities", label: "Communities", icon: "◉" },
 ] as const satisfies readonly { page: AppPage; label: string; icon: string; ariaLabel?: string }[];
 
 export const MOBILE_NAV_ITEMS = [
@@ -67,3 +63,13 @@ export const APP_NAV_ITEMS = [
   { page: "settings", label: "Settings", icon: "⚙", section: "Account" },
   { page: "about", label: "About Testagram", icon: "ⓘ", section: "Account" },
 ] as const satisfies readonly { page: AppPage; label: string; icon: string; section: string; moderatorOnly?: boolean }[];
+
+export const RAIL_NAV_ITEMS = [
+  { page: "home", label: "Home", icon: "⌂" },
+  { page: "explore", label: "Explore", icon: "✦" },
+  { page: "feeds", label: "Feeds", icon: "☷" },
+  { page: "videos", label: "Reels", icon: "▷" },
+  { page: "communities", label: "Communities", icon: "◉" },
+  { page: "messages", label: "Messages", icon: "✉" },
+  { page: "notifications", label: "Alerts", icon: "♧" },
+] as const satisfies readonly { page: AppPage; label: string; icon: string }[];
