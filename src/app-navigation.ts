@@ -67,3 +67,14 @@ export const APP_NAV_ITEMS = [
   { page: "settings", label: "Settings", icon: "⚙", section: "Account" },
   { page: "about", label: "About Testagram", icon: "ⓘ", section: "Account" },
 ] as const satisfies readonly { page: AppPage; label: string; icon: string; section: string; moderatorOnly?: boolean }[];
+
+export const RAIL_NAV_ITEMS = [
+  { page: "home", label: "Home", icon: "⌂" },
+  { page: "explore", label: "Explore", icon: "✦" },
+  { page: "feeds", label: "Feeds", icon: "☷" },
+  { page: "videos", label: "Reels", icon: "▷" },
+  { page: "communities", label: "Communities", icon: "◉" },
+  { page: "questions", label: "Ask", icon: "❔" },
+  { page: "messages", label: "Messages", icon: "✉" },
+  { page: "notifications", label: "Alerts", icon: "♧" },
+] as const satisfies readonly { page: AppPage; label: string; icon: string }[];
