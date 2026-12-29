@@ -1,0 +1,74 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
+const migration = read("../worker/migrations/20261229_ephemeral_stories.sql");
+const schema = read("../worker/schema.sql");
+const worker = read("../worker/index.ts");
+const client = read("../src/stories.tsx");
+const app = read("../src/main.tsx");
+const packageJson = JSON.parse(read("../package.json"));
+
+test("Stories are separate, expiring D1 records with bounded audience values", () => {
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS stories/);
+  assert.match(migration, /CHECK\(audience IN \('public','followers'\)\)/);
+  assert.match(migration, /expires_at TEXT NOT NULL/);
+  assert.match(migration, /CHECK\(length\(body\) > 0 OR media_asset_id IS NOT NULL\)/);
+  assert.match(migration, /CHECK\(audience = 'public' OR media_asset_id IS NULL\)/);
+  assert.match(worker, /mediaAssetId/);
+  assert.match(worker, /Followers-only Stories are text-only because Blogger-hosted media is publicly reachable/);
+  assert.match(client, /Attach verified Blogger media/);
+  assert.match(client, /privateProfile = false/);
+  assert.match(app, /privateProfile=\{!!accountUser\?\.isPrivate\}/);
+  assert.match(client, /active\.mime_type\?\.startsWith\("image\/"\)/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS story_views/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS story_reactions/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS stories/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS story_views/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS story_reactions/);
+});
+
+test("Story reads enforce follow-only audience and bilateral block exclusions", () => {
+  assert.match(worker, /s\.audience='followers'.{0,180}FROM follows f WHERE f\.follower_id=\? AND f\.followed_id=s\.user_id/s);
+  assert.match(worker, /FROM user_blocks b WHERE \(b\.blocker_id=\? AND b\.blocked_id=s\.user_id\) OR \(b\.blocker_id=s\.user_id AND b\.blocked_id=\?\)/);
+  assert.match(worker, /s\.expires_at>CURRENT_TIMESTAMP/);
+  assert.match(worker, /member_profile_controls privacy WHERE privacy\.user_id=s\.user_id AND privacy\.is_private=1/);
+});
+
+test("Story creation is authenticated, rate limited, bounded and capped per creator", () => {
+  assert.match(worker, /write:story",10,60,me\.id/);
+  assert.match(worker, /readBoundedRequestBody\(r,8\*1024\)/);
+  assert.match(worker, /body\.length>2000/);
+  assert.match(worker, /INSERT INTO stories\(id,user_id,body,media_asset_id,audience,expires_at\) SELECT \?,\?,\?,\?,\?,datetime\('now','\+24 hours'\) WHERE \(SELECT COUNT\(\*\) FROM stories WHERE user_id=\? AND status='active' AND expires_at>CURRENT_TIMESTAMP\)<20/);
+  assert.match(worker, /datetime\('now','\+24 hours'\)/);
+});
+
+test("Story views are idempotent and reactions are constrained and rate limited before writes", () => {
+  assert.match(worker, /INSERT OR IGNORE INTO story_views/);
+  assert.match(worker, /write:story-reaction",30,60,me\.id/);
+  assert.match(migration, /reaction IN \('heart','clap','laugh','fire'\)/);
+  assert.match(worker, /INSERT INTO story_reactions[\s\S]{0,260}WHERE story_reactions\.reaction<>excluded\.reaction RETURNING reaction/);
+  assert.match(worker, /if\(changed\)await notifyUser\(e,story\.user_id,me\.id,"story_reaction",storyId\)/);
+});
+
+test("Expired Story metadata is eventually reclaimed by the bounded daily retention sweep", () => {
+  assert.match(worker, /DELETE FROM stories WHERE id IN \(SELECT id FROM stories WHERE expires_at<=datetime\('now','-7 days'\) ORDER BY expires_at ASC LIMIT 250\)/);
+});
+
+test("Home uses the real Stories API component instead of grouping ordinary posts as Stories", () => {
+  assert.match(client, /\/api\/stories/);
+  assert.match(client, /24 hours/);
+  assert.match(client, /\(!body\.trim\(\) && !selectedMediaId\)/);
+  assert.match(client, /privateProfile \? "followers" : "public"/);
+  assert.match(client, /disabled=\{privateProfile\}/);
+  assert.match(client, /moveStory\(1\)/);
+  assert.match(client, /moveStory\(-1\)/);
+  assert.match(app, /StoriesPanel apiBase=\{API_BASE\}/);
+  assert.doesNotMatch(app, /Community highlights[\s\S]{0,800}accountPosts/);
+});
+
+test("Stories D1 migration is explicit and is not silently run by normal build", () => {
+  assert.match(packageJson.scripts["db:migrate:stories"], /wrangler d1 execute blueski-core --remote --file=worker\/migrations\/20261229_ephemeral_stories\.sql/);
+  assert.doesNotMatch(packageJson.scripts.build, /db:migrate:stories/);
+});

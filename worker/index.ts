@@ -2606,6 +2606,68 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   return json({following:r.method==="POST"});
  }
 
+ // Ephemeral Stories: separate 24-hour Stories with verified public Blogger media references.
+ if(p==="/api/stories"&&r.method==="GET"){
+  const me=await current(r,e),limitRaw=Number(u.searchParams.get("limit")||80),limit=Number.isFinite(limitRaw)?Math.max(1,Math.min(100,Math.floor(limitRaw))):80;
+  const rows=await e.DB.prepare("SELECT s.id,s.user_id,s.body,s.audience,s.created_at,s.expires_at,a.id AS media_asset_id,CASE WHEN a.id IS NOT NULL THEN '/media/'||a.id ELSE NULL END AS media_url,a.mime_type,a.alt_text,a.width,a.height,a.duration_seconds,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,COALESCE(tp.handle,'') AS handle,(SELECT COUNT(*) FROM story_views sv WHERE sv.story_id=s.id) AS viewer_count,(SELECT COUNT(*) FROM story_reactions sr WHERE sr.story_id=s.id) AS reaction_count,CASE WHEN ?<>'' THEN EXISTS(SELECT 1 FROM story_views sv WHERE sv.story_id=s.id AND sv.viewer_id=?) ELSE 0 END AS viewed,(SELECT reaction FROM story_reactions sr WHERE sr.story_id=s.id AND sr.user_id=?) AS my_reaction FROM stories s JOIN users u ON u.id=s.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN testagram_member_profiles tp ON tp.user_id=u.id LEFT JOIN media_assets a ON a.id=s.media_asset_id WHERE s.status='active' AND s.expires_at>CURRENT_TIMESTAMP AND (s.user_id=? OR (s.audience='public' AND NOT EXISTS(SELECT 1 FROM member_profile_controls privacy WHERE privacy.user_id=s.user_id AND privacy.is_private=1)) OR (s.audience='followers' AND ?<>'' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=s.user_id))) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=s.user_id) OR (b.blocker_id=s.user_id AND b.blocked_id=?)) ORDER BY CASE WHEN s.user_id=? THEN 0 ELSE 1 END,s.created_at DESC,s.id DESC LIMIT ?").bind(me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"",limit).all<any>();
+  return json({stories:rows.results||[],expiresInHours:24});
+ }
+ if(p==="/api/stories"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"write:story",10,60,me.id))return json({error:"You are sharing Stories too quickly. Please wait a moment."},429);
+  let b:{body?:string;audience?:string;mediaAssetId?:string};try{const bytes=await readBoundedRequestBody(r,8*1024);b=JSON.parse(new TextDecoder().decode(bytes)) as typeof b}catch(error){return json({error:error instanceof RangeError?"Story request exceeds the 8 KB limit":"Invalid Story request"},error instanceof RangeError?413:400)}
+  const body=String(b.body||"").normalize("NFKC").trim(),mediaAssetId=String(b.mediaAssetId||"").trim();let audience=b.audience==="followers"?"followers":"public";
+  const profilePrivacy=await e.DB.prepare("SELECT is_private FROM member_profile_controls WHERE user_id=?").bind(me.id).first<any>();
+  if(Number(profilePrivacy?.is_private||0)===1)audience="followers";
+  if(body.length>2000||(!body&&!mediaAssetId))return json({error:"A Story needs text or verified media, with text limited to 2,000 characters."},400);
+  if(body&&!generalAudienceTextAllowed(body))return json({error:"This Story is not allowed on Testagram’s general-audience platform."},400);
+  if(mediaAssetId){
+   if(!/^med_[A-Za-z0-9_-]{12,80}$/.test(mediaAssetId))return json({error:"Choose a verified media item from your library."},400);
+   if(audience!=="public")return json({error:"Followers-only Stories are text-only because Blogger-hosted media is publicly reachable."},403);
+   if(Number(profilePrivacy?.is_private||0)===1)return json({error:"Private profiles cannot attach public Blogger media to Stories."},403);
+   const asset=await e.DB.prepare("SELECT id FROM media_assets WHERE id=? AND owner_id=? AND storage_provider='blogger' AND (mime_type IN ('image/jpeg','image/png','image/gif','image/webp','image/avif') OR mime_type LIKE 'video/%') AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=media_assets.owner_id AND cb.blog_id=media_assets.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))").bind(mediaAssetId,me.id).first<any>();
+   if(!asset)return json({error:"That media item is not a verified image or video owned by your connected Blogger account."},403);
+  }
+  const id=rnd(16);
+  // Enforce the active-story cap inside the INSERT itself so concurrent requests
+  // cannot both pass a separate COUNT check and exceed the per-member limit.
+  const inserted=await e.DB.prepare("INSERT INTO stories(id,user_id,body,media_asset_id,audience,expires_at) SELECT ?,?,?,?,?,datetime('now','+24 hours') WHERE (SELECT COUNT(*) FROM stories WHERE user_id=? AND status='active' AND expires_at>CURRENT_TIMESTAMP)<20").bind(id,me.id,body,mediaAssetId||null,audience,me.id).run();
+  if(Number(inserted.meta?.changes||0)!==1)return json({error:"You have reached the limit of 20 active Stories. Wait for one to expire or remove an older Story."},409);
+  const media=mediaAssetId?await e.DB.prepare("SELECT id,CASE WHEN id IS NOT NULL THEN '/media/'||id ELSE NULL END AS media_url,mime_type,alt_text,width,height,duration_seconds FROM media_assets WHERE id=? AND owner_id=?").bind(mediaAssetId,me.id).first<any>():null;
+  return json({story:{id,user_id:me.id,body,media_asset_id:media?.id||null,media_url:media?.media_url||null,mime_type:media?.mime_type||null,alt_text:media?.alt_text||null,width:media?.width||null,height:media?.height||null,duration_seconds:media?.duration_seconds||null,audience,created_at:new Date().toISOString(),expires_at:new Date(Date.now()+86400000).toISOString(),display_name:me.display_name,avatar_url:me.avatar_url||null,viewer_count:0,reaction_count:0,viewed:0,my_reaction:null},created:true},201);
+ }
+ if(p==="/api/stories/view"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  let b:{storyId?:string};try{const bytes=await readBoundedRequestBody(r,2*1024);b=JSON.parse(new TextDecoder().decode(bytes)) as typeof b}catch(error){return json({error:error instanceof RangeError?"Story view request exceeds the 2 KB limit":"Invalid Story view request"},error instanceof RangeError?413:400)}
+  const storyId=String(b.storyId||"").trim();
+  if(!storyId||storyId.length>128)return json({error:"Valid storyId required"},400);
+  const story=await e.DB.prepare("SELECT s.id,s.user_id FROM stories s WHERE s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP AND (s.user_id=? OR (s.audience='public' AND NOT EXISTS(SELECT 1 FROM member_profile_controls privacy WHERE privacy.user_id=s.user_id AND privacy.is_private=1)) OR (s.audience='followers' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=s.user_id))) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=s.user_id) OR (b.blocker_id=s.user_id AND b.blocked_id=?))").bind(storyId,me.id,me.id,me.id,me.id).first<any>();
+  if(!story)return json({error:"Story not found or unavailable"},404);
+  if(story.user_id===me.id)return json({viewed:false,ownStory:true});
+  await e.DB.prepare("INSERT OR IGNORE INTO story_views(story_id,viewer_id) VALUES(?,?)").bind(storyId,me.id).run();
+  return json({viewed:true});
+ }
+ if(p==="/api/stories/reaction"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  let b:{storyId?:string;reaction?:string};try{const bytes=await readBoundedRequestBody(r,2*1024);b=JSON.parse(new TextDecoder().decode(bytes)) as typeof b}catch(error){return json({error:error instanceof RangeError?"Story reaction request exceeds the 2 KB limit":"Invalid Story reaction request"},error instanceof RangeError?413:400)}
+  const storyId=String(b.storyId||"").trim(),reaction=String(b.reaction||"");
+  if(!storyId||storyId.length>128||!["heart","clap","laugh","fire"].includes(reaction))return json({error:"Choose a valid Story and reaction."},400);
+  const story=await e.DB.prepare("SELECT s.id,s.user_id FROM stories s WHERE s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP AND (s.user_id=? OR (s.audience='public' AND NOT EXISTS(SELECT 1 FROM member_profile_controls privacy WHERE privacy.user_id=s.user_id AND privacy.is_private=1)) OR (s.audience='followers' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=s.user_id))) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=s.user_id) OR (b.blocker_id=s.user_id AND b.blocked_id=?))").bind(storyId,me.id,me.id,me.id,me.id).first<any>();
+  if(!story)return json({error:"Story not found or unavailable"},404);
+  if(story.user_id===me.id)return json({error:"You cannot react to your own Story."},400);
+  if(await rateLimited(r,e,"write:story-reaction",30,60,me.id))return json({error:"You are reacting to Stories too quickly. Please wait a moment."},429);
+  const changed=await e.DB.prepare("INSERT INTO story_reactions(story_id,user_id,reaction) VALUES(?,?,?) ON CONFLICT(story_id,user_id) DO UPDATE SET reaction=excluded.reaction,created_at=CURRENT_TIMESTAMP WHERE story_reactions.reaction<>excluded.reaction RETURNING reaction").bind(storyId,me.id,reaction).first<{reaction:string}>();
+  if(changed)await notifyUser(e,story.user_id,me.id,"story_reaction",storyId);
+  return json({reacted:true,reaction});
+ }
+ if(p.startsWith("/api/stories/")&&r.method==="DELETE"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const storyId=p.slice("/api/stories/".length);
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(storyId))return json({error:"Valid Story ID required."},400);
+  const result=await e.DB.prepare("UPDATE stories SET status='removed' WHERE id=? AND user_id=? AND status='active'").bind(storyId,me.id).run();
+  if(Number(result.meta?.changes||0)!==1)return json({error:"Story not found."},404);
+  return json({deleted:true});
+ }
  if(p==="/api/communities/events"&&r.method==="GET"){
   const id=(u.searchParams.get("communityId")||"").trim();if(!id)return json({error:"communityId required"},400);
   const me=await current(r,e),community=await e.DB.prepare("SELECT id,privacy FROM communities WHERE id=? AND status='active'").bind(id).first<any>();
@@ -4757,5 +4819,6 @@ export default {async fetch(r:Request,e:Env,ctx:ExecutionContext){try{return res
  e.DB.prepare("DELETE FROM media_upload_jobs WHERE id IN (SELECT id FROM media_upload_jobs WHERE status='failed' AND provider_post_id IS NULL AND provider_message_id IS NULL AND media_asset_id IS NULL AND updated_at<datetime('now','-90 days') ORDER BY updated_at ASC LIMIT 250)"),
   e.DB.prepare("DELETE FROM federated_media_import_jobs WHERE id IN (SELECT id FROM federated_media_import_jobs WHERE status IN ('permanent_failure','blocked') AND provider_upload_job_id IS NULL AND provider_asset_id IS NULL AND provider_media_url IS NULL AND updated_at<datetime('now','-90 days') ORDER BY updated_at ASC LIMIT 250)"),
  e.DB.prepare("DELETE FROM blogger_media_sources WHERE id IN (SELECT id FROM blogger_media_sources WHERE source_status='removed' AND updated_at<datetime('now','-180 days') ORDER BY updated_at ASC LIMIT 250)"),
- e.DB.prepare("DELETE FROM d1_journal_applied_commands WHERE applied_at<?").bind(now-604800)
+ e.DB.prepare("DELETE FROM d1_journal_applied_commands WHERE applied_at<?").bind(now-604800),
+ e.DB.prepare("DELETE FROM stories WHERE id IN (SELECT id FROM stories WHERE expires_at<=datetime('now','-7 days') ORDER BY expires_at ASC LIMIT 250)")
 ]).catch(err=>console.warn("Expired bounded metadata retention sweep deferred",err instanceof Error?err.name:"unknown")));ctx.waitUntil(dispatchPushJobs(e).catch(err=>console.error("Testagram Web Push dispatch failed",err instanceof Error?err.name:"unknown")));if(isD1JournalConfigured(e))ctx.waitUntil(replayD1Journal(e));if(e.GITHUB_WEBHOOK_ENABLED==="true")ctx.waitUntil(processGitHubWebhookOutbox(e).then(result=>{if(result.claimed)console.log("GitHub webhook outbox batch",JSON.stringify(result))}).catch(err=>console.error("GitHub webhook outbox processing failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil(reconcilePrivateFederationAccounts(e,postKeys=>invalidateFeedEngagementCounts(e,postKeys)).then(()=>dispatchFederationJobs(e,value=>decrypt(value,e))).catch(err=>console.error("Testagram federation delivery failed",err instanceof Error?err.name:"unknown")));ctx.waitUntil((async()=>{try{await reconcileMediaUploadJobs(e,dailyMaintenance)}catch(err){console.error("Blogger media upload reconciliation failed",err instanceof Error?err.name:"unknown")}try{const result=await reconcileMail2BloggerUploads(e);if(result.checked)console.log("Background member Mail2Blogger reconciliation",JSON.stringify(result))}catch(err){console.error("Background member Mail2Blogger reconciliation failed",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncPublicCreatorContent(e).then(result=>{if(result.blogs||result.failed)console.log("Scheduled shared public Blogger sync batch",JSON.stringify(result))}).catch(err=>console.error("Testagram shared public ingestion failed",err instanceof Error?err.name:"unknown")));if(e.VIDEO_INGEST_URL&&e.VIDEO_INGEST_HMAC_KEY&&e.VIDEO_INGEST_ACCESS_CLIENT_ID&&e.VIDEO_INGEST_ACCESS_CLIENT_SECRET)ctx.waitUntil((async()=>{try{const dispatch=await dispatchVpsVideoIngestion(e);if(dispatch.dispatched)console.log("Optional VPS video-feed staging batch",JSON.stringify(dispatch))}catch(err){console.warn("Optional VPS video-feed staging unavailable",err instanceof Error?err.name:"unknown")}try{const processed=await processVpsVideoCandidates(e);if(processed.processed)console.log("VPS Blogger candidate verification batch",JSON.stringify(processed))}catch(err){console.warn("VPS Blogger candidate verification unavailable",err instanceof Error?err.name:"unknown")}})());ctx.waitUntil(syncConnectedYouTubeSources(e,dailyMaintenance).catch(err=>console.error("YouTube source synchronization failed",err instanceof Error?err.name:"unknown")))}};

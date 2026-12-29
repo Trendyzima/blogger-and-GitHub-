@@ -1,0 +1,173 @@
+import React from "react";
+import "./stories.css";
+
+type Story = {
+  id: string; user_id: string; body: string; audience: "public" | "followers";
+  created_at: string; expires_at: string; display_name: string; avatar_url?: string | null;
+  handle?: string; media_asset_id?: string | null; media_url?: string | null; mime_type?: string | null; alt_text?: string | null; width?: number | null; height?: number | null; duration_seconds?: number | null; viewer_count: number; reaction_count: number; viewed: number;
+  my_reaction?: string | null;
+};
+type MediaAsset = { id: string; filename: string; mime_type: string; width?: number | null; height?: number | null; duration_seconds?: number | null };
+type Props = { apiBase: string; signedIn: boolean; accountKey: string; privateProfile?: boolean; onSignIn: () => void };
+
+async function request<T>(base: string, path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(base + path, {
+    ...init, credentials: "include", cache: "no-store",
+    headers: { "content-type": "application/json", ...(init?.headers || {}) }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "Stories are temporarily unavailable.");
+  return data as T;
+}
+function timeLeft(value: string) {
+  const remaining = Math.max(0, Date.parse(value) - Date.now());
+  const hours = Math.floor(remaining / 3600000);
+  const minutes = Math.max(1, Math.floor((remaining % 3600000) / 60000));
+  return hours ? hours + "h left" : minutes + "m left";
+}
+
+export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = false, onSignIn }: Props) {
+  const [stories, setStories] = React.useState<Story[]>([]);
+  const [body, setBody] = React.useState("");
+  const [mediaAssets, setMediaAssets] = React.useState<MediaAsset[]>([]);
+  const [selectedMediaId, setSelectedMediaId] = React.useState("");
+  const [audience, setAudience] = React.useState<"public" | "followers">(privateProfile ? "followers" : "public");
+  const [active, setActive] = React.useState<Story | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState("");
+  const [notice, setNotice] = React.useState("");
+  const load = React.useCallback(async (signal?: AbortSignal) => {
+    if (!apiBase) { setLoading(false); return; }
+    try {
+      const data = await request<{ stories?: Story[] }>(apiBase, "/api/stories?limit=80", { signal });
+      if (!signal?.aborted) { setStories(Array.isArray(data.stories) ? data.stories : []); setError(""); }
+    } catch (cause) {
+      if (!signal?.aborted) setError(cause instanceof Error ? cause.message : "Could not load Stories.");
+    } finally { if (!signal?.aborted) setLoading(false); }
+  }, [apiBase, accountKey]);
+  React.useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true); setStories([]); setActive(null);
+    void load(controller.signal);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 60000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [load, accountKey]);
+  React.useEffect(() => {
+    if (!signedIn || !apiBase) { setMediaAssets([]); setSelectedMediaId(""); return; }
+    let active = true;
+    void request<{ media?: MediaAsset[] }>(apiBase, "/api/media")
+      .then(data => { if (active) setMediaAssets((data.media || []).filter(item =>
+        item && typeof item.id === "string" &&
+        (/^image\/(jpeg|png|gif|webp|avif)$/i.test(item.mime_type) || /^video\//i.test(item.mime_type))
+      )); })
+      .catch(() => { if (active) setMediaAssets([]); });
+    return () => { active = false; };
+  }, [apiBase, signedIn, accountKey]);
+  React.useEffect(() => {
+    if (privateProfile) {
+      setAudience("followers");
+      setSelectedMediaId("");
+    }
+  }, [privateProfile]);
+  const groups = React.useMemo(() => {
+    const map = new Map<string, Story[]>();
+    for (const story of stories) {
+      const list = map.get(story.user_id) || [];
+      list.push(story); map.set(story.user_id, list);
+    }
+    return Array.from(map.entries()).map(([userId, items]) => ({ userId, items, latest: items[0] }));
+  }, [stories]);
+  const publish = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!signedIn) { onSignIn(); return; }
+    if ((!body.trim() && !selectedMediaId) || busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const data = await request<{ story: Story }>(apiBase, "/api/stories", {
+        method: "POST", body: JSON.stringify({ body: body.trim(), audience, ...(selectedMediaId ? { mediaAssetId: selectedMediaId } : {}) })
+      });
+      setStories(current => [data.story, ...current]);
+      setBody(""); setSelectedMediaId(""); setNotice("Your Story is live for 24 hours.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not publish Story."); }
+    finally { setBusy(false); }
+  };
+  const open = async (story: Story) => {
+    setActive(story);
+    if (signedIn && story.user_id !== accountKey && !story.viewed) {
+      try {
+        await request(apiBase, "/api/stories/view", { method: "POST", body: JSON.stringify({ storyId: story.id }) });
+        setStories(current => current.map(item => item.id === story.id ? { ...item, viewed: 1, viewer_count: item.viewer_count + 1 } : item));
+      } catch { /* A view receipt must never prevent reading an otherwise visible Story. */ }
+    }
+  };
+  const reactTo = async (story: Story, reaction: "heart" | "clap" | "laugh" | "fire") => {
+    if (!signedIn) { onSignIn(); return; }
+    try {
+      await request(apiBase, "/api/stories/reaction", { method: "POST", body: JSON.stringify({ storyId: story.id, reaction }) });
+      setStories(current => current.map(item => item.id === story.id ? { ...item, my_reaction: reaction, reaction_count: item.reaction_count + (item.my_reaction ? 0 : 1) } : item));
+      setActive(current => current?.id === story.id ? { ...current, my_reaction: reaction, reaction_count: current.reaction_count + (current.my_reaction ? 0 : 1) } : current);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not react to Story."); }
+  };
+  const remove = async (story: Story) => {
+    if (!window.confirm("Delete this Story?")) return;
+    try {
+      await request(apiBase, "/api/stories/" + encodeURIComponent(story.id), { method: "DELETE" });
+      setStories(current => current.filter(item => item.id !== story.id));
+      setActive(null);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not delete Story."); }
+  };
+  const activeGroup = active ? groups.find(group => group.userId === active.user_id) : undefined;
+  const activeIndex = activeGroup && active ? activeGroup.items.findIndex(item => item.id === active.id) : -1;
+  const moveStory = (offset: number) => {
+    if (!activeGroup || activeIndex < 0) return;
+    const next = activeGroup.items[activeIndex + offset];
+    if (next) void open(next);
+  };
+  return <section className="stories-panel" aria-label="Stories">
+    <div className="stories-heading"><div><b>Stories</b><span>Share a moment. It disappears after 24 hours.</span></div><small>{groups.length} {groups.length === 1 ? "creator" : "creators"}</small></div>
+    {signedIn && <form className="blueski-story-composer" onSubmit={publish}>
+      <label htmlFor="blueski-story-body">Share a quick moment</label>
+      <textarea id="blueski-story-body" value={body} onChange={event => setBody(event.currentTarget.value)} maxLength={2000} rows={2} placeholder="What's happening right now?" />
+      <div className="blueski-story-compose-footer">
+        <select aria-label="Story audience" value={audience} disabled={privateProfile} onChange={event => { const next = event.currentTarget.value as "public" | "followers"; setAudience(next); if (next === "followers") setSelectedMediaId(""); }}>
+          <option value="public">Everyone</option><option value="followers">Followers only</option>
+        </select>
+        <select aria-label="Attach verified Blogger media" value={selectedMediaId} disabled={audience === "followers" || privateProfile || mediaAssets.length === 0} onChange={event => setSelectedMediaId(event.currentTarget.value)}>
+          <option value="">No media attachment</option>
+          {mediaAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.mime_type.startsWith("video/") ? "Video" : "Photo"} · {asset.filename || asset.id}</option>)}
+        </select>
+        <small>{body.length}/2,000 · 24 hours</small>
+        <button type="submit" disabled={busy || (!body.trim() && !selectedMediaId)}>{busy ? "Publishing…" : "＋ Share Story"}</button>
+      </div>
+      {(audience === "followers" || privateProfile) && <small className="blueski-story-media-note">{privateProfile ? "Private profiles cannot attach publicly reachable Blogger media to Stories." : "Followers-only Stories are text-only. Public Blogger media cannot be made private."}</small>}
+    </form>}
+    {!signedIn && <button className="blueski-story-signin" onClick={onSignIn}>Sign in to share your Story</button>}
+    {error && <p className="blueski-story-error" role="alert">{error}</p>}
+    {notice && <p className="blueski-story-notice" role="status">{notice}</p>}
+    <div className="blueski-story-list">
+      {groups.map(group => <button type="button" className={"blueski-story-person" + (group.latest.viewed ? " viewed" : "")} key={group.userId} onClick={() => void open(group.latest)}>
+        <span className="blueski-story-avatar">{group.latest.avatar_url ? <img src={group.latest.avatar_url} alt="" loading="lazy" /> : group.latest.display_name.slice(0,1).toUpperCase()}</span>
+        <b>{group.latest.user_id === accountKey ? "Your Story" : group.latest.display_name}</b>
+        <small>{group.items.length} {group.items.length === 1 ? "moment" : "moments"}</small>
+      </button>)}
+      {!groups.length && !loading && <p className="blueski-story-empty">No active Stories yet. Share the first moment with your community.</p>}
+      {loading && <p className="blueski-story-empty">Loading Stories…</p>}
+    </div>
+    {active && <div className="blueski-story-overlay" role="dialog" aria-modal="true" aria-label="Story viewer" onMouseDown={event => { if (event.target === event.currentTarget) setActive(null); }}>
+      <article className="blueski-story-viewer">
+        <div className="blueski-story-progress"><span /></div>
+        <header><span className="blueski-story-avatar">{active.avatar_url ? <img src={active.avatar_url} alt="" /> : active.display_name.slice(0,1).toUpperCase()}</span><div><b>{active.display_name}</b><small>{timeLeft(active.expires_at)} · {active.audience === "public" ? "Public" : "Followers"}</small></div><button type="button" aria-label="Close Story" onClick={() => setActive(null)}>×</button></header>
+        {active.media_url && active.mime_type?.startsWith("image/") && <div className="blueski-story-media"><img src={active.media_url} alt={active.alt_text || "Story media"} /></div>}
+        {active.media_url && active.mime_type === "video/x-blogger-embed" && <div className="blueski-story-media"><iframe src={active.media_url} title="Blogger Story video" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></div>}
+        {active.media_url && active.mime_type?.startsWith("video/") && active.mime_type !== "video/x-blogger-embed" && <div className="blueski-story-media"><video src={active.media_url} controls playsInline preload="metadata" /></div>}
+        {active.body && <div className="blueski-story-copy">{active.body}</div>}
+        <div className="blueski-story-navigation"><button type="button" disabled={!activeGroup || activeIndex <= 0} onClick={() => moveStory(-1)}>Newer</button><span>{activeGroup && activeIndex >= 0 ? `${activeIndex + 1} of ${activeGroup.items.length}` : "Story"}</span><button type="button" disabled={!activeGroup || activeIndex >= activeGroup.items.length - 1} onClick={() => moveStory(1)}>Older</button></div>
+        <footer>
+          {active.user_id === accountKey ? <><span>{active.viewer_count} views · {active.reaction_count} reactions</span><button type="button" onClick={() => void remove(active)}>Delete</button></> :
+            <><span>{active.my_reaction ? "You reacted" : "React"}</span>{(["heart","clap","laugh","fire"] as const).map((reaction, index) => <button type="button" key={reaction} aria-label={reaction} aria-pressed={active.my_reaction === reaction} onClick={() => void reactTo(active, reaction)}>{["❤️","👏","😂","🔥"][index]}</button>)}</>}
+        </footer>
+      </article>
+    </div>}
+  </section>;
+}
