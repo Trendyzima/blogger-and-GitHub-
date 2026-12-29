@@ -20,7 +20,7 @@ test("Home leads with compact timeline controls and a low-friction composer", ()
   assert.match(main, /page==="home"&&!activeCustomFeed\?"Home"/);
   assert.match(main, /view===\"latest\"&&!activeFeedId&&homeCategory===\"All\"\?\"selected\"/);
   assert.match(main, /view==="following"\?"selected"/);
-  for (const category of ["News", "Fashion", "Sports", "Entertainment"]) assert.ok(main.includes(category), \`Home should retain the \${category} feed filter\`);
+  for (const category of ["News", "Fashion", "Sports", "Entertainment"]) assert.ok(main.includes(category), "Home should retain " + category + " feed filter");
   assert.match(main, /visibleHomeFeed=React\.useMemo/);
   assert.match(main, /No \{homeCategory\.toLowerCase\(\)\} posts in this feed window yet/);
 });
