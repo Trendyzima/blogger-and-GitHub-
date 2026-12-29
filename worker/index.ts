@@ -57,6 +57,44 @@ async function checkSocialPostVisibility(db:any,postKey:string,viewerId:string):
  }
  return "visible";
 }
+async function listSavedPosts(db:any,userId:string,limit:number,cursor?:{savedAt:string;postKey:string},collectionId?:string,query?:string){
+ const collectionFilter=collectionId?" AND EXISTS(SELECT 1 FROM saved_post_collection_items ci WHERE ci.collection_id=? AND ci.post_key=saved.post_key)":"";
+ const searchText=(query||"").trim().toLowerCase().slice(0,80);
+ const searchFilter=searchText
+  ? collectionId
+    ? " AND (lower(COALESCE(saved.title,'')) LIKE ? OR lower(COALESCE(saved.content,'')) LIKE ? OR EXISTS(SELECT 1 FROM saved_post_collection_items ci JOIN json_each(ci.tags_json) tag WHERE ci.collection_id=? AND ci.post_key=saved.post_key AND lower(CAST(tag.value AS TEXT)) LIKE ?))"
+    : " AND (lower(COALESCE(saved.title,'')) LIKE ? OR lower(COALESCE(saved.content,'')) LIKE ?)"
+  : "";
+ const cursorFilter=cursor?" AND (saved.saved_at<? OR (saved.saved_at=? AND saved.post_key<?))":"";
+ const sql="WITH saved AS ("+
+  "SELECT s.saved_at,s.post_key,s.post_key AS id,p.title,p.content_html AS content,p.published_at AS created_at,u.id AS author_id,u.display_name AS author_name,u.avatar_url AS author_avatar,'' AS author_username,'blogger' AS source "+
+  "FROM saved_posts s JOIN blogger_post_owners b ON b.post_key=s.post_key JOIN blogger_public_posts p ON p.post_key=b.post_key AND p.owner_id=b.owner_id JOIN users u ON u.id=b.owner_id LEFT JOIN member_profile_controls pc ON pc.user_id=b.owner_id "+
+  "WHERE s.user_id=? AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=b.owner_id) OR (ub.blocker_id=b.owner_id AND ub.blocked_id=?)) AND (b.owner_id=? OR COALESCE(pc.is_private,0)=0 OR EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=b.owner_id)) AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=b.owner_id AND cb.blog_id=b.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR')) "+
+  "UNION ALL "+
+  "SELECT s.saved_at,s.post_key,n.post_key AS id,n.title,n.content_html AS content,n.published_at AS created_at,u.id AS author_id,u.display_name AS author_name,u.avatar_url AS author_avatar,'' AS author_username,'native' AS source "+
+  "FROM saved_posts s JOIN testagram_native_posts n ON n.post_key=s.post_key AND n.status='published' JOIN users u ON u.id=n.owner_id LEFT JOIN member_profile_controls pc ON pc.user_id=n.owner_id "+
+  "WHERE s.user_id=? AND NOT EXISTS(SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id=? AND ub.blocked_id=n.owner_id) OR (ub.blocker_id=n.owner_id AND ub.blocked_id=?)) AND (n.owner_id=? OR COALESCE(pc.is_private,0)=0 OR EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=n.owner_id)) "+
+  "UNION ALL "+
+  "SELECT s.saved_at,s.post_key,fo.object_id AS id,'' AS title,fo.content_html AS content,fo.published_at AS created_at,ra.actor_url AS author_id,COALESCE(NULLIF(ra.display_name,''),ra.preferred_username) AS author_name,ra.avatar_url AS author_avatar,ra.preferred_username AS author_username,'federation' AS source "+
+  "FROM saved_posts s JOIN federation_objects fo ON fo.object_id=s.post_key AND fo.deleted=0 AND fo.visibility='public' JOIN federation_remote_actors ra ON ra.actor_url=fo.actor_url AND ra.disabled=0 "+
+  "WHERE s.user_id=? AND NOT EXISTS(SELECT 1 FROM federation_moderation fm WHERE fm.object_id=fo.object_id AND fm.moderator_id=s.user_id)"+
+  ") SELECT saved.* FROM saved WHERE 1=1"+collectionFilter+searchFilter+cursorFilter+" ORDER BY saved.saved_at DESC,saved.post_key DESC LIMIT ?";
+ const binds:any[]=[userId,userId,userId,userId,userId,userId,userId,userId,userId,userId,userId];
+ if(collectionId)binds.push(collectionId);
+ if(searchText){const pattern="%"+searchText+"%";binds.push(pattern,pattern);if(collectionId)binds.push(collectionId,pattern);}
+ if(cursor)binds.push(cursor.savedAt,cursor.savedAt,cursor.postKey);
+ binds.push(limit+1);
+ const result=await db.prepare(sql).bind(...binds).all<any>();
+ const rows=result.results||[];
+ const hasMore=rows.length>limit;
+ const page=rows.slice(0,limit).map((row:any)=>({
+  id:row.id,post_key:row.post_key,title:row.title||"",content:row.content||"",created_at:row.created_at,saved_at:row.saved_at,source:row.source,
+  author:{id:row.author_id,username:row.author_username||"",display_name:row.author_name||"Member",avatar_url:row.author_avatar||null}
+ }));
+ const last=page[page.length-1];
+ return {posts:page,has_more:hasMore,next_cursor:hasMore&&last?String(last.saved_at)+"\n"+String(last.post_key):""};
+}
+
 type CachedBloggerToken={value:string;expiresAt:number};
 const bloggerTokenCache=new Map<string,CachedBloggerToken>();
 const bloggerTokenRefreshes=new Map<string,Promise<string>>();
