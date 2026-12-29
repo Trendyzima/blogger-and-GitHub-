@@ -15,7 +15,8 @@ function eventDate(value: string) {
   if (Number.isNaN(date.getTime())) return "Date to be confirmed";
   return new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }).format(date);
 }
-function isPast(value: string) { return new Date(value).getTime() < Date.now(); }
+function eventTime(value: string) { const time = Date.parse(value); return Number.isFinite(time) ? time : null; }
+function isPast(value: string) { const time = eventTime(value); return time !== null && time < Date.now(); }
 
 export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
   const [events, setEvents] = React.useState<EventItem[]>([]);
@@ -78,6 +79,7 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Your RSVP could not be saved");
+      setAttendeesByEvent(current => { const next = { ...current }; delete next[item.id]; return next; });
       await load();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Your RSVP could not be saved"); }
     finally { setBusy(""); }
@@ -114,8 +116,9 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
     finally { setBusy(""); }
   }
 
-  const upcoming = events.filter(item => !isPast(item.starts_at));
-  const past = events.filter(item => isPast(item.starts_at));
+  const upcoming = events.filter(item => !isPast(item.starts_at)).sort((a, b) => (eventTime(a.starts_at) ?? Number.MAX_SAFE_INTEGER) - (eventTime(b.starts_at) ?? Number.MAX_SAFE_INTEGER));
+  const past = events.filter(item => isPast(item.starts_at)).sort((a, b) => (eventTime(b.starts_at) ?? 0) - (eventTime(a.starts_at) ?? 0));
+  const undated = events.filter(item => eventTime(item.starts_at) === null);
   return <section className="community-events" aria-labelledby="community-events-title">
     <header className="community-events-heading">
       <div><span className="community-events-kicker">MEET, LEARN & BUILD TOGETHER</span><h3 id="community-events-title">Community events</h3><p>Host meetups, workshops, AMAs, study sessions and online hangouts.</p></div>
@@ -140,6 +143,7 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
         </div>
       </article>)}</div>}
       {!upcoming.length && <div className="community-events-empty"><b>No upcoming events yet</b><p>{isMember ? "Start something useful for your community—host a meetup, workshop or live discussion." : "Join this community to RSVP and help shape its next event."}</p></div>}
+      {undated.length > 0 && <p className="community-events-message" role="status">{undated.length} event{undated.length === 1 ? "" : "s"} need a valid start date and are not included in the chronological lists.</p>}
       {past.length > 0 && <details className="community-events-past"><summary>Past events ({past.length})</summary><div>{past.map(item => <article key={item.id}><b>{item.title}</b><span>{eventDate(item.starts_at)} · {item.going_count} attended/registered</span></article>)}</div></details>}
     </>}
   </section>;
