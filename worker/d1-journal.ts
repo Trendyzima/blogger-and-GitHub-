@@ -132,7 +132,7 @@ async function signedHeaders(
   };
 }
 
-async function readBounded(response: Response): Promise<string> {
+async function readBounded(response: Response, limit = MAX_RESPONSE_BYTES): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader) return "";
   const chunks: Uint8Array[] = [];
@@ -141,7 +141,7 @@ async function readBounded(response: Response): Promise<string> {
     const part = await reader.read();
     if (part.done) break;
     total += part.value.byteLength;
-    if (total > MAX_RESPONSE_BYTES) {
+    if (total > limit) {
       await reader.cancel().catch(() => {});
       throw new Error("d1_journal_response_too_large");
     }
@@ -156,7 +156,7 @@ async function readBounded(response: Response): Promise<string> {
   return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
 }
 
-async function journalPost<T>(env: D1JournalEnv, path: string, value: unknown): Promise<T> {
+async function journalPost<T>(env: D1JournalEnv, path: string, value: unknown, maxResponseBytes = MAX_RESPONSE_BYTES): Promise<T> {
   const url = journalEndpoint(env, path);
   const body = JSON.stringify(value);
   const headers = await signedHeaders(env, "POST", path, body);
@@ -168,7 +168,7 @@ async function journalPost<T>(env: D1JournalEnv, path: string, value: unknown): 
     signal: AbortSignal.timeout(4000)
   });
   if (response.status >= 300 && response.status < 400) throw new Error("d1_journal_redirect_rejected");
-  const text = await readBounded(response);
+  const text = await readBounded(response, maxResponseBytes);
   if (!response.ok) {
     const code = (() => {
       try { return String((JSON.parse(text) as { error?: unknown }).error || "journal_request_failed"); }
@@ -251,7 +251,7 @@ export async function getPublicFeedSnapshot(
   try {
     result = await journalPost<{
       scope: string; key: string; created_at: number; expires_at: number; payload: unknown
-    }>(env, "/v1/continuity/public-snapshots/get", { scope: "public-posts", key });
+    }>(env, "/v1/continuity/public-snapshots/get", { scope: "public-posts", key }, 300 * 1024);
   } catch (error) {
     if (error instanceof Error && error.message === "d1_journal_public_snapshot_not_found") return null;
     throw error;
