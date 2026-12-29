@@ -42,10 +42,10 @@ function classifyD1QuotaFailure(error:unknown):"rows_read"|"rows_written"|null{
  const message=String(error instanceof Error?error.message:error||"").trim();
  // Match only Cloudflare's explicit daily row quota messages. Generic D1,
  // SQLITE, network and application errors must never activate takeover.
- if(/(?:D1_ERROR:\\s*)?Your account has exceeded D1's free tier daily row read limit\\. Upgrade to a paid plan or wait until tomorrow \\(midnight UTC\\) to continue\\.?/i.test(message))return "rows_read";
- if(/(?:D1_ERROR:\\s*)?Your account has exceeded D1's free tier daily row write limit\\. Upgrade to a paid plan or wait until tomorrow \\(midnight UTC\\) to continue\\.?/i.test(message))return "rows_written";
- if(/D1_ERROR:\\s*7500\\b/i.test(message)&&/\\b(daily|quota|row reads?|read limit)\\b/i.test(message))return "rows_read";
- if(/D1_ERROR:\\s*7501\\b/i.test(message)&&/\\b(daily|quota|row writes?|write limit)\\b/i.test(message))return "rows_written";
+ if(/(?:D1_ERROR:\s*)?Your account has exceeded D1's free tier daily row read limit\. Upgrade to a paid plan or wait until tomorrow \(midnight UTC\) to continue\.?/i.test(message))return "rows_read";
+ if(/(?:D1_ERROR:\s*)?Your account has exceeded D1's free tier daily row write limit\. Upgrade to a paid plan or wait until tomorrow \(midnight UTC\) to continue\.?/i.test(message))return "rows_written";
+ if(/D1_ERROR:\s*7500\b/i.test(message)&&/\b(daily|quota|row writes?|write limit)\b/i.test(message))return "rows_written";
+ if(/D1_ERROR:\s*7501\b/i.test(message)&&/\b(over capacity|capacity)\b/i.test(message))return "rows_written";
  return null;
 }
 function isD1WriteCapacityError(error:unknown):boolean{return classifyD1QuotaFailure(error)==="rows_written";}
