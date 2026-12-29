@@ -382,9 +382,10 @@ function App(){
     if(!cancelled&&cached?.length)setPosts(current=>current.length?current:cached as SocialPost[]);
    }catch(error){console.warn("Offline feed snapshot could not be restored",error)}
   };
-  const accountChanged=offlineSnapshotAccount.current!==accountId;
+  const previousAccountId=offlineSnapshotAccount.current;
+  const accountChanged=previousAccountId!==accountId;
   offlineSnapshotAccount.current=accountId;
-  if(!accountChanged)snapshot();
+  if(!accountChanged||!previousAccountId)snapshot();
   void restore();
   window.addEventListener("offline",restore);
   return()=>{cancelled=true;window.removeEventListener("offline",restore)};
