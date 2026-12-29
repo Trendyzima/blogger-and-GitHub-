@@ -91,12 +91,45 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
   if (!names.has("BLUESKI_ACTIONS_WEBHOOK_TOKEN")) {
     const wakeToken = clean(source.BLUESKI_ACTIONS_WEBHOOK_TOKEN);
     if (wakeToken) {
-      if (wakeToken.length < 20 || /\\s/.test(wakeToken)) {
+      if (wakeToken.length < 20 || /\s/.test(wakeToken)) {
         throw new Error("BLUESKI_ACTIONS_WEBHOOK_TOKEN must be a non-whitespace token of at least 20 characters.");
       }
       secrets.BLUESKI_ACTIONS_WEBHOOK_TOKEN = wakeToken;
     } else {
       warnings.push("Automatic VPS wake dispatch remains disabled until BLUESKI_ACTIONS_WEBHOOK_TOKEN is configured.");
+    }
+  }
+
+  // Keep the Worker journal client and VPS journal on one exact HMAC key.
+  // Existing target secrets are never overwritten; partial pairs fail closed.
+  const journalNames = [
+    "D1_JOURNAL_ENABLED",
+    "D1_JOURNAL_URL",
+    "D1_JOURNAL_HMAC_KEY",
+    "D1_JOURNAL_ACCESS_CLIENT_ID",
+    "D1_JOURNAL_ACCESS_CLIENT_SECRET"
+  ];
+  const existingJournalCount = journalNames.filter((name) => names.has(name)).length;
+  if (existingJournalCount !== 0 && existingJournalCount !== journalNames.length) {
+    throw new Error("The production Worker has a partial D1 journal secret set; refusing to change it.");
+  }
+  if (existingJournalCount === 0) {
+    const journalValues = Object.fromEntries(journalNames.map((name) => [name, clean(source[name])]));
+    const suppliedJournalCount = journalNames.filter((name) => journalValues[name]).length;
+    if (suppliedJournalCount !== 0 && suppliedJournalCount !== journalNames.length) {
+      throw new Error("The D1 journal source secret set is incomplete; provide all five values or none.");
+    }
+    if (suppliedJournalCount === journalNames.length) {
+      if (journalValues.D1_JOURNAL_ENABLED !== "true" ||
+          journalValues.D1_JOURNAL_URL !== "https://ingest.blueski.top" ||
+          Buffer.byteLength(journalValues.D1_JOURNAL_HMAC_KEY, "utf8") < 32 ||
+          /\s/.test(journalValues.D1_JOURNAL_ACCESS_CLIENT_ID) ||
+          /\s/.test(journalValues.D1_JOURNAL_ACCESS_CLIENT_SECRET)) {
+        throw new Error("The D1 journal source configuration is invalid; refusing to stage it.");
+      }
+      for (const name of journalNames) secrets[name] = journalValues[name];
+    } else {
+      warnings.push("D1 reaction continuity remains disabled until the complete D1_JOURNAL_* secret set is configured.");
     }
   }
 
