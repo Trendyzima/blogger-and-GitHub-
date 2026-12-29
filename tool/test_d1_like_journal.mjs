@@ -42,6 +42,8 @@ test("public feed snapshots are separate, short-lived, exact-page and public-onl
     '300 * 1024'
   ]) has(client, value);
   has(worker, 'const snapshotKey="public-posts:v1:"+maxResults+":"+startIndex');
+  has(worker, 'D1_PUBLIC_SNAPSHOT_READ_ENABLED?:string');
+  has(worker, 'e.D1_PUBLIC_SNAPSHOT_READ_ENABLED==="true"&&isD1JournalConfigured(e)');
   has(worker, 'getPublicFeedSnapshot(e,snapshotKey)');
   has(worker, 'putPublicFeedSnapshot(e,snapshotKey,payload)');
   has(worker, 'entries.length<=100');
