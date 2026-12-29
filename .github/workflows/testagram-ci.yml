@@ -43,7 +43,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/cdn-
-          ref: 6c5ff3624db07385f1f5b04c8918f1c997f66a1e
+          ref: bac7b96d64050668447635145d00b075c2398cf3
           path: cdn-compat
           persist-credentials: false
       - name: Checkout pinned Flutter client contract tests
@@ -57,28 +57,28 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-data-centre-
-          ref: dd310a0ff778ce5453a4ad505103c351c2217cb0
+          ref: c0705db52d5f2063549d7ac5af3b1af04608a362
           path: data-centre
           persist-credentials: false
       - name: Checkout pinned Algorithm offline evaluation source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/the-algorithm
-          ref: 33afde22acf02ddc82f2d948da69c17d7ad879f9
+          ref: 6d09ca6fc6c212bcc854d57b384edcdf824bab84
           path: algorithm
           persist-credentials: false
       - name: Checkout pinned Community Notes research source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/communitynotes
-          ref: f13e9abde36fa9ab5b1fec455e9b6a5490eaae42
+          ref: b3c61719e32d29345ef7339eb56ddcbfabf4d6ae
           path: community-notes
           persist-credentials: false
       - name: Checkout pinned bounded video metadata worker source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-backend-
-          ref: 7d7bb5738d1cd302fcb820f594eb2ed35c80ede0
+          ref: a1d13c769acd1d578b1876a5ac3dd9607ddcc86b
           path: video-worker
           persist-credentials: false
       - name: Set up Go for CDN compatibility tests
