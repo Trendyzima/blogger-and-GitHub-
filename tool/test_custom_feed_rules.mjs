@@ -19,6 +19,13 @@ assert.equal(matchesCustomFeedRules(entries[0].post,{excludeAuthors:["https://bl
 assert.equal(matchesCustomFeedRules(entries[0].post,{mediaTypes:["image"]}),true);
 assert.equal(matchesCustomFeedRules(entries[1].post,{mediaTypes:["image"]}),false);
 assert.equal(matchesCustomFeedRules(entries[2].post,{mediaOnly:true}),false);
+const federatedVideo={title:"Federated football clip",labels:["Sports"],actorUrl:"https://social.example/@creator",attachments:[{type:"Video",mediaType:"video/mp4"}]};
+const federatedImage={title:"Federated photo essay",labels:["Culture"],actorUrl:"https://social.example/@artist",attachments:[{type:"Image",mediaType:"image/jpeg"}]};
+assert.equal(matchesCustomFeedRules(federatedVideo,{mediaOnly:true}),true);
+assert.equal(matchesCustomFeedRules(federatedVideo,{mediaTypes:["video"]}),true);
+assert.equal(matchesCustomFeedRules(federatedVideo,{mediaTypes:["image"]}),false);
+assert.equal(matchesCustomFeedRules(federatedImage,{mediaTypes:["image"]}),true);
+assert.equal(matchesCustomFeedRules(federatedVideo,{excludeTopics:["sports"]}),false);
 assert.deepEqual(filterCustomFeedPosts(entries,{includeTopics:["technology"],mediaTypes:["image"]}).map(x=>x.id),["1"]);
 assert.equal(filterCustomFeedPosts(entries,{}).length,3);
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
