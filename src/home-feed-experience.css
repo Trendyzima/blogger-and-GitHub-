@@ -268,3 +268,59 @@
   .app-shell .main-feed[data-page="home"] *::before,
   .app-shell .main-feed[data-page="home"] *::after{transition:none!important}
 }
+
+/* Home should read like a social destination, not a navigation directory. The
+   full feature map remains available from the existing navigation drawer. */
+@supports selector(.page-grid:has(.main-feed[data-page="home"])){
+  .app-shell .page-grid:has(.main-feed[data-page="home"]){
+    grid-template-columns:minmax(0,760px) minmax(235px,290px);
+    justify-content:center;
+    gap:clamp(22px,2.4vw,32px);
+    max-width:1140px;
+  }
+  .app-shell .page-grid:has(.main-feed[data-page="home"])>.left-rail{display:none}
+  .app-shell .page-grid:has(.main-feed[data-page="home"])>.right-rail{
+    display:grid;
+    position:sticky;
+    top:86px;
+    align-self:start;
+    gap:12px;
+    min-width:0;
+  }
+  .app-shell .page-grid:has(.main-feed[data-page="home"])>.right-rail>.about-panel,
+  .app-shell .page-grid:has(.main-feed[data-page="home"])>.right-rail>.right-footer{display:none}
+  .app-shell .page-grid:has(.main-feed[data-page="home"])>.right-rail>.side-panel{
+    padding:15px;
+    border:1px solid var(--tg-line);
+    border-radius:17px;
+    background:var(--tg-surface);
+    box-shadow:0 2px 10px rgba(20,42,72,.025);
+  }
+  .app-shell .page-grid:has(.main-feed[data-page="home"])>.right-rail .panel-heading b{
+    font-size:13px;font-weight:760;letter-spacing:-.02em;
+  }
+  .app-shell .page-grid:has(.main-feed[data-page="home"])>.right-rail .panel-subtitle{
+    margin:5px 0 8px;font-size:11px;
+  }
+  .app-shell .page-grid:has(.main-feed[data-page="home"])>.right-rail .rail-discovery-item{
+    padding:10px 0;
+    border-bottom:1px solid var(--tg-line);
+  }
+  .app-shell .page-grid:has(.main-feed[data-page="home"])>.right-rail .rail-discovery-item b{
+    font-size:12px;line-height:1.4;
+  }
+  .app-shell .page-grid:has(.main-feed[data-page="home"])>.right-rail .rail-discovery-item small{
+    font-size:10px;line-height:1.4;
+  }
+}
+@media(min-width:761px) and (max-width:1120px){
+  @supports selector(.page-grid:has(.main-feed[data-page="home"])){
+    .app-shell .page-grid:has(.main-feed[data-page="home"]){
+      grid-template-columns:minmax(0,760px);
+      max-width:790px;
+      justify-content:center;
+    }
+    .app-shell .page-grid:has(.main-feed[data-page="home"])>.left-rail,
+    .app-shell .page-grid:has(.main-feed[data-page="home"])>.right-rail{display:none}
+  }
+}
