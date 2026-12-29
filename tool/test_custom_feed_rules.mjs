@@ -9,6 +9,7 @@ const entries = [
 ];
 assert.equal(matchesCustomFeedRules(entries[0].post,{includeTopics:["technology"]}),true);
 assert.equal(matchesCustomFeedRules(entries[1].post,{includeTopics:["technology"]}),false);
+assert.equal(matchesCustomFeedRules({title:"A party for everyone",labels:[]},{includeTopics:["art"]}),false);
 assert.equal(matchesCustomFeedRules(entries[0].post,{excludeTopics:["sports"]}),true);
 assert.equal(matchesCustomFeedRules(entries[1].post,{excludeTopics:["sports"]}),false);
 assert.equal(matchesCustomFeedRules(entries[0].post,{includeKeywords:["AI startup"]}),true);
