@@ -245,9 +245,17 @@ export async function getPublicFeedSnapshot(
   if (!/^public-posts:v1:(?:[1-9][0-9]{0,2}):(?:[1-9][0-9]{0,5})$/.test(key)) {
     throw new Error("public_feed_snapshot_key_invalid");
   }
-  const result = await journalPost<{
+  let result: {
     scope: string; key: string; created_at: number; expires_at: number; payload: unknown
-  }>(env, "/v1/continuity/public-snapshots/get", { scope: "public-posts", key });
+  };
+  try {
+    result = await journalPost<{
+      scope: string; key: string; created_at: number; expires_at: number; payload: unknown
+    }>(env, "/v1/continuity/public-snapshots/get", { scope: "public-posts", key });
+  } catch (error) {
+    if (error instanceof Error && error.message === "d1_journal_public_snapshot_not_found") return null;
+    throw error;
+  }
   const now = Math.floor(nowMs / 1000);
   if (result.scope !== "public-posts" || result.key !== key ||
       !Number.isSafeInteger(result.created_at) || !Number.isSafeInteger(result.expires_at) ||
