@@ -78,6 +78,7 @@ import "./live-content-mosaic.css";
 import "./route-experience-refresh.css";
 import "./theme-balance.css";
 import "./home-feed-experience.css";
+import "./social-screen-system.css";
 // Production API is pinned to the canonical Blueski Worker; build-time host overrides are disabled.
 const API_BASE="https://api.blueski.top";
 async function waitForBloggerSync(apiBase:string,attempts=15):Promise<{ready:boolean;indexedPosts:number}>{
