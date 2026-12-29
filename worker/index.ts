@@ -446,7 +446,7 @@ async function resolveBloggerOnboardingNotices(e:Env,userId:string,status:"conne
 }
 async function notifyUser(e:Env,userId:string,actorId:string|null,kind:string,entityKey:string,eventIdOverride?:string){
  const pref=await e.DB.prepare("SELECT likes,comments,follows,reposts,messages,commerce FROM notification_preferences WHERE user_id=?").bind(userId).first<any>();
- const key=kind==="like"?"likes":kind==="comment"||kind.startsWith("answer")||kind==="mention"||kind==="community_post"||kind.startsWith("community_")||kind==="page_post"?"comments":kind.startsWith("follow")||kind==="page_follow"||kind==="community_join"?"follows":kind==="repost"?"reposts":kind==="message"?"messages":kind.startsWith("market_")||kind.startsWith("seller_verification_")?"commerce":"";
+ const key=kind==="like"?"likes":kind==="comment"||kind==="story_reply"||kind.startsWith("answer")||kind==="mention"||kind==="community_post"||kind.startsWith("community_")||kind==="page_post"?"comments":kind.startsWith("follow")||kind==="page_follow"||kind==="community_join"?"follows":kind==="repost"?"reposts":kind==="message"?"messages":kind.startsWith("market_")||kind.startsWith("seller_verification_")?"commerce":"";
  if(key&&pref&&Number(pref[key])===0)return;
  if(eventIdOverride&&await e.DB.prepare("SELECT 1 FROM notification_events WHERE id=?").bind(eventIdOverride).first())return;
  const eventId=eventIdOverride||rnd(16);if(kind==="like"){
