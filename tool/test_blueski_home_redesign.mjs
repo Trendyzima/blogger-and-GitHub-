@@ -16,7 +16,7 @@ test("Home prioritizes the social timeline and keeps destination catalogues off 
   const tabsStart = main.indexOf('<section className="feed-tabs home-category-tabs"');
   const tabsEnd = main.indexOf('</section>', tabsStart);
   const primaryTabs = main.slice(tabsStart, tabsEnd);
-  assert.equal((primaryTabs.match(/<button\\b/g) || []).length, 8, "Home exposes all eight standard feed destinations in one horizontal rail");
+  assert.equal((primaryTabs.match(/<button\b/g) || []).length, 8, "Home exposes all eight standard feed destinations in one horizontal rail");
   assert.match(primaryTabs, />For you</);
   assert.match(primaryTabs, />Following</);
   assert.match(primaryTabs, /className="home-feed-more-select"/);
