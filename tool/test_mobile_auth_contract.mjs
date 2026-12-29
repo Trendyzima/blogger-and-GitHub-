@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { isD1DailyRowReadLimitError, oauthD1ReadQuotaFallback } from "../worker/rate-limit-fallback.ts";
 
 const [worker,schema,migration,bloggerMigration,workflow,packageManifest,frontend,notificationCenter,styles,authPanel] = await Promise.all([
   readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
@@ -21,6 +22,39 @@ test("mobile OAuth uses the single registered application redirect and PKCE", ()
   assert.match(worker, /code_challenge_method:"S256"/);
   assert.match(worker, /code_challenge/);
   assert.match(worker, /mobileState!==state/);
+});
+
+
+test("OAuth D1 read-quota fallback applies a bounded edge throttle and leaves other failures fail-closed", async () => {
+  const quotaError = new Error("D1's free tier daily row read limit has been exceeded");
+  assert.equal(isD1DailyRowReadLimitError(quotaError), true);
+  assert.equal(isD1DailyRowReadLimitError(new Error("D1_ERROR: 7500 daily row read limit")), true);
+  assert.equal(isD1DailyRowReadLimitError(new Error("D1_ERROR: database is locked")), false);
+
+  const calls = [];
+  const allowed = await oauthD1ReadQuotaFallback({
+    scope: "oauth-start", error: quotaError, subject: "test-subject", now: 240000,
+    limiter: { limit: async (input) => { calls.push(input); return { success: true }; } },
+    digest: async (value) => value,
+  });
+  assert.equal(allowed, false, "successful edge limit admission should allow the OAuth start");
+  assert.deepEqual(calls, [{ key: "oauth-start:d1-read-quota|test-subject|2000", delta: 90 }]);
+
+  const denied = await oauthD1ReadQuotaFallback({
+    scope: "oauth-start", error: quotaError, subject: "test-subject", now: 240000,
+    limiter: { limit: async () => ({ success: false }) }, digest: async (value) => value,
+  });
+  assert.equal(denied, true, "edge limiter rejection must throttle the OAuth start");
+
+  assert.equal(await oauthD1ReadQuotaFallback({
+    scope: "oauth-callback", error: quotaError, subject: "test-subject", now: 240000,
+    limiter: { limit: async () => ({ success: true }) }, digest: async (value) => value,
+  }), null, "non-start OAuth scopes must not use the fallback");
+  assert.equal(await oauthD1ReadQuotaFallback({
+    scope: "oauth-start", error: new Error("database is locked"), subject: "test-subject", now: 240000,
+    limiter: { limit: async () => ({ success: true }) }, digest: async (value) => value,
+  }), null, "unrelated D1 failures must remain fail-closed");
+  assert.match(worker, /oauthD1ReadQuotaFallback/);
 });
 
 test("Google sign-in remains safely throttled when D1 daily row reads are exhausted", () => {
