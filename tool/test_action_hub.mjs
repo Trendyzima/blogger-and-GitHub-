@@ -7,7 +7,7 @@ const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const stylesheet = readFileSync(new URL("../src/action-hub.css", import.meta.url), "utf8");
 const mosaic = readFileSync(new URL("../src/home-feature-mosaic.tsx", import.meta.url), "utf8");
 const mosaicStyles = readFileSync(new URL("../src/home-feature-mosaic.css", import.meta.url), "utf8");
-test("Home stays feed-first while the complete feature directory remains discoverable in Explore", () => {
+test("discovery stays on Home while community, personal and creator destinations move to Explore", () => {
   for (const label of ["Explore", "Search everything", "Trending", "All posts", "Watch videos", "Topics & hashtags", "Photos & media", "Communities", "Community Pages", "People", "Questions & answers", "Custom feeds", "Fediverse", "Lists & starter packs", "Home timeline", "Your profile", "Messages", "Notifications", "Saved posts", "Mentions", "Video history", "Marketplace", "Creator Studio", "Moderation", "Settings", "About Testagram"]) {
     assert.ok(mosaic.includes(label), "Missing destination definition: " + label);
   }
