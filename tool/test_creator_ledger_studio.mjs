@@ -10,6 +10,8 @@ assert.ok(component.includes("Number.isFinite(aTime)?aTime:0") && component.incl
 assert.ok(component.includes("||a.id.localeCompare(b.id)"), "Creator transaction ordering must be deterministic for equal or invalid sort values");
 assert.ok(component.includes("const refreshRevision=React.useRef(0)"), "Creator refreshes must carry a request revision");
 assert.ok(component.includes("if(revision!==refreshRevision.current)return"), "A superseded dashboard response must not overwrite newer ledger or analytics data");
+assert.ok(component.includes("const [mineData,publicData,analyticsData,membershipData,mineExclusiveData,accessibleData]=await Promise.all("), "Creator responses must be parsed as one refresh snapshot");
+assert.ok(component.indexOf("if(revision!==refreshRevision.current)return")<component.indexOf("setDashboard(mineData)"), "The revision guard must run before any dashboard snapshot is applied");
 assert.ok(component.includes("if(revision===refreshRevision.current)setLoading(false)"), "Only the current dashboard refresh may clear loading state");
 assert.ok(component.includes("if(document.visibilityState===\"visible\")void refresh()"), "Creator data must reconcile when the user returns to the visible app");
 assert.match(component,/setTimeout\(\(\)=>URL\.revokeObjectURL\(url\),1000\)/);
