@@ -390,3 +390,190 @@ html[data-theme="light"],body[data-theme="light"],body:has(.app-shell[data-theme
   background:var(--tg-surface);
   border-color:var(--tg-line);
 }
+
+
+/* -------------------------------------------------------------------------
+   BLUESKI experience layer — stories, knowledge, communities, creator pages
+   and private conversations share the same calm, readable visual language.
+   ------------------------------------------------------------------------- */
+.app-shell :is(.stories-panel,.home-discovery,.feed-directory,.question-card,.answer-card,.member-profile-page,.community-page-card,.dm-thread-list,.notification-center,.creator-studio-panel,.video-library-panel){
+  color:var(--tg-text);
+}
+.app-shell .stories-panel{
+  padding:16px;
+  border:1px solid var(--tg-line);
+  border-radius:20px;
+  background:var(--tg-surface);
+}
+.app-shell :is(.stories-heading,.home-discovery-heading,.feed-directory-heading){
+  min-width:0;
+}
+.app-shell :is(.stories-heading b,.home-discovery-heading h2,.feed-directory-heading h3){
+  color:var(--tg-text);
+  letter-spacing:-.035em;
+}
+.app-shell .feed-directory{
+  margin:18px 0 14px;
+  padding:clamp(16px,2vw,24px);
+  border-color:var(--tg-line);
+  border-radius:20px;
+  background:var(--tg-surface);
+  box-shadow:var(--tg-shadow-sm);
+}
+.app-shell .feed-directory-heading-icon{
+  width:48px;
+  height:48px;
+  border-radius:15px;
+  background:var(--tg-accent-soft);
+  color:var(--tg-accent-strong);
+  font-size:23px;
+}
+.app-shell .feed-directory-heading h3{
+  margin:0 0 4px;
+  font-size:clamp(19px,2vw,24px);
+  font-weight:780;
+}
+.app-shell .feed-directory-heading p,
+.app-shell .feed-directory-creator,
+.app-shell .feed-directory-description{
+  color:var(--tg-muted);
+}
+.app-shell .feed-directory-search{
+  min-height:50px;
+  border:1px solid var(--tg-line);
+  border-radius:14px;
+  background:var(--tg-surface-2);
+}
+.app-shell .feed-directory-search input{color:var(--tg-text)}
+.app-shell .feed-directory-filters button{
+  min-height:38px;
+  border-color:var(--tg-line);
+  background:var(--tg-surface-2);
+  color:var(--tg-muted);
+  font-size:12px;
+  font-weight:700;
+}
+.app-shell .feed-directory-filters button.active{
+  border-color:color-mix(in srgb,var(--tg-accent) 48%,var(--tg-line));
+  background:var(--tg-accent-soft);
+  color:var(--tg-accent-strong);
+}
+.app-shell .feed-directory-card{
+  padding:16px 4px;
+  border-color:var(--tg-line);
+}
+.app-shell .feed-directory-name{color:var(--tg-text)}
+.app-shell :is(.question-card,.answer-card,.related-question-panel,.community-question-panel){
+  padding:clamp(16px,2vw,22px);
+  border:1px solid var(--tg-line);
+  border-radius:18px;
+  background:var(--tg-surface);
+}
+.app-shell .question-card h2,
+.app-shell .question-card h3,
+.app-shell .answer-card h3{
+  color:var(--tg-text);
+  letter-spacing:-.03em;
+  line-height:1.32;
+}
+.app-shell .question-card p,
+.app-shell .answer-card p{
+  max-width:72ch;
+  color:var(--tg-text);
+  line-height:1.72;
+}
+.app-shell :is(.question-card,.answer-card) :is(small,time,.muted){color:var(--tg-muted)}
+.app-shell .member-profile-page{
+  overflow:hidden;
+  border:1px solid var(--tg-line);
+  border-radius:22px;
+  background:var(--tg-surface);
+}
+.app-shell .member-cover{
+  background:var(--tg-surface-3);
+}
+.app-shell .member-profile-main{
+  padding-inline:clamp(16px,3vw,28px);
+}
+.app-shell .member-profile-main h2{
+  color:var(--tg-text);
+  letter-spacing:-.04em;
+}
+.app-shell :is(.member-profile-tabs,.profile-tabs,.community-tabs){
+  border-bottom:1px solid var(--tg-line);
+}
+.app-shell :is(.member-profile-tabs button,.profile-tabs button,.community-tabs button){
+  min-height:46px;
+  font-weight:680;
+}
+.app-shell .dm-thread-list{
+  overflow:hidden;
+  border:1px solid var(--tg-line);
+  border-radius:18px;
+  background:var(--tg-surface);
+}
+.app-shell .dm-inbox-filter{
+  padding:12px;
+  border-color:var(--tg-line);
+  border-radius:14px;
+  background:var(--tg-surface-2);
+}
+.app-shell .dm-inbox-filter :is(input,select){
+  min-height:42px;
+  border:1px solid var(--tg-line);
+  border-radius:11px;
+  background:var(--tg-surface);
+  color:var(--tg-text);
+}
+.app-shell .dm-conversation-empty{
+  padding:24px 16px;
+  border-color:var(--tg-line);
+  border-radius:16px;
+  background:var(--tg-surface-2);
+}
+.app-shell .dm-conversation-empty p{color:var(--tg-muted)}
+.app-shell :is(.creator-studio-panel,.video-library-panel,.creator-analytics,.profile-studio-card){
+  border:1px solid var(--tg-line);
+  border-radius:20px;
+  background:var(--tg-surface);
+  box-shadow:var(--tg-shadow-sm);
+}
+.app-shell :is(.creator-studio-panel,.video-library-panel) :is(h1,h2,h3){
+  color:var(--tg-text);
+  letter-spacing:-.035em;
+}
+.app-shell :is(.creator-studio-panel,.video-library-panel) :is(small,.muted,.helper-text){
+  color:var(--tg-muted);
+}
+.app-shell :is(.feed-directory-card-main,.home-discovery-row,.home-discovery-person,.dm-conversation-empty button){
+  border-radius:12px;
+}
+.app-shell :is(.feed-directory-card-main,.home-discovery-row,.home-discovery-person):focus-visible{
+  outline:2px solid var(--tg-accent);
+  outline-offset:3px;
+}
+.app-shell :is(.feed-directory-card-main,.home-discovery-row,.home-discovery-person):hover{
+  background:var(--tg-surface-2);
+}
+.app-shell[data-theme="dark"] :is(.feed-directory,.feed-directory-search,.feed-directory-filters button,.dm-inbox-filter,.dm-conversation-empty){
+  background:var(--tg-surface-2);
+  border-color:var(--tg-line);
+  color:var(--tg-text);
+}
+.app-shell[data-theme="dark"] :is(.feed-directory-heading h3,.feed-directory-name,.question-card h2,.question-card h3,.answer-card h3,.member-profile-main h2){
+  color:var(--tg-text);
+}
+.app-shell[data-theme="dark"] .feed-directory-search input{color:var(--tg-text)}
+.app-shell[data-theme="dark"] .feed-directory-filters button.active{
+  background:var(--tg-accent-soft);
+  color:var(--tg-accent-strong);
+}
+@media(max-width:760px){
+  .app-shell .feed-directory{margin:12px 0;padding:15px;border-radius:16px}
+  .app-shell .feed-directory-heading{gap:11px;margin-bottom:14px}
+  .app-shell .feed-directory-heading-icon{width:42px;height:42px;font-size:20px}
+  .app-shell .stories-panel{padding:13px;border-radius:16px}
+  .app-shell :is(.question-card,.answer-card,.related-question-panel,.community-question-panel){padding:15px;border-radius:15px}
+  .app-shell .member-profile-page{border-left:0;border-right:0;border-radius:0}
+  .app-shell .member-profile-main{padding-inline:15px}
+}
