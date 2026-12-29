@@ -25,8 +25,8 @@ test("Home prioritizes the social timeline and exposes feed destinations in one 
     assert.ok(primaryTabs.includes(category), category + " must remain a direct topic destination");
   }
   assert.doesNotMatch(primaryTabs, /home-feed-more-select|More feeds|<select\b/, "Home feed destinations must not be hidden in a dropdown");
-  assert.match(homeCss, /home-category-tabs[\s\S]*?flex-wrap:\s*nowrap/);
-  assert.match(homeCss, /home-category-tabs[\s\S]*?overflow-x:\s*auto/);
+  assert.match(homeCss, /home-category-tabs\{[\s\S]*?overflow-x:auto/);
+  assert.match(homeCss, /home-category-tabs button\{[\s\S]*?flex:0 0 auto/);
 
   assert.doesNotMatch(main, /className="first-run-card"/);
   assert.match(main, /className="first-run-nudge"/);
