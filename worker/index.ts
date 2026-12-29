@@ -3744,7 +3744,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const b=await r.json() as {name?:string;description?:string;visibility?:string;rules?:any};
   const name=(b.name||"").trim(),description=(b.description||"").trim(),visibility=b.visibility==="private"?"private":"public",raw=b.rules||{};
   const cleanList=(value:unknown,max:number)=>Array.isArray(value)?Array.from(new Set(value.filter((x):x is string=>typeof x==="string").map(x=>x.trim().slice(0,48)).filter(Boolean))).slice(0,max):[];
-  const rules={includeTopics:cleanList(raw.includeTopics,12),includeKeywords:cleanList(raw.includeKeywords,12),excludeKeywords:cleanList(raw.excludeKeywords,12),mediaOnly:raw.mediaOnly===true,sort:raw.sort==="engagement"?"engagement":"latest"};
+  const rules={includeTopics:cleanList(raw.includeTopics,12),includeKeywords:cleanList(raw.includeKeywords,12),excludeKeywords:cleanList(raw.excludeKeywords,12),excludeTopics:cleanList(raw.excludeTopics,12),includeAuthors:cleanList(raw.includeAuthors,20),excludeAuthors:cleanList(raw.excludeAuthors,20),mediaTypes:Array.isArray(raw.mediaTypes)?Array.from(new Set(raw.mediaTypes.filter((x:unknown):x is string=>x==="text"||x==="image"||x==="video"))).slice(0,3):[],mediaOnly:raw.mediaOnly===true,sort:raw.sort==="engagement"?"engagement":raw.sort==="relevance"?"relevance":"latest"};
   if(name.length<3||name.length>48||description.length>240)return json({error:"Feed name must be 3–48 characters and description at most 240 characters."},400);
   const count=await e.DB.prepare("SELECT COUNT(*) AS n FROM custom_feeds WHERE owner_id=?").bind(me.id).first<{n:number}>();
   if(Number(count?.n||0)>=20)return json({error:"You can create up to 20 custom feeds."},409);
@@ -3771,7 +3771,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    const b=await r.json() as {name?:string;description?:string;visibility?:string;rules?:any};
    const name=(b.name||"").trim(),description=(b.description||"").trim(),visibility=b.visibility==="private"?"private":"public",raw=b.rules||{};
    const cleanList=(value:unknown,max:number)=>Array.isArray(value)?Array.from(new Set(value.filter((x):x is string=>typeof x==="string").map(x=>x.trim().slice(0,48)).filter(Boolean))).slice(0,max):[];
-   const rules={includeTopics:cleanList(raw.includeTopics,12),includeKeywords:cleanList(raw.includeKeywords,12),excludeKeywords:cleanList(raw.excludeKeywords,12),mediaOnly:raw.mediaOnly===true,sort:raw.sort==="engagement"?"engagement":"latest"};
+   const rules={includeTopics:cleanList(raw.includeTopics,12),includeKeywords:cleanList(raw.includeKeywords,12),excludeKeywords:cleanList(raw.excludeKeywords,12),excludeTopics:cleanList(raw.excludeTopics,12),includeAuthors:cleanList(raw.includeAuthors,20),excludeAuthors:cleanList(raw.excludeAuthors,20),mediaTypes:Array.isArray(raw.mediaTypes)?Array.from(new Set(raw.mediaTypes.filter((x:unknown):x is string=>x==="text"||x==="image"||x==="video"))).slice(0,3):[],mediaOnly:raw.mediaOnly===true,sort:raw.sort==="engagement"?"engagement":raw.sort==="relevance"?"relevance":"latest"};
    if(name.length<3||name.length>48||description.length>240)return json({error:"Feed name must be 3–48 characters and description at most 240 characters."},400);
    await e.DB.prepare("UPDATE custom_feeds SET name=?,description=?,rules_json=?,visibility=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(name,description,JSON.stringify(rules),visibility,feedId,me.id).run();
    return json({updated:true,feed:{id:feedId,name,description,visibility,rules}});
