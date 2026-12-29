@@ -40,21 +40,22 @@ function postMediaType(post: FeedPostLike): "text" | "image" | "video" {
 /** Apply creator-authored feed rules after privacy eligibility, before ranking. */
 export function matchesCustomFeedRules(post: FeedPostLike, rawRules: CustomFeedRules = {}): boolean {
   const labels = list(post.labels).map(topic).filter(Boolean);
-  const body = [post.title, post.html, post.content, ...labels].map(clean).join(" ");
+  const body = topic([post.title, post.html, post.content, ...labels].filter(Boolean).join(" "));
   const includeTopics = list(rawRules.includeTopics).map(topic).filter(Boolean);
   const excludeTopics = list(rawRules.excludeTopics).map(topic).filter(Boolean);
-  const includeKeywords = list(rawRules.includeKeywords).map(clean).filter(Boolean);
-  const excludeKeywords = list(rawRules.excludeKeywords).map(clean).filter(Boolean);
+  const includeKeywords = list(rawRules.includeKeywords).map(topic).filter(Boolean);
+  const excludeKeywords = list(rawRules.excludeKeywords).map(topic).filter(Boolean);
   const author = clean(post.authorUrl || post.actorUrl || "");
   const includeAuthors = list(rawRules.includeAuthors).map(clean);
   const excludeAuthors = list(rawRules.excludeAuthors).map(clean);
+  const containsPhrase = (phrase: string) => (" " + body + " ").includes(" " + phrase + " ");
   const media = postMediaType(post);
   const mediaTypes = list(rawRules.mediaTypes).filter((item): item is "text" | "image" | "video" => item === "text" || item === "image" || item === "video");
 
-  if (includeTopics.length && !includeTopics.some(item => labels.includes(item) || body.includes(item))) return false;
+  if (includeTopics.length && !includeTopics.some(item => labels.includes(item) || containsPhrase(item))) return false;
   if (excludeTopics.some(item => labels.includes(item) || body.includes(item))) return false;
-  if (includeKeywords.length && !includeKeywords.some(item => body.includes(item))) return false;
-  if (excludeKeywords.some(item => body.includes(item))) return false;
+  if (includeKeywords.length && !includeKeywords.some(containsPhrase)) return false;
+  if (excludeKeywords.some(containsPhrase)) return false;
   if (includeAuthors.length && !includeAuthors.includes(author)) return false;
   if (excludeAuthors.includes(author)) return false;
   if (rawRules.mediaOnly === true && media === "text") return false;
