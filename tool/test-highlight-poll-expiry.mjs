@@ -9,7 +9,7 @@ const pollUi=read("src/polls.tsx");
 const stories=read("src/stories.tsx");
 const worker=read("worker/index.ts");
 assert.match(stories,/function timeLeft\(value: string\)/,"Stories must calculate remaining lifetime from the server expiry timestamp");
-assert.match(stories,/Date\.parse\(value\).*Math\.max\(0,/,"expired Stories must never display a negative remaining lifetime");
+assert.match(stories,/Math\.max\(0,\s*Date\.parse\(value\)/,"expired Stories must never display a negative remaining lifetime");
 assert.match(stories,/setInterval\(\(\)\s*=>\s*\{\s*if\s*\(document\.visibilityState\s*===\s*"visible"\)\s*void load\(\);\s*\},\s*60000\)/,"open Stories must refresh expiry and visibility at least once per minute");
 assert.match(stories,/expires_at/,"Story lifetime must use the persisted server expiry rather than client publication time");
 assert.match(pollUi,/poll\.endsAt\*1000<=now/,"poll UI must close itself at the exact expiry boundary");
