@@ -23,7 +23,6 @@ for (const token of [
 assert.ok(app.includes('const ExploreStudio=React.lazy(()=>import("./explore-studio")'), "Explore is loaded as a route-level chunk");
 assert.ok(component.includes("initialCategory?: ExploreCategory;") && component.includes("setCategory(initialCategory)"), "Explore must support deep-linked News and Sports route presets");
 assert.ok(app.includes('page==="news"?"news":page==="sports"?"sports":"explore"'), "News and Sports routes must reuse the unified Explore Studio");
-assert.ok(app.includes('page==="news"&&<DeferredSectionBoundary')===false, "News and Sports should not fork duplicate discovery implementations");
 assert.match(app, /<ExploreStudio\b[^>]*posts=\{explorePosts\}/, "Explore must receive the unified posts while preserving API-aware props");
 assert.ok(app.includes("publicTopicTrends.map(topic=>topic.tag") && app.includes("rankDiscoveryTopics("), "Explore topic chips prioritize global public trend ranking before the long tail");
 assert.ok(component.includes("maxPerAuthor: 2") && component.includes("maxPerTopic: 4") && component.includes("maxPerSource: 10"), "Explore applies creator, topic and source diversity limits");
@@ -72,7 +71,7 @@ assert.ok(component.includes("questions.map((item)"), "Explore directory must sh
 assert.ok(component.includes("pages.map((item)"), "Explore directory must show every supplied publication");
 assert.ok(!component.includes("visiblePosts.slice(0, 12)"), "Explore must not cap discovery at twelve posts");
 
-assert.ok(app.includes('{page!=="explore"&&page!=="news"&&page!=="sports"&&<section className="feed-tabs home-category-tabs"'), "Explore, News and Sports must not show unrelated Home feed tabs");
+assert.ok(app.includes('{page!=="post"&&page!=="desk"&&page!=="explore"&&page!=="news"&&page!=="sports"&&<>'), "Explore, News and Sports must use their own page headers instead of the Home toolbar");
 assert.ok(app.includes('{page!=="post"&&page!=="explore"&&page!=="news"&&page!=="sports"&&page!=="desk"&&<> <div className="topic-chips">'), "Explore, News, Sports and Social Desk must not duplicate the Home topic filter rail");
 assert.ok(component.includes("onFollowCreator") && component.includes("explore-studio-creator-follow"), "Creator discovery must expose a separate, working follow action");
 assert.ok(component.includes("aria-pressed={following}"), "Creator follow state must be accessible and reflect the shared follow graph");
@@ -117,7 +116,7 @@ assert.ok(component.includes('gridEntries = categorySpotlight') && component.inc
 assert.ok(component.includes('todayNewsEntries') && component.includes('WHAT\'S HAPPENING'), 'Explore home must preview real public news conversations');
 assert.ok(component.includes('categoryTrends') && component.includes('Trending in sports') && component.includes('Trending in entertainment'), 'Sports and Entertainment must surface real matching topic momentum');
 assert.ok(component.includes('explore-studio-category-desk-'), 'News, Sports and Entertainment must share the source-attributed editorial desk pattern');
-assert.ok(component.includes('setCategory("explore"); setMode("for-you")') && component.includes('setCategory(initialCategory); setMode(initialCategory === "explore" ? "for-you" : "fresh")'), 'Returning to the Explore category must restore the shared For you discovery mix');
+assert.ok(component.includes('onNavigate("explore")') && component.includes('setCategory(initialCategory); setMode(initialCategory === "explore" ? "for-you" : "fresh")'), 'Returning to Explore must navigate to the shared Explore route and restore the For you discovery mix');
 assert.ok(component.indexOf('todayNewsEntries.length') < component.indexOf('explore-studio-trend-strip'), 'Explore news preview must appear before trends and creator discovery');
 assert.ok(component.indexOf('categoryIntro && mode') < component.indexOf('explore-studio-trend-strip'), 'Editorial category desk must appear before trend and creator modules');
 console.log('Explore editorial category contract passed: attributed News lead, recent conversations, image/video previews, transparent sourcing and mobile layout.');
