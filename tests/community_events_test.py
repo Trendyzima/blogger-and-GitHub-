@@ -43,6 +43,15 @@ class CommunityEventsTests(unittest.TestCase):
         self.assertIn("community_bans WHERE community_id=? AND user_id=?", WORKER)
         self.assertIn('if(!member)return json({error:"Join this community to view event attendees"},403)', WORKER)
 
+    def test_private_communities_are_not_discoverable_to_nonmembers(self):
+        start = WORKER.index('if(p==="/api/communities"&&r.method==="GET"){')
+        end = WORKER.index('if(p==="/api/communities"&&r.method==="POST"){', start)
+        directory = WORKER[start:end]
+        self.assertIn("c.privacy='public' AND ?=0", directory)
+        self.assertNotIn("c.privacy='private' AND ?=0", directory)
+        self.assertIn("EXISTS(SELECT 1 FROM community_members", directory)
+        self.assertIn("mine?1:0,me?.id||null", directory)
+
     def test_event_creation_validates_dates_capacity_urls_and_rate_limits(self):
         self.assertIn('write:community-event', WORKER)
         self.assertIn("startMs<=Date.now()", WORKER)

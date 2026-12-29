@@ -2,14 +2,14 @@ export type AppPage =
   | "home" | "mentions" | "post" | "videos" | "video-history" | "posts"
   | "hashtags" | "search" | "explore" | "news" | "sports" | "notifications" | "messages"
   | "profile" | "saved" | "people" | "trending" | "media" | "settings"
-  | "about" | "pages" | "communities" | "questions" | "moderation"
+  | "about" | "pages" | "communities" | "events" | "questions" | "moderation"
   | "marketplace" | "monetization" | "feeds" | "curation" | "federation" | "desk";
 
 export const APP_ROUTES: readonly AppPage[] = [
   "home", "mentions", "post", "videos", "video-history", "posts", "hashtags",
   "search", "explore", "news", "sports", "notifications", "messages", "profile", "saved",
   "people", "trending", "media", "settings", "about", "pages", "communities",
-  "questions", "moderation", "marketplace", "monetization", "feeds", "curation",
+  "questions", "events", "moderation", "marketplace", "monetization", "feeds", "curation",
   "federation", "desk",
 ];
 const APP_ROUTE_SET: ReadonlySet<string> = new Set(APP_ROUTES);
@@ -48,6 +48,7 @@ export const APP_NAV_ITEMS = [
   { page: "sports", label: "Sports", icon: "⚽", section: "Discover" },
   { page: "people", label: "People", icon: "♙", section: "Community" },
   { page: "communities", label: "Communities", icon: "◉", section: "Community" },
+  { page: "events", label: "Events", icon: "▦", section: "Community" },
   { page: "questions", label: "Questions & answers", icon: "❔", section: "Community" },
   { page: "pages", label: "Community Pages", icon: "▣", section: "Community" },
   { page: "federation", label: "Fediverse", icon: "◎", section: "Community" },
