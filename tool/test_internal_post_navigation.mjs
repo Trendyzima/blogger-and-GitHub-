@@ -10,7 +10,7 @@ test('feed story, post title, menu and media open in Testagram', () => {
  assert.match(main,/className="post-image-tile" key=\{imageUrl\+"-"\+index\} onClick=\{\(\)=>openPostDetail\(p\)\}/);
  assert.match(main,/<StoriesPanel apiBase=\{API_BASE\}/);
  assert.match(stories,/blueski-story-person/);
- assert.match(stories,/onClick=\{\(\)=>void open\(group\.latest\)\}/);
+ assert.match(stories,/onClick=\{\(\)\s*=>\s*void open\(group\.latest\)\}/);
  assert.match(stories,/request<\{ stories\?: Story\[\] \}>/);
  assert.match(stories,/24 hours/);
  assert.doesNotMatch(main,/<button type="button" onClick=\{\(\)=>openPostDetail\(p\)\}>Open post<\/button>/);
