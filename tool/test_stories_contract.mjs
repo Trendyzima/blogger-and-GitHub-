@@ -14,6 +14,11 @@ test("Stories are separate, expiring D1 records with bounded audience values", (
   assert.match(migration, /CHECK\(audience IN \('public','followers'\)\)/);
   assert.match(migration, /expires_at TEXT NOT NULL/);
   assert.match(migration, /CHECK\(length\(body\) > 0 OR media_asset_id IS NOT NULL\)/);
+  assert.match(migration, /CHECK\(audience = 'public' OR media_asset_id IS NULL\)/);
+  assert.match(worker, /mediaAssetId/);
+  assert.match(worker, /Followers-only Stories are text-only because Blogger-hosted media is publicly reachable/);
+  assert.match(client, /Attach verified Blogger media/);
+  assert.match(client, /active\.mime_type\?\.startsWith\("image\/"\)/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS story_views/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS story_reactions/);
 });
