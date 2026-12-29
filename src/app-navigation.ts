@@ -18,6 +18,7 @@ export function isAppPage(value: string): value is AppPage { return APP_ROUTE_SE
 export const PRIMARY_NAV_ITEMS = [
   { page: "home", label: "Home", icon: "⌂" },
   { page: "explore", label: "Explore", icon: "✦" },
+  { page: "search", label: "Search", icon: "⌕", ariaLabel: "Open unified search" },
   { page: "feeds", label: "Feeds", icon: "☷" },
   { page: "videos", label: "Reels", icon: "▷" },
   { page: "communities", label: "Communities", icon: "◉" },
