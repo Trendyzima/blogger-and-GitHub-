@@ -75,7 +75,7 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
   const publish = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!signedIn) { onSignIn(); return; }
-    if (!body.trim() || busy) return;
+    if ((!body.trim() && !selectedMediaId) || busy) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const data = await request<{ story: Story }>(apiBase, "/api/stories", {
