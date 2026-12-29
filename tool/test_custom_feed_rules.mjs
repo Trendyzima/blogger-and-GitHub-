@@ -42,7 +42,8 @@ assert.match(app,/entry\.source==="federation"\?Math\.max\(0,Number\(entry\.post
 assert.match(app,/reactionState\[entry\.post\.url\]/,"local engagement should use loaded reaction counts");
 const federatedEligibility=app.slice(app.indexOf("const federatedFeedBase="),app.indexOf("const shouldMixCommunityFeed="));
 assert.ok(federatedEligibility.length>0,"federated eligibility stage should exist");
-assert.doesNotMatch(federatedEligibility,/mediaOnly|mediaTypes|includeTopics|excludeTopics|includeKeywords|excludeKeywords/,"federated entries must reach the shared custom-rule evaluator without a divergent pre-filter");
+const federatedEligibilityCode=federatedEligibility.replace(/\/\/.*$/gm,"");
+assert.doesNotMatch(federatedEligibilityCode,/mediaOnly|mediaTypes|includeTopics|excludeTopics|includeKeywords|excludeKeywords/,"federated entries must reach the shared custom-rule evaluator without a divergent pre-filter");
 assert.match(app, /excludeTopics:split\(feedExcludeTopics\)/);
 assert.match(app, /mediaTypes:feedMediaTypes/);
 assert.match(app, /feed-format-options/);
