@@ -31,7 +31,7 @@ interface Env {
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
  VIDEO_INGEST_URL?:string; VIDEO_INGEST_HMAC_KEY?:string; VIDEO_INGEST_ACCESS_CLIENT_ID?:string; VIDEO_INGEST_ACCESS_CLIENT_SECRET?:string;
  FEDERATION_RELAY_URL?:string; FEDERATION_RELAY_HMAC_KEY?:string; FEDERATION_RELAY_ACCESS_CLIENT_ID?:string; FEDERATION_RELAY_ACCESS_CLIENT_SECRET?:string;
- D1_JOURNAL_ENABLED?:string; D1_JOURNAL_URL?:string; D1_JOURNAL_HMAC_KEY?:string; D1_JOURNAL_ACCESS_CLIENT_ID?:string; D1_JOURNAL_ACCESS_CLIENT_SECRET?:string; BLUESKI_ACTIONS_WEBHOOK_TOKEN?:string;
+ D1_JOURNAL_ENABLED?:string; D1_JOURNAL_URL?:string; D1_JOURNAL_HMAC_KEY?:string; D1_JOURNAL_ACCESS_CLIENT_ID?:string; D1_JOURNAL_ACCESS_CLIENT_SECRET?:string; D1_PUBLIC_SNAPSHOT_READ_ENABLED?:string; BLUESKI_ACTIONS_WEBHOOK_TOKEN?:string;
  FEDERATION_DELIVERY_QUEUE?:{send(message:FederationDeliveryWakeMessage):Promise<void>};
  TESTAGRAM_BUILD_SHA?:string; TESTAGRAM_WORKER_SOURCE_FINGERPRINT?:string;
 }
@@ -1643,7 +1643,7 @@ if(p==="/api/public/posts"&&r.method==="GET"){
  }catch(error){
   if(classifyD1QuotaFailure(error)==="rows_read"){
    const snapshotKey="public-posts:v1:"+maxResults+":"+startIndex;
-   const snapshotConfigured=isD1JournalConfigured(e);
+   const snapshotConfigured=e.D1_PUBLIC_SNAPSHOT_READ_ENABLED==="true"&&isD1JournalConfigured(e);
    const [wakeResult,signalResult,snapshotResult]=await Promise.allSettled([
     dispatchVpsWakeSignal(e,"d1.rows_read"),
     reportD1QuotaFailure(e,"d1.rows_read"),
