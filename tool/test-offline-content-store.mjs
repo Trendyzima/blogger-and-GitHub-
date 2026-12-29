@@ -28,3 +28,8 @@ test("feed snapshots are bounded and expire after seven days", () => {
   assert.match(source, /blob\.size > 8 \* 1024 \* 1024/);
   assert.match(source, /7 \* 24 \* 60 \* 60 \* 1000/);
 });
+
+test("browser quota exhaustion triggers additional LRU eviction and retry", () => {
+  assert.match(source, /QuotaExceededError/);
+  assert.match(source, /writeWithQuotaRecovery/);
+});
