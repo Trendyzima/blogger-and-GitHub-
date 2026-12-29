@@ -1,7 +1,7 @@
 export function isD1DailyRowReadLimitError(error: unknown): boolean {
   const message = String(error instanceof Error ? error.message : error || "");
   return /D1's free tier daily row read limit/i.test(message) ||
-    (/D1_ERROR:\\s*7500\\b/i.test(message) && /daily.*row.*read|row.*read.*limit/i.test(message));
+    (/D1_ERROR:\s*7500\b/i.test(message) && /daily.*row.*read|row.*read.*limit/i.test(message));
 }
 
 export async function oauthD1ReadQuotaFallback(input: {
