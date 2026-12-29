@@ -23,6 +23,14 @@ test("mobile OAuth uses the single registered application redirect and PKCE", ()
   assert.match(worker, /mobileState!==state/);
 });
 
+test("Google sign-in remains safely throttled when D1 daily row reads are exhausted", () => {
+  assert.match(worker, /function isD1DailyRowReadLimitError/);
+  assert.match(worker, /scope==="oauth-start"&&isD1DailyRowReadLimitError\(error\)&&e\.API_RATE_LIMITER/);
+  assert.match(worker, /oauth-start:d1-read-quota/);
+  assert.match(worker, /delta:90/);
+  assert.match(worker, /d1_daily_row_read_limit/);
+});
+
 test("authorization codes are short-lived, hashed, PKCE-bound and single-use", () => {
   assert.match(worker, /INSERT INTO mobile_auth_codes\(code_hash,user_id,code_challenge,redirect_uri,expires_at,created_at\)/);
   assert.match(worker, /now\+90/);
