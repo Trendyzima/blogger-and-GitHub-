@@ -9,11 +9,12 @@ assert.doesNotMatch(source, /home-feed-more-select|home-feed-more-rail|home-feed
 for (const feed of ["Testagram", "Federated", "News", "Fashion", "Sports", "Entertainment", "Media", "Saved posts"]) {
   assert.match(source, new RegExp(">" + feed + "<"), `The horizontal feed rail must expose ${feed}`);
 }
-assert.match(source, /customFeeds\\.filter\\([\\s\\S]*pinnedFeedIds\\.includes/, "Pinned custom feeds must remain reachable in the feed rail");
+assert.match(source, /customFeeds\.filter\([\s\S]*pinnedFeedIds\.includes/, "Pinned custom feeds must remain reachable in the feed rail");
+assert.match(source, /sort\(\(a:any,b:any\)=>\{const ai=pinnedFeedIds\.indexOf\(a\.id\),bi=pinnedFeedIds\.indexOf\(b\.id\);return \(ai<0\?Number\.MAX_SAFE_INTEGER:ai\)-\(bi<0\?Number\.MAX_SAFE_INTEGER:bi\)\}/, "Active unpinned feeds must not jump ahead of the user’s pinned order");
 const homeFeedCss = readFileSync(new URL("../src/home-feed-experience.css", import.meta.url), "utf8");
-assert.match(homeFeedCss, /home-category-tabs[\\s\\S]*?flex-wrap:\\s*nowrap/, "The feed rail must remain a single horizontal row");
-assert.match(homeFeedCss, /home-category-tabs[\\s\\S]*?overflow-x:\\s*auto/, "The feed rail must support horizontal scrolling");
-assert.match(homeFeedCss, /-webkit-overflow-scrolling:\\s*touch/, "The feed rail must support native touch momentum scrolling");
+assert.match(homeFeedCss, /home-category-tabs[\s\S]*?flex-wrap:\s*nowrap/, "The feed rail must remain a single horizontal row");
+assert.match(homeFeedCss, /home-category-tabs[\s\S]*?overflow-x:\s*auto/, "The feed rail must support horizontal scrolling");
+assert.match(homeFeedCss, /-webkit-overflow-scrolling:\s*touch/, "The feed rail must support native touch momentum scrolling");
 assert.match(source, /page!=="post"&&<>[\s\S]*className="feed-toolbar"/, "The feed toolbar must be hidden on post-detail pages");
 assert.match(source, /page!=="post"&&<>[\s\S]*className="topic-chips"/, "Topic chips must be hidden on post-detail pages");
 assert.match(source, /compose-media-mode[\s\S]*Photos[\s\S]*Videos/, "Composer must expose an obvious Photos / Videos selector");
