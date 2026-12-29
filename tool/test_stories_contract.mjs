@@ -62,6 +62,9 @@ test("Story owners can open a responsive, cursor-paginated viewer list", () => {
   assert.match(worker, /ORDER BY sv\.viewed_at DESC,sv\.viewer_id DESC LIMIT \?/);
   assert.match(worker, /FROM user_blocks b WHERE \(b\.blocker_id=\? AND b\.blocked_id=sv\.viewer_id\) OR \(b\.blocker_id=sv\.viewer_id AND b\.blocked_id=\?\)/);
   assert.match(worker, /viewers:page\.map/);
+  assert.match(worker, /viewerId\.length>128/);
+  assert.match(worker, /viewerId\.includes\("\\n"\)/);
+  assert.match(worker, /has_more:\(rows\.results\|\|\[\]\)\.length>limit/);
   assert.match(client, /\/api\/stories\//);
   assert.match(client, /\/viewers\?/);
   assert.match(client, /Story viewers/);
