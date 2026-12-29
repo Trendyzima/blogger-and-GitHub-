@@ -21,8 +21,10 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn('(view==="latest"||(view==="following"&&post.personalized)||view==="federated"||(view==="saved"&&saved.includes(post.url)))&&(label==="All"', self.app)
         self.assertIn('return combined.filter(entry=>entry.source==="blogger")', self.app)
         self.assertIn('return combined.filter(entry=>entry.source==="federation")', self.app)
-        self.assertIn('>Testagram</option>', self.app)
-        self.assertIn('>Federated</option>', self.app)
+        self.assertIn('setView("local")', self.app)
+        self.assertIn('>Testagram</button>', self.app)
+        self.assertIn('setView("federated")', self.app)
+        self.assertIn('>Federated</button>', self.app)
 
     def test_user_feed_preferences_are_account_scoped_and_persisted(self):
         self.assertIn("CREATE TABLE IF NOT EXISTS user_feed_preferences", self.schema)
