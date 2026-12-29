@@ -8,6 +8,10 @@ assert.ok(main.includes('const CommunityEvents=React.lazy(()=>import("./communit
 assert.ok(main.includes("<CommunityEvents apiBase={API_BASE} communityId={activeCommunity}"));
 for(const token of ["Host an event","↻ Refresh","Publish event","I'm going","Interested","Join online","Past events","datetime-local","capacity","/api/communities/events/rsvp","See who’s going","/api/communities/events/attendees"]) assert.ok(component.includes(token),token);
 assert.match(component,/credentials:\s*"include"/);
+assert.ok(component.includes("function eventTime(value: string)") && component.includes("Number.isFinite(time) ? time : null"), "Community event dates must be validated before chronological grouping");
+assert.ok(component.includes("eventTime(item.starts_at) !== null && !isPast(item.starts_at)"), "Undated events must not be presented as upcoming");
+assert.ok(component.includes("eventTime(b.starts_at) ?? 0") && component.includes("eventTime(a.starts_at) ?? Number.MAX_SAFE_INTEGER"), "Upcoming and past events must be chronologically ordered");
+assert.ok(component.includes("setAttendeesByEvent(current => { const next = { ...current }; delete next[item.id]; return next; })"), "RSVP changes must invalidate the attendee cache before the next expansion");
 assert.match(css,/@media\(max-width:620px\)/);
 assert.match(migration,/PRIMARY KEY\(event_id,user_id\)/);
 console.log("Community event integration, responsive UI, hosting and RSVP checks passed.");
