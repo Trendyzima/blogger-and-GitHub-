@@ -86,7 +86,8 @@ class SocialUiPolishTests(unittest.TestCase):
 
     def test_search_is_a_rich_discovery_control_not_a_plain_input(self):
         self.assertNotIn('className="searchbox"', MAIN)
-        self.assertIn('aria-label="Open unified search"', MAIN)
+        self.assertIn('aria-autocomplete="list"', MAIN)
+        self.assertIn('aria-controls="testagram-search-suggestions"', MAIN)
         self.assertIn('className="search-quick-topics"', MAIN)
         self.assertIn('className="search-field-wrap"', MAIN)
         self.assertIn('className="search-summary"', MAIN)
