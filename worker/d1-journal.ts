@@ -213,6 +213,52 @@ export async function submitD1JournalCommand(
   return result;
 }
 
+export async function putPublicFeedSnapshot(
+  env: D1JournalEnv,
+  key: string,
+  payload: unknown,
+  nowMs = Date.now()
+): Promise<void> {
+  if (!/^public-posts:v1:(?:[1-9][0-9]{0,2}):(?:[1-9][0-9]{0,5})$/.test(key)) {
+    throw new Error("public_feed_snapshot_key_invalid");
+  }
+  const body = JSON.stringify(payload);
+  if (new TextEncoder().encode(body).length > 256 * 1024) {
+    throw new Error("public_feed_snapshot_too_large");
+  }
+  const createdAt = Math.floor(nowMs / 1000);
+  const result = await journalPost<{ stored: boolean; key: string; scope: string }>(
+    env,
+    "/v1/continuity/public-snapshots/put",
+    { scope: "public-posts", key, created_at: createdAt, expires_at: createdAt + 300, payload }
+  );
+  if (result.stored !== true || result.key !== key || result.scope !== "public-posts") {
+    throw new Error("public_feed_snapshot_store_response_invalid");
+  }
+}
+
+export async function getPublicFeedSnapshot(
+  env: D1JournalEnv,
+  key: string,
+  nowMs = Date.now()
+): Promise<unknown | null> {
+  if (!/^public-posts:v1:(?:[1-9][0-9]{0,2}):(?:[1-9][0-9]{0,5})$/.test(key)) {
+    throw new Error("public_feed_snapshot_key_invalid");
+  }
+  const result = await journalPost<{
+    scope: string; key: string; created_at: number; expires_at: number; payload: unknown
+  }>(env, "/v1/continuity/public-snapshots/get", { scope: "public-posts", key });
+  const now = Math.floor(nowMs / 1000);
+  if (result.scope !== "public-posts" || result.key !== key ||
+      !Number.isSafeInteger(result.created_at) || !Number.isSafeInteger(result.expires_at) ||
+      result.created_at > now + 60 || result.expires_at <= now ||
+      result.expires_at - result.created_at > 300 ||
+      !result.payload || typeof result.payload !== "object" || Array.isArray(result.payload)) {
+    throw new Error("public_feed_snapshot_response_invalid");
+  }
+  return result.payload;
+}
+
 export async function reportD1QuotaFailure(
   env: D1JournalEnv,
   resource: "d1.rows_read" | "d1.rows_written"
