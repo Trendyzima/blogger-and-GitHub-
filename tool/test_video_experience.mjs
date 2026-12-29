@@ -429,3 +429,29 @@ test("opening Reels loads the dedicated all-member Blogger video inventory and r
  assert.ok(effect.includes("for(let attempt=0;attempt<3;attempt++)")&&effect.includes("window.setTimeout(resolve,1200)"),"Reels must poll the uncached public inventory while background Blogger repair completes");
  assert.ok(!effect.includes("syncResult.syncQueued"),"a successful owner sync with no newly due blogs must not suppress the post-sync inventory refresh");
 });
+
+
+const unifiedPlayer=readFileSync("src/unified-video-player.tsx","utf8");
+test("the actual immersive unified player attaches the source before retrying autoplay",()=>{
+ assert.ok(unifiedPlayer.includes('const target: Element | null = trustedEmbed ? frameRef.current : videoRef.current'));
+ assert.ok(unifiedPlayer.includes('src={near ? src : undefined}'));
+ assert.ok(unifiedPlayer.includes('autoPlay={active && near && !failed}'));
+ assert.ok(unifiedPlayer.includes('}, [active, near, failed, requestPlayback])'));
+ assert.ok(unifiedPlayer.includes('onCanPlay={requestPlayback}'));
+ assert.ok(unifiedPlayer.includes('node.defaultMuted = muted'));
+ assert.ok(unifiedPlayer.includes('node.playsInline = true'));
+ assert.ok(unifiedPlayer.includes('node.setAttribute("playsinline", "")'));
+ assert.doesNotMatch(unifiedPlayer,/play\(\)\.catch\(\(\)\s*=>\s*undefined\)/);
+});
+test("unified autoplay rejection is visible and has a user-gesture recovery",()=>{
+ assert.ok(unifiedPlayer.includes('setAutoplayBlocked(true)'));
+ assert.ok(unifiedPlayer.includes('className="unified-video-autoplay-fallback"'));
+ assert.ok(unifiedPlayer.includes('aria-label="Play video"'));
+ assert.ok(unifiedPlayer.includes('node.muted = true'));
+});
+test("Blogger native iframe remains provider-controlled and is only mounted near the feed viewport",()=>{
+ assert.ok(unifiedPlayer.includes('loading={active ? "eager" : "lazy"}'));
+ assert.ok(unifiedPlayer.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
+ assert.ok(videoEmbed.includes('new URLSearchParams({token})'));
+ assert.doesNotMatch(videoEmbed,/params\.set\(["'](?:autoplay|mute|playsinline)["']/);
+});
