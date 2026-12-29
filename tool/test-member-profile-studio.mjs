@@ -26,6 +26,10 @@ assert.match(component, /current\.request_pending===next\.request_pending/, "pro
 assert.match(component, /current\.followers===next\.followers&&current\.following===next\.following/, "profile refresh must reconcile both social counts");
 assert.match(component, /const followStateRevision=React\.useRef\(0\)/, "follow mutations must advance a revision that stale refreshes cannot overwrite");
 assert.match(component, /if\(followRevision===followStateRevision\.current\)setFollowing\(!!next\.is_following\)/, "a stale profile response must not revert the latest follow action");
+assert.match(component, /testagram:follow-state/, "follow changes must synchronize every mounted follow control");
+assert.match(component, /handleFollowState/, "directory and suggestion lists must reconcile follow state and follower counts");
+assert.match(component, /followStateRevision=React\.useRef\(0\)/, "profile follow revision must be scoped to MemberProfile");
+
 assert.match(component, /member-about-studio/);
 assert.match(component, /Clear filters/);
 assert.match(css, /member-post-tools/);
