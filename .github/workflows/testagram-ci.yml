@@ -50,7 +50,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-flutter-client-
-          ref: 8cafb9f0760604d87144814c690154648cc7ca5d
+          ref: b30a0f4ecdf637f240a69de37c0fbaf7c87586f0
           path: flutter-client
           persist-credentials: false
       - name: Checkout pinned Data Centre conformance source
