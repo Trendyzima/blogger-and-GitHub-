@@ -40,9 +40,14 @@ function validPublicMediaUrl(raw: string): URL {
   return url;
 }
 
+async function accountKey(accountId: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(accountId));
+  return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
+}
+
 async function itemId(accountId: string, url: string): Promise<string> {
-  const bytes = new TextEncoder().encode(accountId + "|" + url);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const key = await accountKey(accountId);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key + "|" + url));
   return Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
 }
 
@@ -150,7 +155,7 @@ export async function saveOfflineMedia(accountId: string, rawUrl: string): Promi
     const now = Date.now();
     await writeWithQuotaRecovery(db, {
       id,
-      accountId,
+      accountId: await accountKey(accountId),
       url: url.href,
       blob,
       bytes: blob.size,
@@ -171,7 +176,7 @@ export async function getOfflineMedia(accountId: string, rawUrl: string): Promis
     const tx = db.transaction(STORE, "readwrite");
     const store = tx.objectStore(STORE);
     const item = await requestValue(store.get(id)) as OfflineItem | undefined;
-    if (!item || item.accountId !== accountId) return null;
+    if (!item || item.accountId !== await accountKey(accountId)) return null;
     item.lastAccessed = Date.now();
     store.put(item);
     return item.blob;
@@ -203,7 +208,8 @@ export async function clearOfflineMedia(accountId?: string): Promise<void> {
       await removeItems(db, (await allItems(db)).map(item => item.id));
       return;
     }
-    const items = (await allItems(db)).filter(item => item.accountId === accountId);
+    const key = await accountKey(accountId);
+    const items = (await allItems(db)).filter(item => item.accountId === key);
     await removeItems(db, items.map(item => item.id));
   } finally {
     db.close();
@@ -223,7 +229,7 @@ export async function saveOfflineFeedSnapshot(accountId: string, posts: unknown[
     await makeRoom(db, blob.size, id);
     const now = Date.now();
     await writeWithQuotaRecovery(db, {
-      id, accountId, url: FEED_SNAPSHOT_KEY, blob, bytes: blob.size,
+      id, accountId: await accountKey(accountId), url: FEED_SNAPSHOT_KEY, blob, bytes: blob.size,
       contentType: "application/json", savedAt: now, lastAccessed: now,
     });
   } finally {
@@ -238,7 +244,7 @@ export async function loadOfflineFeedSnapshot(accountId: string): Promise<unknow
   try {
     const tx = db.transaction(STORE, "readonly");
     const item = await requestValue(tx.objectStore(STORE).get(id)) as OfflineItem | undefined;
-    if (!item || item.accountId !== accountId || item.contentType !== "application/json" ||
+    if (!item || item.accountId !== await accountKey(accountId) || item.contentType !== "application/json" ||
         Date.now() - item.savedAt > 7 * 24 * 60 * 60 * 1000) return null;
     item.lastAccessed = Date.now();
     const parsed = JSON.parse(await item.blob.text());
