@@ -63,9 +63,29 @@ export function UnifiedVideoPlayer({
     if (!target) return;
     const root = immersive ? target.closest<HTMLElement>(".short-video-feed") : null;
     if (typeof IntersectionObserver === "undefined") {
-      setNear(true);
-      setActive(true);
+      // Older browsers still need viewport gating. Treating every mounted card as
+      // active causes an entire long feed to autoplay at once.
+      const measure = () => {
+        const rect = target.getBoundingClientRect();
+        const bounds = root?.getBoundingClientRect();
+        const top = bounds ? Math.max(rect.top, bounds.top) : Math.max(rect.top, 0);
+        const bottom = bounds ? Math.min(rect.bottom, bounds.bottom) : Math.min(rect.bottom, window.innerHeight);
+        const rootTop = bounds?.top ?? 0;
+        const rootBottom = bounds?.bottom ?? window.innerHeight;
+        const rootHeight = bounds?.height || window.innerHeight;
+        const height = Math.max(0, bottom - top);
+        const visible = bottom > rootTop && top < rootBottom;
+        const distance = rect.bottom >= rootTop - 700 && rect.top <= rootBottom + 700;
+        setNear(distance);
+        setActive(visible && height / Math.max(1, Math.min(rect.height, rootHeight)) >= 0.62);
+      };
+      const scrollTarget: HTMLElement | Window = root || window;
+      measure();
+      scrollTarget.addEventListener("scroll", measure, { passive: true });
+      window.addEventListener("resize", measure);
       return () => {
+        scrollTarget.removeEventListener("scroll", measure);
+        window.removeEventListener("resize", measure);
         if (videoRef.current) videoRef.current.pause();
       };
     }
