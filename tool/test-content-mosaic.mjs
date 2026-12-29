@@ -6,7 +6,7 @@ const featureMosaic = readFileSync(new URL("../src/home-feature-mosaic.tsx", imp
 const explore = readFileSync(new URL("../src/explore-studio.tsx", import.meta.url), "utf8");
 assert.doesNotMatch(source, /page==="home"&&<HomeFeatureMosaic/, "Home must not render a feature catalogue");
 assert.match(source, /const ExploreStudio=React\.lazy\(\(\)=>import\("\.\/explore-studio"\)/, "Explore must retain its dedicated lazy-loaded discovery studio");
-assert.match(source, /page==="explore"&&<DeferredSectionBoundary sectionName="Explore Studio">[\s\S]*?<ExploreStudio/, "The discovery studio must render only on Explore");
+assert.match(source, /\(page==="explore"\|\|page==="news"\|\|page==="sports"\)&&<DeferredSectionBoundary[\s\S]*?<ExploreStudio/, "Explore, News and Sports must share the lazy discovery studio");
 assert.match(source, /page==="home"&&<DeferredSectionBoundary sectionName="Stories">/, "Stories must remain a Home-only, independently recoverable section");
 assert.match(featureMosaic, /export function ExploreDestinationDirectory/, "Explore must own the complete destination directory");
 assert.match(featureMosaic, /EXPLORER_GROUPS/, "The complete feature directory must remain available inside Explore");
