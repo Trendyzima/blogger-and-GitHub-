@@ -36,6 +36,7 @@ export function UnifiedVideoPlayer({
   const [active, setActive] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = React.useState(false);
+  const [pageVisible, setPageVisible] = React.useState(true);
   const trustedEmbed = resolveTrustedVideoEmbed(src, muted, window.location.origin);
 
   const handlePlay = () => {
@@ -89,9 +90,16 @@ export function UnifiedVideoPlayer({
     };
   }, [src, immersive, !!trustedEmbed]);
 
+  React.useEffect(() => {
+    const updateVisibility = () => setPageVisible(document.visibilityState === "visible");
+    updateVisibility();
+    document.addEventListener("visibilitychange", updateVisibility);
+    return () => document.removeEventListener("visibilitychange", updateVisibility);
+  }, []);
+
   const requestPlayback = React.useCallback(() => {
     const node = videoRef.current;
-    if (!node || !active || !near || failed || document.visibilityState !== "visible") return;
+    if (!node || !active || !near || !pageVisible || failed) return;
     // Set the DOM properties as well as React props before requesting playback.
     // This is important on mobile browsers which gate autoplay on muted + inline.
     node.muted = muted;
@@ -111,29 +119,18 @@ export function UnifiedVideoPlayer({
     } catch {
       setAutoplayBlocked(true);
     }
-  }, [active, near, failed, muted]);
+  }, [active, near, pageVisible, failed, muted]);
 
   React.useEffect(() => {
     const node = videoRef.current;
     if (!node) return;
-    const onVisibility = () => {
-      if (document.visibilityState !== "visible") node.pause();
-      else requestPlayback();
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [requestPlayback]);
-
-  React.useEffect(() => {
-    const node = videoRef.current;
-    if (!node) return;
-    if (active && near && document.visibilityState === "visible" && !failed) {
+    if (active && near && pageVisible && !failed) {
       requestPlayback();
     } else {
       node.autoplay = false;
       node.pause();
     }
-  }, [active, near, failed, requestPlayback]);
+  }, [active, near, pageVisible, failed, requestPlayback]);
 
   React.useEffect(() => {
     setFailed(false);
@@ -153,8 +150,8 @@ export function UnifiedVideoPlayer({
   if (trustedEmbed) {
     return (
       <div ref={frameRef} className={["unified-video-embed", immersive ? "is-immersive" : ""].join(" ")}>
-        {near && <iframe src={trustedEmbed.url} title={title}
-          loading={active ? "eager" : "lazy"}
+        {active && pageVisible && <iframe src={trustedEmbed.url} title={title}
+          loading="eager"
           referrerPolicy="strict-origin-when-cross-origin"
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />}
         <a href={trustedEmbed.watchUrl} target="_blank" rel="noopener noreferrer">Open original Blogger video ↗</a>
