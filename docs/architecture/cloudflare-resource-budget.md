@@ -161,3 +161,22 @@ Keep a per-resource dashboard/ledger of *measured* provider usage, observation t
 
 The current implementation has exact D1 read/write classification, resource-specific persisted takeover state, a bounded reaction journal and a VPS Compose resource envelope. It does not yet have authoritative live account-wide quota counters, an implemented public-read snapshot fallback, or production alert delivery. Those remain explicit implementation gaps; do not fabricate usage percentages or claim the free tiers are guaranteed to remain free.
 
+
+### Full-capacity disposal and Blogger offload rules
+
+Capacity pressure must be handled by data class, never by deleting whichever file happens to be oldest:
+
+| Data class | When its bounded area fills | Permitted action | Forbidden action |
+|---|---|---|---|
+| Public feed snapshots (future VPS cache) | Snapshot byte/entry budget reached | Expire TTL first, then evict least-recently-used/oldest disposable snapshot atomically; reject the new snapshot if the remaining capacity is pinned by valid entries | Evict journal commands, alter D1, or persist snapshots in Blogger |
+| Video ingest staging | Spool byte/file cap reached | First reclaim expired temporary files; then remove only already acknowledged/committed staging copies; if still full, reject new ingest with retryable capacity response | Delete unacknowledged uploads, source Blogger media, or creator originals |
+| D1 continuity journal | Command/state cap reached | Prune expired nonces and terminal command metadata under retention policy; reject new commands with 507 if pending/leased essential commands occupy the cap | Evict pending/leased accepted commands or reset sequence/idempotency state |
+| Worker ephemeral cache | Memory/TTL limit reached | Drop cache entries and recompute from the authoritative source when available | Treat cache as durable data or return stale private/personalized records |
+| Creator content and Blogger originals | Creator storage/API allowance reached | Stop new optional uploads, explain the limit, and allow creator to retry or manage their own Blogger storage | Delete, rewrite, move or publish content to a different member's blog |
+
+**Blogger offload is for creator-owned content, not platform infrastructure.** When a creator submits a video, image or post and has authorized Blogger publishing, Blueski should stream/upload it directly to that creator's own connected Blogger blog, verify Blogger's successful response and resulting canonical media/post reference, persist only the metadata needed for feed indexing, and then reclaim the VPS staging copy. Do not wait for the VPS to become full before doing this. A failed or ambiguous Blogger upload must retain its staging item until the result is reconciled; never delete an unacknowledged item.
+
+Do not inject VPS feed snapshots, quota counters, journal files, user reactions, session data, or internal platform state into Blogger. Blogger is not a cache bucket or shared platform database. Never use the platform's central Blogger blog as a substitute for a member's own blog. The Blogger handoff must preserve each creator's ownership, authorization, blog ID and original media identity.
+
+**Snapshot cache eviction must be isolated from essential state.** Implement snapshots in a separate bounded store/file from the D1 reaction journal. Use atomic replacement, a small entry cap, a total byte cap, a short TTL (target 30 seconds for read-quota fallback), schema/version checks and a stable content digest. Eviction can remove only expired or least-recently-used snapshots. If a valid snapshot cannot fit without touching essential data, reject the new snapshot and keep the existing journal and state untouched. Snapshot read fallback must remain disabled until that separate store, signed access, privacy-revocation window and restart/failure-injection tests are verified.
+
