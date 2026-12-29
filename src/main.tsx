@@ -926,15 +926,13 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
   return true;
  }),[videoTimelinePosts,label,query,view,followingProfiles,mutedUsers,mutedKeywords,activeCustomFeed]);
  const federatedFeedBase=visibleFederatedDiscoveryPosts.filter(post=>{
-  const rules=activeCustomFeed?.rules;
+  // Keep this stage limited to feed visibility and search eligibility. Creator-authored
+  // rules (including mediaOnly/mediaTypes) are applied once, uniformly, by
+  // filterCustomFeedPosts after local and federated entries have been mixed.
   if(page==="profile"&&selectedProfile&&post.actorUrl!==selectedProfile)return false;
-  if(!((view==="latest"||(view==="following"&&post.personalized)||view==="federated"||(view==="saved"&&saved.includes(post.url)))&&(label==="All"||post.labels.some(tag=>tag.toLowerCase()===label.toLowerCase())||post.title.toLowerCase().includes(label.toLowerCase()))&&[post.title,post.author,post.handle,...post.labels].join(" ").toLowerCase().includes(query.toLowerCase())))return false;
-  if(!rules)return true;
-  const includeTopics=rules.includeTopics||[],includeKeywords=rules.includeKeywords||[],excludeKeywords=rules.excludeKeywords||[];
-  const topicMatch=!includeTopics.length||post.labels.some((label:string)=>includeTopics.some((topic:string)=>label.toLowerCase()===topic.toLowerCase()));
-  const keywordMatch=!includeKeywords.length||includeKeywords.some((keyword:string)=>post.title.toLowerCase().includes(keyword.toLowerCase()));
-  const excluded=excludeKeywords.some((keyword:string)=>post.title.toLowerCase().includes(keyword.toLowerCase()));
-  return topicMatch&&keywordMatch&&!excluded&&!rules.mediaOnly;
+  return (view==="latest"||(view==="following"&&post.personalized)||view==="federated"||(view==="saved"&&saved.includes(post.url)))&&
+   (label==="All"||post.labels.some(tag=>tag.toLowerCase()===label.toLowerCase())||post.title.toLowerCase().includes(label.toLowerCase()))&&
+   [post.title,post.author,post.handle,...post.labels].join(" ").toLowerCase().includes(query.toLowerCase());
  });
  const shouldMixCommunityFeed=(page==="home"||page==="posts"||page==="desk"||page==="saved"||(page==="profile"&&!!selectedProfile))&&(view==="latest"||view==="following"||view==="local"||view==="federated"||view==="saved");
  const mixedFeed=React.useMemo(()=>{if(!shouldMixCommunityFeed)return filtered.map(post=>({source:"blogger" as const,post}));const eligibleFederatedFeed=federatedFeedBase.filter(post=>(view!=="saved"||saved.includes(post.url))&&(page!=="profile"||!selectedProfile||post.actorUrl===selectedProfile));const combined=mixCommunityFeed([...filtered,...videoTimelineBase],eligibleFederatedFeed,feedMixWindow);if(view==="local")return combined.filter(entry=>entry.source==="blogger");if(view==="federated")return combined.filter(entry=>entry.source==="federation");return view==="following"?sortCommunityFeedChronologically(combined):combined},[shouldMixCommunityFeed,filtered,videoTimelineBase,federatedFeedBase,feedMixWindow,view,saved,page,selectedProfile]);
