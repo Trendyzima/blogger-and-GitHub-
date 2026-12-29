@@ -97,7 +97,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: adbb8ee3b4f916d6fffa526542cf7b59c00a1f34
+          ref: c901031c865ecda4273f1ea33cf5dc210f165751
           path: api-contracts
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
