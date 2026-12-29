@@ -37,7 +37,8 @@ assert.ok(profileRoute.includes('invalidateBloggerPublicPostsCache(r)'), "Profil
 const muteRoute = worker.slice(worker.indexOf('if(p==="/api/mutes"&&r.method==="GET")'), worker.indexOf('if(p==="/api/polls"&&r.method==="GET")'));
 assert.ok(muteRoute.includes('mu.user_id=?'), "Muted accounts must be isolated by owner");
 assert.ok(muteRoute.includes('muted_keywords WHERE user_id=?'), "Muted keywords must be isolated by owner");
-assert.ok(muteRoute.includes('Number(count?.n||0)>=100'), "Keyword filters must enforce the 100-item server limit");
+assert.ok(muteRoute.includes('(SELECT COUNT(*) FROM muted_keywords WHERE user_id=?)<100'), "Keyword filters must enforce the 100-item server limit atomically");
+assert.ok(muteRoute.includes('You can mute up to 100 keywords.'), "Keyword capacity failures must be explicit");
 
 const pushDeleteRoute = worker.slice(worker.indexOf('if(p==="/api/push/subscriptions"&&r.method==="DELETE")'), worker.indexOf('if(p==="/api/comments"&&r.method==="DELETE")'));
 assert.ok(pushDeleteRoute.includes('DELETE FROM push_subscriptions WHERE user_id=? AND endpoint=?'), "A member may remove only their own device subscription");
