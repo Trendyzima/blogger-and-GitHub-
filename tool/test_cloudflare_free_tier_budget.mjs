@@ -106,3 +106,15 @@ test("metadata retention is bounded without deleting verified Blogger assets", (
   assert.ok(unrelatedMigrationStep.includes("inputs.apply_d1_migrations && !inputs.audit_only"));
   assert.ok(packageJson.scripts["db:init"].includes("20261226_bounded_metadata_retention.sql"));
 });
+
+test("capacity governor keeps hard-limit handling resource-scoped and protects free-tier headroom", () => {
+  assert.ok(resourceBudget.includes("## 10. Capacity governor and exhaustion prevention"));
+  assert.ok(resourceBudget.includes("At/above 70%"));
+  assert.ok(resourceBudget.includes("At/above 90%"));
+  assert.ok(resourceBudget.includes("does not yet serve a VPS snapshot"));
+  assert.ok(resourceBudget.includes("only the allowlisted"));
+  assert.ok(resourceBudget.includes("never evict pending accepted commands"));
+  assert.ok(resourceBudget.includes("authoritative live account-wide quota counters"));
+  assert.ok(worker.includes('reportD1QuotaFailure(e,"d1.rows_read")'));
+  assert.ok(worker.includes('reportD1QuotaFailure(e,"d1.rows_written")'));
+});
