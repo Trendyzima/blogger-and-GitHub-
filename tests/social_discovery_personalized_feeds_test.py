@@ -225,7 +225,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         for token in ('pinnedFeedIds', 'defaultFeedId', 'movePinnedFeed', 'chooseDefaultFeed', 'Pin to Home', 'Your pinned timelines'):
             self.assertIn(token, self.app + self.feed_directory)
         self.assertIn('customFeeds.filter((feed:any)=>pinnedFeedIds.includes(feed.id)||feed.id===activeFeedId)', self.app)
-        self.assertIn('.sort((a:any,b:any)=>pinnedFeedIds.indexOf(a.id)-pinnedFeedIds.indexOf(b.id))', self.app)
+        self.assertIn('.sort((a:any,b:any)=>{const ai=pinnedFeedIds.indexOf(a.id),bi=pinnedFeedIds.indexOf(b.id);return (ai<0?Number.MAX_SAFE_INTEGER:ai)-(bi<0?Number.MAX_SAFE_INTEGER:bi)})', self.app)
         self.assertIn('onClick={()=>selectCustomFeed(feed.id)}', self.app)
         self.assertIn('className="pinned-feed-manager feed-management-panel"', self.app)
         self.assertNotIn('home-feed-more-rail', self.app)
