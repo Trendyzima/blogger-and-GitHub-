@@ -16,6 +16,19 @@ const routeBlock = routes.match(/export const APP_ROUTES: readonly AppPage\[\] =
 assert.ok(routeBlock, "the complete application route registry must be statically discoverable");
 const declaredPages = [...routeBlock[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
 assert.ok(declaredPages.length > 0, "the application route registry must not be empty");
+assert.equal(new Set(declaredPages).size, declaredPages.length, "the application route registry must not contain duplicate route identifiers");
+for (const [registryName, registryPattern] of [
+  ["PRIMARY_NAV_ITEMS", /export const PRIMARY_NAV_ITEMS = \[([\s\S]*?)\];/],
+  ["MOBILE_NAV_ITEMS", /export const MOBILE_NAV_ITEMS = \[([\s\S]*?)\];/],
+  ["APP_NAV_ITEMS", /export const APP_NAV_ITEMS = \[([\s\S]*?)\];/],
+  ["RAIL_NAV_ITEMS", /export const RAIL_NAV_ITEMS = \[([\s\S]*?)\];/],
+]) {
+  const registry = routes.match(registryPattern);
+  assert.ok(registry, `${registryName} must be statically discoverable`);
+  const targets = [...registry[1].matchAll(/page: "([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(targets).size, targets.length, `${registryName} must not contain duplicate destinations`);
+  for (const target of targets) assert.ok(declaredPages.includes(target), `${registryName} target must be registered: ${target}`);
+}
 for (const route of declaredPages) {
   assert.ok(app.includes(`page===\"${route}\"`) || app.includes(`page!==\"${route}\"`), `registered route must have an explicit render or layout branch: ${route}`);
 }
