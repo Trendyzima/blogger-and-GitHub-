@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: 5af0fa764451fc78dd2a8b60ca9560fbfe20f2f0
+          ref: a3e46bb43ea61c80ba44c7f3c68818b402afaa4b
           path: api-contracts
           persist-credentials: false
       - name: Checkout pinned federation protocol tests
@@ -50,7 +50,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-flutter-client-
-          ref: b30a0f4ecdf637f240a69de37c0fbaf7c87586f0
+          ref: 49da88197e04a3f8fd42d48a262f03f30b482be1
           path: flutter-client
           persist-credentials: false
       - name: Checkout pinned Data Centre conformance source
