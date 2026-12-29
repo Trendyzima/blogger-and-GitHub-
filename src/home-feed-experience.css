@@ -325,7 +325,8 @@
   }
 }
 
-/* Feed navigation is a real horizontal rail, not a compressed three-control row. */
+
+/* One continuous touch-scrollable feed rail; no nested "More feeds" tray. */
 .app-shell .main-feed[data-page="home"]>.home-category-tabs{
   display:flex;
   flex-wrap:nowrap;
@@ -358,4 +359,3 @@
   border-radius:8px;
 }
 .app-shell .main-feed[data-page="home"]>.home-category-tabs::-webkit-scrollbar{display:none}
-
