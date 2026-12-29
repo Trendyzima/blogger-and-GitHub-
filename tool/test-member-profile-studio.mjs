@@ -25,6 +25,7 @@ assert.match(component, /setFollowing\(!!next\.is_following\)/, "profile refresh
 assert.match(component, /current\.request_pending===reconciled\.request_pending/, "profile refresh must reconcile pending follow requests");
 assert.match(component, /current\.followers===reconciled\.followers&&current\.following===reconciled\.following/, "profile refresh must reconcile both social counts");
 assert.match(component, /const followStateRevision=React\.useRef\(0\)/, "follow mutations must advance a revision that stale refreshes cannot overwrite");
+assert.match(component, /setMember\(current=>current\?\.id===userId\?current:null\)/, "same-member refreshes must retain the last known follow snapshot while a newer follow mutation is in flight");
 assert.match(component, /if\(followRevision===followStateRevision\.current\)setFollowing\(!!next\.is_following\)/, "a stale profile response must not revert the latest follow action");
 assert.match(component, /testagram:follow-state/, "follow changes must synchronize every mounted follow control");
 assert.match(component, /handleFollowState/, "directory and suggestion lists must reconcile follow state and follower counts");
