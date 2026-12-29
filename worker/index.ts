@@ -3,6 +3,7 @@ import { deriveAppCryptoSecret } from "./app-crypto-secret";
 import { WORKER_BUILD_IDENTITY } from "./build-identity";
 import { handleEmailAuthRequest } from "./email-auth";
 import { isDailyMaintenanceWindow } from "./schedule-budget";
+import { oauthD1ReadQuotaFallback } from "./rate-limit-fallback";
 
 import { extractBloggerMediaReferences, extractYouTubeVideoIds, validateBloggerPostInput, validateNativePostInput } from "./publishing";
 import { isBloggerVideoPost } from "./video-classification";
@@ -38,11 +39,6 @@ type FederationDeliveryWakeMessage={kind:"federation.delivery.wake";version:1};
 type User={id:string;google_sub:string;email:string;email_verified:number;display_name:string;avatar_url:string|null;locale:string|null};
 type RateLimitBinding={limit(input:{key:string;delta?:number}):Promise<{success:boolean}>};
 type SocialPostVisibility="visible"|"not_found"|"private";
-function isD1DailyRowReadLimitError(error:unknown):boolean{
- const message=String(error instanceof Error?error.message:error||"");
- return /D1's free tier daily row read limit/i.test(message)||
-  (/D1_ERROR:\s*7500\b/i.test(message)&&/daily.*row.*read|row.*read.*limit/i.test(message));
-}
 function isD1WriteCapacityError(error:unknown):boolean{
  const message=String(error instanceof Error?error.message:error||"");
  // Exact observed Cloudflare free-tier daily row-write failure, plus the
@@ -438,10 +434,8 @@ async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSecon
   // D1's daily read ceiling must not make Google sign-in unavailable. Degrade
   // only this endpoint to a stricter one-attempt-per-two-minute-bucket edge guard; all
   // other D1 failures remain fail-closed and are surfaced to the caller.
-  if(scope==="oauth-start"&&isD1DailyRowReadLimitError(error)&&e.API_RATE_LIMITER){
-   const fallback=await e.API_RATE_LIMITER.limit({key:await digest("oauth-start:d1-read-quota|"+subject+"|"+Math.floor(now/120)),delta:90});
-   return !fallback.success;
-  }
+  const fallback=await oauthD1ReadQuotaFallback({scope,error,subject,now,limiter:e.API_RATE_LIMITER,digest});
+  if(fallback!==null)return fallback;
   throw error;
  }
 }
