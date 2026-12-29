@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { dispatchVpsWakeSignal } from "../worker/d1-journal.ts";
 
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const client = readFileSync(new URL("../worker/d1-journal.ts", import.meta.url), "utf8");
@@ -65,4 +66,37 @@ test("exact D1 quota exhaustion dispatches a bounded team-owned VPS wake event",
   has(worker, 'dispatchVpsWakeSignal(e,"d1.rows_read")');
   has(worker, 'dispatchVpsWakeSignal(e,"d1.rows_written")');
   has(worker, 'BLUESKI_ACTIONS_WEBHOOK_TOKEN?:string');
+});
+
+test("VPS wake dispatch is authenticated, resource-scoped, bounded and coalesced", async () => {
+  await assert.rejects(
+    dispatchVpsWakeSignal({}, "d1.rows_read"),
+    /vps_wake_dispatch_not_configured/
+  );
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init, payload: JSON.parse(init.body) });
+    return new Response(null, { status: 204 });
+  };
+  try {
+    const env = { BLUESKI_ACTIONS_WEBHOOK_TOKEN: "test-token-with-sufficient-length" };
+    await Promise.all([
+      dispatchVpsWakeSignal(env, "d1.rows_read"),
+      dispatchVpsWakeSignal(env, "d1.rows_read")
+    ]);
+    assert.equal(calls.length, 1, "same-resource wake signals are coalesced");
+    const call = calls[0];
+    assert.equal(call.url, "https://api.github.com/repos/Trendyzima/Testagram-backend-/dispatches");
+    assert.equal(call.init.method, "POST");
+    assert.equal(call.init.redirect, "manual");
+    assert.equal(call.init.signal instanceof AbortSignal, true);
+    assert.equal(call.init.headers.Authorization, "Bearer test-token-with-sufficient-length");
+    assert.equal(call.payload.event_type, "blueski-vps-wake");
+    assert.equal(call.payload.client_payload.resource, "d1.rows_read");
+    assert.match(call.payload.client_payload.request_id, /^wake_[0-9]{10}$/);
+    assert.doesNotMatch(JSON.stringify(call.payload), /actor_id|post_key|email|token|content|media_url/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
