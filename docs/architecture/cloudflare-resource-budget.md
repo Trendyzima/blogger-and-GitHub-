@@ -182,3 +182,18 @@ Do not inject VPS feed snapshots, quota counters, journal files, user reactions,
 
 
 The VPS snapshot store must evict only expired or least-recently-used snapshots; it must never evict essential journal or creator state.
+
+
+## 11. Automatic team-owned InstaBox wake signalling
+
+An exact D1 daily row-read or row-write hard-limit classification must trigger an automatic, metadata-only wake event from Main to the Backend repository. This signal is independent of the VPS tunnel: a sleeping or paused VPS cannot be expected to receive the request that wakes it.
+
+- Main dispatches the fixed GitHub repository event `blueski-vps-wake` to `Trendyzima/Testagram-backend-` using a narrowly scoped `BLUESKI_ACTIONS_WEBHOOK_TOKEN` Worker secret. The credential must be a fine-grained token restricted to that one repository and the minimum permission required for repository dispatch. Never log or return the token.
+- The payload contains only a bounded request ID, UTC request timestamp, one of the two exact D1 resource names, and a fixed source label. It never includes member IDs, post keys, OAuth data, content, media URLs, or journal payloads.
+- Main coalesces same-resource dispatches for one minute per Worker isolate and uses a strict five-second timeout, manual redirect rejection and fixed destination. Failed dispatches are logged as operational failures, not reported as successful wake requests.
+- Backend listens for the exact repository-dispatch event, validates the request ID, timestamp and resource allowlist, then runs the existing machine lifecycle workflow. The workflow checks current readiness and provisions only the approved stack when required; it must not stop, restart, prune or modify unrelated VPS workloads.
+- The existing five-minute D1 wake-queue poll remains as a fallback for queue-backed ingestion wake requests. Dispatch-triggered wake events do not depend on a D1 acknowledgement row, because D1 row-write exhaustion can make that acknowledgement impossible.
+- A wake workflow success is not itself proof of D1 continuity. It must verify machine state, journal readiness, gateway readiness and the existing private tunnel route before declaring the service ready. D1 read fallback and journal replay remain separately gated by their own verification.
+- GitHub Actions is used only for rare, exact provider hard-limit lifecycle events, not per-member traffic or ordinary likes/views/posts. The repository event is a wake-up control signal, not an application data queue.
+
+**Deployment prerequisite:** Configure `BLUESKI_ACTIONS_WEBHOOK_TOKEN` as a Main Worker secret and as the same named GitHub secret where deployment automation requires it. The secret's value is not committed, printed, or assumed to exist. Until that secret is provisioned and the repository-dispatch workflow is enabled on the deployed Backend branch, automatic GitHub wake dispatch is implemented in source but not production-operational.
