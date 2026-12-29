@@ -5,6 +5,15 @@ const source = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8")
 const switchers = source.match(/className="feed-tabs(?:\s[^"]*)?"/g) || [];
 assert.equal(switchers.length, 1, "The feed must render exactly one feed-tab switcher");
 assert.doesNotMatch(source, /className="feed-controls"/, "The legacy duplicate feed-controls row must stay removed");
+assert.doesNotMatch(source, /home-feed-more-select|home-feed-more-rail|home-feed-more-label/, "All feed destinations must remain in one horizontal rail, not a nested tray or dropdown");
+for (const feed of ["Testagram", "Federated", "News", "Fashion", "Sports", "Entertainment", "Media", "Saved posts"]) {
+  assert.match(source, new RegExp(">" + feed + "<"), `The horizontal feed rail must expose ${feed}`);
+}
+assert.match(source, /customFeeds\\.filter\\([\\s\\S]*pinnedFeedIds\\.includes/, "Pinned custom feeds must remain reachable in the feed rail");
+const homeFeedCss = readFileSync(new URL("../src/home-feed-experience.css", import.meta.url), "utf8");
+assert.match(homeFeedCss, /home-category-tabs[\\s\\S]*?flex-wrap:\\s*nowrap/, "The feed rail must remain a single horizontal row");
+assert.match(homeFeedCss, /home-category-tabs[\\s\\S]*?overflow-x:\\s*auto/, "The feed rail must support horizontal scrolling");
+assert.match(homeFeedCss, /-webkit-overflow-scrolling:\\s*touch/, "The feed rail must support native touch momentum scrolling");
 assert.match(source, /page!=="post"&&<>[\s\S]*className="feed-toolbar"/, "The feed toolbar must be hidden on post-detail pages");
 assert.match(source, /page!=="post"&&<>[\s\S]*className="topic-chips"/, "Topic chips must be hidden on post-detail pages");
 assert.match(source, /compose-media-mode[\s\S]*Photos[\s\S]*Videos/, "Composer must expose an obvious Photos / Videos selector");
