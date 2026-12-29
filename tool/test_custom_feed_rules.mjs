@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { filterCustomFeedPosts, matchesCustomFeedRules } from "../src/custom-feed-rules.ts";
+
+const entries = [
+  {id:"1",post:{title:"Kenya AI startup launches",labels:["Kenya","Technology"],authorUrl:"https://blueski.top/@a",html:"Building useful tools",image:"https://cdn.example/image.jpg"}},
+  {id:"2",post:{title:"Football highlights",labels:["Sports"],authorUrl:"https://blueski.top/@b",video:"https://cdn.example/video.mp4"}},
+  {id:"3",post:{title:"A quiet journal entry",labels:["Personal"],authorUrl:"https://blueski.top/@c",html:"Today I learned something"}},
+];
+assert.equal(matchesCustomFeedRules(entries[0].post,{includeTopics:["technology"]}),true);
+assert.equal(matchesCustomFeedRules(entries[1].post,{includeTopics:["technology"]}),false);
+assert.equal(matchesCustomFeedRules({title:"A party for everyone",labels:[]},{includeTopics:["art"]}),false);
+assert.equal(matchesCustomFeedRules(entries[0].post,{excludeTopics:["sports"]}),true);
+assert.equal(matchesCustomFeedRules(entries[1].post,{excludeTopics:["sports"]}),false);
+assert.equal(matchesCustomFeedRules(entries[0].post,{includeKeywords:["AI startup"]}),true);
+assert.equal(matchesCustomFeedRules(entries[0].post,{excludeKeywords:["launches"]}),false);
+assert.equal(matchesCustomFeedRules(entries[0].post,{includeAuthors:["https://blueski.top/@a"]}),true);
+assert.equal(matchesCustomFeedRules(entries[0].post,{excludeAuthors:["https://blueski.top/@a"]}),false);
+assert.equal(matchesCustomFeedRules(entries[0].post,{mediaTypes:["image"]}),true);
+assert.equal(matchesCustomFeedRules(entries[1].post,{mediaTypes:["image"]}),false);
+assert.equal(matchesCustomFeedRules(entries[2].post,{mediaOnly:true}),false);
+assert.deepEqual(filterCustomFeedPosts(entries,{includeTopics:["technology"],mediaTypes:["image"]}).map(x=>x.id),["1"]);
+assert.equal(filterCustomFeedPosts(entries,{}).length,3);
+const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+assert.match(app, /filterCustomFeedPosts\(mixedFeed,activeCustomFeed\.rules/);
+assert.match(app, /excludeTopics:split\(feedExcludeTopics\)/);
+assert.match(app, /mediaTypes:feedMediaTypes/);
+assert.match(app, /feed-format-options/);
+assert.match(worker, /excludeTopics:cleanList\(raw\.excludeTopics,12\)/);
+assert.match(worker, /mediaTypes:Array\.isArray\(raw\.mediaTypes\)/);
+console.log("PASS: advanced feed rules are applied in the unified timeline, exposed in the responsive builder and validated by the Worker");
