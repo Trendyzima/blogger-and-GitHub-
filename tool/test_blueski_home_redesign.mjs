@@ -15,7 +15,7 @@ test("Home prioritizes the social timeline and keeps destination catalogues off 
   const tabsStart = main.indexOf('<section className="feed-tabs home-category-tabs"');
   const tabsEnd = main.indexOf('</section>', tabsStart);
   const primaryTabs = main.slice(tabsStart, tabsEnd);
-  assert.equal((primaryTabs.match(/<button\\b/g) || []).length, 2, "Home exposes only two primary timeline controls");
+  assert.equal((primaryTabs.match(/<button\b/g) || []).length, 2, "Home exposes only two primary timeline controls");
   assert.match(primaryTabs, />For you</);
   assert.match(primaryTabs, />Following</);
   assert.match(primaryTabs, /className="home-feed-more-select"/);
@@ -30,25 +30,25 @@ test("Home prioritizes the social timeline and keeps destination catalogues off 
 });
 
 test("Stories composer is collapsed by default and explicitly expandable", () => {
-  assert.match(stories, /const \\[composerOpen, setComposerOpen\\] = React\\.useState\\(false\\)/);
-  assert.match(stories, /aria-expanded=\\{composerOpen\\}/);
+  assert.match(stories, /const \[composerOpen, setComposerOpen\] = React\.useState\(false\)/);
+  assert.match(stories, /aria-expanded=\{composerOpen\}/);
   assert.match(stories, /composerOpen && signedIn && <form className="blueski-story-composer"/);
   assert.match(stories, /blueski-story-own/);
   assert.match(css, /Home-first Stories: keep the rail light/);
 });
 
 test("Story failures are human-readable and retryable without hiding the feed", () => {
-  assert.match(stories, /Stories are taking a break\\. Your home feed is still available\\./);
+  assert.match(stories, /Stories are taking a break\. Your home feed is still available\./);
   assert.match(stories, /className="blueski-story-status"/);
   assert.match(stories, /Try again/);
-  assert.match(stories, /setError\\(\\/internal server error\\|/);
-  assert.doesNotMatch(stories, /setError\\(message\\)/, "Raw server error text must not be exposed as the Story status");
+  assert.match(stories, /setError\(\/internal server error\|/);
+  assert.doesNotMatch(stories, /setError\(message\)/, "Raw server error text must not be exposed as the Story status");
 });
 
 test("first-run guidance is a compact inline nudge rather than a feature panel", () => {
   assert.match(main, /className="first-run-nudge"/);
   assert.doesNotMatch(main, /first-run-actions/);
-  assert.match(globalCss, /\\.first-run-nudge\\{display:flex/);
+  assert.match(globalCss, /\.first-run-nudge\{display:flex/);
   assert.match(globalCss, /first-run-nudge-dismiss/);
 });
 
