@@ -21,3 +21,10 @@
 .blueski-story-viewer-row time{font-size:11px;opacity:.65}
 .blueski-story-viewers-more{display:block;width:100%;margin-top:12px;padding:10px;border:1px solid var(--border-color,#d9dee8);border-radius:10px;background:transparent;color:inherit;font:inherit;cursor:pointer}
 @media(max-width:600px){.blueski-story-viewers-overlay{align-items:end;padding:8px}.blueski-story-viewers{width:100%;max-height:78vh;border-radius:18px 18px 12px 12px}}
+
+.blueski-story-heading-actions{display:flex;align-items:center;gap:10px}
+.blueski-story-heading-actions button,.blueski-story-archive-row>button:last-child{border:1px solid var(--border-color,#d9dee8);border-radius:999px;padding:7px 12px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.blueski-story-archive-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border-color,#d9dee8)}
+.blueski-story-archive-open{display:grid;gap:4px;flex:1;min-width:0;text-align:left;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.blueski-story-archive-open b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.blueski-story-archive-open small{opacity:.65;font-size:11px}

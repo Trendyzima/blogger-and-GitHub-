@@ -105,7 +105,8 @@
     "db:migrate-github-webhook-outbox": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261227_github_webhook_inbox_outbox.sql",
     "test:actions-rank-dispatch": "node --experimental-strip-types --test tool/test_github_webhook.mjs tool/test_github_webhook_outbox.mjs",
     "test:stories": "node --test tool/test_stories_contract.mjs",
-    "test:mutes": "node --test tool/test_mutes_contract.mjs"
+    "test:mutes": "node --test tool/test_mutes_contract.mjs",
+    "db:migrate:story-archive": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261229_story_archive.sql"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/2029e9f90b5f6f3f39cececf1650f2f8622a1786.tar.gz",

@@ -370,6 +370,14 @@ CREATE TABLE IF NOT EXISTS story_reactions (
  PRIMARY KEY(story_id,user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_story_reactions_story ON story_reactions(story_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS story_archives (
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ story_id TEXT NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+ archived_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(user_id,story_id)
+);
+CREATE INDEX IF NOT EXISTS idx_story_archives_owner_time
+ ON story_archives(user_id,archived_at DESC,story_id DESC);
 
 
 -- Link verified Blogger media to the exact Blogger post that references it.

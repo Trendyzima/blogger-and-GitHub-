@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 const migration = read("../worker/migrations/20261229_ephemeral_stories.sql");
+const archiveMigration = read("../worker/migrations/20261229_story_archive.sql");
 const schema = read("../worker/schema.sql");
 const worker = read("../worker/index.ts");
 const client = read("../src/stories.tsx");
@@ -68,6 +69,10 @@ test("Story owners can open a responsive, cursor-paginated viewer list", () => {
   assert.match(client, /\/api\/stories\//);
   assert.match(client, /\/viewers\?/);
   assert.match(client, /Story viewers/);
+  assert.match(client, /Your Story archive/);
+  assert.match(client, /\/api\/stories\/archive/);
+  assert.match(client, /Only you can see Stories saved here/);
+  assert.match(client, /method: "POST", body: JSON.stringify\(\{ storyId: story.id \}\)/);
   assert.match(client, /Load more viewers/);
   assert.match(client, /active\.user_id === accountKey/);
   assert.match(client, /viewerGeneration/);
@@ -90,8 +95,21 @@ test("Story views are idempotent and reactions are constrained and rate limited 
   assert.match(worker, /if\(changed\)await notifyUser\(e,story\.user_id,me\.id,"story_reaction",storyId\)/);
 });
 
+test("Story archive is opt-in, owner-scoped, rate-limited and cursor-paginated", () => {
+  assert.match(archiveMigration, /CREATE TABLE IF NOT EXISTS story_archives/);
+  assert.match(worker, /story-archive-read:/);
+  assert.match(worker, /write:story-archive/);
+  assert.match(worker, /Only your own active, unexpired Stories can be archived/);
+  assert.match(worker, /sa\.user_id=\? AND s\.user_id=\?/);
+  assert.match(worker, /sa\.archived_at<\? OR \(sa\.archived_at=\? AND sa\.story_id<\?\)/);
+  assert.match(worker, /ORDER BY sa\.archived_at DESC,sa\.story_id DESC LIMIT \?/);
+  assert.match(worker, /DELETE FROM story_archives WHERE user_id=\? AND story_id=\?/);
+  assert.match(archiveMigration, /CREATE TABLE IF NOT EXISTS story_archives/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS story_archives/);
+});
+
 test("Expired Story metadata is eventually reclaimed by the bounded daily retention sweep", () => {
-  assert.match(worker, /DELETE FROM stories WHERE id IN \(SELECT id FROM stories WHERE expires_at<=datetime\('now','-7 days'\) ORDER BY expires_at ASC LIMIT 250\)/);
+  assert.match(worker, /DELETE FROM stories WHERE id IN \(SELECT s\.id FROM stories s WHERE s\.expires_at<=datetime\('now','-7 days'\) AND NOT EXISTS\(SELECT 1 FROM story_archives sa WHERE sa\.story_id=s\.id\) ORDER BY s\.expires_at ASC LIMIT 250\)/);
 });
 
 test("Home uses the real Stories API component instead of grouping ordinary posts as Stories", () => {

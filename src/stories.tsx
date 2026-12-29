@@ -5,7 +5,7 @@ type Story = {
   id: string; user_id: string; body: string; audience: "public" | "followers";
   created_at: string; expires_at: string; display_name: string; avatar_url?: string | null;
   handle?: string; media_asset_id?: string | null; media_url?: string | null; mime_type?: string | null; alt_text?: string | null; width?: number | null; height?: number | null; duration_seconds?: number | null; viewer_count: number; reaction_count: number; viewed: number;
-  my_reaction?: string | null;
+  my_reaction?: string | null; archived_at?: string | null;
 };
 type MediaAsset = { id: string; filename: string; mime_type: string; width?: number | null; height?: number | null; duration_seconds?: number | null };
 type StoryViewer = { id: string; display_name: string; avatar_url?: string | null; handle?: string; viewed_at: string };
@@ -38,6 +38,12 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState("");
   const [notice, setNotice] = React.useState("");
+  const [archiveOpen, setArchiveOpen] = React.useState(false);
+  const [archiveStories, setArchiveStories] = React.useState<Story[]>([]);
+  const [archiveCursor, setArchiveCursor] = React.useState("");
+  const [archiveHasMore, setArchiveHasMore] = React.useState(false);
+  const [archiveLoading, setArchiveLoading] = React.useState(false);
+  const [archiveError, setArchiveError] = React.useState("");
   const [viewerStory, setViewerStory] = React.useState<Story | null>(null);
   const [viewers, setViewers] = React.useState<StoryViewer[]>([]);
   const [viewersCursor, setViewersCursor] = React.useState("");
@@ -162,6 +168,38 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
     setViewersError("");
     setViewersLoading(false);
   };
+  const loadArchive = async (reset = true) => {
+    if (!signedIn || archiveLoading) return;
+    setArchiveLoading(true); setArchiveError("");
+    const cursor = reset ? "" : archiveCursor;
+    const query = new URLSearchParams({ limit: "50" });
+    if (cursor) query.set("before", cursor);
+    try {
+      const data = await request<{ stories?: Story[]; next_cursor?: string; has_more?: boolean }>(
+        apiBase, "/api/stories/archive?" + query.toString()
+      );
+      const page = Array.isArray(data.stories) ? data.stories : [];
+      setArchiveStories(current => reset ? page : [...current, ...page.filter(item => !current.some(existing => existing.id === item.id))]);
+      setArchiveCursor(data.next_cursor || "");
+      setArchiveHasMore(data.has_more === true && !!data.next_cursor && data.next_cursor !== cursor);
+    } catch (cause) {
+      setArchiveError(cause instanceof Error ? cause.message : "Could not load your Story archive.");
+    } finally { setArchiveLoading(false); }
+  };
+  const archive = async (story: Story) => {
+    if (!signedIn) { onSignIn(); return; }
+    try {
+      await request(apiBase, "/api/stories/archive", { method: "POST", body: JSON.stringify({ storyId: story.id }) });
+      setArchiveStories(current => current.some(item => item.id === story.id) ? current : [{ ...story, archived_at: new Date().toISOString() }, ...current]);
+      setNotice("Story saved to your private archive.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not archive Story."); }
+  };
+  const unarchive = async (story: Story) => {
+    try {
+      await request(apiBase, "/api/stories/archive", { method: "DELETE", body: JSON.stringify({ storyId: story.id }) });
+      setArchiveStories(current => current.filter(item => item.id !== story.id));
+    } catch (cause) { setArchiveError(cause instanceof Error ? cause.message : "Could not remove Story from archive."); }
+  };
   const remove = async (story: Story) => {
     if (!window.confirm("Delete this Story?")) return;
     try {
@@ -178,7 +216,7 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
     if (next) void open(next);
   };
   return <section className="stories-panel" aria-label="Stories">
-    <div className="stories-heading"><div><b>Stories</b><span>Share a moment. It disappears after 24 hours.</span></div><small>{groups.length} {groups.length === 1 ? "creator" : "creators"}</small></div>
+    <div className="stories-heading"><div><b>Stories</b><span>Share a moment. It disappears after 24 hours.</span></div><div className="blueski-story-heading-actions"><small>{groups.length} {groups.length === 1 ? "creator" : "creators"}</small>{signedIn && <button type="button" onClick={() => { setArchiveOpen(true); void loadArchive(true); }}>Archive</button>}</div></div>
     {signedIn && <form className="blueski-story-composer" onSubmit={publish}>
       <label htmlFor="blueski-story-body">Share a quick moment</label>
       <textarea id="blueski-story-body" value={body} onChange={event => setBody(event.currentTarget.value)} maxLength={2000} rows={2} placeholder="What's happening right now?" />
@@ -217,10 +255,28 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
         {active.body && <div className="blueski-story-copy">{active.body}</div>}
         <div className="blueski-story-navigation"><button type="button" disabled={!activeGroup || activeIndex <= 0} onClick={() => moveStory(-1)}>Newer</button><span>{activeGroup && activeIndex >= 0 ? `${activeIndex + 1} of ${activeGroup.items.length}` : "Story"}</span><button type="button" disabled={!activeGroup || activeIndex >= activeGroup.items.length - 1} onClick={() => moveStory(1)}>Older</button></div>
         <footer>
-          {active.user_id === accountKey ? <><span>{active.viewer_count} views · {active.reaction_count} reactions</span><button type="button" onClick={() => void loadViewers(active, true)}>Viewers</button><button type="button" onClick={() => void remove(active)}>Delete</button></> :
+          {active.user_id === accountKey ? <><span>{active.viewer_count} views · {active.reaction_count} reactions</span>{archiveStories.some(item => item.id === active.id) ? <button type="button" onClick={() => void unarchive(active)}>Unarchive</button> : <button type="button" onClick={() => void archive(active)}>Archive</button>}<button type="button" onClick={() => void loadViewers(active, true)}>Viewers</button><button type="button" onClick={() => void remove(active)}>Delete</button></> :
             <><span>{active.my_reaction ? "You reacted" : "React"}</span>{(["heart","clap","laugh","fire"] as const).map((reaction, index) => <button type="button" key={reaction} aria-label={reaction} aria-pressed={active.my_reaction === reaction} onClick={() => void reactTo(active, reaction)}>{["❤️","👏","😂","🔥"][index]}</button>)}</>}
         </footer>
       </article>
+    </div>}
+    {archiveOpen && <div className="blueski-story-viewers-overlay" role="dialog" aria-modal="true" aria-label="Story archive" onMouseDown={event => { if (event.target === event.currentTarget) setArchiveOpen(false); }}>
+      <section className="blueski-story-viewers blueski-story-archive">
+        <header><div><b>Your Story archive</b><small>Only you can see Stories saved here, including after their 24-hour expiry.</small></div><button type="button" aria-label="Close Story archive" onClick={() => setArchiveOpen(false)}>×</button></header>
+        {archiveError && <p className="blueski-story-error" role="alert">{archiveError}</p>}
+        {!archiveStories.length && archiveLoading && <p className="blueski-story-empty">Loading archive…</p>}
+        {!archiveStories.length && !archiveLoading && !archiveError && <p className="blueski-story-empty">Your archive is empty. Save an active Story before it expires.</p>}
+        <div className="blueski-story-viewer-list">
+          {archiveStories.map(story => <div className="blueski-story-archive-row" key={story.id}>
+            <button type="button" className="blueski-story-archive-open" onClick={() => { setActive(story); setArchiveOpen(false); }}>
+              <b>{story.body?.slice(0,100) || (story.mime_type?.startsWith("video/") ? "Video Story" : "Photo Story")}</b>
+              <small>{story.archived_at || story.created_at} · {story.audience === "public" ? "Public" : "Followers"}</small>
+            </button>
+            <button type="button" onClick={() => void unarchive(story)}>Remove</button>
+          </div>)}
+        </div>
+        {archiveHasMore && <button type="button" className="blueski-story-viewers-more" disabled={archiveLoading} onClick={() => void loadArchive(false)}>{archiveLoading ? "Loading…" : "Load more"}</button>}
+      </section>
     </div>}
     {viewerStory && <div className="blueski-story-viewers-overlay" role="dialog" aria-modal="true" aria-label="Story viewers" onMouseDown={event => { if (event.target === event.currentTarget) closeViewers(); }}>
       <section className="blueski-story-viewers">
