@@ -959,7 +959,7 @@ test("all current Main web deep links resolve to a visible Flutter Main shell ta
   assert.ok(flutterApp.includes("initialDeepLink: _pendingDeepLink"), "Main-authenticated Flutter shell must receive cold-start deep links.");
   assert.ok(flutterShell.includes("mainBloggerTabForDeepLink(TestagramDeepLink.parse(widget.initialDeepLink))"),
     "Main-authenticated Flutter shell must route the initial deep link.");
-  assert.equal(routes.length, 28, "Review Main route changes against the Flutter deep-link map.");
+  assert.equal(routes.length, 30, "Review Main route changes against the Flutter deep-link map.");
 });
 
 test("Flutter Main route errors preserve authorization and safe failure boundaries", () => {
