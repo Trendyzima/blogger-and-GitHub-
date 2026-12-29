@@ -48,8 +48,8 @@ test("Story views are idempotent and reactions are constrained and rate limited 
   assert.match(worker, /INSERT OR IGNORE INTO story_views/);
   assert.match(worker, /write:story-reaction",30,60,me\.id/);
   assert.match(migration, /reaction IN \('heart','clap','laugh','fire'\)/);
-  assert.match(worker, /INSERT INTO story_reactions[\\s\\S]{0,260}WHERE story_reactions\\.reaction<>excluded\\.reaction RETURNING reaction/);
-  assert.match(worker, /if\\(changed\\)await notifyUser\\(e,story\\.user_id,me\\.id,"story_reaction",storyId\\)/);
+  assert.match(worker, /INSERT INTO story_reactions[\s\S]{0,260}WHERE story_reactions\.reaction<>excluded\.reaction RETURNING reaction/);
+  assert.match(worker, /if\(changed\)await notifyUser\(e,story\.user_id,me\.id,"story_reaction",storyId\)/);
 });
 
 test("Expired Story metadata is eventually reclaimed by the bounded daily retention sweep", () => {
