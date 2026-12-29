@@ -330,12 +330,12 @@ export function ExploreStudio({
       <div className="explore-studio-head">
         <div>
           <span className="eyebrow">DISCOVERY STUDIO</span>
-          <h2>Follow your curiosity.</h2>
-          <p>Find fresh voices, visual stories and conversations across Testagram.</p>
+          <h2>{category === "news" ? "News worth following." : category === "sports" ? "The conversation beyond the score." : "Follow your curiosity."}</h2>
+          <p>{category === "news" ? "Discover public reporting, local updates and community discussion while keeping original sources visible." : category === "sports" ? "Follow match-day conversations, teams, creators and sports communities." : "Find fresh voices, visual stories and conversations across Testagram."}</p>
         </div>
-        <button type="button" className="explore-studio-reset" onClick={() => { setQuery(""); setActiveTopic(""); setMode("for-you"); setCategory("explore"); }}>
+        <div className="explore-studio-head-actions"><button type="button" className="explore-studio-settings" onClick={() => onNavigate("settings")} aria-label="Open Explore settings" title="Explore settings">⚙</button><button type="button" className="explore-studio-reset" onClick={() => { setQuery(""); setActiveTopic(""); setMode("for-you"); setCategory("explore"); }}>
           Reset discovery
-        </button>
+        </button></div>
       </div>
 
       <label className="explore-studio-search">
@@ -366,7 +366,7 @@ export function ExploreStudio({
         <button type="button" role="tab" aria-selected={category === "entertainment"} className={category === "entertainment" ? "is-active" : ""} onClick={() => { setCategory("entertainment"); setMode("fresh"); }}>Entertainment</button>
       </nav>
 
-      <ExploreDestinationDirectory onNavigate={onNavigate} isModerator={isModerator}/>
+      {category === "explore" && <ExploreDestinationDirectory onNavigate={onNavigate} isModerator={isModerator}/>}
 
       <div className="explore-studio-modes" role="tablist" aria-label="Discovery views">
         {modes.map((item) => (
