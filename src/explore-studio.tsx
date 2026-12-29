@@ -205,7 +205,7 @@ export function ExploreStudio({
       });
       const matchesCategory = category === "explore" || categoryTerms[category].test(text);
       const matchesTopic = !activeTopic || (post.labels || []).some((tag) => normalize(tag.replace(/^#/, "")) === normalize(activeTopic.replace(/^#/, ""))) ||
-        normalize(post.title || "").includes(normalize(activeTopic));
+        normalize(searchBodyText([post.title || "", post.html || ""].join(" "))).includes(normalize(activeTopic));
       const hasVisual = Boolean(post.image || post.images?.length || post.video);
       return matchesQuery && matchesTopic && matchesCategory && (mode !== "visual" || hasVisual);
     });
@@ -254,7 +254,11 @@ export function ExploreStudio({
       maxPerAuthor: 2, maxPerTopic: 4, maxPerSource: 10, deduplicateNearDuplicates: true,
     }).map((item) => item.entry as DiscoveryEntry);
     if (mode === "fresh") {
-      return [...ranked].sort((a, b) => Date.parse(b.post.published || "") - Date.parse(a.post.published || ""));
+      return [...ranked].sort((a, b) => {
+        const aTime = Date.parse(a.post.published || ""), bTime = Date.parse(b.post.published || "");
+        const safeATime = Number.isFinite(aTime) ? aTime : 0, safeBTime = Number.isFinite(bTime) ? bTime : 0;
+        return safeBTime - safeATime || a.post.url.localeCompare(b.post.url);
+      });
     }
     return ranked;
   }, [posts, federatedPosts, mixWindow, query, activeTopic, mode, category, followedAuthors, followedTopics, mutedAuthors, mutedTopics, notInterestedIds, parsedSearch]);
