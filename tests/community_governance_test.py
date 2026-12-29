@@ -160,6 +160,8 @@ class CommunityGovernanceTests(unittest.TestCase):
         self.assertIn('window.prompt("Record the moderation reason (at least 8 characters):")', self.frontend)
 
         self.assertIn("moderation_reason", self.worker)
+        self.assertIn("LEFT JOIN creator_journal_balances b ON b.journal_id=j.id AND b.debit_total_minor=b.credit_total_minor AND b.line_count>=2", self.worker)
+        self.assertIn("CASE WHEN b.journal_id IS NULL THEN 0 ELSE 1 END AS ledger_posted", self.worker)
 
 
     def test_community_controls_and_private_access_guards_are_present(self):
