@@ -22,6 +22,7 @@ test("Story reads enforce follow-only audience and bilateral block exclusions", 
   assert.match(worker, /s\.audience='followers'.{0,180}FROM follows f WHERE f\.follower_id=\? AND f\.followed_id=s\.user_id/s);
   assert.match(worker, /FROM user_blocks b WHERE \(b\.blocker_id=\? AND b\.blocked_id=s\.user_id\) OR \(b\.blocker_id=s\.user_id AND b\.blocked_id=\?\)/);
   assert.match(worker, /s\.expires_at>CURRENT_TIMESTAMP/);
+  assert.match(worker, /member_profile_controls privacy WHERE privacy\.user_id=s\.user_id AND privacy\.is_private=1/);
 });
 
 test("Story creation is authenticated, rate limited, bounded and capped per creator", () => {
