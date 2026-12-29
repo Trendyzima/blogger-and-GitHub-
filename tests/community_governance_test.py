@@ -154,6 +154,10 @@ class CommunityGovernanceTests(unittest.TestCase):
         self.assertIn('canManage:!!me&&await hasCommunityPermission(e,id,me.id,"manage_members")', self.worker)
         self.assertIn('p==="/api/communities/bans"', self.worker)
         self.assertIn("You cannot moderate another staff member", self.worker)
+        self.assertIn('rateLimited(r,e,"write:community-moderation",24,60,me.id)', self.worker)
+        self.assertIn("A clear moderation reason of at least 8 characters is required.", self.worker)
+        self.assertIn("moderation_reason", self.worker)
+
 
     def test_community_controls_and_private_access_guards_are_present(self):
         for route in (
