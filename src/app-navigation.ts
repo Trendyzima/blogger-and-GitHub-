@@ -21,12 +21,14 @@ export const PRIMARY_NAV_ITEMS = [
   { page: "feeds", label: "Feeds", icon: "☷" },
   { page: "videos", label: "Reels", icon: "▷" },
   { page: "communities", label: "Communities", icon: "◉" },
+  { page: "questions", label: "Ask", icon: "❔" },
 ] as const satisfies readonly { page: AppPage; label: string; icon: string; ariaLabel?: string }[];
 
 export const MOBILE_NAV_ITEMS = [
   { page: "home", label: "Home", icon: "⌂" },
   { page: "explore", label: "Explore", icon: "✦" },
   { page: "search", label: "Search", icon: "⌕" },
+  { page: "questions", label: "Ask", icon: "❔" },
   { page: "videos", label: "Reels", icon: "▷" },
   { page: "notifications", label: "Alerts", icon: "♧" },
   { page: "profile", label: "Profile", icon: "◉" },
@@ -70,6 +72,7 @@ export const RAIL_NAV_ITEMS = [
   { page: "feeds", label: "Feeds", icon: "☷" },
   { page: "videos", label: "Reels", icon: "▷" },
   { page: "communities", label: "Communities", icon: "◉" },
+  { page: "questions", label: "Ask", icon: "❔" },
   { page: "messages", label: "Messages", icon: "✉" },
   { page: "notifications", label: "Alerts", icon: "♧" },
 ] as const satisfies readonly { page: AppPage; label: string; icon: string }[];
