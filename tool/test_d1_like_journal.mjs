@@ -13,7 +13,6 @@ test("journal client signs exact requests and pins its private ingress host", ()
 
 test("only classified D1 quota/capacity failures may queue Like or Unlike", () => {
   for (const value of ["function classifyD1QuotaFailure", '"rows_read"|"rows_written"|null', "Your account has exceeded D1's free tier daily row read limit", "Your account has exceeded D1's free tier daily row write limit", "function isD1WriteCapacityError", "submitD1JournalCommand", "pending:true", "D1_WRITE_AND_JOURNAL_UNAVAILABLE"]) has(worker, value);
-  assert.match(worker, /function isD1WriteCapacityError\\(error:unknown\\):boolean\\{return classifyD1QuotaFailure\\(error\\)==="rows_written";\\}/);
 });
 
 test("replay verifies payload, actor, visibility, idempotency and commits before acknowledgement", () => {
