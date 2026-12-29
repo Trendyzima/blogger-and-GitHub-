@@ -86,7 +86,7 @@ export function UnifiedVideoPlayer({
       return () => {
         scrollTarget.removeEventListener("scroll", measure);
         window.removeEventListener("resize", measure);
-        if (videoRef.current) videoRef.current.pause();
+        if (videoRef.current) { videoRef.current.pause(); videoRef.current.removeAttribute("src"); videoRef.current.load(); }
       };
     }
     const activeObserver = new IntersectionObserver(entries => {
@@ -150,6 +150,10 @@ export function UnifiedVideoPlayer({
     } else {
       node.autoplay = false;
       node.pause();
+      if (!near && node.hasAttribute("src")) {
+        node.removeAttribute("src");
+        node.load();
+      }
     }
   }, [active, near, pageVisible, failed, requestPlayback]);
 
