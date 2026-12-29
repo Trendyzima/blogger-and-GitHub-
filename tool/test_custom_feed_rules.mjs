@@ -27,5 +27,5 @@ assert.match(app, /excludeTopics:split\(feedExcludeTopics\)/);
 assert.match(app, /mediaTypes:feedMediaTypes/);
 assert.match(app, /feed-format-options/);
 assert.match(worker, /excludeTopics:cleanList\(raw\.excludeTopics,12\)/);
-assert.match(worker, /mediaTypes:Array\\.isArray\(raw\.mediaTypes\)/);
+assert.match(worker, /mediaTypes:Array\.isArray\(raw\.mediaTypes\)/);
 console.log("PASS: advanced feed rules are applied in the unified timeline, exposed in the responsive builder and validated by the Worker");
