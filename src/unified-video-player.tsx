@@ -59,6 +59,12 @@ export function UnifiedVideoPlayer({
   // Observe the actual rendered surface. Blogger's cross-origin player is an
   // iframe and therefore needs its own visibility target; native media uses video.
   React.useEffect(() => {
+    // A source transition first releases the previous decoder, then re-evaluates
+    // visibility so a newly attached source is loaded only inside the preload window.
+    setNear(false);
+    setActive(false);
+    setFailed(false);
+    setAutoplayBlocked(false);
     const target: Element | null = trustedEmbed ? frameRef.current : videoRef.current;
     if (!target) return;
     const root = immersive ? target.closest<HTMLElement>(".short-video-feed") : null;
