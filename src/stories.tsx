@@ -31,7 +31,7 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
   const [body, setBody] = React.useState("");
   const [mediaAssets, setMediaAssets] = React.useState<MediaAsset[]>([]);
   const [selectedMediaId, setSelectedMediaId] = React.useState("");
-  const [audience, setAudience] = React.useState<"public" | "followers">("public");
+  const [audience, setAudience] = React.useState<"public" | "followers">(privateProfile ? "followers" : "public");
   const [active, setActive] = React.useState<Story | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
@@ -64,6 +64,12 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
       .catch(() => { if (active) setMediaAssets([]); });
     return () => { active = false; };
   }, [apiBase, signedIn, accountKey]);
+  React.useEffect(() => {
+    if (privateProfile) {
+      setAudience("followers");
+      setSelectedMediaId("");
+    }
+  }, [privateProfile]);
   const groups = React.useMemo(() => {
     const map = new Map<string, Story[]>();
     for (const story of stories) {
@@ -111,13 +117,20 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
       setActive(null);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not delete Story."); }
   };
+  const activeGroup = active ? groups.find(group => group.userId === active.user_id) : undefined;
+  const activeIndex = activeGroup && active ? activeGroup.items.findIndex(item => item.id === active.id) : -1;
+  const moveStory = (offset: number) => {
+    if (!activeGroup || activeIndex < 0) return;
+    const next = activeGroup.items[activeIndex + offset];
+    if (next) void open(next);
+  };
   return <section className="stories-panel" aria-label="Stories">
     <div className="stories-heading"><div><b>Stories</b><span>Share a moment. It disappears after 24 hours.</span></div><small>{groups.length} {groups.length === 1 ? "creator" : "creators"}</small></div>
     {signedIn && <form className="blueski-story-composer" onSubmit={publish}>
       <label htmlFor="blueski-story-body">Share a quick moment</label>
       <textarea id="blueski-story-body" value={body} onChange={event => setBody(event.currentTarget.value)} maxLength={2000} rows={2} placeholder="What's happening right now?" />
       <div className="blueski-story-compose-footer">
-        <select aria-label="Story audience" value={audience} onChange={event => { const next = event.currentTarget.value as "public" | "followers"; setAudience(next); if (next === "followers") setSelectedMediaId(""); }}>
+        <select aria-label="Story audience" value={audience} disabled={privateProfile} onChange={event => { const next = event.currentTarget.value as "public" | "followers"; setAudience(next); if (next === "followers") setSelectedMediaId(""); }}>
           <option value="public">Everyone</option><option value="followers">Followers only</option>
         </select>
         <select aria-label="Attach verified Blogger media" value={selectedMediaId} disabled={audience === "followers" || privateProfile || mediaAssets.length === 0} onChange={event => setSelectedMediaId(event.currentTarget.value)}>
@@ -149,6 +162,7 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
         {active.media_url && active.mime_type === "video/x-blogger-embed" && <div className="blueski-story-media"><iframe src={active.media_url} title="Blogger Story video" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></div>}
         {active.media_url && active.mime_type?.startsWith("video/") && active.mime_type !== "video/x-blogger-embed" && <div className="blueski-story-media"><video src={active.media_url} controls playsInline preload="metadata" /></div>}
         {active.body && <div className="blueski-story-copy">{active.body}</div>}
+        <div className="blueski-story-navigation"><button type="button" disabled={!activeGroup || activeIndex <= 0} onClick={() => moveStory(-1)}>Newer</button><span>{activeGroup && activeIndex >= 0 ? `${activeIndex + 1} of ${activeGroup.items.length}` : "Story"}</span><button type="button" disabled={!activeGroup || activeIndex >= activeGroup.items.length - 1} onClick={() => moveStory(1)}>Older</button></div>
         <footer>
           {active.user_id === accountKey ? <><span>{active.viewer_count} views · {active.reaction_count} reactions</span><button type="button" onClick={() => void remove(active)}>Delete</button></> :
             <><span>{active.my_reaction ? "You reacted" : "React"}</span>{(["heart","clap","laugh","fire"] as const).map((reaction, index) => <button type="button" key={reaction} aria-label={reaction} aria-pressed={active.my_reaction === reaction} onClick={() => void reactTo(active, reaction)}>{["❤️","👏","😂","🔥"][index]}</button>)}</>}
