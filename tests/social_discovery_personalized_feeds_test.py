@@ -227,6 +227,10 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn('customFeeds.filter((feed:any)=>pinnedFeedIds.includes(feed.id)||feed.id===activeFeedId)', self.app)
         self.assertIn('onClick={()=>selectCustomFeed(feed.id)}', self.app)
         self.assertIn('className="pinned-feed-manager feed-management-panel"', self.app)
+        self.assertNotIn('home-feed-more-rail', self.app)
+        self.assertNotIn('home-feed-more-label', self.app)
+        self.assertNotIn('<select className="home-feed-more-select"', self.app)
+        self.assertIn('className="feed-tabs home-category-tabs"', self.app)
         self.assertIn('fetch(API_BASE+"/api/feed-preferences"', self.app)
 
     def test_home_discovery_studio_merges_sources_and_prioritizes_member_interests(self):
