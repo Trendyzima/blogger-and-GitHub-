@@ -344,7 +344,7 @@ CREATE TABLE IF NOT EXISTS stories (
  id TEXT PRIMARY KEY,
  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  body TEXT NOT NULL DEFAULT '' CHECK(length(body) <= 2000),
- media_asset_id TEXT REFERENCES media_assets(id) ON DELETE SET NULL,
+ media_asset_id TEXT REFERENCES media_assets(id) ON DELETE CASCADE,
  audience TEXT NOT NULL DEFAULT 'public' CHECK(audience IN ('public','followers')),
  status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','removed')),
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
