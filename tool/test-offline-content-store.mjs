@@ -18,10 +18,11 @@ test("offline media only downloads public HTTPS media without credentials", () =
   assert.match(source, /contentType/);
 });
 
-test("offline storage evicts only the signed-in account’s least-recently-used items before exceeding its budget", () => {
+test("offline storage evicts only the signed-in account's least-recently-used items before exceeding its budget", () => {
   assert.match(source, /items\.sort\(\(a, b\) => a\.lastAccessed - b\.lastAccessed\)/);
   assert.match(source, /while \(used \+ incoming > OFFLINE_CONTENT_LIMIT_BYTES/);
   assert.match(source, /removeItems\(db, victims\)/);
+  assert.match(source, /item\.accountId === ownerKey/);
 });
 
 test("feed snapshots are bounded and expire after seven days", () => {
@@ -30,21 +31,16 @@ test("feed snapshots are bounded and expire after seven days", () => {
   assert.match(source, /7 \* 24 \* 60 \* 60 \* 1000/);
 });
 
-test("browser quota exhaustion triggers additional LRU eviction and retry", () => {
+test("browser quota exhaustion triggers account-scoped LRU eviction and retry", () => {
   assert.match(source, /QuotaExceededError/);
+  assert.match(source, /row\.accountId === item\.accountId/);
   assert.match(source, /writeWithQuotaRecovery/);
 });
 
-test("offline quota recovery never evicts another account's saved media", () => {
-  assert.match(source, /row\.accountId === item\.accountId/);
-  assert.match(source, /item\.accountId === ownerKey/);
+test("offline cache quota and usage reporting are scoped to the active account", () => {
   assert.match(source, /makeRoom\(db, blob\.size, id, ownerKey\)/);
-  assert.match(source, /offlineStorageUsage\\(accountId\\?: string\\)/);
-  assert.match(source, /item\.accountId === ownerKey/);
-  assert.match(source, /There is not enough offline cache space for this account on this device/);
-});
-
-test("offline usage can be reported for the active account without exposing another account's usage", () => {
-  assert.match(source, /const ownerKey = accountId\\?\\.trim\\(\\) \\? await accountKey\\(accountId\\) : null/);
+  assert.match(source, /offlineStorageUsage\(accountId\?: string\)/);
+  assert.match(source, /const ownerKey = accountId\?\.trim\(\) \? await accountKey\(accountId\) : null/);
   assert.match(main, /offlineStorageUsage\(accountUser\.id\)/);
+  assert.match(source, /There is not enough offline cache space for this account on this device/);
 });
