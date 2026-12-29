@@ -96,6 +96,12 @@ test("Blogger direct-origin delivery redirects validated media to its owner CDN 
  assert.ok(!handler.includes("await fetch(")&&!handler.includes("new Response(upstream.body"),"the Worker must not relay Blogger video payloads");
  assert.ok(handler.includes('"cache-control":"no-store"')&&handler.includes('"referrer-policy":"no-referrer"'),"signed source URLs must not be cached or leaked as referrers");
 });
+test("unified video player ignores stale play failures after a source or visibility transition",()=>{
+ const player=readFileSync("src/unified-video-player.tsx","utf8");
+ assert.ok(player.includes("playbackRevisionRef"),"play attempts must be revision-scoped");
+ assert.ok(player.includes("revision === playbackRevisionRef.current && error?.name !== \"AbortError\""),"late rejections from a previous clip must not poison the next clip");
+ assert.ok(player.includes("playbackRevisionRef.current++"),"source and visibility transitions must invalidate older play attempts");
+});
 test("immersive video preserves portrait and landscape source framing and reports buffering",()=>{
  assert.ok(css.includes(".short-video-media .immersive-video-player video { object-fit: contain; cursor: pointer; }"),"immersive video must not crop portrait or landscape footage");
  assert.ok(css.includes(".short-video-media iframe { display: block; width: 100%; height: 100%; max-height: none; border: 0; object-fit: contain;"),"provider players must use the non-cropping frame");
