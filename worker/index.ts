@@ -3577,7 +3577,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  if(p==="/api/bookmark-collections"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   if(await rateLimited(r,e,"bookmark-collections-write:"+me.id,20,60))return json({error:"You are creating collections too quickly. Please wait a moment."},429);
-  let body:any;try{body=await r.json()}catch{return json({error:"A valid JSON body is required."},400)}
+  let body:any;try{const raw=await readBoundedRequestBody(r,8*1024);body=JSON.parse(new TextDecoder().decode(raw))}catch(error){return json({error:error instanceof RangeError?"Request body is too large.":"A valid JSON body is required."},error instanceof RangeError?413:400)}
   const name=typeof body?.name==="string"?body.name.trim():"";
   const description=typeof body?.description==="string"?body.description.trim():"";
   if(!name||name.length>80||description.length>280)return json({error:"Collection names must be 1–80 characters and descriptions at most 280 characters."},400);
@@ -3602,7 +3602,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   }
   if(!isItems&&r.method==="PATCH"){
    if(await rateLimited(r,e,"bookmark-collections-write:"+me.id,30,60))return json({error:"Collection updates are happening too quickly. Please wait a moment."},429);
-   let body:any;try{body=await r.json()}catch{return json({error:"A valid JSON body is required."},400)}
+   let body:any;try{const raw=await readBoundedRequestBody(r,8*1024);body=JSON.parse(new TextDecoder().decode(raw))}catch(error){return json({error:error instanceof RangeError?"Request body is too large.":"A valid JSON body is required."},error instanceof RangeError?413:400)}
    const name=body?.name===undefined?collection.name:(typeof body.name==="string"?body.name.trim():"");
    const description=body?.description===undefined?collection.description:(typeof body.description==="string"?body.description.trim():"");
    if(!name||name.length>80||description.length>280)return json({error:"Collection names must be 1–80 characters and descriptions at most 280 characters."},400);
@@ -3649,7 +3649,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   }
   if(isItems&&r.method==="POST"){
    if(await rateLimited(r,e,"bookmark-collection-items-write:"+me.id,60,60))return json({error:"Collection changes are happening too quickly. Please wait a moment."},429);
-   let body:any;try{body=await r.json()}catch{return json({error:"A valid JSON body is required."},400)}
+   let body:any;try{const raw=await readBoundedRequestBody(r,8*1024);body=JSON.parse(new TextDecoder().decode(raw))}catch(error){return json({error:error instanceof RangeError?"Request body is too large.":"A valid JSON body is required."},error instanceof RangeError?413:400)}
    const postKey=typeof body?.postKey==="string"?body.postKey.trim():"";
    const note=typeof body?.note==="string"?body.note.trim():"";
    if(!postKey||postKey.length>2048||note.length>280)return json({error:"A valid saved post and a note of at most 280 characters are required."},400);
@@ -3672,9 +3672,10 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
    return json({saved:true,collectionId,postKey,tags,note});
   }
   if(isItems&&r.method==="DELETE"){
-   let body:any;try{body=await r.json()}catch{return json({error:"A valid JSON body is required."},400)}
+   let body:any;try{const raw=await readBoundedRequestBody(r,8*1024);body=JSON.parse(new TextDecoder().decode(raw))}catch(error){return json({error:error instanceof RangeError?"Request body is too large.":"A valid JSON body is required."},error instanceof RangeError?413:400)}
    const postKey=typeof body?.postKey==="string"?body.postKey.trim():"";
    if(!postKey||postKey.length>2048)return json({error:"A valid postKey is required."},400);
+   if(await rateLimited(r,e,"bookmark-collection-items-write:"+me.id,60,60))return json({error:"Collection changes are happening too quickly. Please wait a moment."},429);
    const result=await e.DB.prepare("DELETE FROM saved_post_collection_items WHERE collection_id=? AND post_key=?").bind(collectionId,postKey).run();
    return json({removed:Number(result.meta?.changes||0)>0});
   }
