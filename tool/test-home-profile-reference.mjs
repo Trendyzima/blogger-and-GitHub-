@@ -8,7 +8,7 @@ const css=readFileSync(new URL("../src/style.css",import.meta.url),"utf8");
 
 test("Home has a compact X-inspired interest rail without replacing real feed sources",()=>{
   assert.match(main,/home-category-tabs/);
-  assert.match(main,/setHomeCategory\(category\)/);
+  assert.match(main,/setHomeCategory\(value\.slice\(6\)\)/);
   assert.match(main,/visibleHomeFeed=React\.useMemo/);
   assert.match(main,/rankedMixedFeed\.filter/);
   assert.match(main,/No \{homeCategory\.toLowerCase\(\)\} posts in this feed window yet/);
