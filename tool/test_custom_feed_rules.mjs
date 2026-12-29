@@ -22,10 +22,10 @@ assert.deepEqual(filterCustomFeedPosts(entries,{includeTopics:["technology"],med
 assert.equal(filterCustomFeedPosts(entries,{}).length,3);
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
-assert.match(app, /filterCustomFeedPosts\(mixedFeed,activeCustomFeed\\.rules/);
+assert.match(app, /filterCustomFeedPosts\(mixedFeed,activeCustomFeed\.rules/);
 assert.match(app, /excludeTopics:split\(feedExcludeTopics\)/);
 assert.match(app, /mediaTypes:feedMediaTypes/);
 assert.match(app, /feed-format-options/);
-assert.match(worker, /excludeTopics:cleanList\(raw\\.excludeTopics,12\)/);
-assert.match(worker, /mediaTypes:Array\\.isArray\(raw\\.mediaTypes\)/);
+assert.match(worker, /excludeTopics:cleanList\(raw\.excludeTopics,12\)/);
+assert.match(worker, /mediaTypes:Array\\.isArray\(raw\.mediaTypes\)/);
 console.log("PASS: advanced feed rules are applied in the unified timeline, exposed in the responsive builder and validated by the Worker");
