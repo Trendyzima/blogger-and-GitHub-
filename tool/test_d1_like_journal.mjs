@@ -23,6 +23,14 @@ test("D1 write exhaustion is reported to the VPS independently of durable comman
   has(worker, "Promise.allSettled([");
 });
 
+test("public feed reports exact D1 read exhaustion to the VPS without weakening feed privacy", () => {
+  has(worker, 'classifyD1QuotaFailure(error)==="rows_read"');
+  has(worker, 'reportD1QuotaFailure(e,"d1.rows_read")');
+  has(worker, 'code:"D1_READ_QUOTA_EXHAUSTED"');
+  has(worker, "COALESCE(c.is_private,0)=0");
+  has(worker, "upper(cb.role) IN ('ADMIN','AUTHOR')");
+});
+
 test("replay verifies payload, actor, visibility, idempotency and commits before acknowledgement", () => {
   const start = worker.indexOf("async function replayD1Journal");
   const end = worker.indexOf("async function communityQuestionVisibleTo");
