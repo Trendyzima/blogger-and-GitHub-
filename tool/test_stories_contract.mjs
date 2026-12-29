@@ -35,7 +35,7 @@ test("Story creation is authenticated, rate limited, bounded and capped per crea
 test("Story views are idempotent and reactions are constrained and rate limited before writes", () => {
   assert.match(worker, /INSERT OR IGNORE INTO story_views/);
   assert.match(worker, /write:story-reaction",30,60,me\.id/);
-  assert.match(worker, /reaction IN \('heart','clap','laugh','fire'\)/);
+  assert.match(migration, /reaction IN \('heart','clap','laugh','fire'\)/);
   assert.match(worker, /INSERT INTO story_reactions/);
 });
 
