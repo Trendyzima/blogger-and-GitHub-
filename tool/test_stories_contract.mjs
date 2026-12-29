@@ -19,6 +19,8 @@ test("Stories are separate, expiring D1 records with bounded audience values", (
   assert.match(worker, /mediaAssetId/);
   assert.match(worker, /Followers-only Stories are text-only because Blogger-hosted media is publicly reachable/);
   assert.match(client, /Attach verified Blogger media/);
+  assert.match(client, /privateProfile = false/);
+  assert.match(app, /privateProfile=\{!!accountUser\?\.isPrivate\}/);
   assert.match(client, /active\.mime_type\?\.startsWith\("image\/"\)/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS story_views/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS story_reactions/);
