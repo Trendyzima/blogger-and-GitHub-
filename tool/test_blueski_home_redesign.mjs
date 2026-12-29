@@ -50,6 +50,9 @@ test("Home uses an editorial social-feed hierarchy rather than a control-panel l
   assert.match(homeCss, /\.stories-panel\{[\s\S]*?order:3/);
   assert.match(homeCss, /\.composer\{[\s\S]*?order:5/);
   assert.match(homeCss, /\.posts-list/);
+  assert.match(homeCss, /\.page-grid:has\(\.main-feed\[data-page="home"\]\)/);
+  assert.match(homeCss, /\.left-rail\{display:none\}/);
+  assert.match(homeCss, /\.right-rail/);
   assert.match(homeCss, /@media\(max-width:760px\)/);
   assert.match(homeCss, /data-theme="dark"/);
   assert.match(homeCss, /prefers-reduced-motion:reduce/);
