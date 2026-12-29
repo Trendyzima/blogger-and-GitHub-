@@ -92,6 +92,15 @@ jobs:
         run: go test ./...
       - name: Link Main, Flutter, CDN, Data Centre and Federation sources for ten-repository contract verification
         run: |
+          rm -rf actions-rank-contract/testagram-source \
+            actions-rank-contract/api-contracts-source \
+            actions-rank-contract/federation-source \
+            actions-rank-contract/flutter-source \
+            actions-rank-contract/cdn-compat-source \
+            actions-rank-contract/data-centre-source \
+            actions-rank-contract/algorithm-source \
+            actions-rank-contract/community-notes-source \
+            actions-rank-contract/video-worker-source
           ln -s "$GITHUB_WORKSPACE" actions-rank-contract/testagram-source
           ln -s "$GITHUB_WORKSPACE/api-contracts" actions-rank-contract/api-contracts-source
           ln -s "$GITHUB_WORKSPACE/federation-protocol" actions-rank-contract/federation-source
