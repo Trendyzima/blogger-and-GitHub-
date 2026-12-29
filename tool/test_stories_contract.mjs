@@ -40,7 +40,7 @@ test("Story creation is authenticated, rate limited, bounded and capped per crea
   assert.match(worker, /write:story",10,60,me\.id/);
   assert.match(worker, /readBoundedRequestBody\(r,8\*1024\)/);
   assert.match(worker, /body\.length>2000/);
-  assert.match(worker, /COUNT\(\*\) AS total FROM stories WHERE user_id=\?/);
+  assert.match(worker, /INSERT INTO stories\(id,user_id,body,media_asset_id,audience,expires_at\) SELECT \?,\?,\?,\?,\?,datetime\('now','\+24 hours'\) WHERE \(SELECT COUNT\(\*\) FROM stories WHERE user_id=\? AND status='active' AND expires_at>CURRENT_TIMESTAMP\)<20/);
   assert.match(worker, /datetime\('now','\+24 hours'\)/);
 });
 
