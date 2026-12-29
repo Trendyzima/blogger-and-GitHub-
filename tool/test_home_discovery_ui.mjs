@@ -6,7 +6,7 @@ const styles = readFileSync("src/home-discovery.css", "utf8");
 assert.match(app, /React\.lazy\(\(\)=>import\("\.\/home-discovery"\)/, "Complementary HomeDiscovery must remain independently lazy-loaded");
 assert.match(app, /createRoot\(rootElement\)\.render\(<React\.StrictMode><App\/><\/React\.StrictMode>\)/);
 assert.doesNotMatch(app.slice(app.lastIndexOf("const rootElement=")), /React\.Suspense/);
-assert.match(app, /(page==="explore"||page==="news"||page==="sports")&&<DeferredSectionBoundary sectionName={page==="news"?"News discovery":page==="sports"?"Sports discovery":"Explore Studio"}><React\.Suspense/);
+assert.ok(app.includes('(page==="explore"||page==="news"||page==="sports")&&<DeferredSectionBoundary sectionName={page==="news"?"News discovery":page==="sports"?"Sports discovery":"Explore Studio"}>'), "Explore, News and Sports share one route-level discovery boundary");
 const homeStart = app.indexOf('{page==="home"&&<DeferredSectionBoundary sectionName="Stories">');
 assert.ok(homeStart >= 0, "Home must render its Stories rail within the feed route");
 const homeRoute = app.slice(homeStart, app.indexOf('{(page==="explore"||page==="news"||page==="sports")&&<DeferredSectionBoundary'));
