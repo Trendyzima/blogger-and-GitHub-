@@ -50,3 +50,19 @@ test("D1 journal ledger is metadata-only and command ID is unique", () => {
 test("scheduled replay is gated by explicit journal configuration", () => {
   has(worker, "if(isD1JournalConfigured(e))ctx.waitUntil(replayD1Journal(e))");
 });
+
+test("exact D1 quota exhaustion dispatches a bounded team-owned VPS wake event", () => {
+  for (const value of [
+    'BLUESKI_ACTIONS_WEBHOOK_TOKEN?: string',
+    'WAKE_REPOSITORY = "Trendyzima/Testagram-backend-"',
+    'WAKE_EVENT = "blueski-vps-wake"',
+    'event_type: WAKE_EVENT',
+    'resource,',
+    'redirect: "manual"',
+    'AbortSignal.timeout(5000)',
+    'vps_wake_dispatch_not_configured'
+  ]) has(client, value);
+  has(worker, 'dispatchVpsWakeSignal(e,"d1.rows_read")');
+  has(worker, 'dispatchVpsWakeSignal(e,"d1.rows_written")');
+  has(worker, 'BLUESKI_ACTIONS_WEBHOOK_TOKEN?:string');
+});
