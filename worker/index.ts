@@ -3455,7 +3455,22 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  if(p==="/api/answers/accept"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {answerId?:string};if(!b.answerId)return json({error:"answerId required"},400);const a=await e.DB.prepare("SELECT a.id,a.question_id,a.user_id FROM answers a JOIN questions q ON q.id=a.question_id WHERE a.id=? AND a.status='visible' AND q.user_id=? AND q.status='open'").bind(b.answerId,me.id).first<{id:string;question_id:string;user_id:string}>();if(!a)return json({error:"Only the question author can accept an answer"},403);const restricted=await e.DB.prepare("SELECT c.id FROM community_question_links l JOIN communities c ON c.id=l.community_id WHERE l.question_id=? AND c.privacy='private' AND NOT EXISTS(SELECT 1 FROM community_members m WHERE m.community_id=c.id AND m.user_id=?) LIMIT 1").bind(a.question_id,me.id).first();if(restricted)return json({error:"Membership required"},403);await e.DB.prepare("INSERT INTO accepted_answers(question_id,answer_id,accepted_by) VALUES(?,?,?) ON CONFLICT(question_id) DO UPDATE SET answer_id=excluded.answer_id,accepted_by=excluded.accepted_by,created_at=CURRENT_TIMESTAMP").bind(a.question_id,a.id,me.id).run();if(a.user_id!==me.id&&await communityQuestionVisibleTo(e,a.question_id,a.user_id))await notifyUser(e,a.user_id,me.id,"answer_accepted",a.id);return json({accepted:true,answerId:a.id})}
 
  if(p==="/api/likes"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const rows=await e.DB.prepare("SELECT post_key,created_at FROM reactions WHERE user_id=? AND reaction='like' ORDER BY created_at DESC LIMIT 1000").bind(me.id).all();return json({likes:rows.results||[]})}
- if(p==="/api/bookmarks"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const rows=await e.DB.prepare("SELECT post_key,saved_at FROM saved_posts WHERE user_id=? ORDER BY saved_at DESC LIMIT 1000").bind(me.id).all();return json({bookmarks:rows.results||[]})}
+ if(p==="/api/bookmarks"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"bookmarks-read:"+me.id,60,60))return json({error:"Bookmarks are refreshing too quickly. Please wait a moment."},429);
+  const rawLimit=u.searchParams.get("limit"),limit=rawLimit===null?20:Number(rawLimit);
+  if(!Number.isInteger(limit)||limit<1||limit>50)return json({error:"Bookmark limit must be an integer between 1 and 50."},400);
+  const before=u.searchParams.get("before");let cursor:{savedAt:string;postKey:string}|undefined;
+  if(before!==null){
+   const split=before.indexOf("\n");
+   if(split<1||split===before.length-1)return json({error:"Invalid bookmark cursor."},400);
+   const savedAt=before.slice(0,split),postKey=before.slice(split+1);
+   if(!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(savedAt)||postKey.length<1||postKey.length>2048||postKey.includes("\n"))return json({error:"Invalid bookmark cursor."},400);
+   cursor={savedAt,postKey};
+  }
+  const data=await listSavedPosts(e.DB,me.id,limit,cursor);
+  return json({data,bookmarks:data.posts.map((post:any)=>({post_key:post.post_key,saved_at:post.saved_at}))});
+ }
  if(p==="/api/bookmarks"&&(r.method==="POST"||r.method==="DELETE")){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json() as {postKey?:string};if(!b.postKey||b.postKey.length>2048)return json({error:"Valid postKey required"},400);if(r.method==="POST")await e.DB.prepare("INSERT OR IGNORE INTO saved_posts(user_id,post_key) VALUES(?,?)").bind(me.id,b.postKey).run();else await e.DB.prepare("DELETE FROM saved_posts WHERE user_id=? AND post_key=?").bind(me.id,b.postKey).run();await invalidateFeedEngagementCounts(e,[b.postKey]);return json({saved:r.method==="POST"})}
 
  if(p==="/api/saved-searches"&&r.method==="GET"){
