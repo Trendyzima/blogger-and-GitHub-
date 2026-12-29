@@ -17,6 +17,7 @@ const StoriesPanel=React.lazy(()=>import("./stories").then(module=>({default:mod
 const HomeDiscovery=React.lazy(()=>import("./home-discovery").then(module=>({default:module.HomeDiscovery})).catch(error=>{console.error("[Testagram] Home discovery chunk failed to load",error);throw error;}));
 const FeedDirectory=React.lazy(()=>import("./feed-directory").then(module=>({default:module.FeedDirectory})));
 const CommunityEvents=React.lazy(()=>import("./community-events").then(module=>({default:module.CommunityEvents})));
+const EventsWorkspace=React.lazy(()=>import("./events-workspace").then(module=>({default:module.EventsWorkspace})));
 import { LazySection } from "./progressive-loading";
 import type { PageSection } from "./page-experience";
 const PageExperience=React.lazy(()=>import("./page-experience").then(module=>({default:module.PageExperience})));
@@ -1000,7 +1001,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
  const persistVideoHistory=(items:VideoHistoryEntry[])=>{setVideoHistory(items);try{localStorage.setItem("testagram:video-history:"+encodeURIComponent(videoHistoryAccount),JSON.stringify(items.slice(0,100)))}catch{}};
  const removeVideoHistoryItem=(id:string)=>persistVideoHistory(activeVideoHistory.filter(item=>item.id!==id));
  const exportVideoHistory=()=>{const payload=JSON.stringify({exportedAt:new Date().toISOString(),scope:"This device only",items:activeVideoHistory},null,2);const url=URL.createObjectURL(new Blob([payload],{type:"application/json"}));const anchor=document.createElement("a");anchor.href=url;anchor.download="testagram-video-history.json";anchor.click();URL.revokeObjectURL(url)};
- const pageTitle=activeProfile&&page==="profile"?activeProfile.name+"’s profile":page==="videos"?"Reels":page==="video-history"?"History":page==="posts"?"All posts":page==="hashtags"?"Hashtags":page==="search"?"Search Testagram":page==="explore"?"Explore":page==="news"?"News":page==="sports"?"Sports":page==="notifications"?"Notifications":page==="mentions"?"Mentions":page==="messages"?"Messages":page==="profile"?(selectedMemberId?"Member profile":"Your profile"):page==="saved"?"Saved for later":page==="people"?"People":page==="trending"?"Trending":page==="media"?"Photos & media":page==="settings"?"Settings":page==="moderation"?"Moderation":page==="marketplace"?"Marketplace":page==="monetization"?"Creator Studio":page==="about"?"About Testagram":page==="pages"?"Community Pages":page==="communities"?"Communities":page==="questions"?"Questions & Answers":page==="feeds"?"Custom feeds":page==="curation"?"Lists & starter packs":page==="federation"?"Fediverse":page==="desk"?"Social Desk":"Your feed";
+ const pageTitle=activeProfile&&page==="profile"?activeProfile.name+"’s profile":page==="videos"?"Reels":page==="video-history"?"History":page==="posts"?"All posts":page==="hashtags"?"Hashtags":page==="search"?"Search Testagram":page==="explore"?"Explore":page==="news"?"News":page==="sports"?"Sports":page==="notifications"?"Notifications":page==="mentions"?"Mentions":page==="messages"?"Messages":page==="profile"?(selectedMemberId?"Member profile":"Your profile"):page==="saved"?"Saved for later":page==="people"?"People":page==="trending"?"Trending":page==="media"?"Photos & media":page==="settings"?"Settings":page==="moderation"?"Moderation":page==="marketplace"?"Marketplace":page==="monetization"?"Creator Studio":page==="about"?"About Testagram":page==="pages"?"Community Pages":page==="communities"?"Communities":page==="events"?"Events":page==="questions"?"Questions & Answers":page==="feeds"?"Custom feeds":page==="curation"?"Lists & starter packs":page==="federation"?"Fediverse":page==="desk"?"Social Desk":"Your feed";
  const filteredPages=pages.filter(pg=>{
   const searchMatch=(pg.name+" "+pg.description+" "+pg.category+" "+pg.owner_name).toLowerCase().includes(pageSearch.trim().toLowerCase());
   const category=(pg.category||"Community").toLowerCase();
@@ -1089,6 +1090,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
       </>}
       {!searchLoading&&searchResults&&!searchScopeHasResults&&searchScope!=="media"&&<p className="panel-empty" role="status">No matching {searchScope==="all"?"results":searchScope} found across Testagram. Try a broader phrase or another filter.</p>}
     </section>}
+    {page==="events"&&<DeferredSectionBoundary sectionName="Community events"><React.Suspense fallback={<section className="directory-panel lazy-section-fallback" role="status"><p className="panel-empty">Opening community events…</p></section>}><EventsWorkspace apiBase={API_BASE} communities={communities} onBrowseCommunities={()=>navigatePage("communities")}/></React.Suspense></DeferredSectionBoundary>}
     {page==="communities" && (
       <section className="directory-panel">
         <div className="stories-heading"><b>Communities</b><span>Find your people. Build knowledge together.</span></div>
