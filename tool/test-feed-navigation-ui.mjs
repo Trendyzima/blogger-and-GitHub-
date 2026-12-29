@@ -6,9 +6,10 @@ const switchers = source.match(/className="feed-tabs(?:\s[^"]*)?"/g) || [];
 assert.equal(switchers.length, 1, "The feed must render exactly one feed-tab switcher");
 assert.doesNotMatch(source, /className="feed-controls"/, "The legacy duplicate feed-controls row must stay removed");
 assert.doesNotMatch(source, /home-feed-more-select|home-feed-more-rail|home-feed-more-label/, "All feed destinations must remain in one horizontal rail, not a nested tray or dropdown");
-for (const feed of ["Testagram", "Federated", "News", "Fashion", "Sports", "Entertainment", "Media", "Saved posts"]) {
+for (const feed of ["For you", "Following", "Testagram", "Federated", "Media", "Saved posts"]) {
   assert.match(source, new RegExp(">" + feed + "<"), `The horizontal feed rail must expose ${feed}`);
 }
+assert.match(source, /\["News","Fashion","Sports","Entertainment"\]\.map\(category=>/, "News, Fashion, Sports and Entertainment must be direct category buttons, not a dropdown");
 assert.match(source, /customFeeds\.filter\([\s\S]*pinnedFeedIds\.includes/, "Pinned custom feeds must remain reachable in the feed rail");
 assert.match(source, /sort\(\(a:any,b:any\)=>\{const ai=pinnedFeedIds\.indexOf\(a\.id\),bi=pinnedFeedIds\.indexOf\(b\.id\);return \(ai<0\?Number\.MAX_SAFE_INTEGER:ai\)-\(bi<0\?Number\.MAX_SAFE_INTEGER:bi\)\}/, "Active unpinned feeds must not jump ahead of the user’s pinned order");
 const homeFeedCss = readFileSync(new URL("../src/home-feed-experience.css", import.meta.url), "utf8");
