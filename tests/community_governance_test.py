@@ -156,6 +156,9 @@ class CommunityGovernanceTests(unittest.TestCase):
         self.assertIn("You cannot moderate another staff member", self.worker)
         self.assertIn('rateLimited(r,e,"write:community-moderation",24,60,me.id)', self.worker)
         self.assertIn("A clear moderation reason of at least 8 characters is required.", self.worker)
+        self.assertIn('const requiresReason=["remove_member","ban_member","remove_post"].includes(action)', self.main)
+        self.assertIn('window.prompt("Record the moderation reason (at least 8 characters):")', self.main)
+
         self.assertIn("moderation_reason", self.worker)
 
 
