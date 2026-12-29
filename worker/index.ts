@@ -18,7 +18,7 @@ import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidat
 import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, verifyVpsIngestRequestSignature } from "./video-ingest-vps";
-import { isD1JournalConfigured, submitD1JournalCommand, reportD1QuotaFailure, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest } from "./d1-journal";
+import { isD1JournalConfigured, submitD1JournalCommand, reportD1QuotaFailure, dispatchVpsWakeSignal, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest } from "./d1-journal";
 import { classifyD1QuotaFailure, isD1WriteCapacityError } from "./d1-quota";
 import { verifyGoogleIdToken } from "./google-identity";
 import { handleGitHubWebhook } from "./github-webhook";
@@ -31,7 +31,7 @@ interface Env {
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
  VIDEO_INGEST_URL?:string; VIDEO_INGEST_HMAC_KEY?:string; VIDEO_INGEST_ACCESS_CLIENT_ID?:string; VIDEO_INGEST_ACCESS_CLIENT_SECRET?:string;
  FEDERATION_RELAY_URL?:string; FEDERATION_RELAY_HMAC_KEY?:string; FEDERATION_RELAY_ACCESS_CLIENT_ID?:string; FEDERATION_RELAY_ACCESS_CLIENT_SECRET?:string;
- D1_JOURNAL_ENABLED?:string; D1_JOURNAL_URL?:string; D1_JOURNAL_HMAC_KEY?:string; D1_JOURNAL_ACCESS_CLIENT_ID?:string; D1_JOURNAL_ACCESS_CLIENT_SECRET?:string;
+ D1_JOURNAL_ENABLED?:string; D1_JOURNAL_URL?:string; D1_JOURNAL_HMAC_KEY?:string; D1_JOURNAL_ACCESS_CLIENT_ID?:string; D1_JOURNAL_ACCESS_CLIENT_SECRET?:string; BLUESKI_ACTIONS_WEBHOOK_TOKEN?:string;
  FEDERATION_DELIVERY_QUEUE?:{send(message:FederationDeliveryWakeMessage):Promise<void>};
  TESTAGRAM_BUILD_SHA?:string; TESTAGRAM_WORKER_SOURCE_FINGERPRINT?:string;
 }
@@ -1642,7 +1642,12 @@ if(p==="/api/public/posts"&&r.method==="GET"){
   ]);
  }catch(error){
   if(classifyD1QuotaFailure(error)==="rows_read"){
-   try{await reportD1QuotaFailure(e,"d1.rows_read")}catch(signalError){console.warn("VPS D1 read-quota signal failed",signalError instanceof Error?signalError.message:"unknown")}
+   const [wakeResult,signalResult]=await Promise.allSettled([
+    dispatchVpsWakeSignal(e,"d1.rows_read"),
+    reportD1QuotaFailure(e,"d1.rows_read")
+   ]);
+   if(wakeResult.status==="rejected")console.error("Team VPS wake dispatch failed",wakeResult.reason instanceof Error?wakeResult.reason.message:"unknown");
+   if(signalResult.status==="rejected")console.warn("VPS D1 read-quota signal failed",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
    return json({error:"The public feed is temporarily unavailable while D1 read capacity is exhausted.",code:"D1_READ_QUOTA_EXHAUSTED",continuity:"vps_takeover_signalled"},503);
   }
   throw error;
@@ -2224,10 +2229,12 @@ if(p==="/api/post-interactions"&&r.method==="GET"){
    if(!isD1JournalConfigured(e))return json({error:"Like updates are temporarily unavailable",code:"D1_WRITE_UNAVAILABLE"},503);
    const created=Math.floor(Date.now()/1000);
    const command={command_id:crypto.randomUUID(),operation:"reaction.set.v1" as const,actor_id:me.id,post_key:b.postKey,liked,created_at:created,expires_at:created+86400};
-   const [signalResult,journalResult]=await Promise.allSettled([
+   const [wakeResult,signalResult,journalResult]=await Promise.allSettled([
+    dispatchVpsWakeSignal(e,"d1.rows_written"),
     reportD1QuotaFailure(e,"d1.rows_written"),
     submitD1JournalCommand(e,command)
    ]);
+   if(wakeResult.status==="rejected")console.error("Team VPS wake dispatch failed",wakeResult.reason instanceof Error?wakeResult.reason.message:"unknown");
    if(signalResult.status==="rejected")console.warn("VPS quota takeover signal was not recorded",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
    if(journalResult.status==="rejected"){
     console.error("D1 journal rejected continuity command",journalResult.reason instanceof Error?journalResult.reason.message:"unknown");
