@@ -1,0 +1,40 @@
+name: Stories contract
+on:
+  pull_request:
+    paths:
+      - "src/stories.tsx"
+      - "src/stories.css"
+      - "src/main.tsx"
+      - "worker/index.ts"
+      - "worker/schema.sql"
+      - "worker/migrations/20261229_ephemeral_stories.sql"
+      - "tool/test_stories_contract.mjs"
+      - "package.json"
+  push:
+    branches: [main]
+    paths:
+      - "src/stories.tsx"
+      - "src/stories.css"
+      - "src/main.tsx"
+      - "worker/index.ts"
+      - "worker/schema.sql"
+      - "worker/migrations/20261229_ephemeral_stories.sql"
+      - "tool/test_stories_contract.mjs"
+      - "package.json"
+permissions:
+  contents: read
+jobs:
+  stories-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Verify Stories privacy, expiry, media ownership and UI contracts
+        run: npm run test:stories
