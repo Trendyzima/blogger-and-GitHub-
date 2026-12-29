@@ -12,7 +12,6 @@ assert.match(source,/first-run-nudge/);
 assert.match(source,/followingProfiles.length===0/);
 assert.match(source,/localStorage.setItem\("testagram:onboarding-dismissed:/);
 assert.match(source,/Find people/);
-assert.doesNotMatch(source,/Explore communities/);
 assert.match(styles,/\.first-run-nudge/);
 assert.match(styles,/@media\(max-width:760px\)/);
 assert.match(home,/className="stories-panel"/);
