@@ -41,7 +41,7 @@ test("secondary discovery destinations are split from the initial Home bundle", 
   assert.match(main, /const ExploreStudio=React\.lazy\(\(\)=>import\("\.\/explore-studio"\)/);
   assert.match(main, /const FeedDirectory=React\.lazy\(\(\)=>import\("\.\/feed-directory"\)/);
   assert.match(main, /const TrendingDiscovery=React\.lazy\(\(\)=>import\("\.\/trending-discovery"\)/);
-  assert.match(main, /Opening discovery…/);
+  assert.match(main, /page==="explore"\?"Opening Explore…":"Opening discovery…"/);
   assert.match(main, /Opening your feeds…/);
   assert.match(main, /Opening Trending…/);
   assert.doesNotMatch(main, /import "\.\/trending-discovery\.css"/);
