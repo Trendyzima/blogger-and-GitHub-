@@ -2681,7 +2681,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const rows=await e.DB.prepare("SELECT sv.viewer_id,sv.viewed_at,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,COALESCE(tp.handle,'') AS handle FROM story_views sv JOIN users u ON u.id=sv.viewer_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN testagram_member_profiles tp ON tp.user_id=u.id WHERE sv.story_id=? AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=sv.viewer_id) OR (b.blocker_id=sv.viewer_id AND b.blocked_id=?))"+cursorFilter+" ORDER BY sv.viewed_at DESC,sv.viewer_id DESC LIMIT ?").bind(storyId,me.id,me.id,...(cursor?[cursor.viewedAt,cursor.viewedAt,cursor.viewerId]:[]),limit+1).all<any>();
   const page=(rows.results||[]).slice(0,limit);
   const last=page[page.length-1];
-  return json({viewers:page.map((row:any)=>({display_name:row.display_name,avatar_url:row.avatar_url||null,handle:row.handle||"",viewed_at:row.viewed_at})),has_more:(rows.results||[]).length>limit,next_cursor:(rows.results||[]).length>limit&&last?String(last.viewed_at)+"\n"+String(last.viewer_id):""});
+  return json({viewers:page.map((row:any)=>({id:row.viewer_id,display_name:row.display_name,avatar_url:row.avatar_url||null,handle:row.handle||"",viewed_at:row.viewed_at})),has_more:(rows.results||[]).length>limit,next_cursor:(rows.results||[]).length>limit&&last?String(last.viewed_at)+"\n"+String(last.viewer_id):""});
  }
  if(p.startsWith("/api/stories/")&&r.method==="DELETE"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
