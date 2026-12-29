@@ -9,6 +9,7 @@ type Story = {
 };
 type MediaAsset = { id: string; filename: string; mime_type: string; width?: number | null; height?: number | null; duration_seconds?: number | null };
 type StoryViewer = { id: string; display_name: string; avatar_url?: string | null; handle?: string; viewed_at: string };
+type StoryReply = { id: string; story_id: string; user_id: string; body: string; created_at: string; display_name: string; avatar_url?: string | null; handle?: string };
 type Props = { apiBase: string; signedIn: boolean; accountKey: string; privateProfile?: boolean; onSignIn: () => void };
 
 async function request<T>(base: string, path: string, init?: RequestInit): Promise<T> {
@@ -34,6 +35,14 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
   const [selectedMediaId, setSelectedMediaId] = React.useState("");
   const [audience, setAudience] = React.useState<"public" | "followers">(privateProfile ? "followers" : "public");
   const [active, setActive] = React.useState<Story | null>(null);
+  const [replies, setReplies] = React.useState<StoryReply[]>([]);
+  const [replyDraft, setReplyDraft] = React.useState("");
+  const [replyCursor, setReplyCursor] = React.useState("");
+  const [replyHasMore, setReplyHasMore] = React.useState(false);
+  const [replyLoading, setReplyLoading] = React.useState(false);
+  const [replyBusy, setReplyBusy] = React.useState(false);
+  const [replyError, setReplyError] = React.useState("");
+  const replyGeneration = React.useRef(0);
   const [busy, setBusy] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState("");
@@ -51,6 +60,62 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
   const [viewersLoading, setViewersLoading] = React.useState(false);
   const [viewersError, setViewersError] = React.useState("");
   const viewerGeneration = React.useRef(0);
+  const loadReplies = async (story: Story, reset = true) => {
+    if (replyLoading && !reset) return;
+    const generation = ++replyGeneration.current;
+    const cursor = reset ? "" : replyCursor;
+    const query = new URLSearchParams({ storyId: story.id, limit: "30" });
+    if (cursor) query.set("before", cursor);
+    setReplyLoading(true); setReplyError("");
+    if (reset) { setReplies([]); setReplyCursor(""); setReplyHasMore(false); }
+    try {
+      const data = await request<{ replies?: StoryReply[]; next_cursor?: string; has_more?: boolean }>(
+        apiBase, "/api/stories/replies?" + query.toString()
+      );
+      if (generation !== replyGeneration.current) return;
+      const page = Array.isArray(data.replies) ? data.replies : [];
+      setReplies(current => reset ? page : [...current, ...page.filter(item => !current.some(existing => existing.id === item.id))]);
+      setReplyCursor(data.next_cursor || "");
+      setReplyHasMore(data.has_more === true && !!data.next_cursor && data.next_cursor !== cursor);
+    } catch (cause) {
+      if (generation === replyGeneration.current) setReplyError(cause instanceof Error ? cause.message : "Could not load Story replies.");
+    } finally {
+      if (generation === replyGeneration.current) setReplyLoading(false);
+    }
+  };
+  const sendReply = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!active || !signedIn) { onSignIn(); return; }
+    const body = replyDraft.trim();
+    if (!body || body.length > 1000 || replyBusy) return;
+    setReplyBusy(true); setReplyError("");
+    try {
+      const data = await request<{ reply: StoryReply }>(apiBase, "/api/stories/replies", {
+        method: "POST", body: JSON.stringify({ storyId: active.id, body })
+      });
+      if (data.reply) setReplies(current => [data.reply, ...current.filter(item => item.id !== data.reply.id)]);
+      setReplyDraft("");
+    } catch (cause) {
+      setReplyError(cause instanceof Error ? cause.message : "Could not send Story reply.");
+    } finally { setReplyBusy(false); }
+  };
+  const removeReply = async (reply: StoryReply) => {
+    if (!active || (!signedIn || (reply.user_id !== accountKey && active.user_id !== accountKey))) return;
+    try {
+      await request(apiBase, "/api/stories/replies/" + encodeURIComponent(reply.id), { method: "DELETE" });
+      setReplies(current => current.filter(item => item.id !== reply.id));
+    } catch (cause) {
+      setReplyError(cause instanceof Error ? cause.message : "Could not remove Story reply.");
+    }
+  };
+  React.useEffect(() => {
+    if (!active || Date.parse(active.expires_at) <= Date.now()) {
+      replyGeneration.current++;
+      setReplies([]); setReplyCursor(""); setReplyHasMore(false); setReplyError(""); setReplyLoading(false);
+      return;
+    }
+    void loadReplies(active, true);
+  }, [active?.id, apiBase, accountKey]);
   const load = React.useCallback(async (signal?: AbortSignal) => {
     if (!apiBase) { setLoading(false); return; }
     try {
@@ -258,6 +323,24 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
           {active.user_id === accountKey ? <><span>{active.viewer_count} views · {active.reaction_count} reactions</span>{archiveStories.some(item => item.id === active.id) ? <button type="button" onClick={() => void unarchive(active)}>Unarchive</button> : <button type="button" onClick={() => void archive(active)}>Archive</button>}<button type="button" onClick={() => void loadViewers(active, true)}>Viewers</button><button type="button" onClick={() => void remove(active)}>Delete</button></> :
             <><span>{active.my_reaction ? "You reacted" : "React"}</span>{(["heart","clap","laugh","fire"] as const).map((reaction, index) => <button type="button" key={reaction} aria-label={reaction} aria-pressed={active.my_reaction === reaction} onClick={() => void reactTo(active, reaction)}>{["❤️","👏","😂","🔥"][index]}</button>)}</>}
         </footer>
+        <section className="blueski-story-replies" aria-label="Story replies">
+          <div className="blueski-story-replies-heading"><b>Replies</b><small>{replies.length}{replyHasMore ? "+" : ""}</small></div>
+          {replyError && <p className="blueski-story-error" role="alert">{replyError}</p>}
+          {!replies.length && replyLoading && <p className="blueski-story-reply-empty">Loading replies…</p>}
+          {!replies.length && !replyLoading && !replyError && <p className="blueski-story-reply-empty">Start a thoughtful conversation about this Story.</p>}
+          <div className="blueski-story-reply-list">
+            {replies.map(reply => <article className="blueski-story-reply" key={reply.id}>
+              <span className="blueski-story-reply-avatar">{reply.avatar_url ? <img src={reply.avatar_url} alt="" loading="lazy" /> : (reply.display_name || "M").slice(0, 1).toUpperCase()}</span>
+              <div><b>{reply.display_name}</b>{reply.handle && <small>@{reply.handle}</small>}<p>{reply.body}</p></div>
+              {(reply.user_id === accountKey || active.user_id === accountKey) && <button type="button" aria-label="Remove reply" onClick={() => void removeReply(reply)}>×</button>}
+            </article>)}
+          </div>
+          {replyHasMore && <button type="button" className="blueski-story-replies-more" disabled={replyLoading} onClick={() => void loadReplies(active, false)}>{replyLoading ? "Loading…" : "Load more replies"}</button>}
+          {signedIn ? <form className="blueski-story-reply-form" onSubmit={sendReply}>
+            <input aria-label="Write a Story reply" value={replyDraft} onChange={event => setReplyDraft(event.currentTarget.value)} maxLength={1000} placeholder="Reply to this Story…" />
+            <button type="submit" disabled={replyBusy || !replyDraft.trim()}>{replyBusy ? "Sending…" : "Reply"}</button>
+          </form> : <button type="button" className="blueski-story-replies-signin" onClick={onSignIn}>Sign in to reply</button>}
+        </section>
       </article>
     </div>}
     {archiveOpen && <div className="blueski-story-viewers-overlay" role="dialog" aria-modal="true" aria-label="Story archive" onMouseDown={event => { if (event.target === event.currentTarget) setArchiveOpen(false); }}>
