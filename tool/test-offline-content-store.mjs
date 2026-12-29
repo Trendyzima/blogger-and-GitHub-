@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../src/offline-content-store.ts", import.meta.url), "utf8");
+const main = await readFile(new URL("../src/main.tsx", import.meta.url), "utf8");
 
 test("offline media storage enforces a 2 GiB budget independently for each account", () => {
   assert.match(source, /OFFLINE_CONTENT_LIMIT_BYTES\s*=\s*2\s*\*\s*1024\s*\*\s*1024\s*\*\s*1024/);
