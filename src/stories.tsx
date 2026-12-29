@@ -126,7 +126,7 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
     } catch (cause) {
       if (!signal?.aborted) {
         const message = cause instanceof Error ? cause.message : "";
-        setError(/internal server error|\\b5\\d\\d\\b|failed to fetch|networkerror/i.test(message) ? "Stories are taking a break. Your home feed is still available." : (message || "Stories are temporarily unavailable."));
+        setError(/internal server error|\b5\d\d\b|failed to fetch|networkerror/i.test(message) ? "Stories are taking a break. Your home feed is still available." : (message || "Stories are temporarily unavailable."));
       }
     } finally { if (!signal?.aborted) setLoading(false); }
   }, [apiBase, accountKey]);
@@ -184,7 +184,7 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
       });
       setStories(current => [data.story, ...current]);
       setBody(""); setSelectedMediaId(""); setNotice("Your Story is live for 24 hours.");
-    } catch (cause) { const message = cause instanceof Error ? cause.message : ""; setError(/internal server error|\\b5\\d\\d\\b|failed to fetch|networkerror/i.test(message) ? "We couldn’t publish that Story just now. Please try again." : (message || "Could not publish Story.")); }
+    } catch (cause) { const message = cause instanceof Error ? cause.message : ""; setError(/internal server error|\b5\d\d\b|failed to fetch|networkerror/i.test(message) ? "We couldn’t publish that Story just now. Please try again." : (message || "Could not publish Story.")); }
     finally { setBusy(false); }
   };
   const open = async (story: Story) => {
