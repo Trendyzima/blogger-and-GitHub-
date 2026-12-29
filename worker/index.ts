@@ -18,7 +18,7 @@ import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidat
 import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, verifyVpsIngestRequestSignature } from "./video-ingest-vps";
-import { isD1JournalConfigured, submitD1JournalCommand, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest } from "./d1-journal";
+import { isD1JournalConfigured, submitD1JournalCommand, reportD1QuotaFailure, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest } from "./d1-journal";
 import { isD1WriteCapacityError } from "./d1-quota";
 import { verifyGoogleIdToken } from "./google-identity";
 import { handleGitHubWebhook } from "./github-webhook";
@@ -2215,13 +2215,17 @@ if(p==="/api/post-interactions"&&r.method==="GET"){
    if(!isD1JournalConfigured(e))return json({error:"Like updates are temporarily unavailable",code:"D1_WRITE_UNAVAILABLE"},503);
    const created=Math.floor(Date.now()/1000);
    const command={command_id:crypto.randomUUID(),operation:"reaction.set.v1" as const,actor_id:me.id,post_key:b.postKey,liked,created_at:created,expires_at:created+86400};
-   try{
-    const accepted=await submitD1JournalCommand(e,command);
-    return json({liked,count:Math.max(0,countBefore+(liked?1:-1)),pending:true,commandId:accepted.command_id},202);
-   }catch(journalError){
-    console.error("D1 journal rejected continuity command",journalError instanceof Error?journalError.message:"unknown");
+   const [signalResult,journalResult]=await Promise.allSettled([
+    reportD1QuotaFailure(e,"d1.rows_written"),
+    submitD1JournalCommand(e,command)
+   ]);
+   if(signalResult.status==="rejected")console.warn("VPS quota takeover signal was not recorded",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
+   if(journalResult.status==="rejected"){
+    console.error("D1 journal rejected continuity command",journalResult.reason instanceof Error?journalResult.reason.message:"unknown");
     return json({error:"Like updates are temporarily unavailable",code:"D1_WRITE_AND_JOURNAL_UNAVAILABLE"},503);
    }
+   const accepted=journalResult.value;
+   return json({liked,count:Math.max(0,countBefore+(liked?1:-1)),pending:true,commandId:accepted.command_id},202);
   }
   if(liked)await notifyPostOwner(e,me.id,b.postKey,"like",b.postKey);
   const count=await e.DB.prepare("SELECT COUNT(*) AS count FROM reactions WHERE post_key=? AND reaction='like'").bind(b.postKey).first<{count:number}>();
