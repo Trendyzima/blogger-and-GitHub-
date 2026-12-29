@@ -105,6 +105,7 @@ export function UnifiedVideoPlayer({
     node.muted = muted;
     node.defaultMuted = muted;
     node.playsInline = true;
+    node.setAttribute("referrerpolicy", "no-referrer");
     if (muted) node.setAttribute("muted", "");
     else node.removeAttribute("muted");
     node.setAttribute("playsinline", "");
