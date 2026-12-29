@@ -484,7 +484,7 @@ async function resolveBloggerOnboardingNotices(e:Env,userId:string,status:"conne
 }
 async function notifyUser(e:Env,userId:string,actorId:string|null,kind:string,entityKey:string,eventIdOverride?:string){
  const pref=await e.DB.prepare("SELECT likes,comments,follows,reposts,messages,commerce FROM notification_preferences WHERE user_id=?").bind(userId).first<any>();
- const key=kind==="like"?"likes":kind==="comment"||kind.startsWith("answer")||kind==="mention"||kind==="community_post"||kind.startsWith("community_")||kind==="page_post"?"comments":kind.startsWith("follow")||kind==="page_follow"||kind==="community_join"?"follows":kind==="repost"?"reposts":kind==="message"?"messages":kind.startsWith("market_")||kind.startsWith("seller_verification_")?"commerce":"";
+ const key=kind==="like"?"likes":kind==="comment"||kind==="story_reply"||kind.startsWith("answer")||kind==="mention"||kind==="community_post"||kind.startsWith("community_")||kind==="page_post"?"comments":kind.startsWith("follow")||kind==="page_follow"||kind==="community_join"?"follows":kind==="repost"?"reposts":kind==="message"?"messages":kind.startsWith("market_")||kind.startsWith("seller_verification_")?"commerce":"";
  if(key&&pref&&Number(pref[key])===0)return;
  if(eventIdOverride&&await e.DB.prepare("SELECT 1 FROM notification_events WHERE id=?").bind(eventIdOverride).first())return;
  const eventId=eventIdOverride||rnd(16);if(kind==="like"){
@@ -2724,6 +2724,51 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   if(story.user_id===me.id)return json({viewed:false,ownStory:true});
   await e.DB.prepare("INSERT OR IGNORE INTO story_views(story_id,viewer_id) VALUES(?,?)").bind(storyId,me.id).run();
   return json({viewed:true});
+ }
+ if(p==="/api/stories/replies"&&r.method==="GET"){
+  const me=await current(r,e),storyId=(u.searchParams.get("storyId")||"").trim();
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(storyId))return json({error:"A valid Story ID is required."},400);
+  if(await rateLimited(r,e,"story-replies-read",60,60,me?.id))return json({error:"Story replies are refreshing too quickly. Please wait a moment."},429);
+  const story=await e.DB.prepare("SELECT s.id FROM stories s WHERE s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP AND (s.user_id=? OR (s.audience='public' AND NOT EXISTS(SELECT 1 FROM member_profile_controls privacy WHERE privacy.user_id=s.user_id AND privacy.is_private=1)) OR (s.audience='followers' AND ?<>'' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=s.user_id))) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=s.user_id) OR (b.blocker_id=s.user_id AND b.blocked_id=?))").bind(storyId,me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"").first<any>();
+  if(!story)return json({error:"Story not found or unavailable."},404);
+  const rawLimit=u.searchParams.get("limit"),limit=rawLimit===null?30:Number(rawLimit);
+  if(!Number.isInteger(limit)||limit<1||limit>50)return json({error:"Reply limit must be an integer between 1 and 50."},400);
+  const before=u.searchParams.get("before");let cursor:{createdAt:string;replyId:string}|undefined;
+  if(before!==null){
+   const split=before.indexOf("\n");
+   if(split<1||split===before.length-1)return json({error:"Invalid Story reply cursor."},400);
+   const createdAt=before.slice(0,split),replyId=before.slice(split+1);
+   if(!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(createdAt)||!/^[A-Za-z0-9_-]{1,128}$/.test(replyId))return json({error:"Invalid Story reply cursor."},400);
+   cursor={createdAt,replyId};
+  }
+  const cursorFilter=cursor?" AND (sr.created_at<? OR (sr.created_at=? AND sr.id<?))":"";
+  const rows=await e.DB.prepare("SELECT sr.id,sr.story_id,sr.user_id,sr.body,sr.created_at,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,COALESCE(tp.handle,'') AS handle FROM story_replies sr JOIN users u ON u.id=sr.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN testagram_member_profiles tp ON tp.user_id=u.id WHERE sr.story_id=? AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=sr.user_id) OR (b.blocker_id=sr.user_id AND b.blocked_id=?))"+cursorFilter+" ORDER BY sr.created_at DESC,sr.id DESC LIMIT ?").bind(storyId,me?.id||"",me?.id||"",...(cursor?[cursor.createdAt,cursor.createdAt,cursor.replyId]:[]),limit+1).all<any>();
+  const page=(rows.results||[]).slice(0,limit),last=page[page.length-1];
+  return json({replies:page,has_more:(rows.results||[]).length>limit,next_cursor:(rows.results||[]).length>limit&&last?String(last.created_at)+"\n"+String(last.id):""});
+ }
+ if(p==="/api/stories/replies"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"write:story-reply",15,60,me.id))return json({error:"You are replying to Stories too quickly. Please wait a moment."},429);
+  let body:{storyId?:string;body?:string};try{const bytes=await readBoundedRequestBody(r,4*1024);body=JSON.parse(new TextDecoder().decode(bytes)) as typeof body}catch(error){return json({error:error instanceof RangeError?"Story reply request exceeds the 4 KB limit":"Invalid Story reply request"},error instanceof RangeError?413:400)}
+  const storyId=String(body.storyId||"").trim(),replyBody=String(body.body||"").normalize("NFKC").trim();
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(storyId)||!replyBody||replyBody.length>1000)return json({error:"A valid Story and a reply of 1–1,000 characters are required."},400);
+  if(!generalAudienceTextAllowed(replyBody))return json({error:"This reply is not allowed on the general-audience platform."},400);
+  const story=await e.DB.prepare("SELECT s.id,s.user_id FROM stories s WHERE s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP AND (s.user_id=? OR (s.audience='public' AND NOT EXISTS(SELECT 1 FROM member_profile_controls privacy WHERE privacy.user_id=s.user_id AND privacy.is_private=1)) OR (s.audience='followers' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=s.user_id))) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=s.user_id) OR (b.blocker_id=s.user_id AND b.blocked_id=?))").bind(storyId,me.id,me.id,me.id,me.id).first<any>();
+  if(!story)return json({error:"Story not found or unavailable."},404);
+  const replyId="str_"+rnd(16);
+  await e.DB.prepare("INSERT INTO story_replies(id,story_id,user_id,body) VALUES(?,?,?,?)").bind(replyId,storyId,me.id,replyBody).run();
+  const row=await e.DB.prepare("SELECT sr.id,sr.story_id,sr.user_id,sr.body,sr.created_at,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,COALESCE(tp.handle,'') AS handle FROM story_replies sr JOIN users u ON u.id=sr.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN testagram_member_profiles tp ON tp.user_id=u.id WHERE sr.id=? AND sr.user_id=?").bind(replyId,me.id).first<any>();
+  if(story.user_id!==me.id)await notifyUser(e,story.user_id,me.id,"story_reply",storyId);
+  return json({created:true,reply:row},201);
+ }
+ if(p.match(/^\/api\/stories\/replies\/[A-Za-z0-9_-]{1,128}$/)&&r.method==="DELETE"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"write:story-reply-delete",30,60,me.id))return json({error:"You are removing Story replies too quickly. Please wait a moment."},429);
+  const replyId=p.slice("/api/stories/replies/".length);
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(replyId))return json({error:"A valid Story reply ID is required."},400);
+  const removed=await e.DB.prepare("DELETE FROM story_replies WHERE id=? AND (story_replies.user_id=? OR EXISTS(SELECT 1 FROM stories s WHERE s.id=story_replies.story_id AND s.user_id=?)) AND EXISTS(SELECT 1 FROM stories s WHERE s.id=story_replies.story_id AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP)").bind(replyId,me.id,me.id).run();
+  if(Number(removed.meta?.changes||0)!==1)return json({error:"Story reply not found or you cannot remove it."},404);
+  return json({deleted:true});
  }
  if(p==="/api/stories/reaction"&&r.method==="DELETE"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
