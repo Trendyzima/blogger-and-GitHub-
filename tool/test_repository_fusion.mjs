@@ -98,9 +98,45 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(wrangler.includes('pattern = "api.blueski.top"'));
   const cdnPin = workflow.match(/repository: Trendyzima\/cdn-\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(cdnPin, "Main CI must pin the Blogger CDN compatibility repository to an immutable commit");
-  assert.equal(cdnPin, "6c5ff3624db07385f1f5b04c8918f1c997f66a1e", "Main CI must use the current static-only CDN compatibility source pin");
+  assert.equal(cdnPin, "bac7b96d64050668447635145d00b075c2398cf3", "Main CI must use the audited current static-only CDN compatibility source pin");
   assert.ok(fusionDocs.includes(cdnPin), "fusion documentation must match the CDN compatibility pin");
   assert.ok(workflow.includes("working-directory: cdn-compat\n        run: go test ./..."), "Main CI must execute the pinned CDN compatibility test suite");
+});
+
+test("D1 continuity journal is narrow, durable, authenticated and disabled until verified", () => {
+  const client = read("worker/d1-journal.ts");
+  const worker = read("worker/index.ts");
+  const server = read("video-worker/cmd/d1-journal/main.go");
+  const readme = read("video-worker/cmd/d1-journal/README.md");
+  const migration = read("worker/migrations/20261227_d1_like_journal.sql");
+  const compose = read("video-worker/docker-compose.yml");
+  const wrangler = read("wrangler.toml");
+
+  assert.match(client, /D1_JOURNAL_ENABLED !== "true"/);
+  assert.match(client, /const JOURNAL_HOST = "ingest\.blueski\.top"/);
+  assert.match(client, /operation: "reaction\.set\.v1"/);
+  assert.match(client, /crypto\.subtle\.sign\("HMAC"/);
+  assert.match(client, /leaseD1JournalCommands/);
+  assert.match(client, /acknowledgeD1JournalCommand/);
+  assert.match(worker, /replayD1Journal/);
+
+  assert.match(server, /command\.Operation !== "reaction\.set\.v1"/);
+  assert.match(server, /maxBodyBytes\s*=\s*8\s*\*\s*1024/);
+  assert.match(server, /maxStateBytes\s*=\s*1\s*<<\s*20/);
+  assert.match(server, /maxCommands\s*=\s*1000/);
+  assert.match(server, /maxNonces\s*=\s*2000/);
+  assert.match(server, /leaseDuration\s*=\s*2\s*\*\s*time\.Minute/);
+  assert.match(server, /commandRetention\s*=\s*7\s*\*\s*24\s*\*\s*time\.Hour/);
+  assert.match(server, /nonceRetention\s*=\s*10\s*\*\s*time\.Minute/);
+  assert.match(server, /loopbackAddress\(addr\)/);
+  assert.match(server, /addr\s*=\s*"127\.0\.0\.1:8791"/);
+  assert.doesNotMatch(server, /database\/sql|sql\.Open|postgres/i);
+  assert.match(readme, /only allowlisted operation: `reaction\.set\.v1`/);
+  assert.match(readme, /never connects to D1 and never executes SQL/);
+  assert.match(readme, /one active lease at a time/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS d1_journal_applied_commands/);
+  assert.doesNotMatch(compose, /d1-journal/, "The journal must not be added to the approved video-worker Compose runtime yet");
+  assert.doesNotMatch(wrangler, /D1_JOURNAL_ENABLED/, "The Worker feature flag must remain disabled until private ingress and quota gates are verified");
 });
 
 test("production Worker deployment and D1 migrations require explicit manual dispatch", () => {
@@ -462,7 +498,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("ORIGIN-HOSTED MEDIA"));
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("function safeHttpsUrl"));
   const rankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
-  assert.match(rankWorkflow, /node --test tool\/test_federation_media\.mjs/, "Actions Rank v113 must execute the active origin-hosted federation media conformance suite, not the retired import UI test");
+  assert.match(rankWorkflow, /node --test tool\/test_federation_media\.mjs/, "Actions Rank v114 must execute the active origin-hosted federation media conformance suite, not the retired import UI test");
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_security.mjs"));
   for (const required of [
     "src/notification-center.tsx", "src/notification-center.css",
