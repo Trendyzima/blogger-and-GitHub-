@@ -29,7 +29,9 @@ assert.equal((app.match(/APP_NAV_ITEMS[.]map[(]/g) || []).length, 1, "the full f
 assert.ok(app.includes("RAIL_NAV_ITEMS.map("), "the desktop rail must use a compact workspace registry");
 assert.ok(app.includes("rail-more-link"), "the compact rail must keep all destinations reachable from More workspaces");
 assert.match(routes, /page: "questions", label: "Ask"/, "the Quora-inspired knowledge hub must be a first-class navigation destination");
-assert.match(routes, /page: "questions", label: "Ask"/g, "Ask must be available from the primary and mobile navigation registries");
+assert.ok((routes.match(/page: "questions", label: "Ask"/g) || []).length >= 3, "Ask must be available from the primary, mobile and desktop workspace navigation registries");
+assert.match(routes, /page: "events", label: "Events"/, "community events must have a first-class workspace route");
+assert.match(app, /page==="events"&&[\\s\\S]*?<EventsWorkspace/, "the events workspace must render the existing event capability through a dedicated route");
 assert.match(app, /const navigateFeature=/, "shared navigation surfaces must use one route handler");
 assert.match(routes, /"moderation".*moderatorOnly: true/, "moderation remains explicitly moderator-only");
 // Hash parsing moved into the shared deep-link module; invalid destinations must resolve to Home there.
