@@ -25,9 +25,9 @@ for (const match of routes.matchAll(/\{ page: \"([^\"]+)\"/g)) {
 assert.match(routes, /PRIMARY_NAV_ITEMS/, "primary navigation must come from the shared registry");
 assert.match(routes, /MOBILE_NAV_ITEMS/, "mobile navigation must come from the shared registry");
 assert.match(routes, /APP_NAV_ITEMS/, "all feature navigation must come from one shared registry");
-assert.equal((app.match(/APP_NAV_ITEMS\\.map\\(/g) || []).length, 1, "the full feature registry belongs in the complete navigation drawer");
-assert.match(app, /RAIL_NAV_ITEMS\\.map\\(/, "the desktop rail must use a compact workspace registry");
-assert.match(app, /rail-more-link/, "the compact rail must keep all destinations reachable from More workspaces");
+assert.equal((app.match(/APP_NAV_ITEMS[.]map[(]/g) || []).length, 1, "the full feature registry belongs in the complete navigation drawer");
+assert.ok(app.includes("RAIL_NAV_ITEMS.map("), "the desktop rail must use a compact workspace registry");
+assert.ok(app.includes("rail-more-link"), "the compact rail must keep all destinations reachable from More workspaces");
 assert.match(app, /const navigateFeature=/, "shared navigation surfaces must use one route handler");
 assert.match(routes, /"moderation".*moderatorOnly: true/, "moderation remains explicitly moderator-only");
 // Hash parsing moved into the shared deep-link module; invalid destinations must resolve to Home there.
