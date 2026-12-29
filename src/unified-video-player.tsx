@@ -31,6 +31,7 @@ export function UnifiedVideoPlayer({
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const frameRef = React.useRef<HTMLDivElement | null>(null);
   const playedRef = React.useRef(false);
+  const playbackRevisionRef = React.useRef(0);
   const lastTouchRef = React.useRef(0);
   const [near, setNear] = React.useState(false);
   const [active, setActive] = React.useState(false);
@@ -59,6 +60,7 @@ export function UnifiedVideoPlayer({
   // Observe the actual rendered surface. Blogger's cross-origin player is an
   // iframe and therefore needs its own visibility target; native media uses video.
   React.useEffect(() => {
+    playbackRevisionRef.current++;
     // A source transition first releases the previous decoder, then re-evaluates
     // visibility so a newly attached source is loaded only inside the preload window.
     setNear(false);
@@ -140,15 +142,16 @@ export function UnifiedVideoPlayer({
     else node.removeAttribute("muted");
     node.setAttribute("playsinline", "");
     node.autoplay = true;
+    const revision = ++playbackRevisionRef.current;
     try {
       const attempt = node.play();
       if (attempt && typeof attempt.catch === "function") {
         void attempt.catch(error => {
-          if (error?.name !== "AbortError") setAutoplayBlocked(true);
+          if (revision === playbackRevisionRef.current && error?.name !== "AbortError") setAutoplayBlocked(true);
         });
       }
     } catch {
-      setAutoplayBlocked(true);
+      if (revision === playbackRevisionRef.current) setAutoplayBlocked(true);
     }
   }, [active, near, pageVisible, failed, muted]);
 
@@ -158,6 +161,7 @@ export function UnifiedVideoPlayer({
     if (active && near && pageVisible && !failed) {
       requestPlayback();
     } else {
+      playbackRevisionRef.current++;
       node.autoplay = false;
       node.pause();
       if (!near && node.hasAttribute("src")) {
@@ -168,6 +172,7 @@ export function UnifiedVideoPlayer({
   }, [active, near, pageVisible, failed, requestPlayback]);
 
   React.useEffect(() => {
+    playbackRevisionRef.current++;
     setFailed(false);
     setAutoplayBlocked(false);
     playedRef.current = false;
