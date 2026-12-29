@@ -8,7 +8,7 @@ type Story = {
   my_reaction?: string | null;
 };
 type MediaAsset = { id: string; filename: string; mime_type: string; width?: number | null; height?: number | null; duration_seconds?: number | null };
-type Props = { apiBase: string; signedIn: boolean; accountKey: string; onSignIn: () => void };
+type Props = { apiBase: string; signedIn: boolean; accountKey: string; privateProfile?: boolean; onSignIn: () => void };
 
 async function request<T>(base: string, path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(base + path, {
@@ -26,7 +26,7 @@ function timeLeft(value: string) {
   return hours ? hours + "h left" : minutes + "m left";
 }
 
-export function StoriesPanel({ apiBase, signedIn, accountKey, onSignIn }: Props) {
+export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = false, onSignIn }: Props) {
   const [stories, setStories] = React.useState<Story[]>([]);
   const [body, setBody] = React.useState("");
   const [mediaAssets, setMediaAssets] = React.useState<MediaAsset[]>([]);
@@ -120,14 +120,14 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, onSignIn }: Props)
         <select aria-label="Story audience" value={audience} onChange={event => { const next = event.currentTarget.value as "public" | "followers"; setAudience(next); if (next === "followers") setSelectedMediaId(""); }}>
           <option value="public">Everyone</option><option value="followers">Followers only</option>
         </select>
-        <select aria-label="Attach verified Blogger media" value={selectedMediaId} disabled={audience === "followers" || mediaAssets.length === 0} onChange={event => setSelectedMediaId(event.currentTarget.value)}>
+        <select aria-label="Attach verified Blogger media" value={selectedMediaId} disabled={audience === "followers" || privateProfile || mediaAssets.length === 0} onChange={event => setSelectedMediaId(event.currentTarget.value)}>
           <option value="">No media attachment</option>
           {mediaAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.mime_type.startsWith("video/") ? "Video" : "Photo"} · {asset.filename || asset.id}</option>)}
         </select>
         <small>{body.length}/2,000 · 24 hours</small>
         <button type="submit" disabled={busy || (!body.trim() && !selectedMediaId)}>{busy ? "Publishing…" : "＋ Share Story"}</button>
       </div>
-      {audience === "followers" && <small className="blueski-story-media-note">Followers-only Stories are text-only. Public Blogger media cannot be made private.</small>}
+      {(audience === "followers" || privateProfile) && <small className="blueski-story-media-note">{privateProfile ? "Private profiles cannot attach publicly reachable Blogger media to Stories." : "Followers-only Stories are text-only. Public Blogger media cannot be made private."}</small>}
     </form>}
     {!signedIn && <button className="blueski-story-signin" onClick={onSignIn}>Sign in to share your Story</button>}
     {error && <p className="blueski-story-error" role="alert">{error}</p>}
