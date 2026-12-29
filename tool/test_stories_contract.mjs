@@ -96,7 +96,7 @@ test("Story views are idempotent and reactions are constrained and rate limited 
 });
 
 test("Story archive is opt-in, owner-scoped, rate-limited and cursor-paginated", () => {
-  assert.match(worker, /CREATE TABLE IF NOT EXISTS story_archives/);
+  assert.match(archiveMigration, /CREATE TABLE IF NOT EXISTS story_archives/);
   assert.match(worker, /story-archive-read:/);
   assert.match(worker, /write:story-archive/);
   assert.match(worker, /Only your own active, unexpired Stories can be archived/);
