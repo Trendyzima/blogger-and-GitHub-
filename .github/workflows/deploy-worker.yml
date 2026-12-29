@@ -49,6 +49,11 @@ on:
         required: false
         default: false
         type: boolean
+      apply_private_bookmark_collections_migration:
+        description: "Apply only the additive private saved-post collections tables and indexes. Does not deploy the Worker or alter existing bookmarks."
+        required: false
+        default: false
+        type: boolean
       preflight_blogger_video_migration:
         description: "Run only the read-only Blogger video schema, index and ownership preflight. Requires audit_only=true; never applies D1 changes or deploys the Worker."
         required: false
@@ -137,11 +142,11 @@ jobs:
             echo "Blogger video preflight-only mode requires audit-only=true and both migration inputs=false."
             exit 1
           fi
-          if [[ "${{ inputs.apply_vps_video_ingest_migration }}" == "true" && ( "${{ inputs.audit_only }}" == "true" || "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.apply_testagram_identity_migration }}" == "true" || "${{ inputs.apply_legal_documents_migration }}" == "true" || "${{ inputs.apply_member_profile_details_migration }}" == "true" || "${{ inputs.apply_comment_reply_depth_migration }}" == "true" || "${{ inputs.apply_blogger_video_migration }}" == "true" || "${{ inputs.preflight_blogger_video_migration }}" == "true" ) ]]; then
+          if [[ "${{ inputs.apply_vps_video_ingest_migration }}" == "true" && ( "${{ inputs.audit_only }}" == "true" || "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.apply_testagram_identity_migration }}" == "true" || "${{ inputs.apply_legal_documents_migration }}" == "true" || "${{ inputs.apply_member_profile_details_migration }}" == "true" || "${{ inputs.apply_comment_reply_depth_migration }}" == "true" || "${{ inputs.apply_blogger_video_migration }}" == "true" || "${{ inputs.apply_private_bookmark_collections_migration }}" == "true" || "${{ inputs.preflight_blogger_video_migration }}" == "true" ) ]]; then
             echo "The isolated VPS video-ingestion migration requires every other migration, preflight and audit input to be false."
             exit 1
           fi
-          if [[ "${{ inputs.apply_federation_relay_lease_migration }}" == "true" && ( "${{ inputs.audit_only }}" == "true" || "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.apply_testagram_identity_migration }}" == "true" || "${{ inputs.apply_legal_documents_migration }}" == "true" || "${{ inputs.apply_member_profile_details_migration }}" == "true" || "${{ inputs.apply_comment_reply_depth_migration }}" == "true" || "${{ inputs.apply_blogger_video_migration }}" == "true" || "${{ inputs.apply_vps_video_ingest_migration }}" == "true" || "${{ inputs.preflight_blogger_video_migration }}" == "true" ) ]]; then
+          if [[ "${{ inputs.apply_federation_relay_lease_migration }}" == "true" && ( "${{ inputs.audit_only }}" == "true" || "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.apply_testagram_identity_migration }}" == "true" || "${{ inputs.apply_legal_documents_migration }}" == "true" || "${{ inputs.apply_member_profile_details_migration }}" == "true" || "${{ inputs.apply_comment_reply_depth_migration }}" == "true" || "${{ inputs.apply_blogger_video_migration }}" == "true" || "${{ inputs.apply_vps_video_ingest_migration }}" == "true" || "${{ inputs.apply_private_bookmark_collections_migration }}" == "true" || "${{ inputs.preflight_blogger_video_migration }}" == "true" ) ]]; then
             echo "The isolated federation relay schema migration requires every other migration, preflight and audit input to be false."
             exit 1
           fi
@@ -163,7 +168,8 @@ jobs:
             "${{ inputs.apply_comment_reply_depth_migration }}" \
             "${{ inputs.apply_blogger_video_migration }}" \
             "${{ inputs.apply_vps_video_ingest_migration }}" \
-            "${{ inputs.apply_federation_relay_lease_migration }}"; do
+            "${{ inputs.apply_federation_relay_lease_migration }}" \
+            "${{ inputs.apply_private_bookmark_collections_migration }}"; do
             if [[ "$value" == "true" ]]; then
               selected=$((selected + 1))
             fi
@@ -807,6 +813,16 @@ jobs:
           set -euo pipefail
           npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261224_bounded_comment_reply_depth.sql
           npx wrangler d1 execute blueski-core --remote --command="SELECT name FROM sqlite_master WHERE type='trigger' AND name IN ('social_comment_replies_depth_limit_insert','social_comment_replies_depth_limit_update') ORDER BY name"
+      - name: Apply isolated private bookmark collections migration
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_private_bookmark_collections_migration && !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT id,name,visibility FROM saved_post_collections LIMIT 0" >/dev/null 2>&1 || ! npx wrangler d1 execute blueski-core --remote --command="SELECT collection_id,post_key,tags_json,note,added_at FROM saved_post_collection_items LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261229_private_bookmark_collections.sql
+          fi
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,owner_id,name,visibility FROM saved_post_collections LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT collection_id,post_key,tags_json,note,added_at FROM saved_post_collection_items LIMIT 0"
       - name: Apply D1 schema
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute blueski-core --remote --file=worker/schema.sql
