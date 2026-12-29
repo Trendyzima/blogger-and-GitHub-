@@ -38,14 +38,14 @@ const partialWarnings = [];
 const partialPair = await prepareWorkerSecrets(["VAPID_PUBLIC_KEY"], source, undefined, partialWarnings);
 assert.equal("VAPID_PUBLIC_KEY" in partialPair, false);
 assert.equal("VAPID_PRIVATE_KEY" in partialPair, false);
-assert.match(partialWarnings[0], /only one VAPID binding/);
+assert.ok(partialWarnings.some((warning) => /only one VAPID binding/.test(warning)));
 
 const mismatched = { ...source, TESTAGRAM_VAPID_PUBLIC_KEY: createECDH("prime256v1").generateKeys().toString("base64url") };
 const mismatchWarnings = [];
 const mismatchedSecrets = await prepareWorkerSecrets([], mismatched, undefined, mismatchWarnings);
 assert.equal("VAPID_PUBLIC_KEY" in mismatchedSecrets, false);
 assert.equal("VAPID_PRIVATE_KEY" in mismatchedSecrets, false);
-assert.match(mismatchWarnings[0], /public and private keys do not match/);
+assert.ok(mismatchWarnings.some((warning) => /public and private keys do not match/.test(warning)));
 assert.equal("GEMINI_API_KEY" in mismatchedSecrets, true);
 
 await assert.rejects(
