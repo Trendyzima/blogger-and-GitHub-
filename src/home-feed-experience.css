@@ -324,3 +324,38 @@
     .app-shell .page-grid:has(.main-feed[data-page="home"])>.right-rail{display:none}
   }
 }
+
+/* Feed navigation is a real horizontal rail, not a compressed three-control row. */
+.app-shell .main-feed[data-page="home"]>.home-category-tabs{
+  display:flex;
+  flex-wrap:nowrap;
+  justify-content:flex-start;
+  align-items:center;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  overflow-x:auto;
+  overflow-y:hidden;
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior-x:contain;
+  touch-action:pan-x pan-y;
+  scroll-snap-type:x proximity;
+  scroll-behavior:smooth;
+  scrollbar-width:none;
+  white-space:nowrap;
+}
+.app-shell .main-feed[data-page="home"]>.home-category-tabs>button{
+  flex:0 0 auto;
+  width:auto;
+  max-width:none;
+  white-space:nowrap;
+  scroll-snap-align:start;
+}
+.app-shell .main-feed[data-page="home"]>.home-category-tabs>button:focus-visible{
+  outline:2px solid var(--tg-accent);
+  outline-offset:-4px;
+  border-radius:8px;
+}
+.app-shell .main-feed[data-page="home"]>.home-category-tabs::-webkit-scrollbar{display:none}
+

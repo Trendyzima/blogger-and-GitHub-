@@ -197,3 +197,8 @@
 .explore-saved-search-delete:hover{color:var(--danger,#b42318);background:var(--surface,#fff)}
 .explore-saved-search-status{margin:9px 0 0;color:var(--muted,#707784);font-size:.73rem}
 @media(max-width:640px){.explore-save-search-form{align-items:stretch;flex-direction:column}.explore-save-search-form>div{justify-content:flex-end}.explore-saved-search-run{max-width:min(62vw,240px)}}
+
+.explore-studio-head-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.explore-studio-settings{display:grid;place-items:center;width:38px;height:38px;border:1px solid var(--line,#dfe5ee);border-radius:50%;background:transparent;color:var(--text,#172033);font-size:17px}
+.explore-studio-settings:focus-visible,.explore-studio-reset:focus-visible{outline:2px solid var(--accent,#2864dc);outline-offset:3px}
+@media(max-width:560px){.explore-studio-head{align-items:flex-start}.explore-studio-head-actions{gap:6px}.explore-studio-head h2{font-size:24px}.explore-studio-settings{width:36px;height:36px}}
