@@ -28,6 +28,6 @@ for (const source of [schema, migration]) {
   assert.match(source, /idx_saved_post_collection_items_order/);
 }
 assert.match(migration, /deleting a collection never deletes the underlying saved_posts records/i);
-assert.equal((worker.match(/readBoundedRequestBody\\(r,8\\*1024\\)/g)||[]).length,4);
+assert.equal(worker.split("readBoundedRequestBody(r,8*1024)").length-1,4);
 assert.match(worker, /bookmark-collection-items-write:/);
 console.log("Private bookmark collections: canonical route, cursor pagination, privacy, tags, search, lifecycle and schema contracts passed.");
