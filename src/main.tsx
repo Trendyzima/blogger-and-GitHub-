@@ -1026,6 +1026,7 @@ React.useEffect(()=>{if(!API_BASE||!accountUser?.isModerator||page!=="moderation
         <optgroup label="Topics">{["News","Fashion","Sports","Entertainment"].map(category=><option key={category} value={"topic:"+category}>{category}</option>)}</optgroup>
         <option value="media">Media</option>
         <option value="saved">Saved posts</option>
+        {activeCustomFeed&&!pinnedFeedIds.includes(activeCustomFeed.id)&&<option value={"custom:"+activeCustomFeed.id}>{activeCustomFeed.name}</option>}
         {pinnedFeedIds.map(id=>{const feed=customFeeds.find(item=>item.id===id);return feed?<option key={id} value={"custom:"+id}>{feed.name}</option>:null})}
       </select>
     </section>}</>}
