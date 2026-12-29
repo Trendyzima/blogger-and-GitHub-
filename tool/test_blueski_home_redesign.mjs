@@ -10,7 +10,7 @@ const homeCss = readFileSync(new URL("../src/home-feed-experience.css", import.m
 
 test("Home prioritizes the social timeline and keeps destination catalogues off the feed", () => {
   assert.doesNotMatch(main, /page==="home"&&<HomeFeatureMosaic/);
-  assert.match(main, /page==="explore"&&<DeferredSectionBoundary sectionName="Explore Studio">/);
+  assert.match(main, /\(page==="explore"\|\|page==="news"\|\|page==="sports"\)&&<DeferredSectionBoundary sectionName=\{page==="news"\?"News discovery":page==="sports"\?"Sports discovery":"Explore Studio"\}>/);
   assert.match(main, /className="feed-tabs home-category-tabs"/);
   assert.match(main, /aria-label="Choose your feed"/);
   const tabsStart = main.indexOf('<section className="feed-tabs home-category-tabs"');
