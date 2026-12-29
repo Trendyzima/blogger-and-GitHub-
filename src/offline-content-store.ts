@@ -80,6 +80,28 @@ async function removeItems(db: IDBDatabase, ids: string[]): Promise<void> {
   });
 }
 
+async function writeWithQuotaRecovery(db: IDBDatabase, item: OfflineItem): Promise<void> {
+  try {
+    await writeItem(db, item);
+  } catch (error) {
+    const name = error instanceof DOMException ? error.name : "";
+    if (name !== "QuotaExceededError") throw error;
+    const existing = (await allItems(db)).filter(row => row.id !== item.id)
+      .sort((a, b) => a.lastAccessed - b.lastAccessed);
+    for (const victim of existing) {
+      await removeItems(db, [victim.id]);
+      try {
+        await writeItem(db, item);
+        return;
+      } catch (retryError) {
+        const retryName = retryError instanceof DOMException ? retryError.name : "";
+        if (retryName !== "QuotaExceededError") throw retryError;
+      }
+    }
+    await writeItem(db, item);
+  }
+}
+
 async function makeRoom(db: IDBDatabase, incoming: number, replacingId: string): Promise<void> {
   if (incoming > MAX_ITEM_BYTES || incoming > OFFLINE_CONTENT_LIMIT_BYTES) {
     throw new Error("This file exceeds the 512 MiB per-item offline limit.");
@@ -126,7 +148,7 @@ export async function saveOfflineMedia(accountId: string, rawUrl: string): Promi
     if (navigator.storage?.persist) await navigator.storage.persist().catch(() => false);
     await makeRoom(db, blob.size, id);
     const now = Date.now();
-    await writeItem(db, {
+    await writeWithQuotaRecovery(db, {
       id,
       accountId,
       url: url.href,
@@ -200,7 +222,7 @@ export async function saveOfflineFeedSnapshot(accountId: string, posts: unknown[
   try {
     await makeRoom(db, blob.size, id);
     const now = Date.now();
-    await writeItem(db, {
+    await writeWithQuotaRecovery(db, {
       id, accountId, url: FEED_SNAPSHOT_KEY, blob, bytes: blob.size,
       contentType: "application/json", savedAt: now, lastAccessed: now,
     });
