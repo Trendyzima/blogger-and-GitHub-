@@ -100,6 +100,39 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(cdnPin, "Main CI must pin the Blogger CDN compatibility repository to an immutable commit");
   assert.equal(cdnPin, "bac7b96d64050668447635145d00b075c2398cf3", "Main CI must use the audited current static-only CDN compatibility source pin");
   assert.ok(fusionDocs.includes(cdnPin), "fusion documentation must match the CDN compatibility pin");
+  const flutterPin = workflow.match(/repository: Trendyzima\/testagram-flutter-client-\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  const dataCentrePin = workflow.match(/repository: Trendyzima\/Testagram-data-centre-\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  const algorithmPin = workflow.match(/repository: Trendyzima\/the-algorithm\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  const communityNotesPin = workflow.match(/repository: Trendyzima\/communitynotes\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  const videoWorkerPin = workflow.match(/repository: Trendyzima\/Testagram-backend-\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  for (const [label, pin] of [["Flutter", flutterPin], ["Data Centre", dataCentrePin], ["Algorithm", algorithmPin], ["Community Notes", communityNotesPin], ["video worker", videoWorkerPin]]) {
+    assert.match(pin || "", /^[a-f0-9]{40}$/, label + " must be pinned to an immutable commit");
+  }
+  const sourceLock = JSON.parse(read("api-contracts/contracts/sources.lock.json"));
+  assert.equal(sourceLock.repositories["flutter-client"].ref, flutterPin, "Flutter CI pin must match the central API source lock");
+  assert.equal(sourceLock.repositories["actions-rank"].ref, actionsRankPin, "Actions Rank CI pin must match the central API source lock");
+  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, actionsRankPin, "Main must consume the Actions Rank v114 contract pin");
+  assert.equal(sourceLock.repositories.federation.mainIntegratedRef, federationCommit, "Main's Federation package must match the central API source lock");
+  assert.equal(sourceLock.repositories.cdn.ref, cdnPin, "CDN CI pin must match the central API source lock");
+  assert.equal(sourceLock.repositories["data-centre"].ref, dataCentrePin, "Data Centre CI pin must match the central API source lock");
+  assert.equal(sourceLock.repositories.algorithm.ref, algorithmPin, "Algorithm CI pin must match the central API source lock");
+  assert.equal(sourceLock.repositories["community-notes"].ref, communityNotesPin, "Community Notes CI pin must match the central API source lock");
+  assert.equal(sourceLock.repositories["video-worker"].ref, videoWorkerPin, "Video worker CI pin must match the central API source lock");
+  assert.equal(sourceLock.repositories.main.ref, "2ce5408e6f7a50022985e8d76566252145f33951", "API source lock must pin the reviewed Main API snapshot");
+  assert.equal(sourceLock.repositories.main.candidateRef, null, "Merged Main routes must not remain in a candidate source slot");
+  assert.deepEqual(sourceLock.repositories.main.candidateSourcePaths, []);
+  assert.ok(sourceLock.repositories.main.sourcePaths.includes("worker/d1-journal.ts"));
+  assert.ok(sourceLock.repositories["video-worker"].sourcePaths.includes("cmd/d1-journal/main.go"));
+  assert.equal(sourceLock.repositories["video-worker"].d1Journal.runtimeEnabled, false);
+  const privateJournalContract = read("api-contracts/contracts/internal/openapi/d1-journal-v1.yaml");
+  const publicApiContract = read("api-contracts/contracts/openapi/testagram-v1.yaml");
+  const apiGovernance = JSON.parse(read("api-contracts/contracts/registry/api-governance.json"));
+  assert.match(privateJournalContract, /reaction\.set\.v1/);
+  assert.match(privateJournalContract, /CF-Access-Client-Id/);
+  assert.match(privateJournalContract, /D1_JOURNAL_ENABLED/);
+  assert.doesNotMatch(publicApiContract, /\/v1\/journal\//, "The D1 journal must remain a private internal protocol, never a public product API");
+  assert.match(apiGovernance.api_surfaces.optional_federation_relay.status, /outside the approved VPS runtime boundary/);
+
   assert.ok(workflow.includes("working-directory: cdn-compat\n        run: go test ./..."), "Main CI must execute the pinned CDN compatibility test suite");
 });
 
