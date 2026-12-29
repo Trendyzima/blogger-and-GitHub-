@@ -2720,6 +2720,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const replyId="str_"+rnd(16);
   await e.DB.prepare("INSERT INTO story_replies(id,story_id,user_id,body) VALUES(?,?,?,?)").bind(replyId,storyId,me.id,replyBody).run();
   const row=await e.DB.prepare("SELECT sr.id,sr.story_id,sr.user_id,sr.body,sr.created_at,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,COALESCE(tp.handle,'') AS handle FROM story_replies sr JOIN users u ON u.id=sr.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN testagram_member_profiles tp ON tp.user_id=u.id WHERE sr.id=? AND sr.user_id=?").bind(replyId,me.id).first<any>();
+  if(story.user_id!==me.id)await notifyUser(e,story.user_id,me.id,"story_reply",storyId);
   return json({created:true,reply:row},201);
  }
  if(p.match(/^\/api\/stories\/replies\/[A-Za-z0-9_-]{1,128}$/)&&r.method==="DELETE"){
