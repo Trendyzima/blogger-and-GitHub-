@@ -379,6 +379,20 @@ CREATE TABLE IF NOT EXISTS story_archives (
 CREATE INDEX IF NOT EXISTS idx_story_archives_owner_time
  ON story_archives(user_id,archived_at DESC,story_id DESC);
 
+-- Replies belong to the ephemeral Story and are removed with it on expiry cleanup.
+-- Text-only replies avoid leaking public Blogger media into follower-only conversations.
+CREATE TABLE IF NOT EXISTS story_replies (
+ id TEXT PRIMARY KEY,
+ story_id TEXT NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ body TEXT NOT NULL CHECK(length(trim(body)) BETWEEN 1 AND 1000),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_story_replies_story_time
+ ON story_replies(story_id,created_at DESC,id DESC);
+CREATE INDEX IF NOT EXISTS idx_story_replies_user_time
+ ON story_replies(user_id,created_at DESC);
+
 
 -- Link verified Blogger media to the exact Blogger post that references it.
 -- Removing a reference from one post never deletes the shared media asset.
