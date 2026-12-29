@@ -6,7 +6,7 @@
 
 Prevent Blueski outages caused by Cloudflare daily/monthly product allowances being exhausted, and automatically return eligible workloads after provider-confirmed refresh. Public domains remain blueski.top, www.blueski.top, and api.blueski.top. Existing accounts, credentials, Blogger grants, ownership and data remain untouched.
 
-This document intentionally does not re-specify D1 write journaling. The dedicated D1 command-journal contract is tracked separately in PR #879 (docs/D1_WRITE_CONTINUITY_INSTABOX.md). VPS metadata-ingestion readiness is covered by PR #878 and backend PR #760. Reuse those contracts; do not create parallel endpoints, journals, health checks or readiness services.
+This document intentionally does not re-specify D1 write journaling. The Main Worker adapter/replay code and the isolated backend cmd/d1-journal service now exist in source; the service remains disabled and has no configured private ingress. Reuse that single reaction.set.v1 contract; do not create parallel endpoints, journals, health checks or readiness services.
 
 ## Forensic architecture findings
 
@@ -21,7 +21,7 @@ This document intentionally does not re-specify D1 write journaling. The dedicat
 
 | Resource | Evidence required | Response |
 |---|---|---|
-| D1 writes | Classified D1 write error plus provider/account usage evidence where available | Follow the existing PR #879 journal contract only for enabled operation adapters |
+| D1 writes | Classified D1 write error plus provider/account usage evidence where available | Follow the existing reaction.set.v1 journal contract only after the feature flag, private ingress and D1-capacity gates are verified |
 | D1 reads | Classified read failure and current usage evidence | Serve only policy-approved bounded public cache; fail closed for private or freshness-sensitive reads |
 | Worker requests / CPU | Provider usage/analytics plus externally observed request failure | Use independently reachable ingress only after the alternate origin is implemented and tested |
 | Other Cloudflare products | Product-specific usage, reset boundary and error classification | No generic fallback; add an adapter only when a concrete dependency exists |
@@ -72,14 +72,14 @@ Therefore:
 - Worker daily request quota (Error 1027): use verified Cloudflare account entitlement/plan, request budgeting, admission controls and graceful degraded behaviour. Do not claim VPS API takeover under the current VPS boundary. If full API fail-open is required, it needs a separately approved origin outside the bounded VPS role or explicit user approval to broaden that role.
 - Worker CPU/memory errors: classify separately (for example Error 1102 is a memory-limit outcome). Native daily request Fail Open is not a general CPU/memory escape hatch. Reduce per-request work, bound payloads and degrade nonessential operations.
 - Worker monthly spending limit / Error 1103: treat as a separate account billing/plan state. Billable Usage is updated daily and cannot be treated as a real-time signal. Use provider-confirmed account configuration and budget alerts; do not invent a monthly request limit.
-- D1 daily row-read/row-write exhaustion: these are application-level D1 failures while the Worker is executing. Use the explicitly scoped, signed, idempotent D1 command-journal protocol for eligible writes, and safe-read degradation for reads. The journal contract is currently documentation only; its implementation remains outstanding.
+- D1 daily row-read/row-write exhaustion: these are application-level D1 failures while the Worker is executing. Use the explicitly scoped, signed, idempotent D1 command-journal protocol for eligible writes, and safe-read degradation for reads. The journal source implementation now exists in Main and the backend repository, but D1_JOURNAL_ENABLED remains false and no private ingress is configured; it is not active failover.
 - Cloudflare-wide/DNS/edge outage: this is a different failure domain. Do not claim Instabox can preserve the same public hostname without a separately designed and approved ingress path.
 
 Do not change the production api.blueski.top Custom Domain, DNS record, Worker routes or certificate configuration as part of this work.
 
 ## Reuse existing continuity contracts
 
-- D1 command-journal protocol contract: PR #879 (documentation only; endpoint, durable journal, replay and D1 acknowledgement are not implemented yet).
+- D1 command-journal source implementation: Main Worker adapter/replay plus backend cmd/d1-journal; disabled by default, loopback-only, no private ingress or production secrets configured.
 - Ingestion VPS readiness admission: PR #878.
 - Bounded metadata-ingestion /readyz implementation: backend PR #760.
 
@@ -90,7 +90,7 @@ Extend those implementations only where their current contracts are insufficient
 1. Inventory current production Cloudflare bindings and product usage telemetry sources; record actual limits/reset metadata only when provider evidence exists.
 2. Inventory existing VPS deployment, ingress, firewall, disk and service capacity using the approved non-browser deployment channel. Do not assume access or invent host facts.
 3. Implement one independent quota observer and one persisted controller, with tests for stale metrics, provider API errors, contradictory samples, thresholds, hysteresis and concurrent transitions.
-4. Implement the D1 journal described by PR #879 as a separate bounded command service; do not build a generic SQL mirror or general API origin.
+4. Validate and stage the existing bounded D1 journal source implementation; do not build a duplicate service, generic SQL mirror or general API origin.
 5. Keep Worker request/CPU exhaustion on the Cloudflare plan/admission/degradation path unless the user explicitly approves a separate API origin and expanded VPS role.
 6. Add product-specific adapters only for confirmed production dependencies.
 7. Test daily and monthly refresh using controlled simulated provider samples and isolated quota/error injection. Never exhaust a live production quota as a test.
@@ -137,8 +137,8 @@ Official references:
 
 ## Verified implementation status (forensic correction, 27 December 2026)
 
-- Main PR #879 changes documentation only. It defines the D1 journal protocol but does not contain a journal HTTP handler, durable command storage, replay loop, or D1 idempotency/acknowledgement implementation.
+- The earlier PR #879 documented the protocol; subsequent Main Worker and backend commits now provide the adapter, loopback HTTP handler, bounded durable command storage, replay and D1 idempotency/acknowledgement source. None is deployed or enabled.
 - Main PR #878 and backend PR #760 add a readiness-gated metadata-ingestion lane. This is not a general API service or API failover origin.
 - Backend PR #761 now extracts quota policy, Cloudflare telemetry, bounded state and an advisory observer into a standalone quota-observer service that does not depend on PostgreSQL or D1. It exposes only loopback health/readiness and an authenticated aggregate status endpoint. The observer never treats Workers Analytics as authoritative hard-limit evidence. The service is source-only and is not in the approved VPS Compose deployment.
 - The approved root docker-compose.yml still contains only the bounded video-feed-ingest service. The new quota-observer image has its own Dockerfile but is not yet deployed or added to the root Compose.
-- Therefore there is currently no deployed VPS quota observer/controller, no general API origin, and no operational D1 write journal. The standalone advisory observer and internal status endpoint exist in an unmerged source branch only. Treat all as implementation work, not active failover.
+- There is currently no deployed VPS quota observer/controller, no general API origin and no operational D1 write journal. The bounded journal and advisory quota-observer source exist in the backend repository, but the journal is not in the approved root Compose runtime and remains disabled. Treat these as source-ready staging work, not active failover.
