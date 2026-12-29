@@ -37,7 +37,7 @@ The following route identifiers are registered in the `AppPage` type and accepte
 | `settings` | Settings | `src/main.tsx` | Privacy, accessibility, notification, media and account controls |
 | `about` | About Testagram | `src/main.tsx` | Platform story, federation transparency, help and trust |
 
-There are 27 distinct registered route identifiers. The inventory deliberately distinguishes the single `profile` route's own-profile studio, Blogger-connected creator profile and member-profile view, rather than counting them as separate hash routes.
+There are 31 distinct registered route identifiers. The inventory deliberately distinguishes the single `profile` route's own-profile studio, Blogger-connected creator profile and member-profile view, rather than counting them as separate hash routes.
 
 ## Current implementation slice
 
