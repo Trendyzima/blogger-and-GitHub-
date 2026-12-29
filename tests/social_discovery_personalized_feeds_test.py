@@ -208,7 +208,7 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
           INSERT INTO communities VALUES
             ('c1','Popular','popular','Desc','Tech','public','2026-12-01','active','owner'),
             ('c2','Active','active','Desc','Tech','public','2026-12-02','active','owner'),
-            ('c3','Private','private','Desc','Tech','private','2026-12-03','active','owner');
+            ('c3','Quiet','quiet','Desc','Tech','public','2026-12-03','active','owner');
           INSERT INTO community_members VALUES('c1','owner'),('c1','viewer'),('c2','owner'),('c2','viewer'),('c3','owner');
           INSERT INTO community_posts VALUES('p1','c2',datetime('now')),('p2','c2',datetime('now'));
           INSERT INTO community_post_states VALUES('p1','visible'),('p2','visible');
