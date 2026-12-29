@@ -72,7 +72,7 @@ test("Story owners can open a responsive, cursor-paginated viewer list", () => {
 });
 
 test("Story detail reads and reaction removal share Main visibility and ownership policy", () => {
-  assert.match(worker, /if\(p\.match\(\/\^\\\/api\\\/stories\\\//);
+  assert.ok(worker.includes('if(p.match(/^\\/api\\/stories\\/'));
   assert.match(worker, /WHERE s\.id=\? AND s\.status='active' AND s\.expires_at>CURRENT_TIMESTAMP/);
   assert.match(worker, /if\(p==="\/api\/stories\/reaction"&&r\.method==="DELETE"\)/);
   assert.match(worker, /DELETE FROM story_reactions WHERE story_id=\? AND user_id=\?/);
