@@ -29,6 +29,9 @@ assert.match(component, /if\(followRevision===followStateRevision\.current\)setF
 assert.match(component, /testagram:follow-state/, "follow changes must synchronize every mounted follow control");
 assert.match(component, /handleFollowState/, "directory and suggestion lists must reconcile follow state and follower counts");
 assert.match(component, /followStateRevision=React\.useRef\(0\)/, "profile follow revision must be scoped to MemberProfile");
+assert.match(component, /window\.dispatchEvent\(new CustomEvent\("testagram:follow-state"/, "successful follow changes must broadcast a same-tab synchronization event");
+assert.match(component, /setMembers\(update\);setSuggestions\(update\)/, "member directory and suggestions must update follow state without waiting for polling");
+
 
 assert.match(component, /member-about-studio/);
 assert.match(component, /Clear filters/);
