@@ -111,11 +111,21 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
   };
   const reactTo = async (story: Story, reaction: "heart" | "clap" | "laugh" | "fire") => {
     if (!signedIn) { onSignIn(); return; }
+    const removing = story.my_reaction === reaction;
+    const nextReaction = removing ? null : reaction;
     try {
-      await request(apiBase, "/api/stories/reaction", { method: "POST", body: JSON.stringify({ storyId: story.id, reaction }) });
-      setStories(current => current.map(item => item.id === story.id ? { ...item, my_reaction: reaction, reaction_count: item.reaction_count + (item.my_reaction ? 0 : 1) } : item));
-      setActive(current => current?.id === story.id ? { ...current, my_reaction: reaction, reaction_count: current.reaction_count + (current.my_reaction ? 0 : 1) } : current);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not react to Story."); }
+      await request(apiBase, "/api/stories/reaction", {
+        method: removing ? "DELETE" : "POST",
+        body: JSON.stringify(removing ? { storyId: story.id } : { storyId: story.id, reaction })
+      });
+      const update = (item: Story): Story => ({
+        ...item,
+        my_reaction: nextReaction,
+        reaction_count: Math.max(0, item.reaction_count + (removing ? (item.my_reaction === reaction ? -1 : 0) : item.my_reaction ? 0 : 1))
+      });
+      setStories(current => current.map(item => item.id === story.id ? update(item) : item));
+      setActive(current => current?.id === story.id ? update(current) : current);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not change Story reaction."); }
   };
   const loadViewers = async (story: Story, reset = true) => {
     if (!signedIn || story.user_id !== accountKey || viewersLoading) return;
