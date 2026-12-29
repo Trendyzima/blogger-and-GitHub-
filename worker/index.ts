@@ -3715,21 +3715,42 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
  }
  if(p==="/api/mutes"&&(r.method==="POST"||r.method==="DELETE")){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const b=await r.json() as {userId?:string},userId=(b.userId||"").trim();
+  const declaredBytes=Number(r.headers.get("content-length")||0);
+  if(declaredBytes>2048)return json({error:"Mute request body exceeds 2 KB."},413);
+  const raw=await r.text();
+  if(new TextEncoder().encode(raw).byteLength>2048)return json({error:"Mute request body exceeds 2 KB."},413);
+  let b:{userId?:unknown};
+  try{b=JSON.parse(raw) as {userId?:unknown};}catch{return json({error:"Invalid mute request JSON."},400);}
+  const userId=typeof b.userId==="string"?b.userId.trim():"";
   if(!userId||userId===me.id||userId.length>128)return json({error:"Choose another valid Testagram member."},400);
-  const target=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(userId).first();if(!target)return json({error:"Member not found"},404);
-  if(r.method==="POST")await e.DB.prepare("INSERT OR IGNORE INTO muted_users(user_id,muted_user_id) VALUES(?,?)").bind(me.id,userId).run();
-  else await e.DB.prepare("DELETE FROM muted_users WHERE user_id=? AND muted_user_id=?").bind(me.id,userId).run();
+  const target=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(userId).first();
+  if(!target)return json({error:"Member not found"},404);
+  if(r.method==="POST"){
+   await e.DB.prepare("INSERT OR IGNORE INTO muted_users(user_id,muted_user_id) SELECT ?,? WHERE EXISTS(SELECT 1 FROM muted_users WHERE user_id=? AND muted_user_id=?) OR (SELECT COUNT(*) FROM muted_users WHERE user_id=?)<500").bind(me.id,userId,me.id,userId,me.id).run();
+   const saved=await e.DB.prepare("SELECT 1 AS present FROM muted_users WHERE user_id=? AND muted_user_id=?").bind(me.id,userId).first();
+   if(!saved)return json({error:"You can mute up to 500 members."},409);
+  }else{
+   await e.DB.prepare("DELETE FROM muted_users WHERE user_id=? AND muted_user_id=?").bind(me.id,userId).run();
+  }
   return json({muted:r.method==="POST",userId});
  }
  if(p==="/api/mutes/keywords"&&(r.method==="POST"||r.method==="DELETE")){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const b=await r.json() as {keyword?:string},keyword=(b.keyword||"").trim().toLowerCase();
+  const declaredBytes=Number(r.headers.get("content-length")||0);
+  if(declaredBytes>2048)return json({error:"Keyword mute request body exceeds 2 KB."},413);
+  const raw=await r.text();
+  if(new TextEncoder().encode(raw).byteLength>2048)return json({error:"Keyword mute request body exceeds 2 KB."},413);
+  let b:{keyword?:unknown};
+  try{b=JSON.parse(raw) as {keyword?:unknown};}catch{return json({error:"Invalid keyword mute JSON."},400);}
+  const keyword=typeof b.keyword==="string"?b.keyword.trim().toLowerCase():"";
   if(keyword.length<2||keyword.length>80)return json({error:"Muted keywords must contain 2–80 characters."},400);
   if(r.method==="POST"){
-   const count=await e.DB.prepare("SELECT COUNT(*) AS n FROM muted_keywords WHERE user_id=?").bind(me.id).first<{n:number}>();if(Number(count?.n||0)>=100)return json({error:"You can mute up to 100 keywords."},409);
-   await e.DB.prepare("INSERT OR IGNORE INTO muted_keywords(user_id,keyword) VALUES(?,?)").bind(me.id,keyword).run();
-  }else await e.DB.prepare("DELETE FROM muted_keywords WHERE user_id=? AND keyword=?").bind(me.id,keyword).run();
+   await e.DB.prepare("INSERT OR IGNORE INTO muted_keywords(user_id,keyword) SELECT ?,? WHERE EXISTS(SELECT 1 FROM muted_keywords WHERE user_id=? AND keyword=?) OR (SELECT COUNT(*) FROM muted_keywords WHERE user_id=?)<100").bind(me.id,keyword,me.id,keyword,me.id).run();
+   const saved=await e.DB.prepare("SELECT 1 AS present FROM muted_keywords WHERE user_id=? AND keyword=?").bind(me.id,keyword).first();
+   if(!saved)return json({error:"You can mute up to 100 keywords."},409);
+  }else{
+   await e.DB.prepare("DELETE FROM muted_keywords WHERE user_id=? AND keyword=?").bind(me.id,keyword).run();
+  }
   return json({muted:r.method==="POST",keyword});
  }
  if(p==="/api/polls"&&r.method==="GET"){
