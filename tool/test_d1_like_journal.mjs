@@ -38,7 +38,8 @@ test("public feed snapshots are separate, short-lived, exact-page and public-onl
     '"/v1/continuity/public-snapshots/get"',
     'scope: "public-posts"',
     'expires_at: createdAt + 300',
-    'public_feed_snapshot_too_large'
+    'public_feed_snapshot_too_large',
+    '300 * 1024'
   ]) has(client, value);
   has(worker, 'const snapshotKey="public-posts:v1:"+maxResults+":"+startIndex');
   has(worker, 'getPublicFeedSnapshot(e,snapshotKey)');
@@ -52,6 +53,11 @@ test("public snapshot client uses signed private journal requests and treats mis
   const calls = [];
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), init, body: JSON.parse(init.body) });
+    if (String(url).endsWith("/public-snapshots/get") && calls.length === 3) {
+      return new Response(JSON.stringify({ error: "public_snapshot_not_found" }), {
+        status: 404, headers: { "content-type": "application/json" }
+      });
+    }
     if (String(url).endsWith("/public-snapshots/get")) {
       return new Response(JSON.stringify({
         scope: "public-posts", key: "public-posts:v1:20:1",
@@ -74,11 +80,12 @@ test("public snapshot client uses signed private journal requests and treats mis
     await putPublicFeedSnapshot(env, "public-posts:v1:20:1", payload, 1000000);
     const got = await getPublicFeedSnapshot(env, "public-posts:v1:20:1", 1001000);
     assert.deepEqual(got, { feed: { entry: [] } });
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 3);
     assert.ok(calls.every(call => call.init.method === "POST" && call.init.redirect === "manual"));
     assert.ok(calls.every(call => call.init.headers["X-Testagram-Signature"]));
     assert.equal(calls[0].body.scope, "public-posts");
     assert.equal(calls[1].body.key, "public-posts:v1:20:1");
+    assert.equal(await getPublicFeedSnapshot(env, "public-posts:v1:20:1", 1001000), null);
   } finally {
     globalThis.fetch = originalFetch;
   }
