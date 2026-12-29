@@ -108,7 +108,8 @@
     "test:mutes": "node --test tool/test_mutes_contract.mjs",
     "db:migrate:story-archive": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261229_story_archive.sql",
     "db:migrate:story-replies": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261229_story_replies.sql",
-    "db:migrate:bookmark-collections": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261229_private_bookmark_collections.sql"
+    "db:migrate:bookmark-collections": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261229_private_bookmark_collections.sql",
+    "test:social-screen-system": "node --test tool/test_social_screen_system.mjs"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/2029e9f90b5f6f3f39cececf1650f2f8622a1786.tar.gz",
