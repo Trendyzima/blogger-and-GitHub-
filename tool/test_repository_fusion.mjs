@@ -936,7 +936,7 @@ test("active Flutter Main API consumers match the public OpenAPI and Worker rout
     assert.ok(contracted.has(operation), "Flutter Main API consumer is not contracted: " + operation);
     assert.ok(openapiOperations.has(operation), "Flutter Main API consumer is absent from OpenAPI: " + operation);
   }
-  assert.equal(consumerOperations.size, 24, "The active Flutter Main API surface changed; review and reconcile it explicitly.");
+  assert.equal(consumerOperations.size, 35, "The active Flutter Main API surface changed; review and reconcile it explicitly.");
 });
 
 test("all current Main web deep links resolve to a visible Flutter Main shell tab", () => {
