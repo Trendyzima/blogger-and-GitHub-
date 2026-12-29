@@ -2628,10 +2628,11 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
    const asset=await e.DB.prepare("SELECT id FROM media_assets WHERE id=? AND owner_id=? AND storage_provider='blogger' AND (mime_type IN ('image/jpeg','image/png','image/gif','image/webp','image/avif') OR mime_type LIKE 'video/%') AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=media_assets.owner_id AND cb.blog_id=media_assets.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR'))").bind(mediaAssetId,me.id).first<any>();
    if(!asset)return json({error:"That media item is not a verified image or video owned by your connected Blogger account."},403);
   }
-  const active=await e.DB.prepare("SELECT COUNT(*) AS total FROM stories WHERE user_id=? AND status='active' AND expires_at>CURRENT_TIMESTAMP").bind(me.id).first<any>();
-  if(Number(active?.total||0)>=20)return json({error:"You have reached the limit of 20 active Stories. Wait for one to expire or remove an older Story."},409);
   const id=rnd(16);
-  await e.DB.prepare("INSERT INTO stories(id,user_id,body,media_asset_id,audience,expires_at) VALUES(?,?,?,?,?,datetime('now','+24 hours'))").bind(id,me.id,body,mediaAssetId||null,audience).run();
+  // Enforce the active-story cap inside the INSERT itself so concurrent requests
+  // cannot both pass a separate COUNT check and exceed the per-member limit.
+  const inserted=await e.DB.prepare("INSERT INTO stories(id,user_id,body,media_asset_id,audience,expires_at) SELECT ?,?,?,?,?,datetime('now','+24 hours') WHERE (SELECT COUNT(*) FROM stories WHERE user_id=? AND status='active' AND expires_at>CURRENT_TIMESTAMP)<20").bind(id,me.id,body,mediaAssetId||null,audience,me.id).run();
+  if(Number(inserted.meta?.changes||0)!==1)return json({error:"You have reached the limit of 20 active Stories. Wait for one to expire or remove an older Story."},409);
   const media=mediaAssetId?await e.DB.prepare("SELECT id,CASE WHEN id IS NOT NULL THEN '/media/'||id ELSE NULL END AS media_url,mime_type,alt_text,width,height,duration_seconds FROM media_assets WHERE id=? AND owner_id=?").bind(mediaAssetId,me.id).first<any>():null;
   return json({story:{id,user_id:me.id,body,media_asset_id:media?.id||null,media_url:media?.media_url||null,mime_type:media?.mime_type||null,alt_text:media?.alt_text||null,width:media?.width||null,height:media?.height||null,duration_seconds:media?.duration_seconds||null,audience,created_at:new Date().toISOString(),expires_at:new Date(Date.now()+86400000).toISOString(),display_name:me.display_name,avatar_url:me.avatar_url||null,viewer_count:0,reaction_count:0,viewed:0,my_reaction:null},created:true},201);
  }
