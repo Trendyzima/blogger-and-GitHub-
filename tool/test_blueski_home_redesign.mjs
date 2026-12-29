@@ -5,6 +5,7 @@ import test from "node:test";
 const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const stories = readFileSync(new URL("../src/stories.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/stories.css", import.meta.url), "utf8");
+const globalCss = readFileSync(new URL("../src/style.css", import.meta.url), "utf8");
 
 test("Home prioritizes the social timeline and keeps destination catalogues off the feed", () => {
   assert.doesNotMatch(main, /page==="home"&&<HomeFeatureMosaic/);
