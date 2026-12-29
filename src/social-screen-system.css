@@ -1,0 +1,238 @@
+/* Unified social screen system: original Blueski-owned interaction patterns.
+   Visual layer only. Existing routes, data contracts, ranking, privacy and publishing ownership remain authoritative. */
+.app-shell{
+  --screen-ink:#17212b;
+  --screen-muted:#647481;
+  --screen-line:#e6ebef;
+  --screen-canvas:#f5f7f8;
+  --screen-paper:#fff;
+  --screen-accent:#1678a8;
+  --screen-accent-soft:#eaf5fa;
+  background:var(--screen-canvas);
+  color:var(--screen-ink);
+}
+.app-shell[data-theme="dark"]{
+  --screen-ink:#e7edf1;
+  --screen-muted:#9aaab5;
+  --screen-line:#2a3943;
+  --screen-canvas:#10191f;
+  --screen-paper:#17232b;
+  --screen-accent:#70c6ed;
+  --screen-accent-soft:#203a49;
+}
+.app-shell :where(button,a,input,textarea,select,[tabindex]):focus-visible{
+  outline:2px solid var(--screen-accent);
+  outline-offset:3px;
+}
+.app-shell .topbar{
+  height:66px;
+  padding-inline:max(18px,calc((100vw - 1320px)/2));
+  gap:clamp(12px,2vw,26px);
+  background:color-mix(in srgb,var(--screen-paper) 94%,transparent);
+  border-color:var(--screen-line);
+  backdrop-filter:blur(18px);
+}
+.app-shell .brand{min-width:165px;color:var(--screen-ink);font-size:21px;letter-spacing:-.8px}
+.app-shell .brand-symbol{width:35px;height:35px;border-radius:12px;box-shadow:none}
+.app-shell .topnav{gap:2px}
+.app-shell .topnav button{min-width:68px;padding-inline:10px;color:var(--screen-muted);font-size:18px}
+.app-shell .topnav button span{font-size:11px}
+.app-shell .topnav button.active{color:var(--screen-accent);border-bottom-color:var(--screen-accent)}
+.app-shell .searchbox{max-width:330px;border:1px solid var(--screen-line);border-radius:999px;background:var(--screen-canvas)}
+.app-shell .page-grid{
+  width:min(1320px,100%);
+  max-width:1320px;
+  grid-template-columns:minmax(190px,230px) minmax(0,680px) minmax(220px,280px);
+  gap:clamp(14px,2vw,24px);
+  margin:18px auto 36px;
+  padding-inline:20px;
+  align-items:start;
+}
+.app-shell .left-rail,.app-shell .right-rail{top:82px;max-height:calc(100dvh - 98px);overflow:auto;scrollbar-width:none}
+.app-shell .left-rail::-webkit-scrollbar,.app-shell .right-rail::-webkit-scrollbar{display:none}
+.app-shell .sidebar-profile-card,.app-shell .sidebar-community-card,.app-shell .side-panel{
+  border:1px solid var(--screen-line);
+  border-radius:17px;
+  background:var(--screen-paper);
+  box-shadow:0 2px 8px rgba(25,48,63,.025);
+}
+.app-shell .sidebar-profile-card{padding:11px}
+.app-shell .sidebar-profile-main{min-height:48px}
+.app-shell .sidebar-profile-actions button{border-radius:999px}
+.app-shell .sidebar-community-card{overflow:hidden}
+.app-shell .sidebar-community-card .community-cover{height:56px}
+.app-shell .sidebar-community-card .community-avatar{border-radius:15px}
+.app-shell .rail-menu{gap:3px;padding:10px 0}
+.app-shell .rail-menu button{
+  min-height:43px;
+  padding:9px 12px;
+  border-radius:12px;
+  color:var(--screen-muted);
+  font-size:17px;
+  transition:background .16s,color .16s;
+}
+.app-shell .rail-menu button span{font-size:12px;font-weight:680}
+.app-shell .rail-menu button:hover{background:var(--screen-accent-soft);color:var(--screen-accent)}
+.app-shell .rail-menu button.chosen{background:var(--screen-accent-soft);color:var(--screen-accent)}
+.app-shell .rail-promo{border-radius:17px;box-shadow:none}
+.app-shell .main-feed{
+  min-width:0;
+  overflow:clip;
+  border:1px solid var(--screen-line);
+  border-radius:19px;
+  background:var(--screen-paper);
+  box-shadow:0 3px 16px rgba(25,48,63,.035);
+}
+.app-shell .feed-toolbar{margin:0;padding:17px 19px 12px}
+.app-shell .feed-toolbar h2{color:var(--screen-ink);font-size:clamp(22px,2.3vw,27px);letter-spacing:-.045em}
+.app-shell .refresh-btn{border-color:var(--screen-line);border-radius:999px;background:var(--screen-paper);color:var(--screen-muted)}
+.app-shell .main-feed .home-category-tabs{
+  gap:clamp(16px,2.4vw,25px);
+  padding-inline:19px;
+  border-color:var(--screen-line);
+  background:var(--screen-paper);
+}
+.app-shell .main-feed .home-category-tabs button{font-size:12px;font-weight:720}
+.app-shell .main-feed .home-category-tabs button.selected{color:var(--screen-ink)}
+.app-shell .stories-panel{
+  margin:12px 14px 8px;
+  padding:12px;
+  border:1px solid var(--screen-line);
+  border-radius:16px;
+  background:var(--screen-paper);
+}
+.app-shell .stories-heading b{font-size:12px;color:var(--screen-ink)}
+.app-shell .story-tile{border-radius:13px}
+.app-shell .composer{
+  margin:8px 14px 10px;
+  border:1px solid var(--screen-line);
+  border-radius:16px;
+  background:var(--screen-paper);
+  box-shadow:none;
+}
+.app-shell .composer-button{min-height:38px;border-radius:999px;font-weight:750}
+.app-shell .topic-chips{padding-inline:16px}
+.app-shell .topic-chips button{border-radius:999px}
+.app-shell .posts-list{gap:0}
+.app-shell .posts-list>.post-card{
+  border:0;
+  border-top:1px solid var(--screen-line);
+  border-radius:0;
+  background:var(--screen-paper);
+  box-shadow:none;
+}
+.app-shell .posts-list>.post-card:hover{box-shadow:none;background:color-mix(in srgb,var(--screen-paper) 96%,var(--screen-accent-soft))}
+.app-shell .post-card .post-copy{color:var(--screen-ink);line-height:1.62}
+.app-shell .post-card .post-actions button{border-radius:10px}
+.app-shell .right-rail .side-panel{padding:14px}
+.app-shell .right-rail .panel-heading b{color:var(--screen-ink);font-size:13px}
+.app-shell .right-rail .trend-row,.app-shell .right-rail .rail-discovery-item{border-color:var(--screen-line)}
+.app-shell .right-rail .trend-row:hover,.app-shell .right-rail .rail-discovery-item:hover{background:var(--screen-accent-soft)}
+/* Knowledge screens: questions and answers should read like editorial discussions, not generic cards. */
+.app-shell .main-feed[data-page="questions"] .question-card,
+.app-shell .main-feed[data-page="questions"] .question-item,
+.app-shell .main-feed[data-page="communities"] .community-card,
+.app-shell .main-feed[data-page="pages"] .page-card{
+  border:1px solid var(--screen-line);
+  border-radius:16px;
+  background:var(--screen-paper);
+  box-shadow:none;
+}
+.app-shell .main-feed[data-page="questions"] :where(h1,h2,h3){letter-spacing:-.035em}
+.app-shell .main-feed[data-page="questions"] :where(.question-card,.question-item){padding:17px}
+.app-shell .main-feed[data-page="questions"] :where(.answer-body,.question-body){font-size:14px;line-height:1.72;color:var(--screen-ink)}
+/* Explore and creator discovery: one strong lead story, then compact browsable modules. */
+.app-shell .explore-studio,.app-shell .trending-discovery,.app-shell .hashtag-studio{
+  border:1px solid var(--screen-line);
+  border-radius:19px;
+  background:var(--screen-paper);
+  box-shadow:0 3px 16px rgba(25,48,63,.03);
+}
+.app-shell :where(.explore-studio-head,.trending-discovery-hero,.hashtag-studio-hero){
+  border-radius:17px;
+}
+.app-shell :where(.explore-studio-primary-tabs,.explore-studio-modes,.explore-studio-topics,.trending-tabs,.hashtag-studio-tabs){
+  gap:7px;
+  overflow-x:auto;
+  overscroll-behavior-inline:contain;
+  scrollbar-width:none;
+}
+.app-shell :where(.explore-studio-primary-tabs,.explore-studio-modes,.explore-studio-topics,.trending-tabs,.hashtag-studio-tabs)::-webkit-scrollbar{display:none}
+.app-shell :where(.explore-studio-primary-tabs,.explore-studio-modes,.explore-studio-topics,.trending-tabs,.hashtag-studio-tabs) button{
+  flex:0 0 auto;
+  min-height:38px;
+  padding-inline:14px;
+  border-radius:999px;
+}
+/* Reels/short video: immersive viewing remains a distinct destination while mixed feeds stay mixed. */
+.app-shell .main-feed[data-page="videos"]{background:#101417;color:#f5f7f8;border-color:#101417}
+.app-shell .main-feed[data-page="videos"] .feed-toolbar{color:#f5f7f8}
+.app-shell .main-feed[data-page="videos"] .feed-toolbar h2{color:#f5f7f8}
+.app-shell .main-feed[data-page="videos"] :where(.video-feed,.video-player,.unified-video-player){border-radius:16px;overflow:hidden}
+.app-shell .main-feed[data-page="videos"] button{touch-action:manipulation}
+.app-shell .main-feed[data-page="videos"] :where(.video-caption,.video-description){text-shadow:0 1px 4px rgba(0,0,0,.65)}
+/* Profiles, communities and pages share identity hierarchy, but keep their own content models. */
+.app-shell .main-feed[data-page="profile"] .profile-page,
+.app-shell .main-feed[data-page="profile"] .member-profile-page{background:var(--screen-paper);color:var(--screen-ink)}
+.app-shell .main-feed[data-page="communities"] :where(.community-card,.community-directory-card),
+.app-shell .main-feed[data-page="pages"] :where(.page-card,.community-page-card){overflow:hidden}
+.app-shell .main-feed[data-page="communities"] :where(button,a),
+.app-shell .main-feed[data-page="pages"] :where(button,a){touch-action:manipulation}
+.app-shell .mobile-nav{
+  border-top:1px solid var(--screen-line);
+  background:color-mix(in srgb,var(--screen-paper) 94%,transparent);
+  backdrop-filter:blur(18px);
+  box-shadow:0 -6px 24px rgba(20,40,55,.06);
+}
+.app-shell .mobile-nav button{min-width:0;color:var(--screen-muted)}
+.app-shell .mobile-nav button.active{color:var(--screen-accent)}
+.app-shell .mobile-nav .mobile-create{border-radius:15px;background:var(--screen-accent);color:#fff}
+.app-shell[data-theme="dark"] .main-feed,
+.app-shell[data-theme="dark"] .stories-panel,
+.app-shell[data-theme="dark"] .composer,
+.app-shell[data-theme="dark"] .posts-list>.post-card,
+.app-shell[data-theme="dark"] .sidebar-profile-card,
+.app-shell[data-theme="dark"] .sidebar-community-card,
+.app-shell[data-theme="dark"] .side-panel{background:var(--screen-paper);border-color:var(--screen-line)}
+.app-shell[data-theme="dark"] .rail-menu button{color:var(--screen-muted)}
+.app-shell[data-theme="dark"] .rail-menu button.chosen{background:var(--screen-accent-soft);color:var(--screen-accent)}
+@media(max-width:1040px){
+  .app-shell .page-grid{grid-template-columns:190px minmax(0,1fr);max-width:900px}
+  .app-shell .right-rail{display:none}
+}
+@media(max-width:760px){
+  .app-shell{background:var(--screen-paper)}
+  .app-shell .topbar{height:58px;padding-inline:12px;gap:9px}
+  .app-shell .brand{min-width:0;font-size:19px}
+  .app-shell .brand-symbol{width:32px;height:32px}
+  .app-shell .topnav{display:none}
+  .app-shell .searchbox{min-width:0;max-width:none;height:38px}
+  .app-shell .page-grid{display:block;width:100%;margin:0;padding:0}
+  .app-shell .left-rail,.app-shell .right-rail{display:none}
+  .app-shell .main-feed{
+    min-height:calc(100dvh - 112px);
+    border:0;
+    border-radius:0;
+    box-shadow:none;
+    padding-bottom:calc(74px + env(safe-area-inset-bottom,0px));
+  }
+  .app-shell .main-feed .home-category-tabs{padding-inline:15px}
+  .app-shell .main-feed .posts-list>.post-card{padding:15px}
+  .app-shell .main-feed[data-page="videos"]{min-height:calc(100dvh - 58px);padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+  .app-shell .mobile-nav{
+    position:fixed;
+    right:0;bottom:0;left:0;
+    z-index:50;
+    display:flex;
+    justify-content:space-around;
+    min-height:58px;
+    padding:5px 7px calc(5px + env(safe-area-inset-bottom,0px));
+  }
+  .app-shell .mobile-nav button{flex:1;display:grid;place-content:center;gap:2px;min-height:46px}
+  .app-shell .mobile-nav button small{font-size:9px}
+  .app-shell .mobile-nav .mobile-create{flex:0 0 42px;min-height:42px;align-self:center;font-size:22px}
+  .app-shell .mobile-nav.is-hidden{transform:translateY(110%)}
+}
+@media(prefers-reduced-motion:reduce){
+  .app-shell :where(.rail-menu button,.posts-list>.post-card){transition:none}
+}
