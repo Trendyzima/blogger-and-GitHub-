@@ -449,8 +449,10 @@ test("unified autoplay rejection is visible and has a user-gesture recovery",()=
  assert.ok(unifiedPlayer.includes('aria-label="Play video"'));
  assert.ok(unifiedPlayer.includes('node.muted = true'));
 });
-test("Blogger native iframe remains provider-controlled and is only mounted near the feed viewport",()=>{
- assert.ok(unifiedPlayer.includes('loading={active ? "eager" : "lazy"}'));
+test("Blogger native iframe remains provider-controlled and is mounted only for the active visible card",()=>{
+ assert.ok(unifiedPlayer.includes('{active && pageVisible && <iframe src={trustedEmbed.url}'));
+ assert.ok(unifiedPlayer.includes('loading="eager"'));
+ assert.ok(unifiedPlayer.includes('setPageVisible(document.visibilityState === "visible")'));
  assert.ok(unifiedPlayer.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
  assert.ok(videoEmbed.includes('new URLSearchParams({token})'));
  assert.doesNotMatch(videoEmbed,/params\.set\(["'](?:autoplay|mute|playsinline)["']/);
