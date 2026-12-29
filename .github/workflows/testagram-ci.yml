@@ -214,6 +214,8 @@ jobs:
         run: npm run test:creator-ledger-studio
       - name: Test modern responsive touch UI and design system
         run: npm run test:ui
+      - name: Test Home horizontal feed rail and pinned order
+        run: npm run test:feed-ui
       - name: Test lazy-loaded feature routes and Home discovery boundary
         run: node --experimental-strip-types tool/test_home_discovery_ui.mjs
       - name: Test hashtag discovery, persistent follows and scoped conversations
