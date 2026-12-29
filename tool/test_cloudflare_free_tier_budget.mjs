@@ -111,7 +111,10 @@ test("capacity governor keeps hard-limit handling resource-scoped and protects f
   assert.ok(resourceBudget.includes("## 10. Capacity governor and exhaustion prevention"));
   assert.ok(resourceBudget.includes("At/above 70%"));
   assert.ok(resourceBudget.includes("At/above 90%"));
-  assert.ok(resourceBudget.includes("does not yet serve a VPS snapshot"));
+  assert.ok(resourceBudget.includes("attempts exact-page retrieval after an exact D1 daily read-quota failure"));
+  assert.ok(resourceBudget.includes("five-minute maximum TTL"));
+  assert.ok(resourceBudget.includes("live signed write/read"));
+  assert.doesNotMatch(resourceBudget, /does not yet serve a VPS snapshot/);
   assert.ok(resourceBudget.includes("only the allowlisted"));
   assert.ok(resourceBudget.includes("never evict pending accepted commands"));
   assert.ok(resourceBudget.includes("authoritative live account-wide quota counters"));
