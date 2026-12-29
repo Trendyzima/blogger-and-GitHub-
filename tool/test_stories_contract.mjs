@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 const migration = read("../worker/migrations/20261229_ephemeral_stories.sql");
+const schema = read("../worker/schema.sql");
 const worker = read("../worker/index.ts");
 const client = read("../src/stories.tsx");
 const app = read("../src/main.tsx");
@@ -21,6 +22,9 @@ test("Stories are separate, expiring D1 records with bounded audience values", (
   assert.match(client, /active\.mime_type\?\.startsWith\("image\/"\)/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS story_views/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS story_reactions/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS stories/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS story_views/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS story_reactions/);
 });
 
 test("Story reads enforce follow-only audience and bilateral block exclusions", () => {
