@@ -28,6 +28,8 @@ test("Story failures are human-readable and retryable without hiding the feed", 
   assert.match(stories, /Stories are taking a break\. Your home feed is still available\./);
   assert.match(stories, /className="blueski-story-status"/);
   assert.match(stories, /Try again/);
+  assert.match(stories, /setError\(\/internal server error\|/);
+  assert.doesNotMatch(stories, /setError\(message\)/, "Raw server error text must not be exposed as the Story status");
 });
 
 test("first-run guidance is a compact inline nudge rather than a feature panel", () => {
