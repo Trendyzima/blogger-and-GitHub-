@@ -85,7 +85,7 @@ A feature is complete only when its UI, authenticated Main API, persistence, own
 - Direct messages, social posts, profiles, notifications, video/reels and short-form feed foundations.
 
 **Genuine gaps / partial work**
-- Stories: member-owned 24-hour media/text stories, audience selection, viewers, reactions/replies, highlights/archive, expiry, deletion, reporting and safe media delivery. A legacy story-idempotency migration alone is not a working Stories feature.
+- Stories are now implemented in Main: member-owned 24-hour text/media stories, public and followers-only text audiences, verified Blogger media references for public stories, view receipts, reactions, owner deletion and expiry. The current implementation still needs viewer-list UI (PR #911), replies, highlights/archive, story stickers/polls and richer private-media delivery before full Instagram/Facebook parity.
 - Live video: scheduled/live/ended lifecycle, creator broadcast ingest, viewer playback, moderation, chat, captions, safety controls and bounded temporary ingest. Do not confuse an event meeting URL or a static live card with actual broadcasting.
 - Group completeness: public/private/hidden discovery, join requests/invites, membership questions, pinned rules/content, admin/moderator roles, post approval, recurring events, group insights, member safety and export/deletion.
 - Page completeness: owner/admin/editor roles, page identity/branding, publishing permissions, followers, action buttons, insights, events and product catalogue links. Existing member profiles or page styling are not automatically a complete Page product.
@@ -115,7 +115,7 @@ A feature is complete only when its UI, authenticated Main API, persistence, own
 - Shared Blogger media picker and verified member-owned media selection for supported public surfaces.
 
 **Genuine gaps / partial work**
-- Ephemeral Stories are not implemented end-to-end. The Home stories rail is a community-post highlights surface, not an Instagram-style story object.
+- Ephemeral Stories are implemented end-to-end in Main through the dedicated Stories domain and API; they are separate from ordinary community-post highlights. The current audience/media policy deliberately keeps followers-only stories text-only because Blogger-hosted media is publicly reachable.
 - Close-friends/private story audiences, viewer lists, reactions/replies, story stickers/polls, expiry, deletion, highlights, archive and owner-controlled sharing.
 - Collaborative/co-authored posts with explicit invitations, acceptance, ownership attribution, edit permissions, notification and takedown behavior.
 - Creator broadcast channels and announcement subscriptions with clear posting/member roles, opt-in notifications, mute/leave and moderation controls.
@@ -142,7 +142,7 @@ A feature is complete only when its UI, authenticated Main API, persistence, own
 
 - **Social Desk is not missing:** Main already has an eight-column configurable workspace with account-scoped local/server persistence, version conflict reconciliation, keyboard controls and reorder/drag support. Extend its column types; do not replace it.
 - **Feed explanations are partially implemented:** Main computes per-item ranking reasons and both the Home feed and Social Desk render them. This web capability is already present and must not be rebuilt. Flutter still needs a verified equivalent contract/UI.
-- **Stories are not end-to-end:** Main's Home `stories-panel` is actually a 24-hour community-post highlights rail with a Create post action, not an ephemeral story object. Flutter BackendApi contains draft/story methods and mocked HTTP tests, but those tests only assert request paths against MockClient. The Main Worker tree has no /api/social/stories or /api/social/drafts handler, and the legacy backend capability router has no corresponding story/draft dispatch. A legacy story idempotency migration exists, but a migration is not a working API. Treat Stories and native social drafts as unimplemented at the production API boundary until Main handlers, D1 lifecycle, access control, expiry and real integration tests exist.
+- **Stories status:** PR #907 is merged. Main now has dedicated `/api/stories` handlers, D1 records for stories/views/reactions, 24-hour expiry, audience and bilateral-block checks, verified member-owned Blogger media references, idempotent view receipts, reactions, owner deletion, and a real Stories viewer/composer. Followers-only Stories are text-only because Blogger media URLs are publicly reachable. PR #911 adds the owner-only, paginated viewer list; its CI and merge are still pending. Native Flutter Story UI and native draft APIs remain separate parity gaps; mocked client methods are not evidence that those native routes exist.
 - **Audio Spaces are not end-to-end:** Flutter explicitly renders an unavailable/recovery placeholder and says the Main API does not expose Audio Spaces or payment reconciliation. Legacy wallet/audio-space migrations and capability code are migration evidence, not proof that the production Main API can serve rooms.
 - **Facebook Page/Group/Event/Marketplace foundations exist, but each still needs route-to-screen-to-persistence acceptance.** A page directory, event card or marketplace listing alone is not a complete Facebook-style lifecycle.
 

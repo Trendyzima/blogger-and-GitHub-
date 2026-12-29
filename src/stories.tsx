@@ -8,6 +8,7 @@ type Story = {
   my_reaction?: string | null;
 };
 type MediaAsset = { id: string; filename: string; mime_type: string; width?: number | null; height?: number | null; duration_seconds?: number | null };
+type StoryViewer = { id: string; display_name: string; avatar_url?: string | null; handle?: string; viewed_at: string };
 type Props = { apiBase: string; signedIn: boolean; accountKey: string; privateProfile?: boolean; onSignIn: () => void };
 
 async function request<T>(base: string, path: string, init?: RequestInit): Promise<T> {
@@ -37,6 +38,13 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState("");
   const [notice, setNotice] = React.useState("");
+  const [viewerStory, setViewerStory] = React.useState<Story | null>(null);
+  const [viewers, setViewers] = React.useState<StoryViewer[]>([]);
+  const [viewersCursor, setViewersCursor] = React.useState("");
+  const [viewersHasMore, setViewersHasMore] = React.useState(false);
+  const [viewersLoading, setViewersLoading] = React.useState(false);
+  const [viewersError, setViewersError] = React.useState("");
+  const viewerGeneration = React.useRef(0);
   const load = React.useCallback(async (signal?: AbortSignal) => {
     if (!apiBase) { setLoading(false); return; }
     try {
@@ -109,6 +117,41 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
       setActive(current => current?.id === story.id ? { ...current, my_reaction: reaction, reaction_count: current.reaction_count + (current.my_reaction ? 0 : 1) } : current);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not react to Story."); }
   };
+  const loadViewers = async (story: Story, reset = true) => {
+    if (!signedIn || story.user_id !== accountKey || viewersLoading) return;
+    const generation = ++viewerGeneration.current;
+    const cursor = reset ? "" : viewersCursor;
+    const query = new URLSearchParams({ limit: "50" });
+    if (cursor) query.set("before", cursor);
+    setViewerStory(story);
+    setViewersError("");
+    setViewersLoading(true);
+    if (reset) { setViewers([]); setViewersCursor(""); setViewersHasMore(false); }
+    try {
+      const data = await request<{ viewers?: StoryViewer[]; next_cursor?: string; has_more?: boolean }>(
+        apiBase,
+        "/api/stories/" + encodeURIComponent(story.id) + "/viewers?" + query.toString()
+      );
+      if (generation !== viewerGeneration.current) return;
+      const page = Array.isArray(data.viewers) ? data.viewers : [];
+      setViewers(current => reset ? page : [...current, ...page.filter(item => !current.some(existing => existing.id === item.id))]);
+      setViewersCursor(data.next_cursor || "");
+      setViewersHasMore(data.has_more === true && !!data.next_cursor && data.next_cursor !== cursor);
+    } catch (cause) {
+      if (generation === viewerGeneration.current) setViewersError(cause instanceof Error ? cause.message : "Could not load Story viewers.");
+    } finally {
+      if (generation === viewerGeneration.current) setViewersLoading(false);
+    }
+  };
+  const closeViewers = () => {
+    viewerGeneration.current++;
+    setViewerStory(null);
+    setViewers([]);
+    setViewersCursor("");
+    setViewersHasMore(false);
+    setViewersError("");
+    setViewersLoading(false);
+  };
   const remove = async (story: Story) => {
     if (!window.confirm("Delete this Story?")) return;
     try {
@@ -164,10 +207,27 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, privateProfile = f
         {active.body && <div className="blueski-story-copy">{active.body}</div>}
         <div className="blueski-story-navigation"><button type="button" disabled={!activeGroup || activeIndex <= 0} onClick={() => moveStory(-1)}>Newer</button><span>{activeGroup && activeIndex >= 0 ? `${activeIndex + 1} of ${activeGroup.items.length}` : "Story"}</span><button type="button" disabled={!activeGroup || activeIndex >= activeGroup.items.length - 1} onClick={() => moveStory(1)}>Older</button></div>
         <footer>
-          {active.user_id === accountKey ? <><span>{active.viewer_count} views · {active.reaction_count} reactions</span><button type="button" onClick={() => void remove(active)}>Delete</button></> :
+          {active.user_id === accountKey ? <><span>{active.viewer_count} views · {active.reaction_count} reactions</span><button type="button" onClick={() => void loadViewers(active, true)}>Viewers</button><button type="button" onClick={() => void remove(active)}>Delete</button></> :
             <><span>{active.my_reaction ? "You reacted" : "React"}</span>{(["heart","clap","laugh","fire"] as const).map((reaction, index) => <button type="button" key={reaction} aria-label={reaction} aria-pressed={active.my_reaction === reaction} onClick={() => void reactTo(active, reaction)}>{["❤️","👏","😂","🔥"][index]}</button>)}</>}
         </footer>
       </article>
+    </div>}
+    {viewerStory && <div className="blueski-story-viewers-overlay" role="dialog" aria-modal="true" aria-label="Story viewers" onMouseDown={event => { if (event.target === event.currentTarget) closeViewers(); }}>
+      <section className="blueski-story-viewers">
+        <header><div><b>Story viewers</b><small>{viewers.length} loaded · newest first</small></div><button type="button" aria-label="Close viewers" onClick={closeViewers}>×</button></header>
+        {viewersError && <p className="blueski-story-error" role="alert">{viewersError}</p>}
+        {!viewers.length && viewersLoading && <p className="blueski-story-empty">Loading viewers…</p>}
+        {!viewers.length && !viewersLoading && !viewersError && <p className="blueski-story-empty">No viewers yet.</p>}
+        <div className="blueski-story-viewer-list">
+          {viewers.map(viewer => <div className="blueski-story-viewer-row" key={viewer.id}>
+            <span className="blueski-story-avatar">{viewer.avatar_url ? <img src={viewer.avatar_url} alt="" loading="lazy" /> : (viewer.display_name || "M").slice(0, 1).toUpperCase()}</span>
+            <span><b>{viewer.display_name}</b>{viewer.handle && <small>@{viewer.handle}</small>}</span>
+            <time>{viewer.viewed_at}</time>
+          </div>)}
+        </div>
+        {viewersHasMore && <button type="button" className="blueski-story-viewers-more" disabled={viewersLoading} onClick={() => void loadViewers(viewerStory, false)}>{viewersLoading ? "Loading…" : "Load more viewers"}</button>}
+        {viewersLoading && viewers.length > 0 && <p className="blueski-story-empty">Loading more viewers…</p>}
+      </section>
     </div>}
   </section>;
 }

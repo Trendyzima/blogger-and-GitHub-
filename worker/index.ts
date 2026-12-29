@@ -2660,6 +2660,29 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   if(changed)await notifyUser(e,story.user_id,me.id,"story_reaction",storyId);
   return json({reacted:true,reaction});
  }
+ if(p.match(/^\/api\/stories\/[A-Za-z0-9_-]{1,128}\/viewers$/)&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"story-viewers-read:"+me.id,60,60))return json({error:"Story viewers are refreshing too quickly. Please wait a moment."},429);
+  const storyId=p.slice("/api/stories/".length,-"/viewers".length);
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(storyId))return json({error:"Valid Story ID required."},400);
+  const story=await e.DB.prepare("SELECT id FROM stories WHERE id=? AND user_id=? AND status='active' AND expires_at>CURRENT_TIMESTAMP").bind(storyId,me.id).first<any>();
+  if(!story)return json({error:"Active Story not found."},404);
+  const rawLimit=u.searchParams.get("limit"),limit=rawLimit===null?50:Number(rawLimit);
+  if(!Number.isInteger(limit)||limit<1||limit>50)return json({error:"Viewer limit must be an integer between 1 and 50."},400);
+  const before=u.searchParams.get("before");let cursor:{viewedAt:string;viewerId:string}|undefined;
+  if(before!==null){
+   const split=before.indexOf("\n");
+   if(split<1||split===before.length-1)return json({error:"Invalid viewer cursor."},400);
+   const viewedAt=before.slice(0,split),viewerId=before.slice(split+1);
+   if(!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(viewedAt)||viewerId.length<1||viewerId.length>128||viewerId.includes("\n"))return json({error:"Invalid viewer cursor."},400);
+   cursor={viewedAt,viewerId};
+  }
+  const cursorFilter=cursor?" AND (sv.viewed_at<? OR (sv.viewed_at=? AND sv.viewer_id<?))":"";
+  const rows=await e.DB.prepare("SELECT sv.viewer_id,sv.viewed_at,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,COALESCE(tp.handle,'') AS handle FROM story_views sv JOIN users u ON u.id=sv.viewer_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN testagram_member_profiles tp ON tp.user_id=u.id WHERE sv.story_id=? AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=sv.viewer_id) OR (b.blocker_id=sv.viewer_id AND b.blocked_id=?))"+cursorFilter+" ORDER BY sv.viewed_at DESC,sv.viewer_id DESC LIMIT ?").bind(storyId,me.id,me.id,...(cursor?[cursor.viewedAt,cursor.viewedAt,cursor.viewerId]:[]),limit+1).all<any>();
+  const page=(rows.results||[]).slice(0,limit);
+  const last=page[page.length-1];
+  return json({viewers:page.map((row:any)=>({id:row.viewer_id,display_name:row.display_name,avatar_url:row.avatar_url||null,handle:row.handle||"",viewed_at:row.viewed_at})),has_more:(rows.results||[]).length>limit,next_cursor:(rows.results||[]).length>limit&&last?String(last.viewed_at)+"\n"+String(last.viewer_id):""});
+ }
  if(p.startsWith("/api/stories/")&&r.method==="DELETE"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const storyId=p.slice("/api/stories/".length);
