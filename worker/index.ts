@@ -2656,8 +2656,8 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   if(!story)return json({error:"Story not found or unavailable"},404);
   if(story.user_id===me.id)return json({error:"You cannot react to your own Story."},400);
   if(await rateLimited(r,e,"write:story-reaction",30,60,me.id))return json({error:"You are reacting to Stories too quickly. Please wait a moment."},429);
-  await e.DB.prepare("INSERT INTO story_reactions(story_id,user_id,reaction) VALUES(?,?,?) ON CONFLICT(story_id,user_id) DO UPDATE SET reaction=excluded.reaction,created_at=CURRENT_TIMESTAMP").bind(storyId,me.id,reaction).run();
-  await notifyUser(e,story.user_id,me.id,"story_reaction",storyId);
+  const changed=await e.DB.prepare("INSERT INTO story_reactions(story_id,user_id,reaction) VALUES(?,?,?) ON CONFLICT(story_id,user_id) DO UPDATE SET reaction=excluded.reaction,created_at=CURRENT_TIMESTAMP WHERE story_reactions.reaction<>excluded.reaction RETURNING reaction").bind(storyId,me.id,reaction).first<{reaction:string}>();
+  if(changed)await notifyUser(e,story.user_id,me.id,"story_reaction",storyId);
   return json({reacted:true,reaction});
  }
  if(p.startsWith("/api/stories/")&&r.method==="DELETE"){
