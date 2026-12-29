@@ -19,6 +19,10 @@ export function classifyD1QuotaFailure(error: unknown): D1QuotaResource | null {
   if (normalized === D1_WRITE_LIMIT) return "rows_written";
 
   if (/D1_ERROR:\s*7500\b/i.test(message) &&
+      /\b(daily|quota|row reads?|read limit)\b/i.test(message)) {
+    return "rows_read";
+  }
+  if (/D1_ERROR:\s*7500\b/i.test(message) &&
       /\b(daily|quota|row writes?|write limit)\b/i.test(message)) {
     return "rows_written";
   }
