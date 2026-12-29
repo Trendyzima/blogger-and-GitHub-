@@ -16,11 +16,11 @@ test("Home prioritizes the social timeline and keeps destination catalogues off 
   const tabsStart = main.indexOf('<section className="feed-tabs home-category-tabs"');
   const tabsEnd = main.indexOf('</section>', tabsStart);
   const primaryTabs = main.slice(tabsStart, tabsEnd);
-  assert.equal((primaryTabs.match(/<button\b/g) || []).length, 2, "Home exposes only two primary timeline controls");
+  assert.equal((primaryTabs.match(/<button\\b/g) || []).length, 8, "Home exposes all eight standard feed destinations in one horizontal rail");
   assert.match(primaryTabs, />For you</);
   assert.match(primaryTabs, />Following</);
   assert.match(primaryTabs, /className="home-feed-more-select"/);
-  assert.match(primaryTabs, /option value="more" disabled>More feeds/);
+  assert.doesNotMatch(primaryTabs, /option value="more"|More feeds|home-feed-more-rail/, "Home must not hide feed destinations in a dropdown or nested tray");
   assert.match(primaryTabs, /option value="local">Testagram/);
   assert.match(primaryTabs, /option value="federated">Federated/);
   assert.match(primaryTabs, /optgroup label="Topics"/);
