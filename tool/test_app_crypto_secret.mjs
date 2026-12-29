@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
 import { deriveAppCryptoSecret } from "../worker/app-crypto-secret.ts";
+import { prepareWorkerSecrets } from "../scripts/prepare_worker_secrets.mjs";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
@@ -100,4 +101,38 @@ test("Worker crypto requires the dedicated root but Wrangler deployment does not
   assert.match(deploy, /Existing target secrets are preserved/);
   assert.doesNotMatch(deploy, /Required Worker secret APP_CRYPTO_SECRET is missing/);
   assert.doesNotMatch(deploy, /wrangler secret put APP_CRYPTO_SECRET/);
+});
+
+test("Worker secret preparation stages only complete wake and D1 journal credentials", () => {
+  const base = ["BLOGGER_CLIENT_ID", "BLOGGER_CLIENT_SECRET", "APP_CRYPTO_SECRET"];
+  const source = {
+    BLUESKI_ACTIONS_WEBHOOK_TOKEN: "fine-grained-test-token-with-enough-length",
+    D1_JOURNAL_ENABLED: "true",
+    D1_JOURNAL_URL: "https://ingest.blueski.top",
+    D1_JOURNAL_HMAC_KEY: "test-only-d1-journal-key-with-32-bytes-minimum",
+    D1_JOURNAL_ACCESS_CLIENT_ID: "test-access-client-id",
+    D1_JOURNAL_ACCESS_CLIENT_SECRET: "test-access-client-secret"
+  };
+  const staged = prepareWorkerSecrets(base, source);
+  assert.equal(staged.BLUESKI_ACTIONS_WEBHOOK_TOKEN, source.BLUESKI_ACTIONS_WEBHOOK_TOKEN);
+  for (const name of ["D1_JOURNAL_ENABLED", "D1_JOURNAL_URL", "D1_JOURNAL_HMAC_KEY",
+    "D1_JOURNAL_ACCESS_CLIENT_ID", "D1_JOURNAL_ACCESS_CLIENT_SECRET"]) {
+    assert.equal(staged[name], source[name]);
+  }
+  const existing = [...base, "BLUESKI_ACTIONS_WEBHOOK_TOKEN", "D1_JOURNAL_ENABLED",
+    "D1_JOURNAL_URL", "D1_JOURNAL_HMAC_KEY", "D1_JOURNAL_ACCESS_CLIENT_ID",
+    "D1_JOURNAL_ACCESS_CLIENT_SECRET"];
+  assert.deepEqual(prepareWorkerSecrets(existing, {
+    ...source,
+    BLUESKI_ACTIONS_WEBHOOK_TOKEN: "replacement-token-must-not-overwrite",
+    D1_JOURNAL_HMAC_KEY: "replacement-d1-journal-key"
+  }), {});
+  assert.throws(() => prepareWorkerSecrets(base, {
+    ...source,
+    D1_JOURNAL_ACCESS_CLIENT_SECRET: ""
+  }), /D1 journal source secret set is incomplete/);
+  assert.throws(() => prepareWorkerSecrets(base, {
+    ...source,
+    BLUESKI_ACTIONS_WEBHOOK_TOKEN: "bad token with whitespace"
+  }), /BLUESKI_ACTIONS_WEBHOOK_TOKEN/);
 });
