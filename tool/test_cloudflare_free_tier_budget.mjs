@@ -118,3 +118,12 @@ test("capacity governor keeps hard-limit handling resource-scoped and protects f
   assert.ok(worker.includes('reportD1QuotaFailure(e,"d1.rows_read")'));
   assert.ok(worker.includes('reportD1QuotaFailure(e,"d1.rows_written")'));
 });
+
+test("capacity exhaustion discards only disposable snapshots and preserves creator-owned Blogger data", () => {
+  assert.ok(resourceBudget.includes("### Full-capacity disposal and Blogger offload rules"));
+  assert.ok(resourceBudget.includes("separate bounded store/file from the D1 reaction journal"));
+  assert.ok(resourceBudget.includes("evict only expired or least-recently-used snapshots"));
+  assert.ok(resourceBudget.includes("never delete an unacknowledged item"));
+  assert.ok(resourceBudget.includes("Never use the platform's central Blogger blog"));
+  assert.ok(resourceBudget.includes("Do not inject VPS feed snapshots, quota counters, journal files"));
+});
