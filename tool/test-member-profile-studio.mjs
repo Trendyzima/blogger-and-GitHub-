@@ -21,6 +21,19 @@ assert.match(component, /PUBLISHED TOPICS/);
 assert.match(component, /member-profile-topic-cloud/);
 assert.match(component, /featuredPost/);
 assert.match(component, /Read featured story/);
+assert.match(component, /setFollowing\(!!next\.is_following\)/, "profile refresh must synchronize the canonical follow state");
+assert.match(component, /current\.request_pending===reconciled\.request_pending/, "profile refresh must reconcile pending follow requests");
+assert.match(component, /current\.followers===reconciled\.followers&&current\.following===reconciled\.following/, "profile refresh must reconcile both social counts");
+assert.match(component, /const followStateRevision=React\.useRef\(0\)/, "follow mutations must advance a revision that stale refreshes cannot overwrite");
+assert.match(component, /setMember\(current=>current\?\.id===userId\?current:null\)/, "same-member refreshes must retain the last known follow snapshot while a newer follow mutation is in flight");
+assert.match(component, /if\(followRevision===followStateRevision\.current\)setFollowing\(!!next\.is_following\)/, "a stale profile response must not revert the latest follow action");
+assert.match(component, /testagram:follow-state/, "follow changes must synchronize every mounted follow control");
+assert.match(component, /handleFollowState/, "directory and suggestion lists must reconcile follow state and follower counts");
+assert.match(component, /followStateRevision=React\.useRef\(0\)/, "profile follow revision must be scoped to MemberProfile");
+assert.match(component, /window\.dispatchEvent\(new CustomEvent\("testagram:follow-state"/, "successful follow changes must broadcast a same-tab synchronization event");
+assert.match(component, /setMembers\(update\);setSuggestions\(update\)/, "member directory and suggestions must update follow state without waiting for polling");
+
+
 assert.match(component, /member-about-studio/);
 assert.match(component, /Clear filters/);
 assert.match(css, /member-post-tools/);

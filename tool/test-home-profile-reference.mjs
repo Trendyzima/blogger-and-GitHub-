@@ -24,6 +24,10 @@ test("Profile presentation retains cover, avatar, real social counts, and workin
   assert.match(members,/member\.followers/);
   assert.match(members,/member\.following/);
   assert.match(members,/member-profile-tabs/);
+  assert.match(main,/profile-content-tabs" role="group" aria-label="Profile content filters"/);
+  for (const filter of ["all","featured","portfolio","photos","videos"]) {
+    assert.ok(main.includes('aria-pressed={profileTab==="' + filter + '"}'), "Profile filter must expose selected state: " + filter);
+  }
   assert.match(css,/\.member-profile-page \.member-cover/);
   assert.match(css,/\.member-profile-page \.member-profile-tabs/);
   assert.match(css,/\.profile-page-avatar/);

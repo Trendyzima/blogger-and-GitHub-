@@ -70,6 +70,7 @@
 .explore-studio-search{min-height:46px;border:0;border-radius:999px;background:var(--surface-raised,#f2f3f5);box-shadow:none}
 .explore-studio-primary-tabs{position:relative;display:flex;gap:0;overflow-x:auto;overscroll-behavior-inline:contain;border-bottom:1px solid var(--line,#e3e5e8);scrollbar-width:none}
 .explore-studio-primary-tabs::-webkit-scrollbar{display:none}
+.explore-studio-category-label{display:flex;flex:0 0 auto;align-items:center;padding:0 12px 0 2px;color:var(--muted,#69717c);font-size:10px;font-weight:800;letter-spacing:.055em;text-transform:uppercase;white-space:nowrap}
 .explore-studio-primary-tabs button{position:relative;flex:0 0 auto;min-height:48px;padding:0 17px;border:0;border-radius:0;background:transparent;color:var(--muted,#69717c);font-size:14px;font-weight:650;white-space:nowrap}
 .explore-studio-primary-tabs button.is-active{color:var(--text,#16181c);font-weight:800}
 .explore-studio-primary-tabs button.is-active:after{position:absolute;right:10px;bottom:0;left:10px;height:3px;border-radius:4px 4px 0 0;background:var(--accent,#2864dc);content:""}

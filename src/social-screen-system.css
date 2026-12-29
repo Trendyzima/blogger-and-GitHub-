@@ -1,0 +1,784 @@
+/* Unified social screen system: original Blueski-owned interaction patterns.
+   Visual layer only. Existing routes, data contracts, ranking, privacy and publishing ownership remain authoritative. */
+.app-shell{
+  --screen-ink:#17212b;
+  --screen-muted:#647481;
+  --screen-line:#e6ebef;
+  --screen-canvas:#f5f7f8;
+  --screen-paper:#fff;
+  --screen-accent:#1678a8;
+  --screen-accent-soft:#eaf5fa;
+  background:var(--screen-canvas);
+  color:var(--screen-ink);
+}
+.app-shell[data-theme="dark"]{
+  --screen-ink:#e7edf1;
+  --screen-muted:#9aaab5;
+  --screen-line:#2a3943;
+  --screen-canvas:#10191f;
+  --screen-paper:#17232b;
+  --screen-accent:#70c6ed;
+  --screen-accent-soft:#203a49;
+}
+.app-shell :where(button,a,input,textarea,select,[tabindex]):focus-visible{
+  outline:2px solid var(--screen-accent);
+  outline-offset:3px;
+}
+.app-shell .topbar{
+  height:66px;
+  padding-inline:max(18px,calc((100vw - 1320px)/2));
+  gap:clamp(12px,2vw,26px);
+  background:color-mix(in srgb,var(--screen-paper) 94%,transparent);
+  border-color:var(--screen-line);
+  backdrop-filter:blur(18px);
+}
+.app-shell .brand{min-width:165px;color:var(--screen-ink);font-size:21px;letter-spacing:-.8px}
+.app-shell .brand-symbol{width:35px;height:35px;border-radius:12px;box-shadow:none}
+.app-shell .topnav{gap:2px}
+.app-shell .topnav button{min-width:68px;padding-inline:10px;color:var(--screen-muted);font-size:18px}
+.app-shell .topnav button span{font-size:11px}
+.app-shell .topnav button.active{color:var(--screen-accent);border-bottom-color:var(--screen-accent)}
+.app-shell .searchbox{max-width:330px;border:1px solid var(--screen-line);border-radius:999px;background:var(--screen-canvas)}
+.app-shell .page-grid{
+  width:min(1320px,100%);
+  max-width:1320px;
+  grid-template-columns:minmax(190px,230px) minmax(0,680px) minmax(220px,280px);
+  gap:clamp(14px,2vw,24px);
+  margin:18px auto 36px;
+  padding-inline:20px;
+  align-items:start;
+}
+.app-shell .left-rail,.app-shell .right-rail{top:82px;max-height:calc(100dvh - 98px);overflow:auto;scrollbar-width:none}
+.app-shell .left-rail::-webkit-scrollbar,.app-shell .right-rail::-webkit-scrollbar{display:none}
+.app-shell .sidebar-profile-card,.app-shell .sidebar-community-card,.app-shell .side-panel{
+  border:1px solid var(--screen-line);
+  border-radius:17px;
+  background:var(--screen-paper);
+  box-shadow:0 2px 8px rgba(25,48,63,.025);
+}
+.app-shell .sidebar-profile-card{padding:11px}
+.app-shell .sidebar-profile-main{min-height:48px}
+.app-shell .sidebar-profile-actions button{border-radius:999px}
+.app-shell .sidebar-community-card{overflow:hidden}
+.app-shell .sidebar-community-card .community-cover{height:56px}
+.app-shell .sidebar-community-card .community-avatar{border-radius:15px}
+.app-shell .rail-menu{gap:3px;padding:10px 0}
+.app-shell .rail-menu button{
+  min-height:43px;
+  padding:9px 12px;
+  border-radius:12px;
+  color:var(--screen-muted);
+  font-size:17px;
+  transition:background .16s,color .16s;
+}
+.app-shell .rail-menu button span{font-size:12px;font-weight:680}
+.app-shell .rail-menu button:hover{background:var(--screen-accent-soft);color:var(--screen-accent)}
+.app-shell .rail-menu button.chosen{background:var(--screen-accent-soft);color:var(--screen-accent)}
+.app-shell .rail-promo{border-radius:17px;box-shadow:none}
+.app-shell .main-feed{
+  min-width:0;
+  overflow:clip;
+  border:1px solid var(--screen-line);
+  border-radius:19px;
+  background:var(--screen-paper);
+  box-shadow:0 3px 16px rgba(25,48,63,.035);
+}
+.app-shell .feed-toolbar{margin:0;padding:17px 19px 12px}
+.app-shell .feed-toolbar h2{color:var(--screen-ink);font-size:clamp(22px,2.3vw,27px);letter-spacing:-.045em}
+.app-shell .refresh-btn{border-color:var(--screen-line);border-radius:999px;background:var(--screen-paper);color:var(--screen-muted)}
+.app-shell .main-feed .home-category-tabs{
+  gap:clamp(16px,2.4vw,25px);
+  padding-inline:19px;
+  border-color:var(--screen-line);
+  background:var(--screen-paper);
+}
+.app-shell .main-feed .home-category-tabs button{font-size:12px;font-weight:720}
+.app-shell .main-feed .home-category-tabs button.selected{color:var(--screen-ink)}
+.app-shell .stories-panel{
+  margin:12px 14px 8px;
+  padding:12px;
+  border:1px solid var(--screen-line);
+  border-radius:16px;
+  background:var(--screen-paper);
+}
+.app-shell .stories-heading b{font-size:12px;color:var(--screen-ink)}
+.app-shell .story-tile{border-radius:13px}
+.app-shell .composer{
+  margin:8px 14px 10px;
+  border:1px solid var(--screen-line);
+  border-radius:16px;
+  background:var(--screen-paper);
+  box-shadow:none;
+}
+.app-shell .composer-button{min-height:38px;border-radius:999px;font-weight:750}
+.app-shell .topic-chips{padding-inline:16px}
+.app-shell .topic-chips button{border-radius:999px}
+.app-shell .posts-list{gap:0}
+.app-shell .posts-list>.post-card{
+  border:0;
+  border-top:1px solid var(--screen-line);
+  border-radius:0;
+  background:var(--screen-paper);
+  box-shadow:none;
+}
+.app-shell .posts-list>.post-card:hover{box-shadow:none;background:color-mix(in srgb,var(--screen-paper) 96%,var(--screen-accent-soft))}
+.app-shell .post-card .post-copy{color:var(--screen-ink);line-height:1.62}
+.app-shell .post-card .post-actions button{border-radius:10px}
+.app-shell .right-rail .side-panel{padding:14px}
+.app-shell .right-rail .panel-heading b{color:var(--screen-ink);font-size:13px}
+.app-shell .right-rail .trend-row,.app-shell .right-rail .rail-discovery-item{border-color:var(--screen-line)}
+.app-shell .right-rail .trend-row:hover,.app-shell .right-rail .rail-discovery-item:hover{background:var(--screen-accent-soft)}
+/* Knowledge screens: questions and answers should read like editorial discussions, not generic cards. */
+.app-shell .main-feed[data-page="questions"] .question-card,
+.app-shell .main-feed[data-page="questions"] .question-item,
+.app-shell .main-feed[data-page="communities"] .community-card,
+.app-shell .main-feed[data-page="pages"] .page-card{
+  border:1px solid var(--screen-line);
+  border-radius:16px;
+  background:var(--screen-paper);
+  box-shadow:none;
+}
+.app-shell .main-feed[data-page="questions"] :where(h1,h2,h3){letter-spacing:-.035em}
+.app-shell .main-feed[data-page="questions"] :where(.question-card,.question-item){padding:17px}
+.app-shell .main-feed[data-page="questions"] :where(.answer-body,.question-body){font-size:14px;line-height:1.72;color:var(--screen-ink)}
+/* Explore and creator discovery: one strong lead story, then compact browsable modules. */
+.app-shell .explore-studio,.app-shell .trending-discovery,.app-shell .hashtag-studio{
+  border:1px solid var(--screen-line);
+  border-radius:19px;
+  background:var(--screen-paper);
+  box-shadow:0 3px 16px rgba(25,48,63,.03);
+}
+.app-shell :where(.explore-studio-head,.trending-discovery-hero,.hashtag-studio-hero){
+  border-radius:17px;
+}
+.app-shell :where(.explore-studio-primary-tabs,.explore-studio-modes,.explore-studio-topics,.trending-tabs,.hashtag-studio-tabs){
+  gap:7px;
+  overflow-x:auto;
+  overscroll-behavior-inline:contain;
+  scrollbar-width:none;
+}
+.app-shell :where(.explore-studio-primary-tabs,.explore-studio-modes,.explore-studio-topics,.trending-tabs,.hashtag-studio-tabs)::-webkit-scrollbar{display:none}
+.app-shell :where(.explore-studio-primary-tabs,.explore-studio-modes,.explore-studio-topics,.trending-tabs,.hashtag-studio-tabs) button{
+  flex:0 0 auto;
+  min-height:38px;
+  padding-inline:14px;
+  border-radius:999px;
+}
+/* Reels/short video: immersive viewing remains a distinct destination while mixed feeds stay mixed. */
+.app-shell .main-feed[data-page="videos"]{background:#101417;color:#f5f7f8;border-color:#101417}
+.app-shell .main-feed[data-page="videos"] .feed-toolbar{color:#f5f7f8}
+.app-shell .main-feed[data-page="videos"] .feed-toolbar h2{color:#f5f7f8}
+.app-shell .main-feed[data-page="videos"] :where(.video-feed,.video-player,.unified-video-player){border-radius:16px;overflow:hidden}
+.app-shell .main-feed[data-page="videos"] button{touch-action:manipulation}
+.app-shell .main-feed[data-page="videos"] :where(.video-caption,.video-description){text-shadow:0 1px 4px rgba(0,0,0,.65)}
+/* Profiles, communities and pages share identity hierarchy, but keep their own content models. */
+.app-shell .main-feed[data-page="profile"] .profile-page,
+.app-shell .main-feed[data-page="profile"] .member-profile-page{background:var(--screen-paper);color:var(--screen-ink)}
+.app-shell .main-feed[data-page="communities"] :where(.community-card,.community-directory-card),
+.app-shell .main-feed[data-page="pages"] :where(.page-card,.community-page-card){overflow:hidden}
+.app-shell .main-feed[data-page="communities"] :where(button,a),
+.app-shell .main-feed[data-page="pages"] :where(button,a){touch-action:manipulation}
+.app-shell .mobile-nav{
+  border-top:1px solid var(--screen-line);
+  background:color-mix(in srgb,var(--screen-paper) 94%,transparent);
+  backdrop-filter:blur(18px);
+  box-shadow:0 -6px 24px rgba(20,40,55,.06);
+}
+.app-shell .mobile-nav button{min-width:0;color:var(--screen-muted)}
+.app-shell .mobile-nav button.active{color:var(--screen-accent)}
+.app-shell .mobile-nav .mobile-create{border-radius:15px;background:var(--screen-accent);color:#fff}
+.app-shell[data-theme="dark"] .main-feed,
+.app-shell[data-theme="dark"] .stories-panel,
+.app-shell[data-theme="dark"] .composer,
+.app-shell[data-theme="dark"] .posts-list>.post-card,
+.app-shell[data-theme="dark"] .sidebar-profile-card,
+.app-shell[data-theme="dark"] .sidebar-community-card,
+.app-shell[data-theme="dark"] .side-panel{background:var(--screen-paper);border-color:var(--screen-line)}
+.app-shell[data-theme="dark"] .rail-menu button{color:var(--screen-muted)}
+.app-shell[data-theme="dark"] .rail-menu button.chosen{background:var(--screen-accent-soft);color:var(--screen-accent)}
+@media(max-width:1040px){
+  .app-shell .page-grid{grid-template-columns:190px minmax(0,1fr);max-width:900px}
+  .app-shell .right-rail{display:none}
+}
+@media(max-width:760px){
+  .app-shell{background:var(--screen-paper)}
+  .app-shell .topbar{height:58px;padding-inline:12px;gap:9px}
+  .app-shell .brand{min-width:0;font-size:19px}
+  .app-shell .brand-symbol{width:32px;height:32px}
+  .app-shell .topnav{display:none}
+  .app-shell .searchbox{min-width:0;max-width:none;height:38px}
+  .app-shell .page-grid{display:block;width:100%;margin:0;padding:0}
+  .app-shell .left-rail,.app-shell .right-rail{display:none}
+  .app-shell .main-feed{
+    min-height:calc(100dvh - 112px);
+    border:0;
+    border-radius:0;
+    box-shadow:none;
+    padding-bottom:calc(74px + env(safe-area-inset-bottom,0px));
+  }
+  .app-shell .main-feed .home-category-tabs{padding-inline:15px}
+  .app-shell .main-feed .posts-list>.post-card{padding:15px}
+  .app-shell .main-feed[data-page="videos"]{min-height:calc(100dvh - 58px);padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+  .app-shell .mobile-nav{
+    position:fixed;
+    right:0;bottom:0;left:0;
+    z-index:50;
+    display:flex;
+    justify-content:space-around;
+    min-height:58px;
+    padding:5px 7px calc(5px + env(safe-area-inset-bottom,0px));
+  }
+  .app-shell .mobile-nav button{flex:1;display:grid;place-content:center;gap:2px;min-height:46px}
+  .app-shell .mobile-nav button small{font-size:9px}
+  .app-shell .mobile-nav .mobile-create{flex:0 0 42px;min-height:42px;align-self:center;font-size:22px}
+  .app-shell .mobile-nav.is-hidden{transform:translateY(110%)}
+}
+@media(prefers-reduced-motion:reduce){
+  .app-shell :where(.rail-menu button,.posts-list>.post-card){transition:none}
+}
+
+/* Home is the daily conversation surface: editorial title, horizontal feed switcher and an uncluttered stream. */
+.app-shell .main-feed[data-page="home"]>.feed-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.app-shell .main-feed[data-page="home"]>.feed-toolbar>div{min-width:0}
+.app-shell .main-feed[data-page="home"]>.feed-toolbar h2{font-size:clamp(24px,3vw,30px)}
+.app-shell .main-feed[data-page="home"]>.home-category-tabs{position:sticky;top:66px;z-index:14}
+.app-shell .main-feed[data-page="home"]>.posts-list>.post-card{padding:17px 19px}
+.app-shell .main-feed[data-page="home"]>.posts-list>.post-card+.post-card{border-top:1px solid var(--screen-line)}
+@media(max-width:760px){
+  .app-shell .main-feed[data-page="home"]>.home-category-tabs{top:58px}
+  .app-shell .main-feed[data-page="home"]>.posts-list>.post-card{padding:15px}
+}
+
+/* ── Screen-specific composition ──────────────────────────────────────────
+   Each destination has a distinct reading rhythm while sharing the same
+   Blueski surface, typography, border and focus tokens. */
+
+/* Explore: discovery editorial, not a directory dump. */
+.app-shell .explore-studio{
+  gap:clamp(15px,2vw,22px);
+  margin:0;
+  padding:clamp(16px,2.3vw,24px);
+  border:0;
+  border-radius:0;
+  background:var(--screen-paper);
+  color:var(--screen-ink);
+}
+.app-shell .explore-studio-head{align-items:flex-start}
+.app-shell .explore-studio-head h2{font-size:clamp(26px,3vw,34px);letter-spacing:-.055em}
+.app-shell .explore-studio-head p{max-width:54ch;line-height:1.55;color:var(--screen-muted)}
+.app-shell .explore-studio-primary-tabs{
+  display:flex;
+  gap:7px;
+  overflow-x:auto;
+  padding:2px 0 8px;
+  border-bottom:1px solid var(--screen-line);
+  scrollbar-width:none;
+}
+.app-shell .explore-studio-primary-tabs::-webkit-scrollbar,
+.app-shell .explore-studio-topics::-webkit-scrollbar,
+.app-shell .explore-studio-trend-list::-webkit-scrollbar{display:none}
+.app-shell .explore-studio-primary-tabs button{
+  flex:0 0 auto;
+  min-height:38px;
+  padding:0 15px;
+  border:1px solid transparent;
+  border-radius:999px;
+  background:transparent;
+  color:var(--screen-muted);
+  font-size:12px;
+  font-weight:750;
+}
+.app-shell .explore-studio-primary-tabs button[aria-selected="true"],
+.app-shell .explore-studio-primary-tabs button.is-active{
+  border-color:var(--screen-line);
+  background:var(--screen-accent-soft);
+  color:var(--screen-accent);
+}
+.app-shell .explore-studio-search{
+  min-height:50px;
+  border-color:var(--screen-line);
+  border-radius:15px;
+  background:var(--screen-canvas);
+}
+.app-shell .explore-studio-modes{
+  display:flex;
+  overflow-x:auto;
+  padding:1px 1px 7px;
+  scrollbar-width:none;
+}
+.app-shell .explore-studio-modes button{
+  flex:1 0 145px;
+  min-height:76px;
+  border-color:var(--screen-line);
+  border-radius:14px;
+  background:var(--screen-paper);
+}
+.app-shell .explore-studio-modes button.is-active{
+  border-color:var(--screen-accent);
+  background:var(--screen-accent-soft);
+}
+.app-shell .explore-studio-topics{display:flex;overflow-x:auto;flex-wrap:nowrap;padding:2px 0 7px}
+.app-shell .explore-studio-topic-list{flex-wrap:nowrap;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
+.app-shell .explore-studio-topic-list button{flex:0 0 auto;border-radius:999px;background:var(--screen-paper)}
+.app-shell .explore-studio-trend-strip,
+.app-shell .explore-studio-creators{
+  padding:15px;
+  border-color:var(--screen-line);
+  border-radius:16px;
+  background:var(--screen-canvas);
+}
+.app-shell .explore-studio-trend-list button{
+  min-width:150px;
+  border-color:var(--screen-line);
+  border-radius:13px;
+  background:var(--screen-paper);
+}
+.app-shell .explore-studio-post-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.app-shell .explore-studio-post{border-color:var(--screen-line);border-radius:14px;background:var(--screen-paper)}
+.app-shell .explore-studio-post img,
+.app-shell .explore-studio-post-placeholder{aspect-ratio:5/4}
+.app-shell .explore-studio-creator{border-color:var(--screen-line);border-radius:14px;background:var(--screen-paper)}
+.app-shell .explore-studio-directory{gap:18px}
+.app-shell .explore-studio-directory-row{padding:13px 0;border-color:var(--screen-line)}
+.app-shell .explore-studio-bottom{align-items:center}
+.app-shell .explore-studio-pagination{display:flex;justify-content:center;gap:8px}
+.app-shell .explore-studio-pagination button{min-height:40px;padding:0 15px;border-radius:999px}
+
+/* Questions: a readable knowledge product with strong question/answer hierarchy. */
+.app-shell .main-feed[data-page="questions"]>.directory-panel{
+  display:grid;
+  gap:16px;
+  padding:clamp(15px,2.2vw,23px);
+  border:0;
+  border-radius:0;
+  background:var(--screen-paper);
+}
+.app-shell .main-feed[data-page="questions"]>.directory-panel>.stories-heading{
+  align-items:flex-end;
+  padding-bottom:14px;
+  border-bottom:1px solid var(--screen-line);
+}
+.app-shell .main-feed[data-page="questions"] .question-detail{
+  display:grid;
+  gap:15px;
+  padding:clamp(16px,2.4vw,25px);
+  border:1px solid var(--screen-line);
+  border-radius:18px;
+  background:var(--screen-paper);
+}
+.app-shell .main-feed[data-page="questions"] .question-detail>h2{
+  max-width:34ch;
+  margin:3px 0;
+  font-size:clamp(23px,3vw,32px);
+  line-height:1.2;
+  letter-spacing:-.045em;
+}
+.app-shell .main-feed[data-page="questions"] .question-detail>p{
+  max-width:72ch;
+  margin:0;
+  color:var(--screen-ink);
+  font-size:15px;
+  line-height:1.75;
+}
+.app-shell .main-feed[data-page="questions"] .question-follow-button,
+.app-shell .main-feed[data-page="questions"] .accept-answer-button{
+  width:fit-content;
+  min-height:38px;
+  padding:0 14px;
+  border-radius:999px;
+}
+.app-shell .main-feed[data-page="questions"] .answer-discovery-tools{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(180px,.55fr);
+  gap:10px;
+  padding:13px;
+  border:1px solid var(--screen-line);
+  border-radius:14px;
+  background:var(--screen-canvas);
+}
+.app-shell .main-feed[data-page="questions"] .answer-discovery-tools label{
+  display:grid;
+  gap:6px;
+  color:var(--screen-muted);
+  font-size:11px;
+  font-weight:750;
+}
+.app-shell .main-feed[data-page="questions"] .answer-discovery-tools :where(input,select){
+  width:100%;
+  min-height:40px;
+  padding:0 11px;
+  border:1px solid var(--screen-line);
+  border-radius:10px;
+  background:var(--screen-paper);
+  color:var(--screen-ink);
+}
+.app-shell .main-feed[data-page="questions"] .answer-discovery-tools>small{grid-column:1/-1;color:var(--screen-muted)}
+.app-shell .main-feed[data-page="questions"] .answer-card{
+  display:grid;
+  grid-template-columns:42px minmax(0,1fr);
+  gap:14px;
+  padding:18px 0;
+  border:0;
+  border-top:1px solid var(--screen-line);
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+}
+.app-shell .main-feed[data-page="questions"] .answer-votes{
+  position:sticky;
+  top:84px;
+  align-self:start;
+  display:grid;
+  justify-items:center;
+  gap:5px;
+  padding:7px 3px;
+  border:1px solid var(--screen-line);
+  border-radius:13px;
+  background:var(--screen-canvas);
+}
+.app-shell .main-feed[data-page="questions"] .answer-votes button{
+  width:32px;height:32px;border:0;border-radius:9px;background:transparent;color:var(--screen-muted)
+}
+.app-shell .main-feed[data-page="questions"] .answer-votes .vote-active{background:var(--screen-accent-soft);color:var(--screen-accent)}
+.app-shell .main-feed[data-page="questions"] .answer-card>div:nth-child(2)>p{max-width:76ch;margin:12px 0;line-height:1.75}
+.app-shell .main-feed[data-page="questions"] .answer-citations,
+.app-shell .main-feed[data-page="questions"] .answer-discussion,
+.app-shell .main-feed[data-page="questions"] .related-question-panel{
+  margin-top:14px;
+  padding:14px;
+  border:1px solid var(--screen-line);
+  border-radius:14px;
+  background:var(--screen-canvas);
+}
+.app-shell .main-feed[data-page="questions"] .answer-citations article,
+.app-shell .main-feed[data-page="questions"] .answer-comment,
+.app-shell .main-feed[data-page="questions"] .answer-revision-list article{
+  padding:11px 0;
+  border-top:1px solid var(--screen-line);
+}
+.app-shell .main-feed[data-page="questions"] .answer-citations form{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+  margin-top:10px;
+}
+.app-shell .main-feed[data-page="questions"] .answer-citations form input:first-child{grid-column:1/-1}
+.app-shell .main-feed[data-page="questions"] :where(.answer-citations input,.answer-discussion input){
+  min-height:40px;padding:0 11px;border:1px solid var(--screen-line);border-radius:10px;background:var(--screen-paper);color:var(--screen-ink)
+}
+.app-shell .main-feed[data-page="questions"] .answer-citations form button,
+.app-shell .main-feed[data-page="questions"] .answer-discussion form button{
+  min-height:40px;padding:0 13px;border:0;border-radius:10px;background:var(--screen-accent);color:white;font-weight:750
+}
+.app-shell .main-feed[data-page="questions"] .question-list{display:grid;gap:0}
+.app-shell .main-feed[data-page="questions"] .question-list-item{
+  display:grid;
+  gap:8px;
+  padding:17px 3px;
+  border:0;
+  border-top:1px solid var(--screen-line);
+  border-radius:0;
+  background:transparent;
+  text-align:left;
+}
+.app-shell .main-feed[data-page="questions"] .question-list-item b{font-size:16px;line-height:1.4;letter-spacing:-.015em}
+.app-shell .main-feed[data-page="questions"] .question-list-item small{color:var(--screen-muted)}
+.app-shell .main-feed[data-page="questions"] .question-discovery-toolbar,
+.app-shell .main-feed[data-page="questions"] .topic-discovery{
+  padding:14px;
+  border:1px solid var(--screen-line);
+  border-radius:15px;
+  background:var(--screen-canvas);
+}
+.app-shell .main-feed[data-page="questions"] .question-quick-filters,
+.app-shell .main-feed[data-page="questions"] .topic-chip-list{display:flex;gap:8px;overflow-x:auto;padding:5px 0 8px;scrollbar-width:none}
+.app-shell .main-feed[data-page="questions"] .question-quick-filters button,
+.app-shell .main-feed[data-page="questions"] .topic-chip-list button{flex:0 0 auto;min-height:35px;padding:0 12px;border:1px solid var(--screen-line);border-radius:999px;background:var(--screen-paper)}
+.app-shell .main-feed[data-page="questions"] .question-starter-kit{padding:16px;border:1px solid var(--screen-line);border-radius:16px;background:var(--screen-accent-soft)}
+
+/* Communities: separate discovery, community identity, discussion and governance zones. */
+.app-shell .main-feed[data-page="communities"]>.directory-panel{
+  display:grid;
+  gap:16px;
+  padding:clamp(15px,2.2vw,23px);
+  border:0;
+  border-radius:0;
+  background:var(--screen-paper);
+}
+.app-shell .main-feed[data-page="communities"] .community-discovery-intro{
+  padding:clamp(18px,3vw,30px);
+  border:1px solid var(--screen-line);
+  border-radius:18px;
+  background:linear-gradient(135deg,var(--screen-accent-soft),var(--screen-paper) 70%);
+}
+.app-shell .main-feed[data-page="communities"] .community-discovery-intro h2{
+  max-width:18ch;margin:7px 0;font-size:clamp(25px,3vw,34px);line-height:1.12;letter-spacing:-.05em
+}
+.app-shell .main-feed[data-page="communities"] .community-discovery-intro p{max-width:58ch;color:var(--screen-muted);line-height:1.65}
+.app-shell .main-feed[data-page="communities"] .community-topic-chips{
+  display:flex;gap:8px;overflow-x:auto;flex-wrap:nowrap;padding:2px 0 8px;scrollbar-width:none
+}
+.app-shell .main-feed[data-page="communities"] .community-topic-chips button{
+  flex:0 0 auto;min-height:36px;padding:0 13px;border:1px solid var(--screen-line);border-radius:999px;background:var(--screen-paper);color:var(--screen-muted);font-weight:700
+}
+.app-shell .main-feed[data-page="communities"] .community-topic-chips button.active{border-color:var(--screen-accent);background:var(--screen-accent-soft);color:var(--screen-accent)}
+.app-shell .main-feed[data-page="communities"] .community-discovery-feed{
+  display:grid;gap:13px;padding:15px;border:1px solid var(--screen-line);border-radius:17px;background:var(--screen-canvas)
+}
+.app-shell .main-feed[data-page="communities"] .community-trending-questions{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px
+}
+.app-shell .main-feed[data-page="communities"] .community-trending-questions button,
+.app-shell .main-feed[data-page="communities"] .community-recommended-grid>button{
+  display:grid;gap:7px;min-width:0;padding:14px;border:1px solid var(--screen-line);border-radius:13px;background:var(--screen-paper);color:var(--screen-ink);text-align:left
+}
+.app-shell .main-feed[data-page="communities"] .community-trending-questions button b,
+.app-shell .main-feed[data-page="communities"] .community-recommended-grid button b{line-height:1.4}
+.app-shell .main-feed[data-page="communities"] .community-trending-questions button small,
+.app-shell .main-feed[data-page="communities"] .community-recommended-grid button small{color:var(--screen-muted)}
+.app-shell .main-feed[data-page="communities"] .community-recommended-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.app-shell .main-feed[data-page="communities"] .community-recommended-grid>button span{color:var(--screen-muted);font-size:12px;line-height:1.5}
+.app-shell .main-feed[data-page="communities"] .community-discovery-controls{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;gap:9px;align-items:end;padding:13px;border:1px solid var(--screen-line);border-radius:14px;background:var(--screen-canvas)
+}
+.app-shell .main-feed[data-page="communities"] .community-discovery-controls>input,
+.app-shell .main-feed[data-page="communities"] .community-discovery-controls select{
+  width:100%;min-width:0;min-height:40px;padding:0 10px;border:1px solid var(--screen-line);border-radius:10px;background:var(--screen-paper);color:var(--screen-ink)
+}
+.app-shell .main-feed[data-page="communities"] .community-discovery-controls label{display:grid;gap:5px;color:var(--screen-muted);font-size:11px;font-weight:700}
+.app-shell .main-feed[data-page="communities"] .community-directory{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.app-shell .main-feed[data-page="communities"] .community-card{
+  min-width:0;overflow:hidden;border:1px solid var(--screen-line);border-radius:16px;background:var(--screen-paper);box-shadow:none
+}
+.app-shell .main-feed[data-page="communities"] .community-card.selected{border-color:var(--screen-accent);box-shadow:0 0 0 1px var(--screen-accent)}
+.app-shell .main-feed[data-page="communities"] .community-card-main{
+  display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px;width:100%;padding:15px;border:0;background:transparent;color:var(--screen-ink);text-align:left
+}
+.app-shell .main-feed[data-page="communities"] .community-card-mark{
+  display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--screen-accent-soft);color:var(--screen-accent)
+}
+.app-shell .main-feed[data-page="communities"] .community-card-main>span:nth-child(2){display:grid;gap:5px;min-width:0}
+.app-shell .main-feed[data-page="communities"] .community-card-main p{margin:2px 0;color:var(--screen-muted);font-size:12px;line-height:1.5}
+.app-shell .main-feed[data-page="communities"] .community-card-main small{color:var(--screen-muted)}
+.app-shell .main-feed[data-page="communities"] .community-card .community-join{margin:0 14px 14px}
+.app-shell .main-feed[data-page="communities"] .community-join{min-height:37px;padding:0 13px;border-radius:999px}
+.app-shell .main-feed[data-page="communities"] .community-discussion,
+.app-shell .main-feed[data-page="communities"] .community-qa,
+.app-shell .main-feed[data-page="communities"] .community-owner-tools{
+  padding:15px;border:1px solid var(--screen-line);border-radius:16px;background:var(--screen-paper)
+}
+.app-shell .main-feed[data-page="communities"] .community-profile-hero{
+  padding:20px;border:1px solid var(--screen-line);border-radius:18px;background:linear-gradient(135deg,var(--screen-accent-soft),var(--screen-paper) 68%)
+}
+.app-shell .main-feed[data-page="communities"] .community-profile-tabs{
+  display:flex;gap:7px;overflow-x:auto;padding:5px 0 9px;border-bottom:1px solid var(--screen-line);scrollbar-width:none
+}
+.app-shell .main-feed[data-page="communities"] .community-profile-tabs button{flex:0 0 auto;min-height:38px;padding:0 13px;border-radius:999px}
+.app-shell .main-feed[data-page="communities"] .community-profile-stats{display:flex;flex-wrap:wrap;gap:18px;padding:13px 0}
+.app-shell .main-feed[data-page="communities"] .community-profile-stats>div{display:grid;gap:3px}
+.app-shell .main-feed[data-page="communities"] .community-profile-stats span{color:var(--screen-muted);font-size:11px}
+.app-shell .main-feed[data-page="communities"] .community-thread,
+.app-shell .main-feed[data-page="communities"] .community-post{
+  padding:15px 0;border-top:1px solid var(--screen-line)
+}
+.app-shell .main-feed[data-page="communities"] .community-post-actions,
+.app-shell .main-feed[data-page="communities"] .community-member-actions{display:flex;flex-wrap:wrap;gap:7px}
+.app-shell .main-feed[data-page="communities"] .community-post-actions button,
+.app-shell .main-feed[data-page="communities"] .community-member-actions button{min-height:34px;padding:0 11px;border:1px solid var(--screen-line);border-radius:999px;background:var(--screen-paper);color:var(--screen-ink)}
+.app-shell .main-feed[data-page="communities"] .community-manage-form,
+.app-shell .main-feed[data-page="communities"] .community-submission-form,
+.app-shell .main-feed[data-page="communities"] .community-expertise-form{
+  display:grid;gap:12px;padding:15px;border:1px solid var(--screen-line);border-radius:15px;background:var(--screen-canvas)
+}
+
+/* Profiles: creator identity first, content second, controls never dominate. */
+.app-shell .main-feed[data-page="profile"]>.profile-page,
+.app-shell .main-feed[data-page="profile"]>.profile-owner-studio{
+  overflow:hidden;margin:0;border:0;border-radius:0;background:var(--screen-paper);color:var(--screen-ink)
+}
+.app-shell .main-feed[data-page="profile"] .profile-cover{
+  min-height:clamp(145px,22vw,230px);border-radius:0 0 16px 16px;background-color:var(--screen-accent-soft)
+}
+.app-shell .main-feed[data-page="profile"] .profile-page-avatar{
+  width:clamp(84px,11vw,116px);height:clamp(84px,11vw,116px);margin-top:-48px;border:5px solid var(--screen-paper);border-radius:50%;object-fit:cover
+}
+.app-shell .main-feed[data-page="profile"] .profile-page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:12px 20px 18px}
+.app-shell .main-feed[data-page="profile"] .profile-page-identity{min-width:0}
+.app-shell .main-feed[data-page="profile"] .profile-page-identity h3{margin:0;font-size:clamp(22px,2.7vw,29px);letter-spacing:-.045em}
+.app-shell .main-feed[data-page="profile"] .profile-page-identity p{max-width:60ch;color:var(--screen-muted);line-height:1.6}
+.app-shell .main-feed[data-page="profile"] .profile-head-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;max-width:260px}
+.app-shell .main-feed[data-page="profile"] .profile-follow-button{min-height:38px;padding:0 14px;border:1px solid var(--screen-line);border-radius:999px;background:var(--screen-paper);color:var(--screen-ink);font-weight:750}
+.app-shell .main-feed[data-page="profile"] .profile-stat-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:14px 20px;border-top:1px solid var(--screen-line);border-bottom:1px solid var(--screen-line)}
+.app-shell .main-feed[data-page="profile"] .profile-stat-row>div{display:grid;gap:3px}
+.app-shell .main-feed[data-page="profile"] .profile-stat-row b{font-size:19px;letter-spacing:-.04em}
+.app-shell .main-feed[data-page="profile"] .profile-stat-row span{font-size:11px;color:var(--screen-muted)}
+.app-shell .main-feed[data-page="profile"] .profile-content-tabs{
+  display:flex;gap:6px;overflow-x:auto;padding:10px 15px;border-bottom:1px solid var(--screen-line);scrollbar-width:none
+}
+.app-shell .main-feed[data-page="profile"] .profile-content-tabs button{flex:0 0 auto;min-height:37px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--screen-muted);font-size:12px;font-weight:750}
+.app-shell .main-feed[data-page="profile"] .profile-content-tabs button.selected{background:var(--screen-accent-soft);color:var(--screen-accent)}
+.app-shell .main-feed[data-page="profile"] .creator-portfolio-gallery{padding:18px}
+.app-shell .main-feed[data-page="profile"] .creator-portfolio-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.app-shell .main-feed[data-page="profile"] .creator-portfolio-tile{position:relative;overflow:hidden;aspect-ratio:1;border:0;border-radius:12px;background:var(--screen-canvas)}
+.app-shell .main-feed[data-page="profile"] .creator-portfolio-tile img,
+.app-shell .main-feed[data-page="profile"] .creator-portfolio-tile video,
+.app-shell .main-feed[data-page="profile"] .creator-portfolio-tile iframe{width:100%;height:100%;object-fit:cover}
+.app-shell .main-feed[data-page="profile"] .profile-owner-studio{padding:clamp(16px,2.5vw,25px)}
+.app-shell .main-feed[data-page="profile"] .profile-owner-studio-heading h2{font-size:clamp(25px,3vw,32px);letter-spacing:-.05em}
+.app-shell .main-feed[data-page="profile"] .profile-live-preview{overflow:hidden;border:1px solid var(--screen-line);border-radius:18px;background:var(--screen-paper)}
+.app-shell .main-feed[data-page="profile"] .profile-live-cover{height:130px;background:linear-gradient(135deg,var(--screen-accent-soft),var(--screen-canvas))}
+.app-shell .main-feed[data-page="profile"] .profile-live-body{display:flex;gap:15px;padding:0 18px 18px}
+.app-shell .main-feed[data-page="profile"] .profile-live-avatar{flex:0 0 72px;width:72px;height:72px;margin-top:-28px;border:4px solid var(--screen-paper);border-radius:50%;background:var(--screen-accent-soft);overflow:hidden}
+.app-shell .main-feed[data-page="profile"] .profile-live-avatar img{width:100%;height:100%;object-fit:cover}
+
+/* Messages: familiar inbox + focused thread, no fake message previews. */
+.app-shell .main-feed[data-page="messages"]>.dm-layout{
+  display:grid;
+  grid-template-columns:minmax(250px,.82fr) minmax(0,1.18fr);
+  min-height:min(740px,calc(100dvh - 150px));
+  border:0;
+  border-radius:0;
+  background:var(--screen-paper);
+}
+.app-shell .main-feed[data-page="messages"] .dm-inbox{
+  min-width:0;padding:17px;border-right:1px solid var(--screen-line);background:var(--screen-paper)
+}
+.app-shell .main-feed[data-page="messages"] .dm-inbox>.stories-heading{align-items:center;margin-bottom:12px}
+.app-shell .main-feed[data-page="messages"] .dm-inbox-filter{grid-template-columns:1fr;gap:9px;padding:11px;border-color:var(--screen-line);border-radius:13px;background:var(--screen-canvas)}
+.app-shell .main-feed[data-page="messages"] .dm-search{display:flex;gap:7px;margin:12px 0}
+.app-shell .main-feed[data-page="messages"] .dm-search input{flex:1;min-width:0;min-height:40px;padding:0 11px;border:1px solid var(--screen-line);border-radius:10px;background:var(--screen-canvas);color:var(--screen-ink)}
+.app-shell .main-feed[data-page="messages"] .dm-search button{min-height:40px;padding:0 13px;border:0;border-radius:10px;background:var(--screen-accent);color:white;font-weight:750}
+.app-shell .main-feed[data-page="messages"] .dm-conversation{
+  display:flex;align-items:center;gap:11px;width:100%;padding:12px 9px;border:0;border-top:1px solid var(--screen-line);border-radius:0;background:transparent;color:var(--screen-ink);text-align:left
+}
+.app-shell .main-feed[data-page="messages"] .dm-conversation.selected{border-radius:12px;background:var(--screen-accent-soft)}
+.app-shell .main-feed[data-page="messages"] .dm-conversation>img,
+.app-shell .main-feed[data-page="messages"] .dm-conversation>i{
+  flex:0 0 43px;width:43px;height:43px;border-radius:50%;object-fit:cover
+}
+.app-shell .main-feed[data-page="messages"] .dm-conversation>span{display:grid;gap:4px;min-width:0}
+.app-shell .main-feed[data-page="messages"] .dm-conversation>span small{color:var(--screen-muted);font-size:11px}
+.app-shell .main-feed[data-page="messages"] .dm-thread{display:flex;flex-direction:column;min-width:0;padding:17px;background:var(--screen-paper)}
+.app-shell .main-feed[data-page="messages"] .dm-thread-list{flex:1;overflow:auto}
+.app-shell .main-feed[data-page="messages"] .dm-compose{display:flex;gap:8px;padding-top:12px;border-top:1px solid var(--screen-line)}
+.app-shell .main-feed[data-page="messages"] .dm-compose :where(input,textarea){flex:1;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--screen-line);border-radius:13px;background:var(--screen-canvas);color:var(--screen-ink)}
+.app-shell .main-feed[data-page="messages"] .dm-compose button{min-width:76px;border:0;border-radius:13px;background:var(--screen-accent);color:white;font-weight:750}
+.app-shell .main-feed[data-page="messages"] .dm-empty{display:grid;place-content:center;justify-items:center;flex:1;min-height:280px;color:var(--screen-muted);text-align:center}
+.app-shell .main-feed[data-page="messages"] .dm-login-prompt{margin-bottom:12px;padding:13px;border:1px solid var(--screen-line);border-radius:13px;background:var(--screen-accent-soft)}
+
+/* Creator Studio: separate performance, eligibility, offers and ledger surfaces. */
+.app-shell .main-feed[data-page="monetization"] .monetization-page{
+  display:grid;gap:16px;padding:clamp(15px,2.2vw,23px);border:0;border-radius:0;background:var(--screen-paper);color:var(--screen-ink)
+}
+.app-shell .main-feed[data-page="monetization"] .monetization-hero{
+  padding:clamp(19px,3vw,30px);border:1px solid var(--screen-line);border-radius:18px;background:linear-gradient(135deg,var(--screen-accent-soft),var(--screen-paper) 72%)
+}
+.app-shell .main-feed[data-page="monetization"] .monetization-hero h2{max-width:20ch;font-size:clamp(25px,3vw,34px);line-height:1.13;letter-spacing:-.05em}
+.app-shell .main-feed[data-page="monetization"] .monetization-hero p{max-width:62ch;color:var(--screen-muted);line-height:1.65}
+.app-shell .main-feed[data-page="monetization"] .monetization-card{
+  min-width:0;padding:16px;border:1px solid var(--screen-line);border-radius:16px;background:var(--screen-paper);box-shadow:none
+}
+.app-shell .main-feed[data-page="monetization"] .monetization-section-head{align-items:flex-start;gap:12px}
+.app-shell .main-feed[data-page="monetization"] .monetization-section-head h2,
+.app-shell .main-feed[data-page="monetization"] .monetization-section-head h3{letter-spacing:-.035em}
+.app-shell .main-feed[data-page="monetization"] .monetization-analytics-grid,
+.app-shell .main-feed[data-page="monetization"] .monetization-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.app-shell .main-feed[data-page="monetization"] .monetization-metrics>div,
+.app-shell .main-feed[data-page="monetization"] .monetization-analytics-grid>div{
+  min-width:0;padding:13px;border:1px solid var(--screen-line);border-radius:13px;background:var(--screen-canvas)
+}
+.app-shell .main-feed[data-page="monetization"] .monetization-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.app-shell .main-feed[data-page="monetization"] .monetization-form{display:grid;gap:11px}
+.app-shell .main-feed[data-page="monetization"] .monetization-form :where(input,select,textarea){
+  width:100%;min-height:42px;padding:9px 11px;border:1px solid var(--screen-line);border-radius:10px;background:var(--screen-canvas);color:var(--screen-ink)
+}
+.app-shell .main-feed[data-page="monetization"] .monetization-form button,
+.app-shell .main-feed[data-page="monetization"] .monetization-hero-actions button{
+  min-height:40px;padding:0 14px;border-radius:999px;font-weight:750
+}
+.app-shell .main-feed[data-page="monetization"] .monetization-ledger-tools{display:flex;flex-wrap:wrap;gap:8px}
+.app-shell .main-feed[data-page="monetization"] .monetization-transaction,
+.app-shell .main-feed[data-page="monetization"] .monetization-offer-row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--screen-line)
+}
+
+/* Page and video destinations keep their own visual identities within Blueski. */
+.app-shell .main-feed[data-page="pages"] .pages-hero{
+  overflow:hidden;border:1px solid var(--screen-line);border-radius:19px;background:linear-gradient(135deg,#102b3c,#1b526a 58%,#173b4d);color:#fff
+}
+.app-shell .main-feed[data-page="pages"] .pages-hero-copy{max-width:680px;padding:clamp(22px,4vw,42px)}
+.app-shell .main-feed[data-page="pages"] .pages-hero-copy h1{font-size:clamp(29px,4vw,43px);line-height:1.08;letter-spacing:-.055em}
+.app-shell .main-feed[data-page="pages"] .pages-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.app-shell .main-feed[data-page="pages"] .pages-discovery-card{overflow:hidden;border:1px solid var(--screen-line);border-radius:16px;background:var(--screen-paper);box-shadow:none}
+.app-shell .main-feed[data-page="pages"] .pages-card-cover{height:120px}
+.app-shell .main-feed[data-page="pages"] .pages-card-body{padding:14px}
+.app-shell .main-feed[data-page="pages"] .pages-card-body p{color:var(--screen-muted);line-height:1.55}
+.app-shell .main-feed[data-page="pages"] .pages-card-actions{display:flex;gap:8px}
+.app-shell .main-feed[data-page="pages"] .pages-card-actions button{min-height:37px;padding:0 12px;border-radius:999px}
+.app-shell .main-feed[data-page="videos"] .short-video-feed{
+  height:calc(100dvh - 124px);
+  min-height:520px;
+  border-radius:0;
+  background:#05070c;
+}
+.app-shell .main-feed[data-page="videos"] .short-video-card{min-height:100%;border-radius:0}
+.app-shell .main-feed[data-page="videos"] .short-video-overlay{padding-bottom:max(28px,env(safe-area-inset-bottom))}
+.app-shell .main-feed[data-page="videos"] .short-video-actions button{min-width:48px;min-height:52px;border-radius:15px;backdrop-filter:blur(8px)}
+.app-shell .main-feed[data-page="videos"] .short-video-copy{max-width:min(76%,560px)}
+.app-shell .main-feed[data-page="videos"] .short-video-copy h3{font-size:clamp(18px,2.4vw,24px)}
+.app-shell .main-feed[data-page="videos"] .short-video-copy p{font-size:14px;line-height:1.55}
+
+/* Tablet and phone: preserve reachability, scroll rails, and readable controls. */
+@media(max-width:900px){
+  .app-shell .main-feed[data-page="communities"] .community-discovery-controls{grid-template-columns:1fr 1fr}
+  .app-shell .main-feed[data-page="messages"]>.dm-layout{grid-template-columns:minmax(220px,.8fr) minmax(0,1.2fr)}
+}
+@media(max-width:760px){
+  .app-shell .explore-studio{padding:15px;gap:16px}
+  .app-shell .explore-studio-modes{display:flex}
+  .app-shell .explore-studio-modes button{flex:0 0 155px}
+  .app-shell .explore-studio-post-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .app-shell .main-feed[data-page="questions"]>.directory-panel,
+  .app-shell .main-feed[data-page="communities"]>.directory-panel{padding:14px;gap:13px}
+  .app-shell .main-feed[data-page="questions"] .answer-discovery-tools{grid-template-columns:1fr}
+  .app-shell .main-feed[data-page="questions"] .answer-discovery-tools>small{grid-column:auto}
+  .app-shell .main-feed[data-page="questions"] .answer-card{grid-template-columns:1fr;gap:9px}
+  .app-shell .main-feed[data-page="questions"] .answer-votes{position:static;display:flex;justify-content:flex-start;align-items:center;width:fit-content;padding:3px 7px}
+  .app-shell .main-feed[data-page="questions"] .answer-citations form{grid-template-columns:1fr}
+  .app-shell .main-feed[data-page="questions"] .answer-citations form input:first-child{grid-column:auto}
+  .app-shell .main-feed[data-page="communities"] .community-trending-questions,
+  .app-shell .main-feed[data-page="communities"] .community-recommended-grid,
+  .app-shell .main-feed[data-page="communities"] .community-directory{grid-template-columns:1fr}
+  .app-shell .main-feed[data-page="communities"] .community-discovery-controls{grid-template-columns:1fr}
+  .app-shell .main-feed[data-page="profile"] .profile-page-head{display:grid;padding:10px 15px 15px}
+  .app-shell .main-feed[data-page="profile"] .profile-head-actions{justify-content:flex-start;max-width:none}
+  .app-shell .main-feed[data-page="profile"] .profile-stat-row{padding:12px 15px}
+  .app-shell .main-feed[data-page="profile"] .profile-stat-row b{font-size:16px}
+  .app-shell .main-feed[data-page="profile"] .creator-portfolio-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  .app-shell .main-feed[data-page="messages"]>.dm-layout{display:block;min-height:calc(100dvh - 120px)}
+  .app-shell .main-feed[data-page="messages"] .dm-inbox{padding:14px;border-right:0}
+  .app-shell .main-feed[data-page="messages"] .dm-thread{display:none;min-height:calc(100dvh - 170px);padding:14px}
+  .app-shell .main-feed[data-page="messages"] .dm-layout.has-active-thread .dm-inbox{display:none}
+  .app-shell .main-feed[data-page="messages"] .dm-layout.has-active-thread .dm-thread{display:flex}
+  .app-shell .main-feed[data-page="monetization"] .monetization-columns{grid-template-columns:1fr}
+  .app-shell .main-feed[data-page="monetization"] .monetization-analytics-grid,
+  .app-shell .main-feed[data-page="monetization"] .monetization-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .app-shell .main-feed[data-page="pages"] .pages-grid{grid-template-columns:1fr}
+  .app-shell .main-feed[data-page="pages"] .pages-hero-copy{padding:22px}
+  .app-shell .main-feed[data-page="videos"] .short-video-feed{
+    height:calc(100dvh - 116px);
+    min-height:calc(100dvh - 116px);
+    margin-inline:-0px;
+  }
+}
+@media(max-width:420px){
+  .app-shell .main-feed[data-page="monetization"] .monetization-analytics-grid,
+  .app-shell .main-feed[data-page="monetization"] .monetization-metrics{grid-template-columns:1fr 1fr}
+  .app-shell .main-feed[data-page="profile"] .profile-content-tabs{padding-inline:9px}
+  .app-shell .main-feed[data-page="messages"] .dm-compose{gap:6px}
+}
+@media(prefers-reduced-motion:reduce){
+  .app-shell .explore-studio *,
+  .app-shell .main-feed[data-page="communities"] *,
+  .app-shell .main-feed[data-page="messages"] *{scroll-behavior:auto!important;transition:none!important}
+}
