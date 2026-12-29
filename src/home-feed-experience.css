@@ -72,6 +72,10 @@
   overscroll-behavior-x:contain;
 }
 .app-shell .main-feed[data-page="home"]>.home-category-tabs::-webkit-scrollbar{display:none}
+
+@media(prefers-reduced-motion:reduce){
+  .app-shell .main-feed[data-page="home"]>.home-category-tabs{scroll-behavior:auto}
+}
 .app-shell .main-feed[data-page="home"]>.home-category-tabs button{
   position:relative;
   flex:0 0 auto;
