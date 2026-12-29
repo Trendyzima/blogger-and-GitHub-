@@ -30,7 +30,7 @@ test("large discovery modules stay off the primary Home timeline", () => {
   assert.ok(main.includes('(page==="explore"||page==="news"||page==="sports")&&<DeferredSectionBoundary'), "Explore, News and Sports share a route-level lazy boundary");
   const homeStart = main.indexOf('{page==="home"&&<DeferredSectionBoundary sectionName="Stories">');
   const exploreStart = main.indexOf('{(page==="explore"||page==="news"||page==="sports")&&<DeferredSectionBoundary');
-  assert.ok(homeStart >= 0 && exploreStart > homeStart, "Home and Explore route boundaries must be present");
+  assert.ok(homeStart >= 0 && exploreStart > homeStart, "Home and Explore/News/Sports route boundaries must be present");
   const homeRoute = main.slice(homeStart, exploreStart);
   assert.doesNotMatch(homeRoute, /<HomeDiscovery\b/, "HomeDiscovery must stay off the primary Home timeline");
   assert.match(main, /page==="explore"&&<DeferredSectionBoundary sectionName="Home discovery"[^]*?<HomeDiscovery\b/, "Explore must retain complementary discovery modules");
