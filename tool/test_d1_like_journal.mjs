@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { dispatchVpsWakeSignal } from "../worker/d1-journal.ts";
+import { dispatchVpsWakeSignal, putPublicFeedSnapshot, getPublicFeedSnapshot } from "../worker/d1-journal.ts";
 
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const client = readFileSync(new URL("../worker/d1-journal.ts", import.meta.url), "utf8");
@@ -30,6 +30,58 @@ test("public feed reports exact D1 read exhaustion to the VPS without weakening 
   has(worker, 'code:"D1_READ_QUOTA_EXHAUSTED"');
   has(worker, "COALESCE(c.is_private,0)=0");
   has(worker, "upper(cb.role) IN ('ADMIN','AUTHOR')");
+});
+
+test("public feed snapshots are separate, short-lived, exact-page and public-only", () => {
+  for (const value of [
+    '"/v1/continuity/public-snapshots/put"',
+    '"/v1/continuity/public-snapshots/get"',
+    'scope: "public-posts"',
+    'expires_at: createdAt + 300',
+    'public_feed_snapshot_too_large'
+  ]) has(client, value);
+  has(worker, 'const snapshotKey="public-posts:v1:"+maxResults+":"+startIndex');
+  has(worker, 'getPublicFeedSnapshot(e,snapshotKey)');
+  has(worker, 'putPublicFeedSnapshot(e,snapshotKey,payload)');
+  has(worker, 'entries.length<=100');
+  has(worker, 'x-testagram-cache":"VPS_PUBLIC_SNAPSHOT"');
+});
+
+test("public snapshot client uses signed private journal requests and treats misses as misses", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init, body: JSON.parse(init.body) });
+    if (String(url).endsWith("/public-snapshots/get")) {
+      return new Response(JSON.stringify({
+        scope: "public-posts", key: "public-posts:v1:20:1",
+        created_at: 1000, expires_at: 1300, payload: { feed: { entry: [] } }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ stored: true, key: "public-posts:v1:20:1", scope: "public-posts" }), {
+      status: 202, headers: { "content-type": "application/json" }
+    });
+  };
+  try {
+    const env = {
+      D1_JOURNAL_ENABLED: "true",
+      D1_JOURNAL_URL: "https://ingest.blueski.top",
+      D1_JOURNAL_HMAC_KEY: "0123456789abcdef0123456789abcdef",
+      D1_JOURNAL_ACCESS_CLIENT_ID: "ci-client-id",
+      D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret"
+    };
+    const payload = { feed: { entry: [] } };
+    await putPublicFeedSnapshot(env, "public-posts:v1:20:1", payload, 1000000);
+    const got = await getPublicFeedSnapshot(env, "public-posts:v1:20:1", 1001000);
+    assert.deepEqual(got, { feed: { entry: [] } });
+    assert.equal(calls.length, 2);
+    assert.ok(calls.every(call => call.init.method === "POST" && call.init.redirect === "manual"));
+    assert.ok(calls.every(call => call.init.headers["X-Testagram-Signature"]));
+    assert.equal(calls[0].body.scope, "public-posts");
+    assert.equal(calls[1].body.key, "public-posts:v1:20:1");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("replay verifies payload, actor, visibility, idempotency and commits before acknowledgement", () => {
