@@ -63,7 +63,7 @@ test("Google sign-in remains safely throttled when D1 daily row reads are exhaus
   assert.match(worker, /oauthD1ReadQuotaFallback/);
   assert.match(fallbackModule, /oauth-start:d1-read-quota/);
   assert.match(fallbackModule, /delta: 90/);
-  assert.match(fallbackModule, /Math\\.floor\\(input\\.now \\/ 120\\)/);
+  assert.ok(fallbackModule.includes("Math.floor(input.now / 120)"));
   assert.match(worker, /d1_daily_row_read_limit/);
 });
 
