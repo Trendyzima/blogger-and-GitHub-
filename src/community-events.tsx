@@ -34,20 +34,32 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
   const [attendeesByEvent, setAttendeesByEvent] = React.useState<Record<string, Attendee[]>>({});
   const [expandedAttendees, setExpandedAttendees] = React.useState("");
   const [attendeesBusy, setAttendeesBusy] = React.useState("");
+  const loadRevision = React.useRef(0);
 
   const load = React.useCallback(async () => {
+    const revision = ++loadRevision.current;
     setLoading(true);
     try {
       const response = await fetch(apiBase + "/api/communities/events?communityId=" + encodeURIComponent(communityId), { credentials: "include", cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Events could not be loaded");
+      if (revision !== loadRevision.current) return;
       setEvents(Array.isArray(data.events) ? data.events : []);
       setMessage("");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Events could not be loaded"); }
-    finally { setLoading(false); }
+    } catch (error) {
+      if (revision === loadRevision.current) setMessage(error instanceof Error ? error.message : "Events could not be loaded");
+    } finally {
+      if (revision === loadRevision.current) setLoading(false);
+    }
   }, [apiBase, communityId]);
 
-  React.useEffect(() => { void load(); }, [load]);
+  React.useEffect(() => {
+    setEvents([]);
+    setAttendeesByEvent({});
+    setExpandedAttendees("");
+    void load();
+    return () => { loadRevision.current++; };
+  }, [load]);
 
   async function createEvent(event: React.FormEvent) {
     event.preventDefault();
