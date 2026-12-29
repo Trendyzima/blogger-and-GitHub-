@@ -180,3 +180,5 @@ Do not inject VPS feed snapshots, quota counters, journal files, user reactions,
 
 **Snapshot cache eviction must be isolated from essential state.** Implement snapshots in a separate bounded store/file from the D1 reaction journal. Use atomic replacement, a small entry cap, a total byte cap, a short TTL (target 30 seconds for read-quota fallback), schema/version checks and a stable content digest. Eviction can remove only expired or least-recently-used snapshots. If a valid snapshot cannot fit without touching essential data, reject the new snapshot and keep the existing journal and state untouched. Snapshot read fallback must remain disabled until that separate store, signed access, privacy-revocation window and restart/failure-injection tests are verified.
 
+
+The VPS snapshot store must evict only expired or least-recently-used snapshots; it must never evict essential journal or creator state.
