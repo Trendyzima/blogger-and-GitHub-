@@ -7,7 +7,9 @@ assert.match(app, /React\.lazy\(\(\)=>import\("\.\/home-discovery"\)/, "Compleme
 assert.match(app, /createRoot\(rootElement\)\.render\(<React\.StrictMode><App\/><\/React\.StrictMode>\)/);
 assert.doesNotMatch(app.slice(app.lastIndexOf("const rootElement=")), /React\.Suspense/);
 assert.match(app, /page==="explore"&&<DeferredSectionBoundary sectionName="Explore Studio"><React\.Suspense/);
-const homeRoute = app.slice(app.indexOf('{page==="home"&&<HomeFeatureMosaic'), app.indexOf('{page==="explore"&&<DeferredSectionBoundary'));
+const homeStart = app.indexOf('{page==="home"&&<DeferredSectionBoundary sectionName="Stories">');
+assert.ok(homeStart >= 0, "Home must render its Stories rail within the feed route");
+const homeRoute = app.slice(homeStart, app.indexOf('{page==="explore"&&<DeferredSectionBoundary sectionName="Explore Studio">'));
 assert.doesNotMatch(homeRoute, /<HomeDiscovery\b/, "HomeDiscovery must stay off the primary Home timeline");
 assert.match(app, /page==="explore"&&<DeferredSectionBoundary sectionName="Home discovery"[^]*?<HomeDiscovery\b/, "Explore must retain complementary Home discovery modules");
 assert.equal(app.split('page==="explore"&&<DeferredSectionBoundary').length - 1, 2, "Explore must keep two distinct lazy sections: Explore Studio and Home discovery");
