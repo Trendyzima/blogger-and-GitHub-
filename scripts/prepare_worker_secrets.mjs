@@ -86,6 +86,20 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
     secrets.GEMINI_API_KEY = clean(source.GEMINI_API_KEY);
   }
 
+  // Team-owned VPS wake dispatch is independent of the sleeping VPS tunnel.
+  // Preserve an existing Worker secret and stage only a configured source value.
+  if (!names.has("BLUESKI_ACTIONS_WEBHOOK_TOKEN")) {
+    const wakeToken = clean(source.BLUESKI_ACTIONS_WEBHOOK_TOKEN);
+    if (wakeToken) {
+      if (wakeToken.length < 20 || /\\s/.test(wakeToken)) {
+        throw new Error("BLUESKI_ACTIONS_WEBHOOK_TOKEN must be a non-whitespace token of at least 20 characters.");
+      }
+      secrets.BLUESKI_ACTIONS_WEBHOOK_TOKEN = wakeToken;
+    } else {
+      warnings.push("Automatic VPS wake dispatch remains disabled until BLUESKI_ACTIONS_WEBHOOK_TOKEN is configured.");
+    }
+  }
+
   // Optional on-demand VPS video lane. Never replace an existing Worker
   // secret; require the complete four-secret set before enabling the lane.
   const vpsNames = [
