@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: 57500c206f1ad5061b1e56210a70302d3d9d8140
+          ref: ff0a1792a8dabe19e0cf9dcf0cefd1f8cd663565
           path: api-contracts
           persist-credentials: false
       - name: Checkout pinned federation protocol tests
