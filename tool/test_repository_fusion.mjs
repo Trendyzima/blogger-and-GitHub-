@@ -201,8 +201,8 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const workflow = read(".github/workflows/testagram-ci.yml");
   assert.match(workflow, /repository: Trendyzima\/actions-rank/);
   assert.match(workflow, /path: actions-rank-contract/);
-  assert.match(workflow, /rm -rf actions-rank-contract\\/testagram-source/, "replace the pinned stale Main submodule before linking the live source workspace");
-  assert.match(workflow, /ln -s "\\$GITHUB_WORKSPACE" actions-rank-contract\\/testagram-source/);
+  assert.ok(workflow.includes("rm -rf actions-rank-contract/testagram-source"), "replace the pinned stale Main submodule before linking the live source workspace");
+  assert.ok(workflow.includes('ln -s "$GITHUB_WORKSPACE" actions-rank-contract/testagram-source'));
   assert.match(workflow, /persist-credentials: false/);
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
