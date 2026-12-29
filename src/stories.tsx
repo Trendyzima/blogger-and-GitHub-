@@ -85,8 +85,8 @@ export function StoriesPanel({ apiBase, signedIn, accountKey, onSignIn }: Props)
     if (!signedIn) { onSignIn(); return; }
     try {
       await request(apiBase, "/api/stories/reaction", { method: "POST", body: JSON.stringify({ storyId: story.id, reaction }) });
-      setStories(current => current.map(item => item.id === story.id ? { ...item, my_reaction: reaction } : item));
-      setActive(current => current?.id === story.id ? { ...current, my_reaction: reaction } : current);
+      setStories(current => current.map(item => item.id === story.id ? { ...item, my_reaction: reaction, reaction_count: item.reaction_count + (item.my_reaction ? 0 : 1) } : item));
+      setActive(current => current?.id === story.id ? { ...current, my_reaction: reaction, reaction_count: current.reaction_count + (current.my_reaction ? 0 : 1) } : current);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not react to Story."); }
   };
   const remove = async (story: Story) => {
