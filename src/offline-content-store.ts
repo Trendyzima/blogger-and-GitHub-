@@ -219,9 +219,9 @@ export async function loadOfflineFeedSnapshot(accountId: string): Promise<unknow
     if (!item || item.accountId !== accountId || item.contentType !== "application/json" ||
         Date.now() - item.savedAt > 7 * 24 * 60 * 60 * 1000) return null;
     item.lastAccessed = Date.now();
+    const parsed = JSON.parse(await item.blob.text());
     const update = db.transaction(STORE, "readwrite");
     update.objectStore(STORE).put(item);
-    const parsed = JSON.parse(await item.blob.text());
     return parsed?.version === 1 && Array.isArray(parsed.posts) ? parsed.posts : null;
   } catch {
     return null;
