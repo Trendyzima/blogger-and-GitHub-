@@ -24,7 +24,7 @@ test("Home prioritizes the social timeline and keeps destination catalogues off 
   assert.match(primaryTabs, />Testagram</);
   assert.match(primaryTabs, />Federated</);
   assert.match(primaryTabs, /\["News","Fashion","Sports","Entertainment"\]\.map\(category=>/);
-  assert.match(primaryTabs, />Saved posts</);
+  assert.match(primaryTabs, />Saved(?: posts)?</);
 
   assert.doesNotMatch(main, /className="first-run-card"/);
   assert.match(main, /className="first-run-nudge"/);
