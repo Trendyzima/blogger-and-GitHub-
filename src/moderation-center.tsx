@@ -98,7 +98,7 @@ export function ModerationCenter({ apiBase, signedIn, isModerator, accountId, on
     await Promise.allSettled([loadReports(), loadSellers()]);
   }, [loadReports, loadSellers]);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const revision = ++accountRevision.current;
     setReports([]);
     setSellers([]);
