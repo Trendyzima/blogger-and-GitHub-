@@ -10,6 +10,8 @@ type ExclusiveItem={id:string;creator_id:string;offer_id:string;title:string;pre
 type ExclusiveDetail=ExclusiveItem&{body:string};
 type CreatorMembership={id:string;member_id:string;member_name:string;starts_at:string;ends_at:string|null;status:string;offer_title:string|null};
 type SupporterMembership={id:string;creator_id:string;creator_name:string;creator_avatar?:string|null;creator_username?:string|null;offer_title:string|null;offer_description:string;perks_json:string;starts_at:string;ends_at:string|null;status:string;accessActive:boolean};
+type MonetizationCatalogueItem={content_key:string;source_type:string;content_type:string;source_id:string;eligibility_state:string;creator_enabled:number;eligibility_reason:string};
+type WalletSummary={currency:string;availableMinor:number;reservedMinor:number;pendingMinor:number;lifetimePaidMinor:number;asOf:string;payoutsEnabled:boolean;payoutStatus:string;sources:{supporterPayments:string;advertising:string}};
 const money=(value:number)=>"KES "+Number(value||0).toLocaleString("en-KE",{minimumFractionDigits:0,maximumFractionDigits:2});
 const moneyIfLoaded=(value:number|undefined|null)=>value==null?"—":money(value);
 const countIfLoaded=(value:number|undefined|null)=>value==null?"—":Number(value).toLocaleString("en-KE");
