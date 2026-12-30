@@ -23,3 +23,20 @@ export function safeFederatedMediaUrl(value: string): string {
     return "";
   }
 }
+
+const BLOGGER_MEDIA_HOST = /^(?:[^.]+\\.)*(?:blogger\\.googleusercontent\\.com|bp\\.blogspot\\.com)$/i;
+
+export function safeBloggerMediaUrl(value: string): string {
+  const safe = safeFederatedMediaUrl(value);
+  if (!safe) return "";
+  try {
+    const url = new URL(safe);
+    return BLOGGER_MEDIA_HOST.test(url.hostname) ||
+      (url.hostname.toLowerCase() === "www.blogger.com" &&
+        url.pathname === "/video.g" &&
+        (url.searchParams.get("token") || "").length >= 8)
+      ? safe : "";
+  } catch {
+    return "";
+  }
+}
