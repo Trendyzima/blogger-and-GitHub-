@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS creator_monetization_settings (
 CREATE TABLE IF NOT EXISTS creator_monetization_content (
   content_key TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  source_type TEXT NOT NULL CHECK(source_type IN ('blogger','native','youtube')),
+  source_type TEXT NOT NULL CHECK(source_type IN ('blogger','native')),
   content_type TEXT NOT NULL CHECK(content_type IN ('article','video')),
   source_id TEXT NOT NULL,
   content_title TEXT NOT NULL DEFAULT '',
