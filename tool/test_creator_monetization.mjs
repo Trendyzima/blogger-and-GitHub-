@@ -108,7 +108,7 @@ assert.match(worker,/eligibility_state='removed'/);
 assert.match(ui,/Your Blueski creator wallet/);
 assert.match(ui,/Articles and videos eligible for monetization/);
 assert.match(ui,/Accept terms and enable monetization/);
-assert.match(ui,/advertising earnings/);
+assert.match(ui,/Advertising earnings/);
 assert.match(deployWorker,/apply_creator_monetization_catalogue_migration/);
 assert.match(deployWorker,/20261230_creator_monetization_catalogue\.sql/);
 assert.equal(packageJson.scripts['db:migrate-creator-monetization-catalogue'],'wrangler d1 execute blueski-core --remote --file=worker/migrations/20261230_creator_monetization_catalogue.sql');
