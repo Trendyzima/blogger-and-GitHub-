@@ -202,7 +202,7 @@ const federationDnsCache = new Map<string,{expiresAt:number;addresses:string[]}>
 
 function ipv4Octets(value:string):number[]|null {
   const parts=value.split(".");
-  if(parts.length!==4||parts.some(part=>!/^\\d{1,3}$/.test(part)))return null;
+  if(parts.length!==4||parts.some(part=>!/^\d{1,3}$/.test(part)))return null;
   const octets=parts.map(Number);
   return octets.every(part=>part>=0&&part<=255)?octets:null;
 }
@@ -226,7 +226,7 @@ export function isPublicFederationDnsAddress(value:string):boolean {
     ];
     return !blocked.some(([network,prefix])=>ipv4InCidr(value,network,prefix));
   }
-  let raw=value.toLowerCase().replace(/^\\[|\\]$/g,"");
+  let raw=value.toLowerCase().replace(/^\[|\]$/g,"");
   if(raw.includes("%"))return false;
   if(raw.includes(".")){
     const split=raw.lastIndexOf(":");
@@ -255,7 +255,7 @@ export function isPublicFederationDnsAddress(value:string):boolean {
 }
 
 export async function resolveRemoteHostPublicly(hostname:string,fetcher:typeof fetch=fetch):Promise<{addresses:string[];ttlSeconds:number}> {
-  const host=hostname.toLowerCase().replace(/\\.$/,"");
+  const host=hostname.toLowerCase().replace(/\.$/,"");
   if(!host||host.includes(":")||!host.includes("."))throw new TypeError("Remote host must be a public DNS hostname");
   const cached=federationDnsCache.get(host);
   if(cached&&cached.expiresAt>Date.now())return {addresses:[...cached.addresses],ttlSeconds:Math.max(1,Math.ceil((cached.expiresAt-Date.now())/1000))};
