@@ -26,4 +26,7 @@ jobs:
       - name: Verify live federation discovery and inbox protections
         env:
           TESTAGRAM_API_ORIGIN: ${{ inputs.api_origin }}
+          TESTAGRAM_FEDERATION_SMOKE_TOKEN: ${{ secrets.TESTAGRAM_FEDERATION_SMOKE_TOKEN }}
+          TESTAGRAM_FEDERATION_SMOKE_REMOTE_POST_ID: ${{ vars.TESTAGRAM_FEDERATION_SMOKE_REMOTE_POST_ID }}
+          TESTAGRAM_FEDERATION_SMOKE_REMOTE_ACTOR_URL: ${{ vars.TESTAGRAM_FEDERATION_SMOKE_REMOTE_ACTOR_URL }}
         run: node tool/test_federation_live.mjs
