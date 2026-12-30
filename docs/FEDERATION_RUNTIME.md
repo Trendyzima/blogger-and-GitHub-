@@ -95,3 +95,10 @@ After accepting an offer, the relay obtains a one-use/lease-bound execution enve
 Before the remote POST, the VPS durably marks delivery as started. It then persists only the minimal outcome before acknowledging Main. A failed Main acknowledgment is retried without repeating the remote POST. If the process restarts in the ambiguous window, it reports retry rather than issuing a second POST. The VPS deletes the spool entry only after Main confirms durable D1 acknowledgment.
 
 If Instabox is asleep, unavailable, rejects an offer, or its 90-second lease expires, Main's dispatcher reclaims the D1 row and delivers directly. Ambiguous offer timeouts remain fenced until lease expiry; they never trigger a racing direct POST. The relay is disabled by default and must remain disabled until the Main routes, additive D1 lease/nonce migrations, dedicated credentials and real compatibility checks are verified. No DNS change or account migration is part of this relay.
+
+
+## Live remote-ingestion acceptance
+
+The manually dispatched, read-only federation smoke verifies public WebFinger and NodeInfo interoperability, canonical actor metadata where the remote instance permits unsigned actor reads, and rejection of unsigned inbound ActivityPub POSTs. When the dedicated `TESTAGRAM_FEDERATION_SMOKE_TOKEN`, `TESTAGRAM_FEDERATION_SMOKE_REMOTE_POST_ID`, and `TESTAGRAM_FEDERATION_SMOKE_REMOTE_ACTOR_URL` values are configured, it also performs an authenticated GET against `/api/federation/discovery` and requires the pre-existing remote post to appear with its canonical actor and HTTPS object URL.
+
+That optional assertion proves an already-ingested remote object is visible to the configured follower. It does not create a follow, publish a post, write D1, or mutate routes. It is skipped when the dedicated smoke identity and expected remote post are not configured; therefore a skipped smoke is not evidence of live remote-post ingestion.
