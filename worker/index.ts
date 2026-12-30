@@ -2443,7 +2443,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
    statements.push(e.DB.prepare("INSERT INTO creator_monetization_audit(id,creator_id,content_key,actor_id,action,details_json) VALUES(?,?,?,?,?,?)").bind("cma_"+rnd(16),me.id,contentKey,me.id,b.enabled?"content_enabled":"content_disabled","{}"));
   }
   if(typeof b.rightsAttested==="boolean"){
-   statements.push(e.DB.prepare("UPDATE creator_monetization_content SET rights_attested_at=?,eligibility_state=CASE WHEN ?=0 THEN 'pending_review' ELSE eligibility_state END,eligibility_reason=CASE WHEN ?=0 THEN 'creator_rights_attestation_withdrawn' ELSE 'awaiting_policy_review' END,policy_reviewed_at=CASE WHEN ?=0 THEN NULL ELSE policy_reviewed_at END,reviewed_by=CASE WHEN ?=0 THEN NULL ELSE reviewed_by END,updated_at=CURRENT_TIMESTAMP WHERE content_key=? AND owner_id=?").bind(b.rightsAttested?new Date().toISOString():null,b.rightsAttested?1:0,b.rightsAttested?1:0,b.rightsAttested?1:0,b.rightsAttested?1:0,contentKey,me.id));
+   statements.push(e.DB.prepare("UPDATE creator_monetization_content SET rights_attested_at=?,eligibility_state='pending_review',eligibility_reason=CASE WHEN ?=0 THEN 'creator_rights_attestation_withdrawn' ELSE 'awaiting_policy_review' END,rights_verified_at=NULL,policy_reviewed_at=NULL,reviewed_by=NULL,updated_at=CURRENT_TIMESTAMP WHERE content_key=? AND owner_id=?").bind(b.rightsAttested?new Date().toISOString():null,b.rightsAttested?1:0,contentKey,me.id));
    statements.push(e.DB.prepare("INSERT INTO creator_monetization_audit(id,creator_id,content_key,actor_id,action,details_json) VALUES(?,?,?,?,?,?)").bind("cma_"+rnd(16),me.id,contentKey,me.id,b.rightsAttested?"rights_attested":"rights_withdrawn","{}"));
   }
   await e.DB.batch(statements);
