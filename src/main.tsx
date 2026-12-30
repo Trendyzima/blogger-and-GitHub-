@@ -887,6 +887,33 @@ React.useEffect(()=>{if(!API_BASE||!accountUser||page!=="messages")return;let ac
  const chooseDefaultFeed=async(feedId:string)=>{if(!pinnedFeedIds.includes(feedId))return;const saved=await saveFeedPreferences(pinnedFeedIds,feedId);if(saved)selectCustomFeed(feedId)};
  const openMemberProfile=(id:string)=>{setSelectedProfile("");setSelectedMemberId(id);setPage("profile");setView("latest");setLabel("All");setQuery("");window.location.hash=buildTestagramHash({page:"profile",userId:id},window.location.origin);setSidebarOpen(false)};
  React.useEffect(()=>{let active=true;const keys=Array.from(new Set(posts.slice(0,100).map(post=>post.url))).filter(Boolean);if(!API_BASE||!keys.length)return()=>{active=false};fetch(API_BASE+"/api/quotes?postKeys="+encodeURIComponent(keys.join(",")),{credentials:"include"}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error||"Quote metadata unavailable");return d.quotes||{}}).then(v=>{if(active)setQuoteState(old=>({...old,...v}))}).catch(()=>{});return()=>{active=false}},[posts]);
+ React.useEffect(()=>{
+  let active=true;
+  const keys=Array.from(new Set(posts.map(post=>post.url).filter(key=>typeof key==="string"&&key.length>0&&key.length<=2048))).slice(0,500);
+  if(!API_BASE||!keys.length)return()=>{active=false};
+  const revisions=new Map(keys.map(key=>[key,engagementMutationRevision.current.get(key)||0]));
+  const load=async()=>{
+   for(let offset=0;offset<keys.length&&active;offset+=100){
+    const batch=keys.slice(offset,offset+100);
+    try{
+     const response=await fetch(API_BASE+"/api/feed/engagement?postKeys="+encodeURIComponent(batch.join(",")),{credentials:"include",cache:"no-store"});
+     const data=await response.json().catch(()=>({}));
+     if(!response.ok)throw Error(data.error||"Engagement counters are temporarily unavailable");
+     const fresh=(key:string)=>active&&(engagementMutationRevision.current.get(key)||0)===(revisions.get(key)||0);
+     setReactionState(current=>{const next={...current};for(const key of batch)if(fresh(key)&&data.reactions?.[key])next[key]=data.reactions[key];return next});
+     setRepostState(current=>{const next={...current};for(const key of batch)if(fresh(key)&&data.reposts?.[key])next[key]=data.reposts[key];return next});
+     setCommentCountState(current=>{const next={...current};for(const key of batch)if(fresh(key))next[key]=Number(data.comments?.[key]||0);return next});
+     setBookmarkCountState(current=>{const next={...current};for(const key of batch)if(fresh(key))next[key]=Number(data.bookmarks?.[key]||0);return next});
+     setQuoteCountState(current=>{const next={...current};for(const key of batch)if(fresh(key))next[key]=Number(data.quotes?.[key]||0);return next});
+     setViewCountState(current=>{const next={...current};for(const key of batch)if(fresh(key))next[key]=Number(data.views?.[key]||0);return next});
+     setCommunityState(current=>{const next={...current};for(const key of batch)if(fresh(key))next[key]=data.community?.[key]||{uniqueParticipants:0,recentReplies:0};return next});
+    }catch(error){console.warn("Could not load initial feed engagement counters",error);break}
+   }
+  };
+  void load();
+  return()=>{active=false};
+ },[posts,accountUser?.id]);
+
  const filteredBase=posts.filter(p=>(label==="All"||p.labels.some(t=>t.toLowerCase()===label.toLowerCase())||("#"+[p.title,excerpt(p.html)].join(" ").toLowerCase()).includes("#"+label.toLowerCase()))&&[p.title,excerpt(p.html),p.author,...p.labels].join(" ").toLowerCase().includes(query.toLowerCase())&&(page==="videos"?!!p.video:(view==="latest"||view==="local"||(view==="following"&&followingProfiles.includes(p.authorUrl))||(view==="media"&&(!!p.image||!!p.video))||(view==="saved"&&saved.includes(p.id))))&&!mutedUsers.some(m=>!!m.profile_url&&m.profile_url===p.authorUrl)&&!mutedKeywords.some(k=>[p.title,excerpt(p.html),p.author,...p.labels].join(" ").toLowerCase().includes(k))&&(!selectedProfile||p.authorUrl===selectedProfile)&&(page!=="profile"||profileTab==="all"||(profileTab==="photos"&&!!p.image)||(profileTab==="videos"&&!!p.video)||(profileTab==="featured"&&p.url===pinnedPostKey)||(profileTab==="portfolio"&&(!!p.image||!!p.video))));
  const filtered=activeCustomFeed?.rules?.sort==="engagement"?[...filteredBase].sort((a,b)=>((reactionState[b.url]?.count||0)+(repostState[b.url]?.count||0))-((reactionState[a.url]?.count||0)+(repostState[a.url]?.count||0))):filteredBase;
  const videoFeedInventory=React.useMemo(()=>filtered.filter(post=>!!post.video),[filtered]);
