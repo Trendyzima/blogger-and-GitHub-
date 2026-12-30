@@ -18,7 +18,9 @@ assert.ok(component.includes("setAttendeesByEvent(current => { const next = { ..
 assert.ok(component.includes("const attendeeRequestRevision = React.useRef(0)"), "attendee requests need an independent revision");
 assert.ok(component.includes("if (listRevision !== loadRevision.current || requestRevision !== attendeeRequestRevision.current) return"), "late attendee responses must not repopulate state after a community or request transition");
 assert.ok(component.includes('if (listRevision === loadRevision.current && requestRevision === attendeeRequestRevision.current) setAttendeesBusy("")'), "only the current attendee request may clear its loading state");
-assert.ok(component.includes("attendeeRequestRevision.current++"), "closing the attendee panel or refreshing its parent list must invalidate pending requests");
+assert.ok(component.includes("return () => { loadRevision.current++; attendeeRequestRevision.current++; };"), "changing communities must invalidate attendee requests from the previous community");
+assert.ok(component.includes('attendeeRequestRevision.current++;\n      setAttendeesBusy("");\n      setAttendeesByEvent(current => { const next = { ...current }; delete next[item.id]; return next; });'), "a successful RSVP must invalidate pending attendee data for the changed event");
+assert.ok(component.includes("attendeeRequestRevision.current++"), "closing the attendee panel or changing its context must invalidate pending requests");
 assert.match(css,/@media\(max-width:620px\)/);
 assert.match(migration,/PRIMARY KEY\(event_id,user_id\)/);
 console.log("Community event integration, responsive UI, hosting and RSVP checks passed.");
