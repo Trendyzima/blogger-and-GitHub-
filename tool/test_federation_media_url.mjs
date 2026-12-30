@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { safeFederatedMediaUrl } from "../src/federation-media-url.ts";
+import { safeFederatedMediaUrl, safeBloggerMediaUrl } from "../src/federation-media-url.ts";
 
 const feedCard = readFileSync(new URL("../src/federated-feed-card.tsx", import.meta.url), "utf8");
 
@@ -33,15 +33,35 @@ test("rejects local, private-network and IP-literal media targets", () => {
   ]) assert.equal(safeFederatedMediaUrl(value), "", value);
 });
 
+test("only verified Blogger media hosts are eligible for automatic rendering", () => {
+  assert.equal(safeBloggerMediaUrl("https://blogger.googleusercontent.com/img/a/photo.png"),
+    "https://blogger.googleusercontent.com/img/a/photo.png");
+  assert.equal(safeBloggerMediaUrl("https://1.bp.blogspot.com/img/a/photo.png"),
+    "https://1.bp.blogspot.com/img/a/photo.png");
+  assert.equal(safeBloggerMediaUrl("https://www.blogger.com/video.g?token=public-video-token"),
+    "https://www.blogger.com/video.g?token=public-video-token");
+  for (const value of [
+    "https://media.mastodon.social/files/photo.jpg",
+    "http://blogger.googleusercontent.com/photo.jpg",
+    "https://user:pass@blogger.googleusercontent.com/photo.jpg",
+    "https://blogger.googleusercontent.com:8443/photo.jpg",
+    "https://127.0.0.1.nip.io/photo.jpg"
+  ]) assert.equal(safeBloggerMediaUrl(value), "", value);
+});
+
 test("does not treat an invalid or relative URL as a media origin", () => {
   for (const value of ["", "/media/photo.jpg", "javascript:alert(1)", "data:image/png;base64,abc", "not a URL"]) {
     assert.equal(safeFederatedMediaUrl(value), "", value);
   }
 });
 
-test("all remote media elements pass through the safety guard before rendering", () => {
-  assert.match(feedCard, /import \{ safeFederatedMediaUrl \} from "\.\/federation-media-url"/);
-  assert.match(feedCard, /const avatarUrl = safeFederatedMediaUrl\(post\.avatarUrl/);
-  assert.match(feedCard, /const url = safeFederatedMediaUrl\(item\.url\)/);
-  assert.match(feedCard, /const mediaUrl = safeFederatedMediaUrl\(videoUrl\)/);
+test("remote media is consent-gated while verified Blogger copies remain eligible", () => {
+  assert.match(feedCard, /function safeBloggerMediaUrl/);
+  assert.match(feedCard, /safeBloggerMediaUrl\(post\.avatarUrl/);
+  assert.match(feedCard, /Remote avatar not loaded for privacy/);
+  assert.match(feedCard, /Remote media is not loaded automatically for privacy/);
+  assert.match(feedCard, /FederatedRemoteAttachment/);
+  assert.match(feedCard, /src=\{item\.url\}/);
+  assert.match(feedCard, /setRemoteVideoLoaded\(true\)/);
+  assert.match(feedCard, /storage === "blogger"/);
 });
