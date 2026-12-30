@@ -7,6 +7,17 @@ const federationWorker = readFileSync(new URL("../worker/federation.ts", import.
 const federationSettings = readFileSync(new URL("../src/federation.tsx", import.meta.url), "utf8");
 import { signHttpRequest, verifyHttpSignature } from "@testagram/federation";
 
+function dnsFixtureResponse(url) {
+  if (!url.startsWith("https://cloudflare-dns.com/dns-query?")) return null;
+  const type = new URL(url).searchParams.get("type");
+  const Answer = type === "AAAA"
+    ? [{ type: 28, data: "2606:4700:4700::1111", TTL: 30 }]
+    : [{ type: 1, data: "93.184.216.34", TTL: 30 }];
+  return new Response(JSON.stringify({ Status: 0, Answer }), {
+    status: 200, headers: { "content-type": "application/dns-json" }
+  });
+}
+
 test("DNS address classification rejects private, reserved, mapped and documentation ranges", () => {
   for (const address of ["93.184.216.34","1.1.1.1","2606:4700:4700::1111","2001:4860:4860::8888"]) {
     assert.equal(isPublicFederationDnsAddress(address), true, address);
@@ -185,6 +196,8 @@ test("remote actor resolution requests WebFinger JRD and validates Mastodon/Miss
   };
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
+    const dnsResponse = dnsFixtureResponse(url);
+    if (dnsResponse) return dnsResponse;
     requests.push({ url, accept: new Headers(init.headers).get("accept") });
     const domain = new URL(url).hostname;
     const actor = actors[domain];
@@ -266,6 +279,8 @@ test("an explicitly entered non-seed public instance is discoverable without pee
   const requests = [];
   globalThis.fetch = async input => {
     const url = String(input);
+    const dnsResponse = dnsFixtureResponse(url);
+    if (dnsResponse) return dnsResponse;
     requests.push(url);
     if (url.endsWith("/api/v2/instance")) return new Response(JSON.stringify({
       domain:"peer.social", title:"Peer Social", description:"Public instance"
