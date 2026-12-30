@@ -30,6 +30,7 @@ type Props = {
   apiBase: string;
   signedIn: boolean;
   isModerator: boolean;
+  accountId: string;
   onSignIn: () => void;
 };
 
@@ -44,7 +45,10 @@ function formatDate(value: string) {
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
-export function ModerationCenter({ apiBase, signedIn, isModerator, onSignIn }: Props) {
+export function ModerationCenter({ apiBase, signedIn, isModerator, accountId, onSignIn }: Props) {
+  const accountIdRef = React.useRef(accountId);
+  accountIdRef.current = accountId;
+  const accountRevision = React.useRef(0);
   const [reports, setReports] = React.useState<Report[]>([]);
   const [sellers, setSellers] = React.useState<SellerVerification[]>([]);
   const [reportsError, setReportsError] = React.useState("");
@@ -57,48 +61,67 @@ export function ModerationCenter({ apiBase, signedIn, isModerator, onSignIn }: P
   const [notice, setNotice] = React.useState("");
 
   const loadReports = React.useCallback(async (signal?: AbortSignal) => {
-    if (!apiBase || !signedIn || !isModerator) return;
+    if (!apiBase || !signedIn || !isModerator || !accountId) return;
+    const requestAccountId = accountId;
+    const revision = accountRevision.current;
     setReportsLoading(true);
     setReportsError("");
     try {
       const response = await fetch(apiBase + "/api/moderation/reports", { credentials: "include", cache: "no-store", signal });
       const data = await readJson(response);
-      if (!signal?.aborted) setReports(Array.isArray(data.reports) ? data.reports : []);
+      if (!signal?.aborted && revision === accountRevision.current && accountIdRef.current === requestAccountId) setReports(Array.isArray(data.reports) ? data.reports : []);
     } catch (error) {
-      if (!signal?.aborted) setReportsError(error instanceof Error ? error.message : "Could not load reports.");
+      if (!signal?.aborted && revision === accountRevision.current && accountIdRef.current === requestAccountId) setReportsError(error instanceof Error ? error.message : "Could not load reports.");
     } finally {
-      if (!signal?.aborted) setReportsLoading(false);
+      if (!signal?.aborted && revision === accountRevision.current && accountIdRef.current === requestAccountId) setReportsLoading(false);
     }
-  }, [apiBase, signedIn, isModerator]);
+  }, [apiBase, signedIn, isModerator, accountId]);
 
   const loadSellers = React.useCallback(async (signal?: AbortSignal) => {
-    if (!apiBase || !signedIn || !isModerator) return;
+    if (!apiBase || !signedIn || !isModerator || !accountId) return;
+    const requestAccountId = accountId;
+    const revision = accountRevision.current;
     setSellersLoading(true);
     setSellersError("");
     try {
       const response = await fetch(apiBase + "/api/moderation/sellers", { credentials: "include", cache: "no-store", signal });
       const data = await readJson(response);
-      if (!signal?.aborted) setSellers(Array.isArray(data.verifications) ? data.verifications : []);
+      if (!signal?.aborted && revision === accountRevision.current && accountIdRef.current === requestAccountId) setSellers(Array.isArray(data.verifications) ? data.verifications : []);
     } catch (error) {
-      if (!signal?.aborted) setSellersError(error instanceof Error ? error.message : "Could not load seller reviews.");
+      if (!signal?.aborted && revision === accountRevision.current && accountIdRef.current === requestAccountId) setSellersError(error instanceof Error ? error.message : "Could not load seller reviews.");
     } finally {
-      if (!signal?.aborted) setSellersLoading(false);
+      if (!signal?.aborted && revision === accountRevision.current && accountIdRef.current === requestAccountId) setSellersLoading(false);
     }
-  }, [apiBase, signedIn, isModerator]);
+  }, [apiBase, signedIn, isModerator, accountId]);
 
   const refresh = React.useCallback(async () => {
     await Promise.allSettled([loadReports(), loadSellers()]);
   }, [loadReports, loadSellers]);
 
   React.useEffect(() => {
-    if (!signedIn || !isModerator) return;
+    const revision = ++accountRevision.current;
+    setReports([]);
+    setSellers([]);
+    setReportsError("");
+    setSellersError("");
+    setReportsLoading(false);
+    setSellersLoading(false);
+    setReviewNotes({});
+    setNotice("");
+    setBusyKey("");
+    if (!signedIn || !isModerator || !accountId) return () => { accountRevision.current++; };
     const controller = new AbortController();
     void Promise.allSettled([loadReports(controller.signal), loadSellers(controller.signal)]);
-    return () => controller.abort();
-  }, [signedIn, isModerator, loadReports, loadSellers]);
+    return () => {
+      if (accountRevision.current === revision) accountRevision.current++;
+      controller.abort();
+    };
+  }, [accountId, signedIn, isModerator, loadReports, loadSellers]);
 
   async function reviewReport(report: Report, status: "reviewed" | "resolved" | "dismissed") {
     const key = "report:" + report.id;
+    const requestAccountId = accountId;
+    const revision = accountRevision.current;
     setBusyKey(key);
     setNotice("");
     try {
@@ -109,17 +132,20 @@ export function ModerationCenter({ apiBase, signedIn, isModerator, onSignIn }: P
         body: JSON.stringify({ reportId: report.id, status, notes: reviewNotes[report.id] || "" })
       });
       await readJson(response);
+      if (revision !== accountRevision.current || accountIdRef.current !== requestAccountId) return;
       setNotice("Report " + status + ".");
       await loadReports();
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "The report could not be updated.");
+      if (revision === accountRevision.current && accountIdRef.current === requestAccountId) setNotice(error instanceof Error ? error.message : "The report could not be updated.");
     } finally {
-      setBusyKey("");
+      if (revision === accountRevision.current && accountIdRef.current === requestAccountId) setBusyKey("");
     }
   }
 
   async function reviewSeller(seller: SellerVerification, status: "approved" | "rejected") {
     const key = "seller:" + seller.id;
+    const requestAccountId = accountId;
+    const revision = accountRevision.current;
     setBusyKey(key);
     setNotice("");
     try {
@@ -130,12 +156,13 @@ export function ModerationCenter({ apiBase, signedIn, isModerator, onSignIn }: P
         body: JSON.stringify({ verificationId: seller.id, status, note: reviewNotes[seller.id] || "" })
       });
       await readJson(response);
+      if (revision !== accountRevision.current || accountIdRef.current !== requestAccountId) return;
       setNotice("Seller verification " + status + ".");
       await loadSellers();
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "The seller review could not be updated.");
+      if (revision === accountRevision.current && accountIdRef.current === requestAccountId) setNotice(error instanceof Error ? error.message : "The seller review could not be updated.");
     } finally {
-      setBusyKey("");
+      if (revision === accountRevision.current && accountIdRef.current === requestAccountId) setBusyKey("");
     }
   }
 

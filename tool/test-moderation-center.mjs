@@ -19,6 +19,16 @@ assert.ok(component.includes('credentials: "include"') && component.includes('ca
 assert.ok(component.includes('reviewReport(report, "reviewed")') && component.includes('reviewReport(report, "resolved")') && component.includes('reviewReport(report, "dismissed")'), "All supported report review states must be available");
 assert.ok(component.includes('reviewSeller(seller, "approved")') && component.includes('reviewSeller(seller, "rejected")'), "Seller review must support approve and reject decisions");
 assert.ok(component.includes("!isModerator"), "Non-moderators must receive an explicit restricted state");
+assert.ok(app.includes('accountId={accountUser?.id||""}'), "moderation queue must be bound to the current authenticated account");
+assert.ok(component.includes("const accountRevision = React.useRef(0)"), "moderation reads and decisions need an account-scoped revision");
+assert.ok(component.includes("accountIdRef.current = accountId"), "account changes must invalidate in-flight moderator work before effects run");
+assert.ok(component.includes("revision === accountRevision.current && accountIdRef.current === requestAccountId"), "stale moderation responses and mutations must not update another account's workspace");
+assert.ok(component.includes("setReviewNotes({})"), "moderator draft notes must not survive an account change");
+assert.ok(component.includes("controller.abort()"), "moderation queue reads must be cancelled when the account context changes");
+assert.ok(!app.includes("setModerationReports"), "the main shell must not retain a duplicate unscoped moderator queue");
+assert.ok(!app.includes('fetch(API_BASE+"/api/moderation/reports"'), "the moderation center must remain the sole owner of report-queue loading");
+assert.ok(!app.includes('page==="moderation"&&<section className="directory-panel">'), "the obsolete moderation panel must not render beside the canonical moderation center");
+assert.ok(!app.includes("const reviewReport=async"), "legacy report mutation handling must not bypass the account-scoped moderation center");
 assert.ok(component.includes("Content visibility changes are applied only to target types supported"), "The moderation UI must disclose the limits of report resolution");
 assert.ok(css.includes(".moderation-center") && css.includes("@media(max-width:560px)"), "Moderation layout must have responsive styling");
 assert.ok(packageJson.scripts["test:moderation-center"], "A dedicated moderation route regression command must exist");
