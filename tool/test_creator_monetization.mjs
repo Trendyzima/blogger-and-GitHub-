@@ -104,7 +104,9 @@ assert.match(worker,/source_updated_recheck_required/);
 assert.match(worker,/WHERE content_key=\? AND owner_id=\?/);
 assert.match(worker,/Accept the current creator monetization terms before enabling monetization/);
 assert.match(worker,/payoutsEnabled:false/);
-assert.match(worker,/advertising:\"not_yet_live\"/);
+assert.ok(worker.includes('advertising:Number(adEarned?.amount_minor||0)>0?"posted_balanced_ledger":"no_posted_ad_earnings"'),"Advertising wallet source must reflect only posted, balanced ad earnings");
+assert.match(worker,/payoutsEnabled:false/,"Advertising ledger inclusion must not activate withdrawals");
+assert.match(worker,/payoutsEnabled:false/,"Advertising ledger inclusion must not activate withdrawals");
 console.log('PASS: owner-scoped monetization catalogue, terms and item controls, and profile wallet read API remain explicitly non-live for advertising/payouts.');
 
 const deployWorker=readFileSync(new URL('../.github/workflows/deploy-worker.yml',import.meta.url),'utf8');
@@ -120,7 +122,7 @@ assert.match(deployWorker,/apply_creator_monetization_catalogue_migration/);
 assert.match(deployWorker,/20261230_creator_monetization_catalogue\.sql/);
 assert.equal(packageJson.scripts['db:migrate-creator-monetization-catalogue'],'wrangler d1 execute blueski-core --remote --file=worker/migrations/20261230_creator_monetization_catalogue.sql');
 
-assert.match(worker,/lifetimeEarnedMinor:Number\(earned\?\.amount_minor\|\|0\),lifetimePaidMinor:0/);
+assert.ok(worker.includes('lifetimeEarnedMinor:Number(earned?.amount_minor||0)+Number(adEarned?.amount_minor||0),lifetimePaidMinor:0'),"Lifetime earned must include posted ad settlements without enabling withdrawals");
 assert.match(ui,/Lifetime earned/);
 assert.match(ui,/lifetime withdrawn/);
 

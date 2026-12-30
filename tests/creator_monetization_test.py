@@ -225,5 +225,40 @@ class CreatorMonetizationSchemaTests(unittest.TestCase):
         self.assertEqual(lifetime, 19000)
 
 
+    def test_advertising_wallet_balance_uses_only_posted_balanced_economic_journals(self):
+        self.db.executescript((ROOT / 'worker/migrations/20261230_creator_economy_foundation.sql').read_text())
+        self.db.executescript((ROOT / 'worker/migrations/20261230_creator_monetization_catalogue.sql').read_text())
+        self.db.executescript((ROOT / 'worker/migrations/20261230_advertising_engine_foundation.sql').read_text())
+        accounts = [
+            ('ad-clearing', 'platform', 'blueski', 'advertiser_funds_liability', 'credit'),
+            ('ad-creator', 'creator', 'creator', 'creator_ad_payable', 'credit'),
+            ('ad-platform', 'platform', 'blueski', 'platform_ad_revenue', 'credit'),
+        ]
+        for ident, owner_type, owner_id, code, normal in accounts:
+            self.db.execute(
+                "INSERT INTO creator_economic_accounts(id,owner_type,owner_id,account_code,currency,normal_balance) VALUES(?,?,?,?,'KES',?)",
+                (ident, owner_type, owner_id, code, normal),
+            )
+        self.db.execute(
+            "INSERT INTO creator_economic_journals(id,source_type,source_id,entry_type,currency,idempotency_key) VALUES('ad-journal','ad_delivery_settlement','settlement-1','creator_split','KES','ad-settlement-idempotency-1')"
+        )
+        self.db.executemany(
+            "INSERT INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?, 'ad-journal', ?, 'KES', ?, ?)",
+            [('ad-debit','ad-clearing',10000,0),('ad-creator-credit','ad-creator',0,8000),('ad-platform-credit','ad-platform',0,2000)],
+        )
+        # A draft is deliberately excluded from the creator wallet.
+        query = """SELECT COALESCE(SUM(l.credit_minor-l.debit_minor),0)
+                   FROM creator_economic_accounts a
+                   JOIN creator_economic_journal_lines l ON l.account_id=a.id
+                   JOIN creator_economic_journals j ON j.id=l.journal_id AND j.status='posted'
+                   JOIN creator_economic_journal_balances b ON b.journal_id=j.id
+                     AND b.debit_total_minor=b.credit_total_minor AND b.line_count>=2
+                   WHERE a.owner_type='creator' AND a.owner_id='creator'
+                     AND a.account_code='creator_ad_payable' AND a.currency='KES' AND j.currency='KES'"""
+        self.assertEqual(self.db.execute(query).fetchone()[0], 0)
+        self.db.execute("UPDATE creator_economic_journals SET status='posted',posted_at=CURRENT_TIMESTAMP WHERE id='ad-journal'")
+        self.assertEqual(self.db.execute(query).fetchone()[0], 8000)
+
+
 if __name__ == '__main__':
     unittest.main()
