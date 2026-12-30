@@ -15,6 +15,13 @@ import {
 } from "@testagram/federation";
 
 // Discovery is open to any syntactically valid public HTTPS Fediverse host. Every outbound URL still passes safeRemoteUrl; peer lists are bounded and never followed recursively.
+// These are UI suggestions only, never an allowlist. User-directed discovery accepts
+// any public ActivityPub-compatible domain that passes the outbound URL guard.
+export const SEED_FEDERATION_INSTANCE_DOMAINS = [
+  "mastodon.social","pixelfed.social","pixelfed.tokyo","lemmy.world","infosec.exchange",
+  "mstdn.jp","mstdn.social","mas.to","hachyderm.io","misskey.io","fosstodon.org",
+  "misskey.design","social.vivaldi.net","fedibird.com","wirtube.de"
+] as const;
 
 interface FederationEnv {
   DB: D1Database;
@@ -1192,7 +1199,11 @@ export async function handleFederationRequest(request: Request, env: FederationE
     // User-directed discovery accepts public domains beyond the seed directory.
     // safeRemoteUrl blocks private/reserved destinations; rate limiting and bounded
     // metadata/peer responses prevent this endpoint becoming an unbounded crawler.
-    try{return json({instance:await discoverFederationInstance(domain)});}
+    try{
+      const instance=await discoverFederationInstance(domain);
+      const suggested=SEED_FEDERATION_INSTANCE_DOMAINS.includes(domain as typeof SEED_FEDERATION_INSTANCE_DOMAINS[number]);
+      return json({instance:{...instance,suggested}});
+    }
     catch(error){return json({error:error instanceof Error?error.message:"This instance could not be discovered"},422);}
   }
   if (path === "/api/federation/resolve" && request.method === "GET") {
