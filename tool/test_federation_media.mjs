@@ -50,22 +50,20 @@ test("federated media import and rehosting endpoints are disabled without deleti
   assert.match(worker, /User-directed discovery accepts public domains beyond the seed directory/);
 });
 
-test("the discovery directory contains exactly fifteen candidates and is enforced server-side", () => {
-  const candidates = federationUi.match(/const CURATED_INSTANCE_CANDIDATES = (\[[^;]+\]) as const/);
-  assert.ok(candidates);
-  const uiDomains = JSON.parse(candidates[1]).map(item => item.domain);
-  const backendCandidates = worker.match(/const CURATED_FEDERATION_INSTANCE_DOMAINS = new Set\((\[[^;]+\])\);/);
-  assert.ok(backendCandidates);
-  const backendDomains = JSON.parse(backendCandidates[1]);
-  assert.equal(uiDomains.length, 15);
-  // backend and UI discovery shortlist are identical
-  assert.deepEqual(backendDomains, uiDomains);
-  assert.match(federationUi, /CURATED_INSTANCE_DOMAINS/);
-  assert.match(federationUi, /Choose one of the 15 curated instances/);
-  assert.match(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS/);
-  assert.match(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS\.has\(domain\)/);
-  assert.match(worker, /Instance discovery is limited to the 15 curated worldwide candidates/);
-  assert.match(worker, /return json\(\{error:.*\},403\)/);
+test("user-directed instance discovery stays open beyond suggestions and bounded server-side", () => {
+  assert.match(federationUi, /SEED_INSTANCE_CANDIDATES/);
+  assert.match(federationUi, /suggestions below are starting points, not a closed directory/);
+  assert.match(federationUi, /Enter any public ActivityPub-compatible instance domain/);
+  assert.match(federationUi, /Instance probing is user-directed, authenticated and rate-limited/);
+  assert.match(worker, /path === "\/api\/federation\/instances"/);
+  assert.match(worker, /isPublicFederationDomain\(domain\)/);
+  assert.match(worker, /safeRemoteUrl\("https:\/\/"+raw,"Fediverse instance"\)/);
+  assert.match(worker, /rawPeers\.slice\(0,500\)/);
+  assert.match(worker, /slice\(0,30\)/);
+  assert.match(worker, /federation-instance-discovery:/);
+  assert.match(worker, /redirect: "manual"/);
+  assert.doesNotMatch(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS/);
+  assert.doesNotMatch(federationUi, /CURATED_INSTANCE_CANDIDATES/);
   assert.match(worker, /healthStatus:"reachable"/);
 });
 
