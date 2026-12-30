@@ -103,3 +103,7 @@
 .monetization-catalogue-item small{color:#778497;font-size:11px;overflow-wrap:anywhere}
 .monetization-catalogue-item button:disabled,.monetization-catalogue-controls button:disabled{opacity:.5}
 @media(max-width:420px){.monetization-catalogue-controls{align-items:flex-start;flex-direction:column}.monetization-catalogue-item{align-items:flex-start}}
+
+.monetization-catalogue-actions{display:flex;align-items:center;gap:7px;flex:none}
+.monetization-catalogue-actions button{white-space:nowrap}
+@media(max-width:520px){.monetization-catalogue-actions{width:100%;flex-wrap:wrap}.monetization-catalogue-actions button{flex:1}}
