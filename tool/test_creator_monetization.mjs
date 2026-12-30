@@ -129,3 +129,6 @@ assert.match(ui,/Withdraw rights/);
 assert.match(app,/Creator wallet/);
 assert.match(app,/profile-wallet-trigger/);
 assert.match(app,/navigatePage\("monetization"\)/);
+
+assert.match(worker,/upper\(cb\.role\) IN \('ADMIN','AUTHOR'\)/);
+assert.match(worker,/COALESCE\(pc\.is_private,0\)=0/);
