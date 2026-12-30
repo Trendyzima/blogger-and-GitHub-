@@ -376,7 +376,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.match(federatedCard, /does not import, proxy, cache or re-host these bytes/);
   assert.doesNotMatch(federatedCard, /onImportMedia/);
   assert.match(federationUi, /Discover a Fediverse instance/);
-  assert.match(federationUi, /starting points, not a closed directory/);
+  assert.ok(federationUi.includes("Fediverse instance discovery starts with 15 curated worldwide suggestions or a manually entered public HTTPS domain"));
   assert.match(federationUi, /CURATED_INSTANCE_CANDIDATES/);
   assert.match(federationUi, /Reachable now/);
   assert.match(federationUi, /misskey.io/);
