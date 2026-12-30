@@ -43,6 +43,9 @@ CREATE TRIGGER IF NOT EXISTS creator_program_reviews_no_delete
 
 CREATE TABLE IF NOT EXISTS creator_monetization_settings (
   creator_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  terms_version TEXT NOT NULL DEFAULT '',
+  terms_accepted_at TEXT,
+  enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
   ads_enabled INTEGER NOT NULL DEFAULT 0 CHECK(ads_enabled IN (0,1)),
   tips_enabled INTEGER NOT NULL DEFAULT 0 CHECK(tips_enabled IN (0,1)),
   memberships_enabled INTEGER NOT NULL DEFAULT 0 CHECK(memberships_enabled IN (0,1)),
