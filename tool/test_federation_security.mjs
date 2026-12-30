@@ -19,9 +19,9 @@ test("DNS address classification rejects private, reserved, mapped and documenta
 });
 
 test("remote DNS preflight validates every A and AAAA answer and fails closed", async () => {
-  const mockResolver = (answers:{A?:unknown[];AAAA?:unknown[];statusA?:number;statusAAAA?:number}) =>
-    async (input:RequestInfo|URL) => {
-      const type=new URL(String(input)).searchParams.get("type") as "A"|"AAAA";
+  const mockResolver = (answers) =>
+    async (input) => {
+      const type=new URL(String(input)).searchParams.get("type");
       const Status=type==="A"?(answers.statusA??0):(answers.statusAAAA??0);
       const Answer=(type==="A"?answers.A:answers.AAAA)||[];
       return new Response(JSON.stringify({Status,Answer}),{status:200,headers:{"content-type":"application/dns-json"}});
@@ -29,34 +29,34 @@ test("remote DNS preflight validates every A and AAAA answer and fails closed", 
   const publicResult=await resolveRemoteHostPublicly("public-dns-fixture.example.net",mockResolver({
     A:[{type:1,data:"93.184.216.34",TTL:60}],
     AAAA:[{type:28,data:"2606:4700:4700::1111",TTL:60}]
-  }) as typeof fetch);
+  }));
   assert.deepEqual(publicResult.addresses,["93.184.216.34","2606:4700:4700::1111"]);
   await assert.rejects(
     () => resolveRemoteHostPublicly("private-a-fixture.example.net",mockResolver({
       A:[{type:1,data:"10.0.0.8",TTL:60}],AAAA:[]
-    }) as typeof fetch),
+    })),
     /private or reserved address/
   );
   await assert.rejects(
     () => resolveRemoteHostPublicly("mixed-aaaa-fixture.example.net",mockResolver({
       A:[{type:1,data:"93.184.216.34",TTL:60}],AAAA:[{type:28,data:"fd00::8",TTL:60}]
-    }) as typeof fetch),
+    })),
     /private or reserved address/
   );
   await assert.rejects(
     () => resolveRemoteHostPublicly("nxdomain-fixture.example.net",mockResolver({
       A:[],AAAA:[],statusA:3,statusAAAA:3
-    }) as typeof fetch),
+    })),
     /did not resolve cleanly/
   );
   await assert.rejects(
-    () => resolveRemoteHostPublicly("empty-dns-fixture.example.net",mockResolver({A:[],AAAA:[]}) as typeof fetch),
+    () => resolveRemoteHostPublicly("empty-dns-fixture.example.net",mockResolver({A:[],AAAA:[]})),
     /no public A or AAAA address/
   );
   await assert.rejects(
     () => resolveRemoteHostPublicly("bad-family-fixture.example.net",mockResolver({
       A:[{type:1,data:"2606:4700:4700::1111",TTL:60}],AAAA:[]
-    }) as typeof fetch),
+    })),
     /address family did not match/
   );
 });
