@@ -423,8 +423,8 @@ async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSecon
  const ip=r.headers.get("CF-Connecting-IP")||"unknown",subject=identity||getCookie(r,"flixnet_session")||ip;
  // Most write and inbox checks use Cloudflare's low-latency edge limiter rather
  // than spending multiple D1 operations on every incoming request.
- const edge=scope.startsWith("write:")||scope.startsWith("unified-search")?e.API_RATE_LIMITER:scope.startsWith("federation")?e.FEDERATION_RATE_LIMITER:scope.startsWith("blogger:")?e.BLOGGER_RATE_LIMITER:undefined;
- if(edge&&windowSeconds===60){const capacity=scope.startsWith("write:")||scope.startsWith("unified-search")?90:scope.startsWith("federation")?60:20;const delta=Math.max(1,Math.ceil(capacity/limit));const result=await edge.limit({key:await digest(scope+"|"+subject),delta});return !result.success}
+ const edge=scope.startsWith("oauth:")||scope.startsWith("write:")||scope.startsWith("unified-search")?e.API_RATE_LIMITER:scope.startsWith("federation")?e.FEDERATION_RATE_LIMITER:scope.startsWith("blogger:")?e.BLOGGER_RATE_LIMITER:undefined;
+ if(edge&&windowSeconds===60){const capacity=scope.startsWith("oauth:")||scope.startsWith("write:")||scope.startsWith("unified-search")?90:scope.startsWith("federation")?60:20;const delta=Math.max(1,Math.ceil(capacity/limit));const result=await edge.limit({key:await digest(scope+"|"+subject),delta});return !result.success}
  const bucket=await digest(scope+"|"+subject),now=Math.floor(Date.now()/1000),windowStart=Math.floor(now/windowSeconds)*windowSeconds;
  await e.DB.prepare("INSERT INTO rate_limits(bucket_key,window_start,hits) VALUES(?,?,1) ON CONFLICT(bucket_key) DO UPDATE SET window_start=CASE WHEN rate_limits.window_start<? THEN excluded.window_start ELSE rate_limits.window_start END,hits=CASE WHEN rate_limits.window_start<? THEN 1 ELSE rate_limits.hits+1 END").bind(bucket,windowStart,windowStart,windowStart).run();
  const row=await e.DB.prepare("SELECT hits FROM rate_limits WHERE bucket_key=?").bind(bucket).first<{hits:number}>();return Number(row?.hits||0)>limit
@@ -1063,15 +1063,16 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const federationPath=new URL(r.url).pathname;
  if(!federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimit:()=>rateLimited(r,e,"federation-inbox",60,60)});if(federationResponse)return federationResponse;}
  if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin")||"",bearerRequest=/^Bearer /i.test(r.headers.get("Authorization")||""),mobileEmailAuth=p.startsWith("/api/auth/")&&r.headers.get("X-Testagram-Client")==="mobile";if(p!=="/api/market/payments/callback"&&!p.startsWith("/api/mobile/auth/")&&!mobileEmailAuth&&!bearerRequest&&!isAllowedOrigin(origin,e.APP_ORIGIN))return json({error:"Request origin is not allowed"},403)}
+ // Google OAuth admission is edge-enforced so D1 quota exhaustion cannot disable sign-in admission. The OAuth transaction remains durably stored and consumed in D1.
  if(p==="/auth/google/start"||p==="/auth/google/mobile/start"){
-  try{if(await rateLimited(r,e,"oauth-start",8,600))return json({error:"Too many sign-in attempts. Please wait before trying again."},429)}
+  try{if(await rateLimited(r,e,"oauth:start",1,60))return json({error:"Too many sign-in attempts. Please wait before trying again."},429)}
   catch(error){const diagnosticCode=safeDiagnosticCode(error),requestId=r.headers.get("cf-ray")||crypto.randomUUID();console.error("Google OAuth rate-limit persistence failed",JSON.stringify({requestId,stage:"oauth_rate_limit",diagnosticCode}));return json({error:"Testagram could not safely check sign-in rate limits. No account or OAuth transaction was changed.",diagnosticCode,failureStage:"oauth_rate_limit",requestId,retryable:true},503)}
  }
  if(p==="/auth/google/start"||p==="/auth/google/mobile/start"||p==="/auth/google/callback"){
   const configDiagnostic=googleOidcConfigDiagnostic(e);
   if(configDiagnostic)return json({error:"Google sign-in is not configured correctly for this Testagram deployment. Contact support; your account and existing connections have not been changed.",diagnosticCode:safeDiagnosticCode(new Error(configDiagnostic)),failureStage:"google_oauth_configuration"},503);
  }
- if(p==="/auth/google/callback"&&await rateLimited(r,e,"oauth-callback",12,600))return json({error:"Too many authentication callbacks. Please start sign-in again later."},429);
+ if(p==="/auth/google/callback"&&await rateLimited(r,e,"oauth:callback",1,60))return json({error:"Too many authentication callbacks. Please start sign-in again later."},429);
  if(p.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method)&&await rateLimited(r,e,"write:"+p,90,60))return json({error:"Too many requests. Please slow down and try again."},429);
  const emailAuthResponse=await handleEmailAuthRequest(r,e);if(emailAuthResponse)return emailAuthResponse;
  if(federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimitScoped:(scope,limit,windowSeconds)=>rateLimited(r,e,scope,limit,windowSeconds)});if(federationResponse)return federationResponse;}
