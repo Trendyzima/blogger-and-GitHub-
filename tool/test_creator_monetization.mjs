@@ -99,3 +99,16 @@ assert.match(worker,/Accept the current creator monetization terms before enabli
 assert.match(worker,/payoutsEnabled:false/);
 assert.match(worker,/advertising:\"not_yet_live\"/);
 console.log('PASS: owner-scoped monetization catalogue, terms and item controls, and profile wallet read API remain explicitly non-live for advertising/payouts.');
+
+const deployWorker=readFileSync(new URL('../.github/workflows/deploy-worker.yml',import.meta.url),'utf8');
+const packageJson=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
+assert.match(worker,/LEFT JOIN creator_journal_balances b ON b\.journal_id=j\.id AND b\.debit_total_minor=b\.credit_total_minor AND b\.line_count>=2/);
+assert.match(worker,/creator_monetization_audit/);
+assert.match(worker,/eligibility_state='removed'/);
+assert.match(ui,/Your Blueski creator wallet/);
+assert.match(ui,/Articles and videos eligible for monetization/);
+assert.match(ui,/Accept terms and enable monetization/);
+assert.match(ui,/advertising earnings/);
+assert.match(deployWorker,/apply_creator_monetization_catalogue_migration/);
+assert.match(deployWorker,/20261230_creator_monetization_catalogue\.sql/);
+assert.equal(packageJson.scripts['db:migrate-creator-monetization-catalogue'],'wrangler d1 execute blueski-core --remote --file=worker/migrations/20261230_creator_monetization_catalogue.sql');
