@@ -63,20 +63,21 @@ test("origin-hosted remote media discloses consent and network visibility", () =
 });
 
 test("user-directed instance discovery stays open beyond suggestions and bounded server-side", () => {
-  assert.match(federationUi, /SEED_INSTANCE_CANDIDATES/);
-  assert.match(federationUi, /suggestions below are starting points, not a closed directory/);
-  assert.match(federationUi, /Enter any public ActivityPub-compatible instance domain/);
-  assert.match(federationUi, /Instance probing is user-directed, authenticated and rate-limited/);
+  assert.match(federationUi, /CURATED_INSTANCE_CANDIDATES/);
+  assert.match(federationUi, /These are starting points, not a closed directory/);
+  assert.match(federationUi, /you can also enter any public HTTPS domain/);
   assert.match(worker, /path === "\/api\/federation\/instances"/);
+  assert.match(worker, /const user=await services\.current\(\);if\(!user\)return json\(\{error:"Sign in required"\},401\)/);
+  assert.match(worker, /rateLimitScoped\("federation-instance-discovery:"\+user\.id,8,60\)/);
   assert.match(worker, /isPublicFederationDomain\(domain\)/);
-  assert.match(worker, /safeRemoteUrl\("https:\/\/"+raw,"Fediverse instance"\)/);
+  assert.match(worker, /safeRemoteUrl\("https:\/\/"\+raw,"Fediverse instance"\)/);
   assert.match(worker, /rawPeers\.slice\(0,500\)/);
-  assert.match(worker, /slice\(0,30\)/);
+  assert.match(worker, /slice\(0,15\)/);
   assert.match(worker, /federation-instance-discovery:/);
   assert.match(worker, /redirect: "manual"/);
   assert.doesNotMatch(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS/);
-  assert.doesNotMatch(federationUi, /CURATED_INSTANCE_CANDIDATES/);
-  const uiSeedMatch = federationUi.match(/const SEED_INSTANCE_CANDIDATES = (\[[\s\S]*?\]) as const;/);
+  assert.doesNotMatch(federationUi, /SEED_INSTANCE_CANDIDATES/);
+  const uiSeedMatch = federationUi.match(/const CURATED_INSTANCE_CANDIDATES = (\[[\s\S]*?\]) as const;/);
   const backendSeedMatch = worker.match(/export const SEED_FEDERATION_INSTANCE_DOMAINS = (\[[\s\S]*?\]) as const;/);
   assert.ok(uiSeedMatch && backendSeedMatch, "frontend and backend must expose the same suggestion seed list");
   const uiDomains = JSON.parse(uiSeedMatch[1]).map((item) => item.domain);
