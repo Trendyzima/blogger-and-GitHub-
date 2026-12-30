@@ -971,7 +971,7 @@ async function main() {
     } catch (error) { firstProcessingError = error; }
     assert.ok(firstProcessingError, "the injected transient notification failure must surface");
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities WHERE activity_id=?")
-      .bind(remoteActorUrl + "\\n" + retryActivity.id).first().total, 0,
+      .bind(remoteActorUrl + "\n" + retryActivity.id).first().total, 0,
       "failed processing must release the actor-scoped activity deduplication key");
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_objects WHERE object_id=?")
       .bind(retryNoteId).first().total, 1,
@@ -984,7 +984,7 @@ async function main() {
     assert.equal(retriedCreate.status, 202);
     assert.equal(notificationAttempts, 2, "retry must finish the failed downstream notification");
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities WHERE activity_id=?")
-      .bind(remoteActorUrl + "\\n" + retryActivity.id).first().total, 1);
+      .bind(remoteActorUrl + "\n" + retryActivity.id).first().total, 1);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_objects WHERE object_id=?")
       .bind(retryNoteId).first().total, 1, "retry must not duplicate the remote object");
     const duplicateRetriedCreate = await handleFederationRequest(
