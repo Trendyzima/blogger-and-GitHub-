@@ -182,5 +182,48 @@ class CreatorMonetizationSchemaTests(unittest.TestCase):
             self.db.execute("DELETE FROM creator_monetization_audit WHERE id='audit-one'")
 
 
+    def test_creator_wallet_projection_counts_only_balanced_journals(self):
+        migration = (ROOT / 'worker/migrations/20261230_creator_monetization_catalogue.sql').read_text()
+        self.db.executescript(migration)
+        for ident, status, net in [('balanced-tx', 'paid', 190), ('unbalanced-tx', 'paid', 180)]:
+            self.db.execute(
+                "INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status) VALUES(?,?,?,?,?,?,?,?,?)",
+                (ident, 'creator', 'supporter', 'offer', 200, 10, net, '254712345678', status),
+            )
+        accounts = [
+            ('wallet-clearing', 'platform', 'testagram', 'mpesa_clearing', 'debit'),
+            ('wallet-creator', 'creator', 'creator', 'creator_payable', 'credit'),
+        ]
+        for ident, owner_type, owner_id, code, normal in accounts:
+            self.db.execute("INSERT INTO creator_ledger_accounts(id,owner_type,owner_id,account_code,currency,normal_balance) VALUES(?,?,?,?,'KES',?)", (ident, owner_type, owner_id, code, normal))
+        for journal_id, tx_id, creator_credit in [('balanced-journal', 'balanced-tx', 19000), ('unbalanced-journal', 'unbalanced-tx', 18000)]:
+            self.db.execute("INSERT INTO creator_journals(id,transaction_id,entry_type,currency,idempotency_key) VALUES(?,?,'payment_confirmed','KES',?)", (journal_id, tx_id, journal_id))
+            self.db.executemany("INSERT INTO creator_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,'KES',?,?)", [
+                (journal_id + '-debit', journal_id, 'wallet-clearing', 20000, 0),
+                (journal_id + '-credit', journal_id, 'wallet-creator', 0, creator_credit),
+            ])
+        wallet = self.db.execute(
+            """SELECT COALESCE(SUM(l.credit_minor-l.debit_minor),0)
+               FROM creator_ledger_accounts a
+               LEFT JOIN creator_journal_lines l ON l.account_id=a.id
+               LEFT JOIN creator_journals j ON j.id=l.journal_id
+               LEFT JOIN creator_journal_balances b ON b.journal_id=j.id
+                 AND b.debit_total_minor=b.credit_total_minor AND b.line_count>=2
+               WHERE a.owner_type='creator' AND a.owner_id='creator'
+                 AND a.account_code='creator_payable'
+                 AND (l.id IS NULL OR b.journal_id IS NOT NULL)"""
+        ).fetchone()[0]
+        lifetime = self.db.execute(
+            """SELECT COALESCE(SUM(t.creator_net_kes*100),0)
+               FROM creator_transactions t
+               JOIN creator_journals j ON j.transaction_id=t.id
+               JOIN creator_journal_balances b ON b.journal_id=j.id
+                 AND b.debit_total_minor=b.credit_total_minor AND b.line_count>=2
+               WHERE t.creator_id='creator' AND t.status='paid'"""
+        ).fetchone()[0]
+        self.assertEqual(wallet, 19000)
+        self.assertEqual(lifetime, 19000)
+
+
 if __name__ == '__main__':
     unittest.main()
