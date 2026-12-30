@@ -178,7 +178,7 @@ test("TikTok-style feed uses vertical snap, full-height cards, touch controls an
 });
 
 test("video composer uses Blogger-only video publishing and no YouTube upload path",()=>{
-  assert.ok(main.includes("Blogger is the primary video destination."));
+  assert.ok(main.includes("Blogger is the publishing destination."));
   assert.ok(main.includes("New videos are published through your own Blogger blog using Blogger’s native editor and player."));
   assert.ok(main.includes("BloggerMediaPicker"));
   assert.ok(main.includes("Complete the Blogger video upload using the Blogger video picker below before publishing."));
