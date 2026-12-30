@@ -60,6 +60,31 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM creator_program_enrollments").fetchone()[0], 0)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM creator_journals").fetchone()[0], 0)
 
+    def test_active_advertiser_and_approved_assets_require_review_evidence(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO advertiser_accounts(id,owner_id,legal_name,display_name,status) "
+                "VALUES('adv-unverified','advertiser','Unverified Limited','Unverified','active')"
+            )
+        self.db.execute(
+            "INSERT INTO advertiser_accounts(id,owner_id,legal_name,display_name,status,verification_policy_version,verified_at) "
+            "VALUES('adv-verified','advertiser','Verified Limited','Verified','active','ads-policy-v1',CURRENT_TIMESTAMP)"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO ad_campaigns(id,advertiser_id,name,objective,billing_model,currency,total_budget_minor,daily_budget_minor,status,policy_version) "
+                "VALUES('campaign-unreviewed','adv-verified','Unreviewed campaign','reach','CPM','KES',10000,1000,'approved','ads-policy-v1')"
+            )
+        self.db.execute(
+            "INSERT INTO ad_campaigns(id,advertiser_id,name,objective,billing_model,currency,total_budget_minor,daily_budget_minor,status,policy_version) "
+            "VALUES('campaign-pending-review','adv-verified','Pending campaign','reach','CPM','KES',10000,1000,'pending_review','ads-policy-v1')"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO ad_creatives(id,campaign_id,format,headline,media_source,status,policy_version) "
+                "VALUES('creative-unreviewed','campaign-pending-review','image','Unreviewed creative','advertiser_upload','approved','ads-policy-v1')"
+            )
+
     def test_advertiser_campaign_creative_and_placement_require_review_before_delivery(self):
         self.advertiser_fixture()
         campaign_status = self.db.execute("SELECT status FROM ad_campaigns WHERE id='campaign-1'").fetchone()[0]
