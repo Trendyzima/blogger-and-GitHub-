@@ -195,6 +195,40 @@ test("Mastodon discovery rejects IP literals, malformed domains and local hostna
   await assert.rejects(() => discoverFederationInstance("user@example.social"), /Enter an instance domain/);
 });
 
+test("an explicitly entered non-seed public instance is discoverable without peer crawling", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async input => {
+    const url = String(input);
+    requests.push(url);
+    if (url.endsWith("/api/v2/instance")) return new Response(JSON.stringify({
+      domain:"peer.social", title:"Peer Social", description:"Public instance"
+    }), {headers:{"content-type":"application/json"}});
+    if (url.endsWith("/.well-known/nodeinfo")) return new Response(JSON.stringify({links:[]}),
+      {headers:{"content-type":"application/json"}});
+    if (url.endsWith("/api/v1/instance/peers")) return new Response("[]",
+      {headers:{"content-type":"application/json"}});
+    throw new Error("Unexpected non-seed discovery request: "+url);
+  };
+  try {
+    const direct = await discoverFederationInstance("peer.social");
+    assert.equal(direct.domain,"peer.social");
+    assert.equal(direct.title,"Peer Social");
+    assert.ok(requests.every(url=>new URL(url).hostname==="peer.social"),
+      "all metadata requests must stay on the explicitly selected instance");
+    assert.equal(requests.some(url=>url.includes("api/v1/instance/peers/")),false,
+      "peer metadata must never be recursively crawled");
+
+    const response = await handleFederationRequest(
+      new Request("https://api.testagram.example/api/federation/instances?domain=peer.social"),
+      {},
+      {current:async()=>({id:"member-1",display_name:"Member"}),rateLimitScoped:async()=>false}
+    );
+    assert.equal(response?.status,200);
+    assert.equal((await response.json()).instance.domain,"peer.social");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("Mastodon discovery reads instance metadata and only exposes safe peer domains", async () => {
   const originalFetch = globalThis.fetch;
   const requests = [];
