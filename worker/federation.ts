@@ -271,9 +271,12 @@ export async function resolveRemoteHostPublicly(hostname:string,fetcher:typeof f
   const records=[...aRecords,...aaaaRecords].filter(record=>record.type===1||record.type===28);
   const addresses=records.map(record=>String(record.data||"")).filter(Boolean);
   if(!addresses.length)throw new TypeError("Remote host has no public A or AAAA address");
+  if(records.some(record=>record.type===1?!ipv4Octets(String(record.data||"")):ipv4Octets(String(record.data||""))!==null))
+    throw new TypeError("Remote DNS answer address family did not match its record type");
   if(addresses.some(address=>!isPublicFederationDnsAddress(address)))throw new TypeError("Remote host resolves to a private or reserved address");
-  const ttlSeconds=Math.max(1,Math.min(30,...records.map(record=>Number(record.TTL)||30)));
-  federationDnsCache.set(host,{expiresAt:Date.now()+ttlSeconds*1000,addresses});
+  const ttlValues=records.map(record=>Number.isFinite(Number(record.TTL))?Number(record.TTL):30);
+  const ttlSeconds=Math.max(0,Math.min(30,...ttlValues));
+  if(ttlSeconds>0)federationDnsCache.set(host,{expiresAt:Date.now()+ttlSeconds*1000,addresses});
   return {addresses:[...addresses],ttlSeconds};
 }
 
