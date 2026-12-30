@@ -530,11 +530,11 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_files.includes("tool/test_federated_media_import_ui.mjs"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("FederatedWorldPulse"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("FederatedActorProfile"));
-  const federationUi = read("src/federation.tsx");
-  const curatedCandidates = federationUi.match(/const CURATED_INSTANCE_CANDIDATES = \[(.*?)\] as const;/s)?.[1] || "";
+  const federationDiscoveryUi = read("src/federation.tsx");
+  const curatedCandidates = federationDiscoveryUi.match(/const CURATED_INSTANCE_CANDIDATES = \[(.*?)\] as const;/s)?.[1] || "";
   assert.equal((curatedCandidates.match(/"domain":/g) || []).length, 15,
     "the federation panel must retain exactly fifteen curated starter instances");
-  assert.match(federationUi, /Discover instance/,
+  assert.match(federationDiscoveryUi, /Discover instance/,
     "members must be able to explicitly discover a public instance beyond the starter list");
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("ORIGIN-HOSTED MEDIA"));
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("function safeHttpsUrl"));
