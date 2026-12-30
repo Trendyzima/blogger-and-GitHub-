@@ -143,11 +143,11 @@ test("federated discovery carries safe remote avatars and original media into th
   assert.match(federation, /storage:"remote-reference",importRequired:false/);
   assert.match(readFileSync("src/organic-feed.ts", "utf8"), /avatarUrl\?:\s*string/);
   const federatedCard = readFileSync("src/federated-feed-card.tsx", "utf8");
-  assert.match(federatedCard, /const avatarUrl = safeFederatedMediaUrl\(post\.avatarUrl \|\| ""\)/);
+  assert.ok(federatedCard.includes('const avatarUrl = post.avatarStorage === "blogger" ? safeBloggerMediaUrl(post.avatarUrl || "") : "";'), "only verified creator-owned Blogger avatars may load automatically");
   assert.ok(federatedCard.includes('/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host)'), "IPv4 literals must be rejected as remote media hosts");
   assert.ok(federationUi.includes('/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host)'), "Federation panel must reject IPv4 literal URLs");
   assert.match(federatedCard, /federated-post-avatar.*src=\{avatarUrl\}/s);
-  assert.match(federatedCard, /title="Remote avatar not loaded"/);
+  assert.match(federatedCard, /title="Remote avatar not loaded for privacy"/);
   assert.match(federatedCard, /src=\{avatarUrl\}/);
 });
 
