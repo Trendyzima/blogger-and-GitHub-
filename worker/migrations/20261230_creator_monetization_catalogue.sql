@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS creator_monetization_content (
   source_type TEXT NOT NULL CHECK(source_type IN ('blogger','native','youtube')),
   content_type TEXT NOT NULL CHECK(content_type IN ('article','video')),
   source_id TEXT NOT NULL,
+  content_title TEXT NOT NULL DEFAULT '',
   source_updated_at TEXT NOT NULL,
   eligibility_state TEXT NOT NULL DEFAULT 'pending_review'
     CHECK(eligibility_state IN ('pending_review','eligible','active','limited','paused','ineligible','removed')),
