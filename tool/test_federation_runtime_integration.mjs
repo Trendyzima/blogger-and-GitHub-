@@ -343,6 +343,20 @@ async function main() {
     if (url.startsWith("https://www.googleapis.com/blogger/v3/blogs/") && method === "GET") {
       assert.equal(headers.get("authorization"), "Bearer blogger-test-access-token",
         "Blogger API reads must use the authenticated creator's OAuth grant");
+      if (url.endsWith("/123456?view=ADMIN")) {
+        return new Response(JSON.stringify({ id: "123456", isPrivate: false }),
+          { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (url.endsWith("/posts/987654?fetchBody=true")) {
+        return new Response(JSON.stringify({
+          id: "987654",
+          url: "https://localuser.blogspot.com/2026/12/local-post.html",
+          status: "LIVE",
+          published: "2026-12-30T11:00:00Z",
+          content: bloggerPostContent,
+          labels: ["blueski"]
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }
       if (url.endsWith("/223344?view=ADMIN")) {
         return new Response(JSON.stringify({ id: "223344", isPrivate: false }),
           { status: 200, headers: { "content-type": "application/json" } });
