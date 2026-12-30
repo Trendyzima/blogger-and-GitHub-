@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS creator_monetization_content (
   eligibility_state TEXT NOT NULL DEFAULT 'pending_review'
     CHECK(eligibility_state IN ('pending_review','eligible','active','limited','paused','ineligible','removed')),
   creator_enabled INTEGER NOT NULL DEFAULT 1 CHECK(creator_enabled IN (0,1)),
+  rights_attested_at TEXT,
+  rights_verified_at TEXT,
+  policy_reviewed_at TEXT,
+  reviewed_by TEXT REFERENCES users(id) ON DELETE RESTRICT,
   eligibility_reason TEXT NOT NULL DEFAULT 'awaiting_policy_and_rights_review',
   last_catalogued_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -36,7 +40,7 @@ CREATE TABLE IF NOT EXISTS creator_monetization_audit (
   creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   content_key TEXT REFERENCES creator_monetization_content(content_key) ON DELETE RESTRICT,
   actor_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-  action TEXT NOT NULL CHECK(action IN ('terms_accepted','creator_enabled','creator_disabled','content_enabled','content_disabled','source_removed')),
+  action TEXT NOT NULL CHECK(action IN ('terms_accepted','creator_enabled','creator_disabled','content_enabled','content_disabled','source_removed','rights_attested','rights_withdrawn','reviewed')),
   details_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
