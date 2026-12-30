@@ -158,14 +158,18 @@ export function FederatedShortVideoCard({
   const [replyError,setReplyError]=React.useState("");
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const sourceUrl = safeHttpsUrl(post.url);
-  const mediaUrl = safeFederatedMediaUrl(videoUrl);
+  const videoAttachment = post.attachments?.find(item => item.url === videoUrl);
+  const bloggerVideoUrl = videoAttachment?.storage === "blogger" ? safeBloggerMediaUrl(videoUrl) : "";
+  const mediaUrl = bloggerVideoUrl || safeFederatedMediaUrl(videoUrl);
+  const avatarUrl = post.avatarStorage === "blogger" ? safeBloggerMediaUrl(post.avatarUrl || "") : "";
+  const [remoteVideoLoaded,setRemoteVideoLoaded] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
   if (!actorUrl || !sourceUrl || !mediaUrl) return null;
   const instance = new URL(actorUrl).hostname;
   return (
     <article className="short-video-card federated-short-video-card" data-testagram-source="federation" data-video-card={post.objectId || post.url}>
       <div className="short-video-media">
-        <UnifiedVideoPlayer
+        {bloggerVideoUrl || remoteVideoLoaded ? <UnifiedVideoPlayer
           immersive
           src={mediaUrl}
           title={post.title || "Federated video"}
@@ -174,18 +178,18 @@ export function FederatedShortVideoCard({
           onLoadedData={() => setFailed(false)}
           onPlayback={onPlayback}
           onDoubleClick={onLike}
-        />
+        /> : <div className="federated-remote-video-consent"><button type="button" onClick={()=>setRemoteVideoLoaded(true)}>Load remote video</button><a href={mediaUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original media ↗</a><small>Remote media is not loaded automatically for privacy. The originating host may see your network address.</small></div>}
         {failed && <div className="video-player-status" role="alert">
           <span>Video unavailable at its originating instance.</span>
-          <a href={mediaUrl} target="_blank" rel="noopener noreferrer">Open original media ↗</a>
+          <a href={mediaUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original media ↗</a>
         </div>}
       </div>
       <div className="short-video-overlay">
         <div className="short-video-copy">
           <button type="button" className="short-video-author" onClick={() => onOpenActor(actorUrl)}>
-            {post.avatarUrl && safeFederatedMediaUrl(post.avatarUrl)
-              ? <img src={safeFederatedMediaUrl(post.avatarUrl)} alt="" loading="lazy" referrerPolicy="no-referrer"/>
-              : <span>{(post.author || "F").slice(0,1).toUpperCase()}</span>}
+            {avatarUrl
+              ? <img src={avatarUrl} alt="" loading="lazy" referrerPolicy="no-referrer"/>
+              : <span title="Remote avatar not loaded for privacy">{(post.author || "F").slice(0,1).toUpperCase()}</span>}
             @{post.author || post.handle || "Fediverse member"}
           </button>
           <button type="button" className={"short-video-follow" + (following ? " is-following" : "")}
