@@ -6,7 +6,7 @@ Testagram's canonical public domain is `blueski.top`. The canonical Fediverse ha
 
 The Cloudflare Worker in `Trendyzima/blogger-and-GitHub-` is the only production federation runtime. It owns identity mapping, WebFinger, actors, inbox/outbox, D1 persistence, signing keys, follows, moderation and outbound delivery. `Trendyzima/federation` supplies protocol primitives and conformance tests only; it is not a separately deployed service. `actions-rank` is GitHub-Actions-only orchestration.
 
-Blogger remains member-owned publishing/media origin. The optional VPS performs only bounded, temporary Blogger video-feed metadata ingestion. It is never in the ActivityPub request or delivery path.
+Blogger remains the member-owned publishing and media origin. Cloudflare Main Worker + D1 remain the only identity, authorization, federation and durable delivery authority. Instabox has two strictly separate optional lanes: bounded Blogger video-feed metadata ingestion, and outbound ActivityPub egress execution when its relay contract is explicitly configured. The VPS is never on WebFinger, actor reads, inbound inbox, follow operations, local publishing, feed reads or playback. For outbound delivery it receives only an opaque leased job, retrieves a one-use execution envelope from Main, posts the already-signed ActivityPub request, and returns an acknowledgment. Main commits the acknowledgment under the same D1 lease before temporary relay state is deleted. If the relay is absent, unavailable, full or ambiguous, Main's direct dispatcher and durable D1 outbox remain authoritative; ambiguous acceptance is reconciled without racing a duplicate POST.
 
 ## Product and privacy rules
 
