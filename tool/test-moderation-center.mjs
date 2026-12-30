@@ -24,6 +24,7 @@ assert.ok(component.includes("const accountRevision = React.useRef(0)"), "modera
 assert.ok(component.includes("accountIdRef.current = accountId"), "account changes must invalidate in-flight moderator work before effects run");
 assert.ok(component.includes("revision === accountRevision.current && accountIdRef.current === requestAccountId"), "stale moderation responses and mutations must not update another account's workspace");
 assert.ok(component.includes("setReviewNotes({})"), "moderator draft notes must not survive an account change");
+assert.ok(component.includes("React.useLayoutEffect(() => {"), "moderator data and drafts must clear before another account can see the workspace");
 assert.ok(component.includes("controller.abort()"), "moderation queue reads must be cancelled when the account context changes");
 assert.ok(!app.includes("setModerationReports"), "the main shell must not retain a duplicate unscoped moderator queue");
 assert.ok(!app.includes('fetch(API_BASE+"/api/moderation/reports"'), "the moderation center must remain the sole owner of report-queue loading");
