@@ -47,9 +47,9 @@ test("Federation panel loads each section independently and preserves Worker dia
   ]) {
     assert.ok(federationUi.includes(endpoint), "federation panel is missing " + endpoint);
   }
-  assert.match(federationUi, /data\.diagnosticCode/,
+  assert.match(federationUi, /payload.diagnosticCode/,
     "the frontend must preserve the Worker diagnostic code");
-  assert.match(federationUi, /data\.requestId/,
+  assert.match(federationUi, /payload.requestId/,
     "the frontend must preserve the Worker request ID");
   assert.match(federationUi, /HTTP "\+response\.status/,
     "the frontend must preserve the failing HTTP status");

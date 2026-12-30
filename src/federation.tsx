@@ -21,10 +21,11 @@ type RemotePost = { object_id:string; actor_url:string; content_text:string; can
 async function api<T>(path:string,init:RequestInit={}):Promise<T>{
  const response=await fetch(API_BASE+path,{...init,credentials:"include",headers:{"content-type":"application/json",...(init.headers||{})}});
  const data=await response.json().catch(()=>({error:"The server returned an unreadable response"}));
+ const payload=data&&typeof data==="object"?data as Record<string,unknown>:{};
  if(!response.ok){
-  const details=[typeof data.error==="string"?data.error:"Federation request failed","HTTP "+response.status,
-   typeof data.diagnosticCode==="string"?"code: "+data.diagnosticCode:"",
-   typeof data.requestId==="string"?"request: "+data.requestId:""].filter(Boolean);
+  const details=[typeof payload.error==="string"?payload.error:"Federation request failed","HTTP "+response.status,
+   typeof payload.diagnosticCode==="string"?"code: "+payload.diagnosticCode:"",
+   typeof payload.requestId==="string"?"request: "+payload.requestId:""].filter(Boolean);
   throw new Error(details.join(" · "));
  }
  return data as T;
