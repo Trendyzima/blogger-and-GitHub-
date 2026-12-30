@@ -8,11 +8,24 @@ Testagram uses three cooperating layers, with deliberately non-overlapping respo
 
 - **Blogger — member-owned publishing and durable public media origin.** Every member publishes through their own connected Blogger blog. The connected blog ID, post ID, author role, OAuth grant and post ownership are verified per member. No central Testagram Blogger account is substituted.
 - **Cloudflare — authoritative product control plane.** Main Worker/Pages and D1 own Testagram identity, authorization, connected-blog ownership, canonical social records, video metadata, feed eligibility, pagination, federation endpoints, moderation, idempotency and durable job state. D1 stores metadata and job state, never video bytes.
-- **Instabox VPS — optional, bounded video-feed ingestion/injection worker only.** It discovers/normalizes eligible public Blogger video-feed metadata, stages short-lived feed manifests and dispatches verified metadata back to Main. It is not the product API, identity/session authority, durable media origin, federation server, general database, playback proxy or permanent object store.
+- **Instabox VPS — optional, bounded worker, not a second product authority.** Its Blogger lane discovers/normalizes eligible public video-feed metadata, stages short-lived manifests and returns candidates to Main for independent validation. A separate optional ActivityPub egress lane may execute only a Main-leased outbound delivery using a one-use execution envelope. It is not the product API, identity/session authority, ActivityPub actor/inbox host, key store, follower database, durable media origin, general database, playback proxy or permanent object store.
 
-The VPS is allowed only for this narrow ingestion lane. It must not be required for login, Blogger publishing, ordinary social feeds, federation, or playback. If it sleeps, restarts, reaches quota, or is unavailable, Cloudflare serves the last verified D1 feed metadata and schedules later ingestion; existing videos continue to play directly from Blogger.
+The VPS must not be required for login, Blogger publishing, ordinary social feeds, inbound federation, or playback. If it sleeps, restarts, reaches quota, or is unavailable, Cloudflare serves the last verified D1 feed metadata and schedules later ingestion; existing videos continue to play directly from Blogger. The optional outbound federation relay is independent of this video-ingestion lane and may be disabled without affecting Main's direct ActivityPub dispatcher.
 
-## 2. Video data path
+## 2. Separate optional ActivityPub egress lane
+
+This lane is not a video-ingestion dependency and is not a second federation runtime:
+
+1. Main claims the durable outbound delivery row in D1 and creates a unique lease/fencing token.
+2. Main offers Instabox only opaque job metadata. It does not send the ActivityPub body, remote inbox URL, actor/private key, member data, Blogger credentials or media bytes in the offer.
+3. Instabox authenticates the offer, enforces replay protection, TTL and capacity bounds, then retrieves a one-use execution envelope from Main bound to that job, delivery, attempt and lease. The envelope exists only in relay memory.
+4. Instabox posts the exact Main-authorized, already-signed ActivityPub request to the remote inbox and reports the result through a signed acknowledgment.
+5. Main verifies and durably commits the acknowledgment under the same fencing token before the VPS deletes its temporary record. Relay acceptance alone is never delivery success.
+6. If the relay is unavailable before acceptance, Main sends directly. If acceptance is ambiguous, Main reconciles the same lease/idempotency key and does not race a second POST. The VPS cannot choose destinations, sign as a local actor, or change the activity.
+
+The relay is optional and must remain fail-open to Main's direct dispatcher. It must never be used for inbound inbox traffic, WebFinger, actor documents, follows, local feed reads, Blogger publishing or playback. No production relay activation is implied by source code or this contract; activation requires verified configuration, lease migrations, Main/VPS integration tests and real remote-instance delivery evidence.
+
+## 3. Video data path
 
 1. A member connects a Blogger account and selects one or more blogs. Main verifies Google identity, Blogger authorization, blog ownership/writable role and stable blog ID.
 2. Main schedules a bounded discovery job. The VPS may fetch Blogger public feed/API metadata for that exact connected blog, subject to the member's consent, rate limits and source allowlist. It must not enumerate unrelated blogs or use a shared Blogger credential.
@@ -27,7 +40,7 @@ The current supported Blogger video workflow uses Blogger's native editor. The V
 
 A future member-initiated binary spool may be enabled only after a supported, documented Blogger upload destination exists for that exact member-owned blog. Until then, video bytes go directly through Blogger's supported native editor workflow. Never invent an undocumented Blogger binary-upload endpoint, use browser-cookie replay, or store an upload on the VPS without a verified path to that member's Blogger origin.
 
-## 3. Temporary storage and automatic reclamation
+## 4. Temporary storage and automatic reclamation
 
 D1 is the durable queue and audit record. VPS disk is disposable scratch space.
 
@@ -37,7 +50,7 @@ Required defaults (all must be configurable downward to fit the actual provider 
 - Cleanup: on process startup, before every admission, after every completed/failed job, and at least every 15 minutes while the process is awake. Cleanup must not depend on a single cron invocation.
 - Per-job manifest size: 256 KiB maximum; no media binary in the metadata-only mode.
 - Concurrent ingestion jobs: exactly 1; no parallel Blogger fetches on the free-tier worker.
-- Admission ceiling: 12 jobs per hour globally and one scan per connected blog per 15 minutes. Main schedules at most one blog job per five-minute Cron tick and rotates by oldest successful ingestion time.
+- Enforced Main admission ceiling: 6 jobs per hour globally and one scan per connected blog per 30 minutes. Main schedules at most one blog job per five-minute Cron tick and rotates by oldest successful ingestion time. Do not raise these limits without measured Blogger/provider capacity, queue-pressure, retry and end-to-end latency evidence.
 - Candidate ceiling: 20 video candidates per job. The regular Main Blogger sync remains the complete source for older posts and deletion/unpublish reconciliation.
 - Queue admission: bounded; reject or defer when the VPS is sleeping, at CPU/RAM/disk/inode thresholds, or when the backlog exceeds its configured ceiling.
 - Disk: use a dedicated quota-limited spool directory outside container writable layers. Set a hard byte quota and inode quota from the actual plan; reserve at least 25% of the filesystem for the OS and emergency operations.

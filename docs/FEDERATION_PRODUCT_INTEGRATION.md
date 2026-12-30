@@ -9,7 +9,9 @@ Status: implementation contract for the global federation surface. This document
 - Federation is a protocol library. It owns ActivityPub/WebFinger vocabulary, parsing, serialization, validation and interoperability fixtures. It does not own production actor identities, durable inbox/outbox state, delivery queues, member permissions or a separate runtime.
 - CDN is compatibility and conformance tooling. It must never cache, store, proxy or rewrite Blogger-owned media bytes. It must not become an origin for federated media.
 - Cloudflare Workers/D1 are Main's product runtime and metadata/state layer. Cloudflare is not a central Fediverse authority; remote servers remain independently addressable and federation continues through ordinary HTTPS ActivityPub delivery.
-- The optional VPS worker is not in the federation request path and has no authority over identities, remote content, media bytes or federation delivery.
+- The optional VPS worker is never in the inbound federation/request path and has no authority over identities, actor keys, follower graphs, remote content, media bytes or durable delivery state. A separately bounded outbound egress relay may execute a Main-leased delivery only after retrieving a one-use, Main-authorized execution envelope; Main retains the durable outbox, lease/fencing token, retry decision and final acknowledgment. Direct Main delivery remains available whenever the relay is not safely available.
+
+The optional relay implementation is in `Trendyzima/Testagram-backend-/cmd/video-feed-ingest/internal/federationrelay`. It shares the existing Cloudflare Tunnel ingress at `ingest.blueski.top` but uses a separate relay spool, HMAC key and Cloudflare Access service credentials from Blogger video ingestion. It validates signed offers, retrieves the one-use execution envelope from `api.blueski.top`, sends the Main-signed ActivityPub request with redirect and connection-time public-IP controls, then acknowledges the fenced result to Main. Compose keeps `FEDERATION_RELAY_ENABLED` false by default and uses disabled placeholder secret files until separately provisioned. Source implementation and CI are not proof that the production tunnel route or secrets are active.
 
 ## Canonical content and media rules
 
@@ -29,13 +31,15 @@ Status: implementation contract for the global federation surface. This document
 - Profile tabs (posts, replies, media, followers/following where available) must be explicitly supported by Main API data. Unsupported remote actions remain disabled rather than simulated.
 - Every route has loading, empty, error/retry, pagination and source-attribution states. Remote failures must not suppress already loaded local/Blogger content.
 
-## Curated instance discovery: exactly 15
+## Live, user-initiated instance discovery
 
-The discovery directory is a curated shortlist of 15 candidate instances, not an exhaustive crawl. The shortlist is not a federation allowlist: a user may still resolve/follow an actor by its handle where product policy permits, and ActivityPub delivery to existing followers is not constrained to this directory. Each candidate must be checked live for HTTPS, NodeInfo/software metadata, reachability, active usage where exposed, federation policy and recent health before it is labelled healthy or recommended. Never hard-code a candidate as online or prime based only on its presence in this file.
+The curated starter directory is a set of suggestions, not a federation allowlist or a ceiling on discoverable instances. A signed-in member may explicitly enter a public Fediverse instance domain. Main must validate the domain as a public HTTPS destination, reject credentials, nonstandard ports, private/reserved/link-local/loopback addresses and unsafe DNS results, disable redirects for discovery probes, enforce strict response-size and timeout bounds, and apply per-member rate limits.
 
-The UI and Main discovery endpoint may show only these 15 directory candidates.
-The fixed directory candidates are: mastodon.social, pixelfed.social, pixelfed.tokyo, lemmy.world, infosec.exchange, mstdn.jp, mstdn.social, mas.to, hachyderm.io, misskey.io, misskey.design, fosstodon.org, misskey.io, social.vivaldi.net, fedibird.com and wirtube.de. Main enforces this set server-side as well as in the web UI. A live NodeInfo or supported instance-metadata response is required before the server reports a candidate as healthy; a static entry is never proof of current availability.
- It must not crawl peer lists recursively, automatically follow accounts, or treat the directory as the set of all reachable Fediverse servers. Persist a checked-at timestamp and health result only if Main has a durable, bounded metadata cache and explicit expiry. A failed probe removes the healthy/recommended state but does not delete remote actors, follows or existing posts.
+Discovery is an explicit probe of the requested domain only. Main may inspect supported Mastodon instance metadata and NodeInfo, then return normalized software, title, description, public usage statistics and a bounded peer sample when the instance exposes them. A peer sample is informational only: peer domains are suggestions, never an authorization allowlist, recursive crawl queue, automatic follow action or proof of health.
+
+An instance is marked reachable only after a successful live metadata probe. A directory suggestion, cached record or peer-list entry is not evidence that an instance is currently online. Store probe timestamps and health results only in a bounded, expiring metadata cache. Failed probes must not delete existing remote actors, follows, or previously ingested content.
+
+Discovery must not change the separate ActivityPub trust boundary. Actor resolution, WebFinger, signed inbox delivery and outbound delivery remain governed by the protocol and per-member follow/visibility policy. A discovered instance does not become trusted merely because it is discoverable.
 
 ## Required integration checks
 
