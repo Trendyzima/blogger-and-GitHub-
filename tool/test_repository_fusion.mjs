@@ -530,11 +530,16 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_files.includes("tool/test_federated_media_import_ui.mjs"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("FederatedWorldPulse"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("FederatedActorProfile"));
-  assert.ok(contract.required_runtime_features["src/federation.tsx"].includes("15 curated Fediverse instances"));
+  const federationUi = read("src/federation.tsx");
+  const curatedCandidates = federationUi.match(/const CURATED_INSTANCE_CANDIDATES = \[(.*?)\] as const;/s)?.[1] || "";
+  assert.equal((curatedCandidates.match(/"domain":/g) || []).length, 15,
+    "the federation panel must retain exactly fifteen curated starter instances");
+  assert.match(federationUi, /Discover instance/,
+    "members must be able to explicitly discover a public instance beyond the starter list");
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("ORIGIN-HOSTED MEDIA"));
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("function safeHttpsUrl"));
   const rankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
-  assert.match(rankWorkflow, /node --test tool\/test_federation_media\.mjs/, "Actions Rank v115 must execute the active origin-hosted federation media conformance suite, not the retired import UI test");
+  assert.match(rankWorkflow, /node --test tool\/test_federation_media\.mjs/, "Actions Rank v116 must execute the active origin-hosted federation media conformance suite, not the retired import UI test");
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_security.mjs"));
   for (const required of [
     "src/notification-center.tsx", "src/notification-center.css",
