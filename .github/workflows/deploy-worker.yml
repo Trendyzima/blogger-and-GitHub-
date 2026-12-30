@@ -54,11 +54,6 @@ on:
         required: false
         default: false
         type: boolean
-      apply_creator_monetization_catalogue_migration:
-        description: "Apply only the additive creator monetization catalogue, terms and audit tables. Does not enable ads, creator revenue settlement or payouts, and does not deploy the Worker."
-        required: false
-        default: false
-        type: boolean
       preflight_blogger_video_migration:
         description: "Run only the read-only Blogger video schema, index and ownership preflight. Requires audit_only=true; never applies D1 changes or deploys the Worker."
         required: false
@@ -102,7 +97,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: 3c36c9a0628f25c88273d26e780f520b34413fa3
+          ref: 98b25a6250ee53aadb2f35f8cbd3a23649781a02
           path: api-contracts
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -174,8 +169,7 @@ jobs:
             "${{ inputs.apply_blogger_video_migration }}" \
             "${{ inputs.apply_vps_video_ingest_migration }}" \
             "${{ inputs.apply_federation_relay_lease_migration }}" \
-            "${{ inputs.apply_private_bookmark_collections_migration }}" \
-            "${{ inputs.apply_creator_monetization_catalogue_migration }}"; do
+            "${{ inputs.apply_private_bookmark_collections_migration }}"; do
             if [[ "$value" == "true" ]]; then
               selected=$((selected + 1))
             fi
@@ -231,7 +225,6 @@ jobs:
           node --experimental-strip-types tool/test_federation_identity.mjs
           node --experimental-strip-types tool/test_federation_delivery_reliability.mjs
           npm test --prefix federation-protocol
-          npm run test:creator-ledger-studio
           npm run test:native-post-publishing
           # Exercise OAuth, blog discovery, pagination/ownership, and historical sync contracts
           # on the exact code being released; source checks must gate every Worker rollout.
@@ -836,17 +829,6 @@ jobs:
           fi
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,owner_id,name,visibility FROM saved_post_collections LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="SELECT collection_id,post_key,tags_json,note,added_at FROM saved_post_collection_items LIMIT 0"
-      - name: Apply isolated creator monetization catalogue migration
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_creator_monetization_catalogue_migration && !inputs.audit_only }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT creator_id,terms_version,terms_accepted_at,enabled FROM creator_monetization_settings LIMIT 0" >/dev/null 2>&1; then
-            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261230_creator_monetization_catalogue.sql
-          fi
-          npx wrangler d1 execute blueski-core --remote --command="SELECT creator_id,terms_version,terms_accepted_at,enabled FROM creator_monetization_settings LIMIT 0"
-          npx wrangler d1 execute blueski-core --remote --command="SELECT content_key,owner_id,source_type,content_type,eligibility_state,creator_enabled FROM creator_monetization_content LIMIT 0"
-          npx wrangler d1 execute blueski-core --remote --command="SELECT id,creator_id,action,created_at FROM creator_monetization_audit LIMIT 0"
       - name: Apply D1 schema
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute blueski-core --remote --file=worker/schema.sql

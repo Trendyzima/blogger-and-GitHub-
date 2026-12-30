@@ -49,7 +49,7 @@ test("federated media import and rehosting endpoints are disabled without deleti
   assert.match(worker, /storage:"remote-reference",importRequired:false/);
 });
 
-test("the discovery directory contains exactly fifteen candidates and is enforced server-side", () => {
+test("the fifteen-instance list is a starter set and safe peer discovery is explicit", () => {
   const candidates = federationUi.match(/const CURATED_INSTANCE_CANDIDATES = (\[[^;]+\]) as const/);
   assert.ok(candidates);
   const uiDomains = JSON.parse(candidates[1]).map(item => item.domain);
