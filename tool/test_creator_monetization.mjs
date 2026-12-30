@@ -85,6 +85,13 @@ assert.match(ui,/Exclusive content for your memberships/);
 
 const catalogueMigration=readFileSync(new URL('../worker/migrations/20261230_creator_monetization_catalogue.sql',import.meta.url),'utf8');
 assert.match(catalogueMigration,/creator_monetization_settings/);
+assert.match(catalogueMigration,/source_type TEXT NOT NULL CHECK\(source_type IN \('blogger','native'\)\)/);
+const catalogueStart=worker.indexOf('if(p==="/api/creator/monetization/catalogue"&&r.method==="GET")');
+const catalogueEnd=worker.indexOf('if(p==="/api/creator/monetization/settings"',catalogueStart);
+const catalogueRoute=worker.slice(catalogueStart,catalogueEnd);
+assert.match(catalogueRoute,/blogger_public_posts/);
+assert.match(catalogueRoute,/testagram_native_posts/);
+assert.doesNotMatch(catalogueRoute,/youtube_public_videos|source_type='youtube'|'youtube:'/,'Read-only external YouTube metadata must never enter Testagram-authored monetization inventory');
 assert.match(catalogueMigration,/creator_monetization_content/);
 assert.match(catalogueMigration,/creator_monetization_audit_no_update/);
 assert.match(catalogueMigration,/creator_monetization_audit_no_delete/);
