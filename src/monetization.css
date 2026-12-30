@@ -107,3 +107,6 @@
 .monetization-catalogue-actions{display:flex;align-items:center;gap:7px;flex:none}
 .monetization-catalogue-actions button{white-space:nowrap}
 @media(max-width:520px){.monetization-catalogue-actions{width:100%;flex-wrap:wrap}.monetization-catalogue-actions button{flex:1}}
+
+.monetization-load-more{justify-self:center;min-height:40px;padding:0 16px;border:1px solid #d8e1ee;border-radius:999px;background:#f7f9fc;color:#33465f;font-weight:750}
+.monetization-load-more:disabled{opacity:.55}
