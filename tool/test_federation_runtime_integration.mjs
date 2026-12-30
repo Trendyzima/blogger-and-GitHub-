@@ -402,7 +402,7 @@ async function main() {
       return new Response(JSON.stringify(remoteActor), { headers: { "content-type": "application/activity+json" } });
     }
 
-    if ((url === remoteInboxUrl || url === relayFallbackInboxUrl) && method === "POST") {
+    if ((url === remoteInboxUrl || url === relayFallbackInboxUrl || url === bloggerRemoteInboxUrl) && method === "POST") {
       const body = typeof init.body === "string" ? init.body : await input.clone().text();
       const modern = headers.has("signature-input");
       if (modern) assert.ok(headers.has("content-digest"), "RFC 9421 POST must cover Content-Digest");
@@ -743,51 +743,6 @@ async function main() {
     assert.equal(importedNote.content_html, "");
     assert.equal(importedNote.content_text, "");
     assert.equal(importedNote.attachments_json, "[]");
-
-    // A creator-owned Blogger post must be re-read through that owner's OAuth grant,
-    // then published as ActivityPub Create and updated using the same stable Note ID.
-    const bloggerPostKey = "blogger:223344:998877";
-    DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url) VALUES(?,?,?,?)")
-      .bind("223344", localUserId, "Local Blogger", "https://localuser.blogspot.com").run();
-    DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?)")
-      .bind(bloggerPostKey, localUserId, "223344", "998877", "Creator-owned Blogger post").run();
-    const publishBlogger = await handleFederationRequest(new Request(apiOrigin + "/api/federation/publish", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ postKey: bloggerPostKey })
-    }), env, services);
-    assert.equal(publishBlogger.status, 201, await publishBlogger.clone().text());
-    const publishedBlogger = await json(publishBlogger, "creator-owned Blogger post federation publish");
-    assert.equal(publishedBlogger.published, true);
-    assert.equal(publishedBlogger.mediaStorage, "blogger");
-    const bloggerObjectId = publishedBlogger.objectId;
-    const bloggerCreateJob = DB.prepare("SELECT payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Create' AND json_extract(payload_json,'$.object.id')=?")
-      .bind(bloggerObjectId).first();
-    assert.ok(bloggerCreateJob, "Blogger publication must enqueue an ActivityPub Create for accepted remote followers");
-    const bloggerCreateActivity = JSON.parse(bloggerCreateJob.payload_json);
-    assert.equal(bloggerCreateActivity.object.url, "https://localuser.blogspot.com/2026/12/local-post.html");
-    assert.match(bloggerCreateActivity.object.content, /Creator-owned Blogger post/);
-    assert.equal(bloggerCreateActivity.object.attributedTo, localActorUrl);
-    deliveryStatuses.push(202);
-    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
-    const deliveredBloggerCreate = deliveries.find(activity => activity.type === "Create" && activity.object?.id === bloggerObjectId);
-    assert.ok(deliveredBloggerCreate, "creator-owned Blogger post must reach the accepted remote follower");
-    assert.equal(deliveredBloggerCreate.object.url, "https://localuser.blogspot.com/2026/12/local-post.html");
-
-    bloggerPostContent = "<p>Edited creator-owned Blogger post</p>";
-    const updateBlogger = await handleFederationRequest(new Request(apiOrigin + "/api/federation/publish", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ postKey: bloggerPostKey })
-    }), env, services);
-    assert.equal(updateBlogger.status, 201, await updateBlogger.clone().text());
-    const updatedBlogger = await json(updateBlogger, "creator-owned Blogger post federation Update");
-    assert.equal(updatedBlogger.updated, true);
-    assert.equal(updatedBlogger.objectId, bloggerObjectId, "Blogger edits must preserve the original ActivityPub Note ID");
-    const bloggerUpdateJob = DB.prepare("SELECT payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Update' AND json_extract(payload_json,'$.object.id')=?")
-      .bind(bloggerObjectId).first();
-    assert.ok(bloggerUpdateJob, "Blogger edits must enqueue an ActivityPub Update");
-    assert.match(JSON.parse(bloggerUpdateJob.payload_json).object.content, /Edited creator-owned Blogger post/);
-    deliveryStatuses.push(202);
-    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
-    assert.ok(deliveries.some(activity => activity.type === "Update" && activity.object?.id === bloggerObjectId),
-      "Blogger edits must reach the accepted remote follower as Update");
 
     // Original Testagram-native publication must federate as Create, then Update
     // the same ActivityPub Note ID when the member edits the source post.
@@ -1286,6 +1241,59 @@ async function main() {
     assert.equal(fallbackDelivered.relay_lease_token, null);
     assert.equal(fallbackDelivered.relay_lease_expires_at, null);
     assert.equal(deliveries.some(activity => activity.id === relayFallbackActivityId), true);
+
+    // A creator-owned Blogger post must be re-read through that owner's OAuth grant,
+    // then published as ActivityPub Create and updated using the same stable Note ID.
+    const bloggerPostKey = "blogger:223344:998877";
+    const bloggerRemoteActorUrl = "https://blogger-remote.social/users/alice";
+    const bloggerRemoteInboxUrl = "https://blogger-remote.social/inbox";
+    DB.prepare("INSERT INTO federation_remote_actors(actor_url,preferred_username,domain,inbox_url,public_key_id,public_key_pem,display_name) VALUES(?,?,?,?,?,?,?)")
+      .bind(bloggerRemoteActorUrl,"alice","blogger-remote.social",bloggerRemoteInboxUrl,bloggerRemoteActorUrl+"#main-key",remoteKeys.publicKeyPem,"Blogger Remote Alice").run();
+    DB.prepare("INSERT INTO federation_follows(local_user_id,remote_actor_url,direction,status,inbox_url) VALUES(?,?,'inbound','accepted',?)")
+      .bind(localUserId,bloggerRemoteActorUrl,bloggerRemoteInboxUrl).run();
+    DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url) VALUES(?,?,?,?)")
+      .bind("223344", localUserId, "Local Blogger", "https://localuser.blogspot.com").run();
+    DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?)")
+      .bind(bloggerPostKey, localUserId, "223344", "998877", "Creator-owned Blogger post").run();
+    const publishBlogger = await handleFederationRequest(new Request(apiOrigin + "/api/federation/publish", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ postKey: bloggerPostKey })
+    }), env, services);
+    assert.equal(publishBlogger.status, 201, await publishBlogger.clone().text());
+    const publishedBlogger = await json(publishBlogger, "creator-owned Blogger post federation publish");
+    assert.equal(publishedBlogger.published, true);
+    assert.equal(publishedBlogger.mediaStorage, "blogger");
+    const bloggerObjectId = publishedBlogger.objectId;
+    const bloggerCreateJob = DB.prepare("SELECT payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Create' AND json_extract(payload_json,'$.object.id')=?")
+      .bind(bloggerObjectId).first();
+    assert.ok(bloggerCreateJob, "Blogger publication must enqueue an ActivityPub Create for accepted remote followers");
+    const bloggerCreateActivity = JSON.parse(bloggerCreateJob.payload_json);
+    assert.equal(bloggerCreateActivity.object.url, "https://localuser.blogspot.com/2026/12/local-post.html");
+    assert.match(bloggerCreateActivity.object.content, /Creator-owned Blogger post/);
+    assert.equal(bloggerCreateActivity.object.attributedTo, localActorUrl);
+    deliveryStatuses.push(202);
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    const bloggerCreateDelivery = DB.prepare("SELECT status FROM federation_delivery_jobs WHERE inbox_url=? AND json_extract(payload_json,'$.type')='Create' AND json_extract(payload_json,'$.object.id')=?")
+      .bind(bloggerRemoteInboxUrl,bloggerObjectId).first();
+    assert.equal(bloggerCreateDelivery.status,"delivered","creator-owned Blogger post must reach the accepted remote follower");
+    const deliveredBloggerCreate = deliveries.find(activity => activity.type === "Create" && activity.object?.id === bloggerObjectId);
+    assert.ok(deliveredBloggerCreate, "the signed Blogger Create must be sent to a remote inbox");
+    assert.equal(deliveredBloggerCreate.object.url, "https://localuser.blogspot.com/2026/12/local-post.html");
+
+    bloggerPostContent = "<p>Edited creator-owned Blogger post</p>";
+    const updateBlogger = await handleFederationRequest(new Request(apiOrigin + "/api/federation/publish", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ postKey: bloggerPostKey })
+    }), env, services);
+    assert.equal(updateBlogger.status, 201, await updateBlogger.clone().text());
+    const updatedBlogger = await json(updateBlogger, "creator-owned Blogger post federation Update");
+    assert.equal(updatedBlogger.updated, true);
+    assert.equal(updatedBlogger.objectId, bloggerObjectId, "Blogger edits must preserve the original ActivityPub Note ID");
+    const bloggerUpdateJob = DB.prepare("SELECT payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Update' AND json_extract(payload_json,'$.object.id')=?")
+      .bind(bloggerObjectId).first();
+    assert.ok(bloggerUpdateJob, "Blogger edits must enqueue an ActivityPub Update");
+    assert.match(JSON.parse(bloggerUpdateJob.payload_json).object.content, /Edited creator-owned Blogger post/);
+    const bloggerUpdateDelivery = DB.prepare("SELECT status FROM federation_delivery_jobs WHERE inbox_url=? AND json_extract(payload_json,'$.type')='Update' AND json_extract(payload_json,'$.object.id')=?")
+      .bind(bloggerRemoteInboxUrl,bloggerObjectId).first();
+    assert.ok(bloggerUpdateDelivery, "Blogger edits must enqueue an Update for the accepted remote follower");
 
     // Queue consumers acknowledge only the versioned wake envelope. The
     // ActivityPub payload and recipient remain in the authoritative D1 outbox.
