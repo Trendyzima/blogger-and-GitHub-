@@ -54,6 +54,16 @@ on:
         required: false
         default: false
         type: boolean
+      apply_creator_monetization_catalogue_migration:
+        description: "Apply only the additive creator monetization catalogue, terms and audit tables. Does not enable ads, creator revenue settlement or payouts, and does not deploy the Worker."
+        required: false
+        default: false
+        type: boolean
+      apply_advertising_engine_foundation_migration:
+        description: "Apply the additive advertiser, campaign, creative, signed-delivery and source-aware accounting foundation after its creator-economy prerequisites. Does not activate ads, funding, earnings or payouts, and does not deploy the Worker."
+        required: false
+        default: false
+        type: boolean
       preflight_blogger_video_migration:
         description: "Run only the read-only Blogger video schema, index and ownership preflight. Requires audit_only=true; never applies D1 changes or deploys the Worker."
         required: false
@@ -150,6 +160,14 @@ jobs:
             echo "The isolated federation relay schema migration requires every other migration, preflight and audit input to be false."
             exit 1
           fi
+      - name: Reject unsafe advertising foundation migration combinations
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        shell: bash
+        run: |
+          if [[ "${{ inputs.apply_advertising_engine_foundation_migration }}" == "true" && ( "${{ inputs.audit_only }}" == "true" || "${{ inputs.apply_d1_migrations }}" == "true" || "${{ inputs.apply_testagram_identity_migration }}" == "true" || "${{ inputs.apply_legal_documents_migration }}" == "true" || "${{ inputs.apply_member_profile_details_migration }}" == "true" || "${{ inputs.apply_comment_reply_depth_migration }}" == "true" || "${{ inputs.apply_blogger_video_migration }}" == "true" || "${{ inputs.apply_vps_video_ingest_migration }}" == "true" || "${{ inputs.apply_federation_relay_lease_migration }}" == "true" || "${{ inputs.apply_private_bookmark_collections_migration }}" == "true" || "${{ inputs.apply_creator_monetization_catalogue_migration }}" == "true" || "${{ inputs.preflight_blogger_video_migration }}" == "true" ) ]]; then
+            echo "The isolated advertising foundation migration requires every other migration, preflight and audit input to be false."
+            exit 1
+          fi
       - name: Enforce one production mutation per manual dispatch
         if: ${{ github.event_name == 'workflow_dispatch' }}
         shell: bash
@@ -169,7 +187,9 @@ jobs:
             "${{ inputs.apply_blogger_video_migration }}" \
             "${{ inputs.apply_vps_video_ingest_migration }}" \
             "${{ inputs.apply_federation_relay_lease_migration }}" \
-            "${{ inputs.apply_private_bookmark_collections_migration }}"; do
+            "${{ inputs.apply_private_bookmark_collections_migration }}" \
+            "${{ inputs.apply_creator_monetization_catalogue_migration }}" \
+            "${{ inputs.apply_advertising_engine_foundation_migration }}"; do
             if [[ "$value" == "true" ]]; then
               selected=$((selected + 1))
             fi
@@ -225,6 +245,7 @@ jobs:
           node --experimental-strip-types tool/test_federation_identity.mjs
           node --experimental-strip-types tool/test_federation_delivery_reliability.mjs
           npm test --prefix federation-protocol
+          npm run test:creator-ledger-studio
           npm run test:native-post-publishing
           # Exercise OAuth, blog discovery, pagination/ownership, and historical sync contracts
           # on the exact code being released; source checks must gate every Worker rollout.
@@ -829,6 +850,42 @@ jobs:
           fi
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,owner_id,name,visibility FROM saved_post_collections LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="SELECT collection_id,post_key,tags_json,note,added_at FROM saved_post_collection_items LIMIT 0"
+      - name: Apply isolated creator monetization catalogue migration
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_creator_monetization_catalogue_migration && !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT creator_id,status,age_verified,identity_verified,payee_verified FROM creator_program_enrollments LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261230_creator_economy_foundation.sql
+          fi
+          if ! npx wrangler d1 execute blueski-core --remote --command="SELECT creator_id,terms_version,terms_accepted_at,enabled FROM creator_monetization_settings LIMIT 0" >/dev/null 2>&1; then
+            npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261230_creator_monetization_catalogue.sql
+          fi
+          npx wrangler d1 execute blueski-core --remote --command="SELECT creator_id,status,age_verified,identity_verified,payee_verified FROM creator_program_enrollments LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT creator_id,terms_version,terms_accepted_at,enabled FROM creator_monetization_settings LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT content_key,owner_id,source_type,content_type,eligibility_state,creator_enabled FROM creator_monetization_content LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,creator_id,action,created_at FROM creator_monetization_audit LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,creator_id,period_start,period_end,reconciliation_status FROM creator_ad_revenue_statements LIMIT 0"
+      - name: Apply isolated advertising engine and accounting foundation migration
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_advertising_engine_foundation_migration && !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261230_creator_economy_foundation.sql
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261230_creator_monetization_catalogue.sql
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261230_advertising_engine_foundation.sql
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,owner_id,status,currency FROM advertiser_accounts LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,advertiser_id,status,total_budget_minor,daily_budget_minor FROM ad_campaigns LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,campaign_id,status FROM ad_creatives LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,campaign_id,creative_id,status FROM ad_placements LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,event_key_hash,event_nonce_hash,signature_verified_at FROM ad_delivery_events LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,delivery_event_id,decision,reason_code FROM ad_delivery_decisions LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,advertiser_id,event_type,amount_minor,currency FROM advertiser_funding_events LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,advertiser_id,period_start,period_end,gross_charge_minor,reconciliation_status FROM advertiser_billing_statements LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,target_type,target_id,action FROM advertising_moderation_events LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,source_type,source_id,currency,status FROM creator_economic_journals LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT journal_id,debit_total_minor,credit_total_minor,line_count FROM creator_economic_journal_balances LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,creator_statement_id,advertiser_statement_id,reconciliation_status,economic_journal_id FROM creator_ad_statement_reconciliations LIMIT 0"
       - name: Apply D1 schema
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute blueski-core --remote --file=worker/schema.sql

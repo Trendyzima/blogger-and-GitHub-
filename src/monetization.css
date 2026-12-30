@@ -92,3 +92,21 @@
 .monetization-ledger-tools>button:disabled{opacity:.45;cursor:not-allowed}
 .monetization-ledger-tools>small{grid-column:1/-1;color:var(--tg-muted,#758198);font-size:10px}
 @media(max-width:680px){.monetization-ledger-tools{grid-template-columns:1fr 1fr}.monetization-ledger-tools label:first-child{grid-column:1/-1}.monetization-ledger-tools>button{grid-column:1/-1}}
+
+.blueski-wallet-card,.blueski-catalogue-card{display:grid;gap:14px}
+.monetization-payment-state button,.monetization-catalogue-controls button,.monetization-catalogue-item button{min-height:38px;padding:0 12px;border:1px solid #d8e1ee;border-radius:10px;background:#f7f9fc;color:#33465f;font-weight:750}
+.monetization-catalogue-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #e4eaf1;border-radius:12px;background:#f8fafc;color:#35455b;font-size:13px;font-weight:750}
+.monetization-catalogue-list{display:grid}
+.monetization-catalogue-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #edf0f4}
+.monetization-catalogue-item>div{display:grid;gap:5px;min-width:0}
+.monetization-catalogue-item b{color:#27384f;font-size:13px}
+.monetization-catalogue-item small{color:#778497;font-size:11px;overflow-wrap:anywhere}
+.monetization-catalogue-item button:disabled,.monetization-catalogue-controls button:disabled{opacity:.5}
+@media(max-width:420px){.monetization-catalogue-controls{align-items:flex-start;flex-direction:column}.monetization-catalogue-item{align-items:flex-start}}
+
+.monetization-catalogue-actions{display:flex;align-items:center;gap:7px;flex:none}
+.monetization-catalogue-actions button{white-space:nowrap}
+@media(max-width:520px){.monetization-catalogue-actions{width:100%;flex-wrap:wrap}.monetization-catalogue-actions button{flex:1}}
+
+.monetization-load-more{justify-self:center;min-height:40px;padding:0 16px;border:1px solid #d8e1ee;border-radius:999px;background:#f7f9fc;color:#33465f;font-weight:750}
+.monetization-load-more:disabled{opacity:.55}
