@@ -245,6 +245,11 @@ test("Mastodon instance discovery is bounded, authenticated, and reads public in
   assert.ok(federationWorker.includes('base+"api/v1/instance/peers"'));
   assert.ok(federationWorker.includes('redirect: "manual"'));
   assert.ok(federationWorker.includes('slice(0,30)'));
+  assert.ok(federationWorker.includes("CURATED_FEDERATION_INSTANCE_DOMAINS"),"retain the starter-instance manifest");
+  assert.ok(!federationWorker.includes("CURATED_FEDERATION_INSTANCE_DOMAINS.has(domain)"),"the starter list must not gate explicit instance discovery");
+  assert.ok(federationWorker.includes("isPublicFederationDomain(domain)"),"every explicit instance lookup must pass public-domain validation");
+  assert.ok(federationSettings.includes("instanceCandidates"),"safe peer suggestions must be rendered in the instance directory");
+  assert.ok(federationSettings.includes("Discovered peer"),"peer instances must be distinguishable from starter candidates");
   assert.ok(federationWorker.includes('valid public instance domain'));
 });
 
@@ -290,7 +295,32 @@ test("an explicitly entered non-seed public instance is discoverable without pee
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test("Mastodon discovery reads instance metadata and only exposes safe peer domains", async () => {
+test("an explicitly selected non-starter public peer can be discovered without recursive crawling", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async input => {
+    const url = String(input); requests.push(url);
+    if (url.endsWith("/api/v2/instance")) return new Response(JSON.stringify({
+      domain:"peer.social", title:"Peer Social", version:"4.4.0"
+    }), {headers:{"content-type":"application/json"}});
+    return new Response("{}", {status:404,headers:{"content-type":"application/json"}});
+  };
+  try {
+    const direct = await discoverFederationInstance("peer.social");
+    assert.equal(direct.domain,"peer.social");
+    const response = await handleFederationRequest(
+      new Request("https://api.testagram.example/api/federation/instances?domain=peer.social"),
+      {},
+      {current:async()=>({id:"member-1",display_name:"Member"}),rateLimitScoped:async()=>false}
+    );
+    assert.equal(response?.status,200);
+    const payload = await response.json();
+    assert.equal(payload.instance.domain,"peer.social");
+    assert.ok(requests.every(url=>new URL(url).hostname==="peer.social"));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Mastodon discovery reads instance metadata and exposes bounded safe peer domains without crawling them", async () => {
   const originalFetch = globalThis.fetch;
   const requests = [];
   globalThis.fetch = async (input) => {
@@ -307,7 +337,7 @@ test("Mastodon discovery reads instance metadata and only exposes safe peer doma
       software:{name:"mastodon",version:"4.3.0"},metadata:{nodeName:"Mastodon Example"}
     }), {headers:{"content-type":"application/json"}});
     if (url.endsWith("/api/v1/instance/peers")) return new Response(JSON.stringify([
-      "misskey.io","peer.example","localhost","127.0.0.1","bad_domain.example","another-peer.example"
+      "misskey.io","peer.social","localhost","127.0.0.1","bad_domain.example","another-peer.org"
     ]), {headers:{"content-type":"application/json"}});
     throw new Error("Unexpected discovery request: "+url);
   };
@@ -319,7 +349,7 @@ test("Mastodon discovery reads instance metadata and only exposes safe peer doma
     assert.equal(result.activeMonth,300,"Mastodon v2 usage.users.active_month must be normalized");
     assert.equal(result.statuses,null,"Do not invent a v2 status count");
     assert.equal(result.description,"Public server");
-    assert.deepEqual(result.peers,["misskey.io"],"only peers from the curated fifteen-instance directory may be exposed");
+    assert.deepEqual(result.peers,["misskey.io","peer.social","another-peer.org"],"safe public peers outside the starter list must remain discoverable");
     assert.ok(requests.every(url=>new URL(url).hostname==="mastodon.social"));
     assert.ok(!requests.some(url=>url.includes("attacker.example")));
   } finally { globalThis.fetch = originalFetch; }
@@ -331,7 +361,7 @@ test("Instance discovery is available to signed-in users before they enable thei
   assert.ok(discovery >= 0 && enableGate >= 0 && discovery < enableGate);
 });
 
-test("Mastodon instance discovery route enforces authentication and scoped rate limits", async () => {
+test("Mastodon instance discovery route enforces authentication, scoped rate limits and valid public domains", async () => {
   const unauthenticated = await handleFederationRequest(
     new Request("https://api.testagram.example/api/federation/instances?domain=mastodon.social"),
     {},
@@ -344,6 +374,12 @@ test("Mastodon instance discovery route enforces authentication and scoped rate 
     {current:async()=>({id:"member-1",display_name:"Member"}),rateLimitScoped:async()=>true}
   );
   assert.equal(throttled?.status,429);
+  const invalidDomain = await handleFederationRequest(
+    new Request("https://api.testagram.example/api/federation/instances?domain=127.0.0.1"),
+    {},
+    {current:async()=>({id:"member-1",display_name:"Member"}),rateLimitScoped:async()=>false}
+  );
+  assert.equal(invalidDomain?.status,400);
   const missingDomain = await handleFederationRequest(
     new Request("https://api.testagram.example/api/federation/instances"),
     {},
