@@ -54,3 +54,17 @@ test("Federation panel loads each section independently and preserves Worker dia
   assert.match(federationUi, /HTTP "\+response\.status/,
     "the frontend must preserve the failing HTTP status");
 });
+
+test("Live federation smoke covers every authenticated panel endpoint", () => {
+  const liveSmoke = readFileSync(new URL("./test_federation_live.mjs", import.meta.url), "utf8");
+  for (const endpoint of [
+    "/api/federation/settings",
+    "/api/federation/follow-requests",
+    "/api/federation/feed?limit=5",
+    "/api/federation/published",
+  ]) {
+    assert.ok(liveSmoke.includes(endpoint), "live smoke is missing authenticated panel endpoint " + endpoint);
+  }
+  assert.match(liveSmoke, /verifyAuthenticatedFederationPanel\(\)/,
+    "live smoke must execute the authenticated panel endpoint checks");
+});
