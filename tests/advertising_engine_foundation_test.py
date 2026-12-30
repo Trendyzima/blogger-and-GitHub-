@@ -334,6 +334,29 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
             "VALUES('reconciliation-ledger','creator-statement','advertiser-statement','creator',3,'KES',6000,4200,'ledger_posted','settlement-journal','reconcile-state-0003','ads-v1')"
         )
 
+        self.db.execute("SAVEPOINT invalid_reversal")
+        self.db.execute(
+            "INSERT INTO creator_economic_journals(id,source_type,source_id,entry_type,currency,idempotency_key,reverses_journal_id) "
+            "VALUES('bad-reversal-journal','accounting_adjustment','reconciliation-reversed-bad','ad_settlement_reversal','KES','bad-reversal-idempotency-0001','settlement-journal')"
+        )
+        self.db.executemany(
+            "INSERT INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,'KES',?,?)",
+            [
+                ("bad-reversal-line-1","bad-reversal-journal","creator-payable",4100,0),
+                ("bad-reversal-line-2","bad-reversal-journal","platform-revenue",1900,0),
+                ("bad-reversal-line-3","bad-reversal-journal","clearing",0,6000),
+            ]
+        )
+        self.db.execute(
+            "UPDATE creator_economic_journals SET status='posted',posted_at=CURRENT_TIMESTAMP WHERE id='bad-reversal-journal'"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO creator_ad_statement_reconciliations(id,creator_statement_id,advertiser_statement_id,creator_id,version,currency,advertiser_gross_minor,creator_share_minor,reconciliation_status,reversal_journal_id,idempotency_key,policy_version) "
+                "VALUES('reconciliation-reversed-bad','creator-statement','advertiser-statement','creator',4,'KES',6000,4200,'reversed','bad-reversal-journal','reconcile-state-bad','ads-v1')"
+            )
+        self.db.execute("ROLLBACK TO invalid_reversal")
+        self.db.execute("RELEASE invalid_reversal")
         self.db.execute(
             "INSERT INTO creator_economic_journals(id,source_type,source_id,entry_type,currency,idempotency_key,reverses_journal_id) "
             "VALUES('reversal-journal','accounting_adjustment','reconciliation-reversed','ad_settlement_reversal','KES','reversal-idempotency-0001','settlement-journal')"
