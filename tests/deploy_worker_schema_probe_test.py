@@ -258,7 +258,11 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         worker_pin = re.search(pin_pattern, worker_workflow)
         self.assertIsNotNone(main_pin, "Main CI must pin the central ten-repository API contract immutably")
         self.assertIsNotNone(worker_pin, "Worker release must pin the central ten-repository API contract immutably")
-        self.assertEqual(worker_pin.group(1), main_pin.group(1), "Production Worker and Main CI must use the same API contract revision")
+        # Main CI may validate a newer candidate source-lock revision while the
+        # production deployment workflow remains pinned to the accepted mainline.
+        # Do not silently move the production Worker onto an unmerged candidate.
+        self.assertEqual(worker_pin.group(1), "3c36c9a0628f25c88273d26e780f520b34413fa3", "Production Worker must retain the accepted API contract pin")
+        self.assertEqual(main_pin.group(1), "7a615c446d63b4b9ddec069c4cb51a4965292171", "Main CI must pin the coordinated API candidate for this integration PR")
         self.assertNotIn("ref: 31e7ab5049fd4067aee2532a0243c65bfee8c5a5", worker_workflow)
 
 if __name__ == "__main__":

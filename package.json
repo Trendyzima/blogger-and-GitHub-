@@ -25,7 +25,7 @@
     "test:page-studio": "node tool/test-page-studio.mjs",
     "test:marketplace-discovery": "node tool/test-marketplace-discovery.mjs && node tool/test-member-profile-studio.mjs",
     "test:question-answer-discovery": "node tool/test_question_answer_discovery.mjs && node tool/test_answer_citations.mjs",
-    "test:creator-ledger-studio": "node --experimental-strip-types tool/test_creator_ledger_studio.mjs && node tool/test_creator_monetization.mjs && python3 -m unittest tests.creator_monetization_test -v && python3 -m unittest tests.creator_economy_expansion_test -v",
+    "test:creator-ledger-studio": "node --experimental-strip-types tool/test_creator_ledger_studio.mjs && node tool/test_creator_monetization.mjs && python3 -m unittest tests.creator_monetization_test -v && python3 -m unittest tests.creator_economy_expansion_test -v && python3 -m unittest tests.creator_monetization_migration_compatibility_test -v",
     "test:community-discussion-discovery": "node tool/test_community_discussion_discovery.mjs",
     "test:notification-center-discovery": "node tool/test_notification_center_discovery.mjs",
     "test:direct-message-center": "node tool/test_direct_message_center.mjs",
@@ -109,7 +109,8 @@
     "db:migrate:story-archive": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261229_story_archive.sql",
     "db:migrate:story-replies": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261229_story_replies.sql",
     "db:migrate:bookmark-collections": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261229_private_bookmark_collections.sql",
-    "test:social-screen-system": "node --test tool/test_social_screen_system.mjs"
+    "test:social-screen-system": "node --test tool/test_social_screen_system.mjs",
+    "db:migrate-creator-monetization-catalogue": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261230_creator_monetization_catalogue.sql"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/2029e9f90b5f6f3f39cececf1650f2f8622a1786.tar.gz",
