@@ -314,6 +314,15 @@ CREATE TABLE IF NOT EXISTS creator_economic_accounts (
 CREATE INDEX IF NOT EXISTS idx_creator_economic_accounts_owner
   ON creator_economic_accounts(owner_type,owner_id,account_code,currency);
 
+CREATE TRIGGER IF NOT EXISTS creator_economic_accounts_no_update
+  BEFORE UPDATE ON creator_economic_accounts BEGIN
+    SELECT RAISE(ABORT,'economic account chart is immutable');
+  END;
+CREATE TRIGGER IF NOT EXISTS creator_economic_accounts_no_delete
+  BEFORE DELETE ON creator_economic_accounts BEGIN
+    SELECT RAISE(ABORT,'economic account chart is immutable');
+  END;
+
 CREATE TABLE IF NOT EXISTS creator_economic_journals (
   id TEXT PRIMARY KEY,
   source_type TEXT NOT NULL CHECK(source_type IN (
@@ -330,12 +339,44 @@ CREATE TABLE IF NOT EXISTS creator_economic_journals (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   posted_at TEXT,
   UNIQUE(source_type,source_id),
+  CHECK(length(trim(source_id))>0),
   CHECK(reverses_journal_id IS NULL OR reverses_journal_id<>id)
 );
 CREATE INDEX IF NOT EXISTS idx_creator_economic_journals_source
   ON creator_economic_journals(source_type,source_id);
 CREATE INDEX IF NOT EXISTS idx_creator_economic_journals_posted
   ON creator_economic_journals(status,created_at DESC);
+
+
+CREATE TABLE IF NOT EXISTS creator_ad_statement_reconciliations (
+  id TEXT PRIMARY KEY,
+  creator_statement_id TEXT NOT NULL REFERENCES creator_ad_revenue_statements(id) ON DELETE RESTRICT,
+  advertiser_statement_id TEXT NOT NULL REFERENCES advertiser_billing_statements(id) ON DELETE RESTRICT,
+  creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  version INTEGER NOT NULL CHECK(version>0),
+  currency TEXT NOT NULL CHECK(currency IN ('KES','USD')),
+  advertiser_gross_minor INTEGER NOT NULL CHECK(advertiser_gross_minor>=0),
+  creator_share_minor INTEGER NOT NULL CHECK(creator_share_minor>=0 AND creator_share_minor<=advertiser_gross_minor),
+  reconciliation_status TEXT NOT NULL
+    CHECK(reconciliation_status IN ('awaiting_funds','verified','ledger_posted','reversed')),
+  economic_journal_id TEXT UNIQUE REFERENCES creator_economic_journals(id) ON DELETE RESTRICT,
+  idempotency_key TEXT NOT NULL UNIQUE CHECK(length(idempotency_key) BETWEEN 16 AND 128),
+  policy_version TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(creator_statement_id,advertiser_statement_id,version),
+  CHECK((reconciliation_status='ledger_posted' AND economic_journal_id IS NOT NULL)
+    OR (reconciliation_status<>'ledger_posted' AND economic_journal_id IS NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_creator_ad_reconciliation_creator
+  ON creator_ad_statement_reconciliations(creator_id,created_at DESC);
+CREATE TRIGGER IF NOT EXISTS creator_ad_statement_reconciliations_no_update
+  BEFORE UPDATE ON creator_ad_statement_reconciliations BEGIN
+    SELECT RAISE(ABORT,'creator ad statement reconciliations are immutable');
+  END;
+CREATE TRIGGER IF NOT EXISTS creator_ad_statement_reconciliations_no_delete
+  BEFORE DELETE ON creator_ad_statement_reconciliations BEGIN
+    SELECT RAISE(ABORT,'creator ad statement reconciliations are immutable');
+  END;
 
 CREATE TABLE IF NOT EXISTS creator_economic_journal_lines (
   id TEXT PRIMARY KEY,
@@ -357,6 +398,16 @@ CREATE TRIGGER IF NOT EXISTS creator_economic_line_currency_guard
     JOIN creator_economic_journals j ON j.id=NEW.journal_id
     WHERE a.id=NEW.account_id AND a.currency=NEW.currency AND j.currency=NEW.currency
       AND j.status='draft'
+  )
+  BEGIN SELECT RAISE(ABORT,'economic journal line currency mismatch or journal is not draft'); END;
+
+CREATE TRIGGER IF NOT EXISTS creator_economic_line_update_guard
+  BEFORE UPDATE ON creator_economic_journal_lines
+  WHEN NOT EXISTS(
+    SELECT 1 FROM creator_economic_accounts a
+    JOIN creator_economic_journals j ON j.id=NEW.journal_id
+    WHERE a.id=NEW.account_id AND a.currency=NEW.currency
+      AND j.currency=NEW.currency AND j.status='draft'
   )
   BEGIN SELECT RAISE(ABORT,'economic journal line currency mismatch or journal is not draft'); END;
 CREATE TRIGGER IF NOT EXISTS creator_economic_line_no_insert_after_post
