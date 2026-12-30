@@ -194,7 +194,7 @@ test("Mastodon discovery rejects IP literals, malformed domains and local hostna
   await assert.rejects(() => discoverFederationInstance("user@example.social"), /Enter an instance domain/);
 });
 
-test("Mastodon discovery reads instance metadata and only exposes safe peer domains", async () => {
+test("Mastodon discovery reads instance metadata and exposes bounded safe peer domains without crawling them", async () => {
   const originalFetch = globalThis.fetch;
   const requests = [];
   globalThis.fetch = async (input) => {
@@ -223,7 +223,7 @@ test("Mastodon discovery reads instance metadata and only exposes safe peer doma
     assert.equal(result.activeMonth,300,"Mastodon v2 usage.users.active_month must be normalized");
     assert.equal(result.statuses,null,"Do not invent a v2 status count");
     assert.equal(result.description,"Public server");
-    assert.deepEqual(result.peers,["misskey.io"],"only peers from the curated fifteen-instance directory may be exposed");
+    assert.deepEqual(result.peers,["misskey.io","peer.example","another-peer.example"],"safe public peers outside the starter list must remain discoverable");
     assert.ok(requests.every(url=>new URL(url).hostname==="mastodon.social"));
     assert.ok(!requests.some(url=>url.includes("attacker.example")));
   } finally { globalThis.fetch = originalFetch; }
@@ -235,7 +235,7 @@ test("Instance discovery is available to signed-in users before they enable thei
   assert.ok(discovery >= 0 && enableGate >= 0 && discovery < enableGate);
 });
 
-test("Mastodon instance discovery route enforces authentication and scoped rate limits", async () => {
+test("Mastodon instance discovery route enforces authentication, scoped rate limits and valid public domains", async () => {
   const unauthenticated = await handleFederationRequest(
     new Request("https://api.testagram.example/api/federation/instances?domain=mastodon.social"),
     {},
@@ -248,6 +248,12 @@ test("Mastodon instance discovery route enforces authentication and scoped rate 
     {current:async()=>({id:"member-1",display_name:"Member"}),rateLimitScoped:async()=>true}
   );
   assert.equal(throttled?.status,429);
+  const invalidDomain = await handleFederationRequest(
+    new Request("https://api.testagram.example/api/federation/instances?domain=127.0.0.1"),
+    {},
+    {current:async()=>({id:"member-1",display_name:"Member"}),rateLimitScoped:async()=>false}
+  );
+  assert.equal(invalidDomain?.status,400);
   const missingDomain = await handleFederationRequest(
     new Request("https://api.testagram.example/api/federation/instances"),
     {},
