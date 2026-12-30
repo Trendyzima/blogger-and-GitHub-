@@ -668,7 +668,7 @@ test("canonical blueski.top WebFinger and NodeInfo routes belong to Main", () =>
   assert.ok(liveWorkflow.includes("node tool/test_federation_live.mjs"));
   assert.doesNotMatch(liveWorkflow, /CLOUDFLARE_API_TOKEN|apply_d1_migrations|wrangler deploy/i);
   const liveSmoke = read("tool/test_federation_live.mjs");
-  for (const required of ["Gargron@mastodon.social", "syuilo@misskey.io", "application/jrd+json", "NodeInfo 2.0 document", "unsigned ActivityPub POST", 'redirect: "manual"']) {
+  for (const required of ["Gargron@mastodon.social", "syuilo@misskey.io", "application/jrd+json", "NodeInfo 2.0 document", "unsigned ActivityPub POST", 'redirect: "manual"', "TESTAGRAM_FEDERATION_SMOKE_REMOTE_POST_ID", "authenticated live federated discovery", "expected remote post has not been ingested"]) {
     assert.ok(liveSmoke.includes(required), required);
   }
   const federation = read("worker/federation.ts");
