@@ -47,6 +47,7 @@ test("federated media import and rehosting endpoints are disabled without deleti
   assert.doesNotMatch(workerIndex, /reconcileFederatedMediaImportJobs/);
   assert.doesNotMatch(workerIndex, /deliverFederatedImageToBlogger/);
   assert.match(worker, /storage:"remote-reference",importRequired:false/);
+  assert.match(worker, /User-directed discovery accepts public domains beyond the seed directory/);
 });
 
 test("the discovery directory contains exactly fifteen candidates and is enforced server-side", () => {
