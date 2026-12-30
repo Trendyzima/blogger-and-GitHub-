@@ -26,6 +26,7 @@ assert.doesNotMatch(worker, /dispatchFederatedMediaImportJobs/);
 assert.doesNotMatch(worker, /reconcileFederatedMediaImportJobs/);
 assert.match(federationUi, /Fediverse instance discovery/);
 assert.match(federationUi, /Discover instance/);
+assert.match(federationUi, /Discover a Fediverse instance/);
 assert.match(federationUi, /Peer discovery is bounded to 15 suggestions per checked instance/);
 assert.match(federationUi, /15 curated Fediverse instances \+ discovered peers/);
 assert.match(federationUi, /instanceCandidates/);
