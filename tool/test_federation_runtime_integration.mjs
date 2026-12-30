@@ -961,7 +961,7 @@ async function main() {
       to: [PUBLIC]
     };
     let notificationAttempts = 0;
-    let firstProcessingError: unknown = null;
+    let firstProcessingError = null;
     try {
       await handleFederationRequest(
         await signedInboundActivity(localInboxUrl, retryActivity, remoteKeyId, remoteKeys.privateKeyPem),
