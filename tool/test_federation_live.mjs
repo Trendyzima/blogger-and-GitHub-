@@ -149,7 +149,7 @@ async function main() {
   await expectStatus(health, 200, "Testagram Worker health");
   const healthBody = await jsonBody(health, "Testagram Worker health");
   assert.equal(healthBody.ok, true);
-  assert.equal(healthBody.service, "flixnet-api");
+  assert.equal(healthBody.service, "blueski-api");
 
   const capabilities = await request(new URL("/api/capabilities", apiOrigin));
   await expectStatus(capabilities, 200, "Testagram API capabilities");

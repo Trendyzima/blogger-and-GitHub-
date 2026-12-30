@@ -33,3 +33,24 @@ test("Federation discovery preserves authentication, rate limiting and bounded p
   assert.match(handler, /Math\.min\(50000,\s*Math\.max\(0,/);
   assert.match(handler, /return json\(\{\s*error:.*\},\s*429\)/s);
 });
+
+const federationUi = readFileSync(new URL("../src/federation.tsx", import.meta.url), "utf8");
+
+test("Federation panel loads each section independently and preserves Worker diagnostics", () => {
+  assert.match(federationUi, /Promise\.allSettled\(/,
+    "one failed federation endpoint must not prevent the other sections from rendering");
+  for (const endpoint of [
+    "/api/federation/settings",
+    "/api/federation/follow-requests",
+    "/api/federation/feed?",
+    "/api/federation/published",
+  ]) {
+    assert.ok(federationUi.includes(endpoint), "federation panel is missing " + endpoint);
+  }
+  assert.match(federationUi, /data\.diagnosticCode/,
+    "the frontend must preserve the Worker diagnostic code");
+  assert.match(federationUi, /data\.requestId/,
+    "the frontend must preserve the Worker request ID");
+  assert.match(federationUi, /HTTP "\+response\.status/,
+    "the frontend must preserve the failing HTTP status");
+});
