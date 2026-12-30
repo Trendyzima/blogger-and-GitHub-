@@ -53,6 +53,12 @@ test("remote DNS preflight validates every A and AAAA answer and fails closed", 
     () => resolveRemoteHostPublicly("empty-dns-fixture.example.net",mockResolver({A:[],AAAA:[]}) as typeof fetch),
     /no public A or AAAA address/
   );
+  await assert.rejects(
+    () => resolveRemoteHostPublicly("bad-family-fixture.example.net",mockResolver({
+      A:[{type:1,data:"2606:4700:4700::1111",TTL:60}],AAAA:[]
+    }) as typeof fetch),
+    /address family did not match/
+  );
 });
 
 test("all untrusted federation fetch paths preflight DNS and retain manual redirects", () => {
