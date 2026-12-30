@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: fb5f9df6a84310edde9dbeaecba0302ca2f6b3bb
+          ref: d8e10048f70c78eadedbd9c6dd5befaca53ef1bd
           path: api-contracts
           persist-credentials: false
       - name: Checkout pinned federation protocol tests
@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: dae5082e857718d17ece45dc063b4fcdec31bbe6
+          ref: c5f0590c5f2a27a8ebbfe76958bef7b66b78bff0
           path: actions-rank-contract
           persist-credentials: false
       - name: Checkout pinned Blogger media delivery compatibility tests
