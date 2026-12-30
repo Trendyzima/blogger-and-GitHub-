@@ -76,7 +76,13 @@ test("all untrusted federation fetch paths preflight DNS and retain manual redir
   assert.match(federationWorker,/await resolveRemoteHostPublicly\(new URL\(url\)\.hostname\)/);
   assert.match(federationWorker,/await resolveRemoteHostPublicly\(new URL\(inbox\)\.hostname\)/);
   assert.match(federationWorker,/redirect: "manual"/);
-  assert.match(federationWorker,/deployed Workers global fetch layer also blocks private\/reserved targets at connection time/);
+  const fetchJsonStart=federationWorker.indexOf("async function fetchJson(");
+  const fetchJsonEnd=federationWorker.indexOf("async function resolveRemoteActor",fetchJsonStart);
+  assert.ok(fetchJsonStart>=0&&fetchJsonEnd>fetchJsonStart,"shared remote JSON fetch helper must be present");
+  const fetchJsonSource=federationWorker.slice(fetchJsonStart,fetchJsonEnd);
+  assert.match(fetchJsonSource,/await resolveRemoteHostPublicly\(new URL\(url\)\.hostname\)/);
+  assert.match(fetchJsonSource,/redirect:\s*"manual"/);
+  assert.match(fetchJsonSource,/if \(!response\.ok\)/);
 });
 
 test("bounded request reader accepts bodies within the exact byte limit", async () => {
@@ -258,8 +264,8 @@ test("Mastodon instance discovery is bounded, authenticated, and reads public in
   assert.ok(federationWorker.includes('base+"api/v1/instance/peers"'));
   assert.ok(federationWorker.includes('redirect: "manual"'));
   assert.ok(federationWorker.includes('slice(0,15)'));
-  assert.ok(federationWorker.includes("CURATED_FEDERATION_INSTANCE_DOMAINS"),"retain the starter-instance manifest");
-  assert.ok(!federationWorker.includes("CURATED_FEDERATION_INSTANCE_DOMAINS.has(domain)"),"the starter list must not gate explicit instance discovery");
+  assert.ok(federationWorker.includes("SEED_FEDERATION_INSTANCE_DOMAINS"),"retain the starter-instance suggestions manifest");
+  assert.ok(!federationWorker.includes("if(!SEED_FEDERATION_INSTANCE_DOMAINS.includes(domain))","the starter list must not gate explicit instance discovery");
   assert.ok(federationWorker.includes("isPublicFederationDomain(domain)"),"every explicit instance lookup must pass public-domain validation");
   assert.ok(federationSettings.includes("instanceCandidates"),"safe peer suggestions must be rendered in the instance directory");
   assert.ok(federationSettings.includes("Discovered peer"),"peer instances must be distinguishable from starter candidates");
