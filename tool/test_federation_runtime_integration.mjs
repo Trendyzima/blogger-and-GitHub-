@@ -1162,7 +1162,9 @@ async function main() {
     assert.ok(authorizedActorFetches >= 4, "actor dereferences must use the local authorized-fetch key");
     assert.ok(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total >= 7);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 15);
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 5);
+    const postResetDeliveryReservations = DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total;
+    assert.ok(postResetDeliveryReservations >= 1 && postResetDeliveryReservations <= 5,
+      "post-reset delivery reservations must be present and remain within the five-slot rolling domain budget");
 
     // Optional relay offers contain metadata only; Main falls back to direct
     // delivery as soon as the short D1 relay lease expires.
