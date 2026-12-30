@@ -18,6 +18,20 @@ class SocialUiPolishTests(unittest.TestCase):
         for label in ["Reply", "Like", "Repost", "Bookmark", "Quote", "Report", "Share", "Open post"]:
             self.assertIn(label, MAIN)
 
+    def test_all_feed_action_counters_load_from_persisted_server_totals(self):
+        self.assertIn('/api/feed/engagement?postKeys=', MAIN)
+        self.assertIn('setReactionState(current=>{const next={...current}', MAIN)
+        self.assertIn('setRepostState(current=>{const next={...current}', MAIN)
+        self.assertIn('setCommentCountState(current=>{const next={...current}', MAIN)
+        self.assertIn('setBookmarkCountState(current=>{const next={...current}', MAIN)
+        self.assertIn('setQuoteCountState(current=>{const next={...current}', MAIN)
+        self.assertIn('setViewCountState(current=>{const next={...current}', MAIN)
+        self.assertIn('engagementMutationRevision.current.get(key)', MAIN)
+        for state in ['reactionState[p.url]?.count', 'repostState[p.url]?.count',
+                      'commentCountState[p.url]', 'bookmarkCountState[p.url]',
+                      'quoteCountState[p.url]']:
+            self.assertIn(state, MAIN)
+
     def test_profile_edit_workflow_remains_connected_to_backend(self):
         self.assertIn('fetch(API_BASE+"/api/profiles/link"', MAIN)
         self.assertIn("profileUsername", MAIN)
