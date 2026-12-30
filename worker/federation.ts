@@ -14,6 +14,7 @@ import {
   requireHttpsUrl
 } from "@testagram/federation";
 
+// Fifteen starter suggestions for the UI; this set is not an authorization or discovery allowlist.
 // Discovery is open to any syntactically valid public HTTPS Fediverse host. Every outbound URL still passes safeRemoteUrl; peer lists are bounded and never followed recursively.
 // These are UI suggestions only, never an allowlist. User-directed discovery accepts
 // any public ActivityPub-compatible domain that passes the outbound URL guard.
@@ -456,7 +457,7 @@ export async function discoverFederationInstance(input:string):Promise<Discovere
   let peers:string[]=[];
   try{
     const rawPeers=await fetchJson(base+"api/v1/instance/peers",65536);
-    if(Array.isArray(rawPeers))peers=Array.from(new Set(rawPeers.slice(0,500).filter((x:any)=>typeof x==="string"&&isPublicFederationDomain(x)).map((x:string)=>x.trim().toLowerCase()))).slice(0,30);
+    if(Array.isArray(rawPeers))peers=Array.from(new Set(rawPeers.slice(0,500).filter((x:any)=>typeof x==="string"&&isPublicFederationDomain(x)).map((x:string)=>x.trim().toLowerCase()))).slice(0,15);
   }catch{}
   if(!instance&&!nodeInfo)throw new Error("The server did not publish reachable Mastodon or NodeInfo metadata; it is not marked as a healthy discovery candidate");
   const stats=instance?.stats||{};
@@ -1284,6 +1285,7 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const domain=(url.searchParams.get("domain")||"").trim().toLowerCase();
     if(!domain)return json({error:"Provide a public Fediverse instance domain to discover"},400);
     if(domain.length>253||/[\\/@?#]/.test(domain))return json({error:"Enter a valid public instance domain without a path, credentials or query"},400);
+    if(!isPublicFederationDomain(domain))return json({error:"Enter a valid public Fediverse instance domain"},400);
     // User-directed discovery accepts public domains beyond the seed directory.
     // safeRemoteUrl blocks private/reserved destinations; rate limiting and bounded
     // metadata/peer responses prevent this endpoint becoming an unbounded crawler.
