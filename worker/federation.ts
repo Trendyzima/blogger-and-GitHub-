@@ -14,7 +14,7 @@ import {
   requireHttpsUrl
 } from "@testagram/federation";
 
-const CURATED_FEDERATION_INSTANCE_DOMAINS = new Set(["mastodon.social","pixelfed.social","pixelfed.tokyo","lemmy.world","infosec.exchange","mstdn.jp","mstdn.social","mas.to","hachyderm.io","misskey.io","fosstodon.org","misskey.design","social.vivaldi.net","fedibird.com","wirtube.de"]);
+// Discovery is open to any syntactically valid public HTTPS Fediverse host. Every outbound URL still passes safeRemoteUrl; peer lists are bounded and never followed recursively.
 
 interface FederationEnv {
   DB: D1Database;
@@ -326,14 +326,13 @@ export type DiscoveredFederationInstance = {
   description:string; users:number|null; activeMonth:number|null; statuses:number|null;
   languages:string[]; peers:string[]; discoveredAt:string; healthStatus:"reachable";
 };
-/** Probe one member of the fixed 15-instance directory. This is not a crawler. */
+/** Probe one explicitly requested public Fediverse instance. This is bounded, user-directed discovery, not an open-ended crawler. */
 export async function discoverFederationInstance(input:string):Promise<DiscoveredFederationInstance>{
   const raw=input.trim().replace(/^https?:\/\//i,"").replace(/\/$/,"");
   if(!raw||raw.length>253||/[\/@?#]/.test(raw))throw new TypeError("Enter an instance domain such as mastodon.social");
   const base=safeRemoteUrl("https://"+raw,"Fediverse instance");
   const parsed=new URL(base),domain=parsed.hostname.toLowerCase();
   if(!isPublicFederationDomain(domain)||parsed.pathname!=="/"||parsed.port&&parsed.port!=="443")throw new TypeError("Enter a valid public instance domain without a path or port");
-  if(!CURATED_FEDERATION_INSTANCE_DOMAINS.has(domain))throw new TypeError("Instance discovery is limited to the 15 curated worldwide candidates.");
   let instance:any=null;
   for(const endpoint of [base+"api/v2/instance",base+"api/v1/instance"]){
     try{instance=await fetchJson(endpoint,131072);if(instance&&typeof instance==="object"&&(instance.domain||instance.title||instance.stats))break;instance=null}catch{}
@@ -361,7 +360,7 @@ export async function discoverFederationInstance(input:string):Promise<Discovere
   let peers:string[]=[];
   try{
     const rawPeers=await fetchJson(base+"api/v1/instance/peers",65536);
-    if(Array.isArray(rawPeers))peers=Array.from(new Set(rawPeers.filter((x:any)=>typeof x==="string"&&isPublicFederationDomain(x)&&CURATED_FEDERATION_INSTANCE_DOMAINS.has(x.toLowerCase())).map((x:string)=>x.toLowerCase()))).slice(0,15);
+    if(Array.isArray(rawPeers))peers=Array.from(new Set(rawPeers.slice(0,500).filter((x:any)=>typeof x==="string"&&isPublicFederationDomain(x)).map((x:string)=>x.trim().toLowerCase()))).slice(0,30);
   }catch{}
   if(!instance&&!nodeInfo)throw new Error("The server did not publish reachable Mastodon or NodeInfo metadata; it is not marked as a healthy discovery candidate");
   const stats=instance?.stats||{};
@@ -1187,11 +1186,11 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const user=await services.current();if(!user)return json({error:"Sign in required"},401);
     if(services.rateLimitScoped&&await services.rateLimitScoped("federation-instance-discovery:"+user.id,8,60))return json({error:"Instance discovery is refreshing too quickly. Please wait a moment."},429);
     const domain=(url.searchParams.get("domain")||"").trim().toLowerCase();
-    if(!domain)return json({error:"Choose one of the 15 curated Fediverse instances"},400);
-    // The curated directory is deliberately separate from protocol interoperability:
-    // explicit WebFinger/actor resolution and delivery to existing followers remain
-    // independent, but this public discovery surface can probe only these 15 domains.
-    if(!CURATED_FEDERATION_INSTANCE_DOMAINS.has(domain))return json({error:"Instance discovery is limited to the 15 curated worldwide candidates"},403);
+    if(!domain)return json({error:"Provide a public Fediverse instance domain to discover"},400);
+    if(domain.length>253||/[\\/@?#]/.test(domain))return json({error:"Enter a valid public instance domain without a path, credentials or query"},400);
+    // User-directed discovery accepts public domains beyond the seed directory.
+    // safeRemoteUrl blocks private/reserved destinations; rate limiting and bounded
+    // metadata/peer responses prevent this endpoint becoming an unbounded crawler.
     try{return json({instance:await discoverFederationInstance(domain)});}
     catch(error){return json({error:error instanceof Error?error.message:"This instance could not be discovered"},422);}
   }
