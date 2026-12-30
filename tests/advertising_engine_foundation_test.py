@@ -136,6 +136,37 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
             1
         )
 
+    def test_confirmed_advertiser_funding_requires_verified_account_and_reference(self):
+        self.db.execute(
+            "INSERT INTO advertiser_accounts(id,owner_id,legal_name,display_name,status) "
+            "VALUES('adv-pending','advertiser','Pending Limited','Pending','pending_review')"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO advertiser_funding_events(id,advertiser_id,provider,provider_reference,event_type,amount_minor,currency,idempotency_key,policy_version,occurred_at) "
+                "VALUES('funding-1','adv-pending','bank_transfer','bank-ref-1','funds_confirmed',10000,'KES','funding-idempotency-0001','ads-v1',CURRENT_TIMESTAMP)"
+            )
+        self.db.execute("UPDATE advertiser_accounts SET status='active',verified_at=CURRENT_TIMESTAMP WHERE id='adv-pending'")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO advertiser_funding_events(id,advertiser_id,provider,provider_reference,event_type,amount_minor,currency,idempotency_key,policy_version,occurred_at) "
+                "VALUES('funding-2','adv-pending','bank_transfer','bank-ref-2','funds_confirmed',10000,'KES','funding-idempotency-0002','ads-v1',CURRENT_TIMESTAMP)"
+            )
+        self.db.execute(
+            "INSERT INTO advertiser_funding_events(id,advertiser_id,provider,provider_reference,event_type,amount_minor,currency,idempotency_key,reconciliation_reference,policy_version,occurred_at) "
+            "VALUES('funding-3','adv-pending','bank_transfer','bank-ref-3','funds_confirmed',10000,'KES','funding-idempotency-0003','verified-bank-receipt-3','ads-v1',CURRENT_TIMESTAMP)"
+        )
+
+    def test_advertising_moderation_history_is_append_only(self):
+        self.db.execute(
+            "INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version) "
+            "VALUES('moderation-1','advertiser','adv-1','advertiser','approved','identity_verified','ads-v1')"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE advertising_moderation_events SET action='rejected' WHERE id='moderation-1'")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("DELETE FROM advertising_moderation_events WHERE id='moderation-1'")
+
     def test_economic_journal_cannot_post_unbalanced_or_change_after_posting(self):
         self.db.executemany(
             "INSERT INTO creator_economic_accounts(id,owner_type,owner_id,account_code,currency,normal_balance) VALUES(?,?,?,?,?,?)",
