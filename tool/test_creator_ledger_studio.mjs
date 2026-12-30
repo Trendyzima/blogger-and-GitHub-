@@ -21,6 +21,7 @@ assert.ok(component.includes("className=\"monetization-cancel\" disabled={checko
 assert.ok(component.includes("checkoutKeysRef.current.clear()")&&component.includes("checkoutKeysRef.current.delete(intent)"), "account changes and successful checkout must clear completed or previous-account retry keys");
 assert.ok(component.includes("accountIdRef.current=accountId"), "account changes must invalidate in-flight creator requests immediately");
 assert.ok(component.includes("setOpenedExclusive(null)"), "private exclusive-content detail must be cleared on account changes");
+assert.ok(component.includes("React.useLayoutEffect(()=>{"), "private creator state must be cleared before an account switch can paint stale data");
 assert.ok(component.includes("if(generation!==accountRevision.current||accountIdRef.current!==requestAccountId)return"), "late creator actions and exclusive-content reads must not update another account's workspace");
 assert.ok(component.includes("setBusy(false);setExclusiveBusy(false);setCheckoutBusy(false);setSelectedOffer(\"\");setPhone(\"\")"), "account changes must clear account-bound action and checkout state");
 assert.ok(component.includes("const current=revision===refreshRevision.current&&accountGeneration===accountRevision.current&&accountIdRef.current===requestAccountId"), "A dashboard snapshot must match both refresh and account generations");
