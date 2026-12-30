@@ -111,16 +111,16 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   }
   const sourceLock = JSON.parse(read("api-contracts/contracts/sources.lock.json"));
   assert.equal(sourceLock.repositories["flutter-client"].ref, flutterPin, "Flutter CI pin must match the central API source lock");
-  assert.equal(sourceLock.repositories["actions-rank"].ref, "92b79d3fbc4025046c9fa1ebaabbe821be0192c7", "the accepted Actions Rank mainline pin must remain stable during candidate validation");
-  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, "92b79d3fbc4025046c9fa1ebaabbe821be0192c7", "Main must retain the accepted Actions Rank v115 contract pin");
-  assert.equal(sourceLock.repositories["actions-rank"].candidateRef, actionsRankPin, "the candidate Actions Rank v116 revision must be separately pinned in the central source lock");
+  assert.equal(sourceLock.repositories["actions-rank"].ref, "c5f0590c5f2a27a8ebbfe76958bef7b66b78bff0", "the accepted Actions Rank mainline pin must remain stable during candidate validation");
+  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, "c5f0590c5f2a27a8ebbfe76958bef7b66b78bff0", "Main must retain the accepted Actions Rank v115 contract pin");
+  assert.equal(sourceLock.repositories["actions-rank"].candidateRef, actionsRankPin, "the candidate Actions Rank v117 revision must be separately pinned in the central source lock");
   assert.equal(sourceLock.repositories.federation.mainIntegratedRef, federationCommit, "Main's Federation package must match the central API source lock");
   assert.equal(sourceLock.repositories.cdn.ref, cdnPin, "CDN CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["data-centre"].ref, dataCentrePin, "Data Centre CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories.algorithm.ref, algorithmPin, "Algorithm CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["community-notes"].ref, communityNotesPin, "Community Notes CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["video-worker"].ref, videoWorkerPin, "Video worker CI pin must match the central API source lock");
-  assert.equal(sourceLock.repositories.main.ref, "2ce5408e6f7a50022985e8d76566252145f33951", "API source lock must pin the reviewed Main API snapshot");
+  assert.equal(sourceLock.repositories.main.ref, "7900266827f1a0dd0c8018d182442b7542f4e396", "API source lock must pin the reviewed Main API snapshot");
   assert.equal(sourceLock.repositories.main.candidateRef, null, "Merged Main routes must not remain in a candidate source slot");
   assert.deepEqual(sourceLock.repositories.main.candidateSourcePaths, []);
   assert.ok(sourceLock.repositories.main.sourcePaths.includes("worker/d1-journal.ts"));
@@ -276,13 +276,13 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 116, "Main and the pinned Actions Rank candidate contract must share version 116");
+  assert.equal(contract.contract_version, 117, "Main and the pinned Actions Rank candidate contract must share version 116");
   const mainWorker = read("worker/index.ts");
   const missingWorkerContract = (contract.required_runtime_features["worker/index.ts"] || []).filter(token => token !== "creator_rank=1" && !mainWorker.includes(token));
   assert.ok(mainWorker.includes("creator_rank<=4"), "Main Worker must use bounded multi-blog fairness instead of the superseded one-blog-per-creator limit.");
   assert.deepEqual(missingWorkerContract, [], "Main Worker is missing Actions Rank contract wiring: " + missingWorkerContract.join(" | "));
   assert.ok(Number.isSafeInteger(contract.contract_version) && contract.contract_version > 0, "Actions Rank contract version must be a positive integer");
-  assert.equal(contract.contract_version, 116, "Main must pin the candidate Actions Rank v116 contract");
+  assert.equal(contract.contract_version, 117, "Main must pin the candidate Actions Rank v117 contract");
   const weeklyIntelligence = read(".github/workflows/weekly-intelligence.yml");
   assert.ok(weeklyIntelligence.includes("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"), "Main weekly intelligence must pin the Node 24 artifact action to an immutable SHA");
   assert.equal(contract.ranking_orchestration.live_ranking_authority, "Trendyzima/blogger-and-GitHub- Worker");
@@ -547,7 +547,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
 
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("function safeHttpsUrl"));
   const rankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
-  assert.match(rankWorkflow, /node --test tool\/test_federation_media\.mjs/, "Actions Rank v116 must execute the active origin-hosted federation media conformance suite, not the retired import UI test");
+  assert.match(rankWorkflow, /node --test tool\/test_federation_media\.mjs/, "Actions Rank v117 must execute the active origin-hosted federation media conformance suite, not the retired import UI test");
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_security.mjs"));
   for (const required of [
     "src/notification-center.tsx", "src/notification-center.css",
