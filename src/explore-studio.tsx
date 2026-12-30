@@ -385,7 +385,7 @@ export function ExploreStudio({
           <div><span className="eyebrow">YOUR INTEREST GRAPH</span><h3>Explore a topic</h3></div>
           <button type="button" onClick={() => setShowAllTopics((value) => !value)}>{showAllTopics ? "Show less" : "More topics"}</button>
         </div>
-        <div className="explore-studio-topic-list">
+        <div className="explore-studio-topic-list" role="group" aria-label="Explore topics">
           <button type="button" aria-pressed={!activeTopic} className={!activeTopic ? "is-active" : ""} onClick={() => setActiveTopic("")}>All interests</button>
           {topicList.map((topic) => (
             <button type="button" key={topic} aria-pressed={normalize(activeTopic) === normalize(topic)} className={normalize(activeTopic) === normalize(topic) ? "is-active" : ""} onClick={() => setActiveTopic(topic)}>#{topic}</button>
