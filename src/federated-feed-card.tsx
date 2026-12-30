@@ -74,7 +74,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, on
           : item.kind === "audio" ? <audio src={item.url} controls preload="none" ref={node=>{if(node)node.setAttribute("referrerpolicy","no-referrer")}} aria-label={item.name || "Federated audio"}/>
           : <a className="federated-remote-media-link" href={item.url} target="_blank" rel="noopener noreferrer">Open original attachment ↗</a>}
         </div>)}
-        <small className="federated-media-source">ORIGIN-HOSTED MEDIA · Loaded directly from the originating instance. Blueski does not import, proxy, cache or re-host these bytes.</small>
+        <small className="federated-media-source">ORIGIN-HOSTED MEDIA · Loaded directly from the originating instance; that host may see your network address. Blueski does not import, proxy, cache or re-host these bytes.</small>
       </div>}
       {!!post.labels.length && <div className="post-tags">{post.labels.slice(0,5).map(tag => <button key={tag} onClick={() => onHashtag(tag)}>#{tag}</button>)}</div>}
       <div className="post-actions federated-post-actions" aria-label="Federated post engagement">
