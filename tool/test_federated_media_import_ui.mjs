@@ -29,7 +29,7 @@ assert.match(federationUi, /Discover instance/);
 assert.match(federationUi, /Peer discovery is bounded to 15 suggestions per checked instance/);
 assert.match(federationUi, /15 curated Fediverse instances \+ discovered peers/);
 assert.match(federationUi, /instanceCandidates/);
-assert.match(federationUi, /discoveredInstance\\?\\.peers/);
+assert.match(federationUi, /discoveredInstance\?\.peers/);
 assert.match(federationUi, /federation-instance-search/);
 assert.match(federationUi, /no account is followed automatically/);
 assert.match(federationUi, /Peer discovery is bounded to 15 suggestions per checked instance/);
