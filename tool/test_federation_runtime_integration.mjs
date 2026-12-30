@@ -937,6 +937,62 @@ async function main() {
       .bind(localPostObjectId, localUserId, localPostKey, "<p>Local post</p>", "https://localuser.blogspot.com/2026/12/local-post.html",
         "2026-12-14T10:00:00Z", JSON.stringify({ type: "Create", object: { id: localPostObjectId } })).run();
 
+    // A transient post-persistence notification failure must not poison ActivityPub deduplication.
+    // The remote object insert is idempotent; retrying the same signed Create must finish processing.
+    const retryNoteId = "https://remote.social/notes/retry-reply-1";
+    const retryActivity = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/create-retry-reply-1",
+      type: "Create",
+      actor: remoteActorUrl,
+      object: {
+        id: retryNoteId,
+        type: "Note",
+        attributedTo: remoteActorUrl,
+        content: "<p>A remote reply whose notification is retried safely.</p>",
+        published: "2026-12-14T10:06:00Z",
+        url: "https://remote.social/@alice/replies/1",
+        inReplyTo: localPostKey,
+        to: [PUBLIC],
+        cc: [],
+        attachment: [],
+        tag: []
+      },
+      to: [PUBLIC]
+    };
+    let notificationAttempts = 0;
+    let firstProcessingError = null;
+    try {
+      await handleFederationRequest(
+        await signedInboundActivity(localInboxUrl, retryActivity, remoteKeyId, remoteKeys.privateKeyPem),
+        env,
+        { ...services, notify: async () => { notificationAttempts += 1; if (notificationAttempts === 1) throw new Error("transient notification failure"); } }
+      );
+    } catch (error) { firstProcessingError = error; }
+    assert.ok(firstProcessingError, "the injected transient notification failure must surface");
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities WHERE activity_id=?")
+      .bind(remoteActorUrl + "\n" + retryActivity.id).first().total, 0,
+      "failed processing must release the actor-scoped activity deduplication key");
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_objects WHERE object_id=?")
+      .bind(retryNoteId).first().total, 1,
+      "the first attempt may persist the remote object before a downstream notification failure");
+    const retriedCreate = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, retryActivity, remoteKeyId, remoteKeys.privateKeyPem),
+      env,
+      { ...services, notify: async () => { notificationAttempts += 1; } }
+    );
+    assert.equal(retriedCreate.status, 202);
+    assert.equal(notificationAttempts, 2, "retry must finish the failed downstream notification");
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities WHERE activity_id=?")
+      .bind(remoteActorUrl + "\n" + retryActivity.id).first().total, 1);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_objects WHERE object_id=?")
+      .bind(retryNoteId).first().total, 1, "retry must not duplicate the remote object");
+    const duplicateRetriedCreate = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, retryActivity, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal((await json(duplicateRetriedCreate, "duplicate retried Create")).duplicate, true);
+
     // The four Like/Announce/Undo deliveries consume the refreshed domain budget window.
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 4);
     // Reset its rolling budget so the reply assertions test payload delivery, not rate-limit exhaustion.
