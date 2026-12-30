@@ -376,8 +376,18 @@ CREATE TRIGGER IF NOT EXISTS creator_ad_statement_reconciliation_source_guard
     JOIN advertiser_billing_statements ab ON ab.id=NEW.advertiser_statement_id
     WHERE cs.id=NEW.creator_statement_id AND cs.creator_id=NEW.creator_id
       AND cs.currency=NEW.currency AND ab.currency=NEW.currency
-      AND cs.advertiser_gross_minor=NEW.advertiser_gross_minor
-      AND cs.creator_share_minor>=NEW.creator_share_minor
+      AND NEW.advertiser_gross_minor<=cs.advertiser_gross_minor-COALESCE((
+        SELECT SUM(r.advertiser_gross_minor) FROM creator_ad_statement_reconciliations r
+        WHERE r.creator_statement_id=cs.id AND r.reconciliation_status<>'reversed'
+      ),0)
+      AND NEW.creator_share_minor<=cs.creator_share_minor-COALESCE((
+        SELECT SUM(r.creator_share_minor) FROM creator_ad_statement_reconciliations r
+        WHERE r.creator_statement_id=cs.id AND r.reconciliation_status<>'reversed'
+      ),0)
+      AND NEW.advertiser_gross_minor<=ab.gross_charge_minor-COALESCE((
+        SELECT SUM(r.advertiser_gross_minor) FROM creator_ad_statement_reconciliations r
+        WHERE r.advertiser_statement_id=ab.id AND r.reconciliation_status<>'reversed'
+      ),0)
   )
   BEGIN SELECT RAISE(ABORT,'creator and advertiser statements do not reconcile'); END;
 CREATE TRIGGER IF NOT EXISTS creator_ad_statement_reconciliation_journal_guard
