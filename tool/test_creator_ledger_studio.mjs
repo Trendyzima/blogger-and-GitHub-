@@ -13,8 +13,15 @@ assert.ok(component.includes("||a.id.localeCompare(b.id)"), "Creator transaction
 assert.ok(component.includes("const refreshRevision=React.useRef(0)"), "Creator refreshes must carry a request revision");
 assert.ok(app.includes('accountId={accountUser?.id||""}'), "Creator Studio must be bound to the authenticated account identity");
 assert.ok(component.includes("const accountRevision=React.useRef(0)"), "private creator state needs an account-scoped revision");
+assert.ok(component.includes("const checkoutKeysRef=React.useRef<Map<string,string>>(new Map())"), "creator checkout retries need a session-local intent-scoped idempotency key store");
+assert.ok(component.includes("checkoutKeysRef.current.get(intent)||createIdempotencyKey()"), "retries for the same offer and phone must reuse their original idempotency key");
+assert.ok(component.includes('"Idempotency-Key":idempotencyKey'), "creator checkout must send the stable key to the idempotent Backend");
+assert.ok(component.includes("disabled={checkoutBusy} value={phone}"), "the checkout phone cannot change while its idempotent request is in flight");
+assert.ok(component.includes("className=\"monetization-cancel\" disabled={checkoutBusy}"), "the checkout intent cannot be dismissed while its request is in flight");
+assert.ok(component.includes("checkoutKeysRef.current.clear()")&&component.includes("checkoutKeysRef.current.delete(intent)"), "account changes and successful checkout must clear completed or previous-account retry keys");
 assert.ok(component.includes("accountIdRef.current=accountId"), "account changes must invalidate in-flight creator requests immediately");
 assert.ok(component.includes("setOpenedExclusive(null)"), "private exclusive-content detail must be cleared on account changes");
+assert.ok(component.includes("React.useLayoutEffect(()=>{"), "private creator state must be cleared before an account switch can paint stale data");
 assert.ok(component.includes("if(generation!==accountRevision.current||accountIdRef.current!==requestAccountId)return"), "late creator actions and exclusive-content reads must not update another account's workspace");
 assert.ok(component.includes("setBusy(false);setExclusiveBusy(false);setCheckoutBusy(false);setSelectedOffer(\"\");setPhone(\"\")"), "account changes must clear account-bound action and checkout state");
 assert.ok(component.includes("const current=revision===refreshRevision.current&&accountGeneration===accountRevision.current&&accountIdRef.current===requestAccountId"), "A dashboard snapshot must match both refresh and account generations");
