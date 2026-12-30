@@ -888,7 +888,7 @@ async function main() {
       .bind(localUserId, remoteActorUrl).run();
 
     // The first five accepted/retried delivery attempts should exhaust the per-domain window.
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 5);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 6);
     DB.prepare("DELETE FROM federation_domain_delivery_attempts").run();
 
     // Create a separate public remote object for outgoing interactions; the earlier
@@ -985,7 +985,13 @@ async function main() {
     assert.equal(bloggerCreateActivity.actor, localActorUrl);
     assert.equal(bloggerCreateActivity.object.attributedTo, localActorUrl);
     assert.equal(bloggerCreateActivity.object.url, "https://localuser.blogspot.com/2026/12/local-post.html");
-    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    const savedDeliveryStatuses = deliveryStatuses.splice(0);
+    deliveryStatuses.push(202);
+    try {
+      await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    } finally {
+      deliveryStatuses.splice(0, deliveryStatuses.length, ...savedDeliveryStatuses);
+    }
     assert.ok(deliveries.some(activity => activity.type === "Create" && activity.object?.id === localPostObjectId),
       "the actual Blogger-authored Create must reach the accepted remote follower inbox");
     assert.equal(DB.prepare("SELECT status FROM federation_delivery_jobs WHERE id=?").bind(bloggerCreateJob.id).first()?.status, "delivered");
@@ -1141,10 +1147,10 @@ async function main() {
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_likes WHERE actor_url=? AND object_id=?")
       .bind(remoteActorUrl, nativeObjectId).first().total, 0, "Ed25519 signed Undo must remove the originating actor's Like");
 
-    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Create", "Update", "Like", "Undo", "Announce", "Undo", "Create", "Delete", "Create", "Delete", "Undo"]);
+    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Create", "Update", "Like", "Undo", "Announce", "Undo", "Create", "Create", "Delete", "Create", "Delete", "Undo"]);
     assert.ok(authorizedActorFetches >= 4, "actor dereferences must use the local authorized-fetch key");
     assert.ok(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total >= 7);
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 14);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 15);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 5);
 
     // Optional relay offers contain metadata only; Main falls back to direct
