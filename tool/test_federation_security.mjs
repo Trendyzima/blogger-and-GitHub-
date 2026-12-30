@@ -59,7 +59,7 @@ test("all untrusted federation fetch paths preflight DNS and retain manual redir
   assert.match(federationWorker,/await resolveRemoteHostPublicly\(new URL\(url\)\.hostname\)/);
   assert.match(federationWorker,/await resolveRemoteHostPublicly\(new URL\(inbox\)\.hostname\)/);
   assert.match(federationWorker,/redirect: "manual"/);
-  assert.match(federationWorker,/deployed Workers global fetch layer also blocks private\/reserved targets at connection time/);
+  assert.match(federationWorker,/deployed Workers global fetch layer also\s+blocks private\/reserved targets at connection time/);
 });
 
 test("bounded request reader accepts bodies within the exact byte limit", async () => {
