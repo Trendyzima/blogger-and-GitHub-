@@ -44,6 +44,15 @@ CREATE TABLE IF NOT EXISTS advertiser_funding_events (
 );
 CREATE INDEX IF NOT EXISTS idx_advertiser_funding_account_time
   ON advertiser_funding_events(advertiser_id,created_at DESC);
+CREATE TRIGGER IF NOT EXISTS advertiser_funding_confirmed_requires_reconciliation
+  BEFORE INSERT ON advertiser_funding_events
+  WHEN NEW.event_type='funds_confirmed' AND (
+    length(trim(NEW.reconciliation_reference))=0 OR NOT EXISTS(
+      SELECT 1 FROM advertiser_accounts a
+      WHERE a.id=NEW.advertiser_id AND a.status='active'
+    )
+  )
+  BEGIN SELECT RAISE(ABORT,'confirmed advertiser funding requires an active verified advertiser and reconciliation reference'); END;
 CREATE TRIGGER IF NOT EXISTS advertiser_funding_events_no_update
   BEFORE UPDATE ON advertiser_funding_events BEGIN
     SELECT RAISE(ABORT,'advertiser funding events are immutable');
@@ -51,6 +60,29 @@ CREATE TRIGGER IF NOT EXISTS advertiser_funding_events_no_update
 CREATE TRIGGER IF NOT EXISTS advertiser_funding_events_no_delete
   BEFORE DELETE ON advertiser_funding_events BEGIN
     SELECT RAISE(ABORT,'advertiser funding events are immutable');
+  END;
+
+
+CREATE TABLE IF NOT EXISTS advertising_moderation_events (
+  id TEXT PRIMARY KEY,
+  target_type TEXT NOT NULL CHECK(target_type IN ('advertiser','campaign','creative')),
+  target_id TEXT NOT NULL,
+  actor_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  action TEXT NOT NULL CHECK(action IN ('submitted','approved','rejected','paused','resumed','removed','reinstated')),
+  reason_code TEXT NOT NULL,
+  policy_version TEXT NOT NULL,
+  evidence_reference TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_advertising_moderation_target
+  ON advertising_moderation_events(target_type,target_id,created_at DESC);
+CREATE TRIGGER IF NOT EXISTS advertising_moderation_events_no_update
+  BEFORE UPDATE ON advertising_moderation_events BEGIN
+    SELECT RAISE(ABORT,'advertising moderation history is append-only');
+  END;
+CREATE TRIGGER IF NOT EXISTS advertising_moderation_events_no_delete
+  BEFORE DELETE ON advertising_moderation_events BEGIN
+    SELECT RAISE(ABORT,'advertising moderation history is append-only');
   END;
 
 CREATE TABLE IF NOT EXISTS ad_campaigns (
