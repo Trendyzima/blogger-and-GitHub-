@@ -80,11 +80,68 @@ export function Monetization({apiBase,signedIn,accountId,onSignIn,onCreateConten
  const transactionStatuses=Array.from(new Set(transactions.map(tx=>tx.status).filter(Boolean))).sort();
  const visibleTransactions=transactions.filter(tx=>{const term=transactionQuery.trim().toLowerCase();const matchesText=!term||[tx.supporter_name,tx.offer_title||"",tx.id].some(value=>value.toLowerCase().includes(term));return matchesText&&(transactionStatus==="all"||tx.status===transactionStatus)}).sort((a,b)=>{if(transactionSort==="amount"){const amountDelta=(Number(b.amount_kes)||0)-(Number(a.amount_kes)||0);return amountDelta||a.id.localeCompare(b.id)}const aTime=Date.parse(a.created_at),bTime=Date.parse(b.created_at),safeATime=Number.isFinite(aTime)?aTime:0,safeBTime=Number.isFinite(bTime)?bTime:0;return (transactionSort==="oldest"?safeATime-safeBTime:safeBTime-safeATime)||a.id.localeCompare(b.id)});
  const exportTransactions=()=>{const columns=["Transaction ID","Supporter","Offer","Amount KES","Platform fee KES","Creator net KES","Status","Created at"];const rows=[columns,...visibleTransactions.map(tx=>[tx.id,tx.supporter_name,tx.offer_title||"",tx.amount_kes,tx.platform_fee_kes,tx.creator_net_kes,tx.status,tx.created_at])];const csv=toCsv(rows);const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const anchor=document.createElement("a");anchor.href=url;anchor.download="testagram-creator-transactions.csv";anchor.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000)};
- const createOffer=async(event:React.FormEvent)=>{event.preventDefault();setBusy(true);setMessage("");try{const response=await fetch(apiBase+"/api/creator/offers",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({title,description,priceKes:Number(price),billingInterval:interval,perks:perks.split("\n").map(x=>x.trim()).filter(Boolean)})});const data=await response.json();if(!response.ok)throw Error(data.error||"Offer could not be saved");setMessage("Your creator offer is live on Testagram.");setTitle("Supporter");await refresh()}catch(error){setMessage(error instanceof Error?error.message:"Offer could not be saved")}finally{setBusy(false)}};
- const updateOffer=async(offer:Offer,status:string)=>{setBusy(true);try{const response=await fetch(apiBase+"/api/creator/offers",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({id:offer.id,title:offer.title,description:offer.description,priceKes:offer.price_kes,billingInterval:offer.billing_interval,perks:parsePerks(offer.perks_json),status})});const data=await response.json();if(!response.ok)throw Error(data.error||"Offer could not be updated");setMessage("Offer updated.");await refresh()}catch(error){setMessage(error instanceof Error?error.message:"Offer could not be updated")}finally{setBusy(false)}};
- const saveExclusive=async(event:React.FormEvent)=>{event.preventDefault();setExclusiveBusy(true);setMessage("");try{const response=await fetch(apiBase+"/api/creator/exclusive-content",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({offerId:exclusiveOfferId,title:exclusiveTitle,preview:exclusivePreview,body:exclusiveBody,status:exclusiveStatus})});const data=await response.json();if(!response.ok)throw Error(data.error||"Exclusive content could not be saved");setMessage(exclusiveStatus==="published"?"Exclusive content published to eligible members.":"Exclusive content saved as a draft.");setExclusiveTitle("");setExclusivePreview("");setExclusiveBody("");await refresh()}catch(error){setMessage(error instanceof Error?error.message:"Exclusive content could not be saved")}finally{setExclusiveBusy(false)}};
- const readExclusive=async(item:ExclusiveItem)=>{try{const response=await fetch(apiBase+"/api/creator/exclusive-content?contentId="+encodeURIComponent(item.id),{credentials:"include"});const data=await response.json();if(!response.ok)throw Error(data.error||"Exclusive content is unavailable");setOpenedExclusive(data.content)}catch(error){setMessage(error instanceof Error?error.message:"Exclusive content is unavailable")}};
- const checkout=async()=>{if(!selectedOffer)return;setCheckoutBusy(true);setMessage("");try{const response=await fetch(apiBase+"/api/creator/checkout",{method:"POST",credentials:"include",headers:{"content-type":"application/json","Idempotency-Key":createIdempotencyKey()},body:JSON.stringify({offerId:selectedOffer,phone})});const data=await response.json();if(!response.ok)throw Error(data.error||"Payment could not be started");setMessage(data.message||"M-Pesa prompt sent. Complete payment on your phone.");setSelectedOffer("");setPhone("");await refresh()}catch(error){setMessage(error instanceof Error?error.message:"Payment could not be started")}finally{setCheckoutBusy(false)}};
+ const createOffer=async(event:React.FormEvent)=>{
+  event.preventDefault();
+  const requestAccountId=accountId,generation=accountRevision.current;
+  setBusy(true);setMessage("");
+  try{
+   const response=await fetch(apiBase+"/api/creator/offers",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({title,description,priceKes:Number(price),billingInterval:interval,perks:perks.split("\\n").map(x=>x.trim()).filter(Boolean)})});
+   const data=await response.json();
+   if(!response.ok)throw Error(data.error||"Offer could not be saved");
+   if(generation!==accountRevision.current||accountIdRef.current!==requestAccountId)return;
+   setMessage("Your creator offer is live on Testagram.");setTitle("Supporter");await refresh();
+  }catch(error){if(generation===accountRevision.current&&accountIdRef.current===requestAccountId)setMessage(error instanceof Error?error.message:"Offer could not be saved")}
+  finally{if(generation===accountRevision.current&&accountIdRef.current===requestAccountId)setBusy(false)}
+ };
+ const updateOffer=async(offer:Offer,status:string)=>{
+  const requestAccountId=accountId,generation=accountRevision.current;
+  setBusy(true);
+  try{
+   const response=await fetch(apiBase+"/api/creator/offers",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({id:offer.id,title:offer.title,description:offer.description,priceKes:offer.price_kes,billingInterval:offer.billing_interval,perks:parsePerks(offer.perks_json),status})});
+   const data=await response.json();
+   if(!response.ok)throw Error(data.error||"Offer could not be updated");
+   if(generation!==accountRevision.current||accountIdRef.current!==requestAccountId)return;
+   setMessage("Offer updated.");await refresh();
+  }catch(error){if(generation===accountRevision.current&&accountIdRef.current===requestAccountId)setMessage(error instanceof Error?error.message:"Offer could not be updated")}
+  finally{if(generation===accountRevision.current&&accountIdRef.current===requestAccountId)setBusy(false)}
+ };
+ const saveExclusive=async(event:React.FormEvent)=>{
+  event.preventDefault();
+  const requestAccountId=accountId,generation=accountRevision.current;
+  setExclusiveBusy(true);setMessage("");
+  try{
+   const response=await fetch(apiBase+"/api/creator/exclusive-content",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({offerId:exclusiveOfferId,title:exclusiveTitle,preview:exclusivePreview,body:exclusiveBody,status:exclusiveStatus})});
+   const data=await response.json();
+   if(!response.ok)throw Error(data.error||"Exclusive content could not be saved");
+   if(generation!==accountRevision.current||accountIdRef.current!==requestAccountId)return;
+   setMessage(exclusiveStatus==="published"?"Exclusive content published to eligible members.":"Exclusive content saved as a draft.");
+   setExclusiveTitle("");setExclusivePreview("");setExclusiveBody("");await refresh();
+  }catch(error){if(generation===accountRevision.current&&accountIdRef.current===requestAccountId)setMessage(error instanceof Error?error.message:"Exclusive content could not be saved")}
+  finally{if(generation===accountRevision.current&&accountIdRef.current===requestAccountId)setExclusiveBusy(false)}
+ };
+ const readExclusive=async(item:ExclusiveItem)=>{
+  const requestAccountId=accountId,generation=accountRevision.current;
+  try{
+   const response=await fetch(apiBase+"/api/creator/exclusive-content?contentId="+encodeURIComponent(item.id),{credentials:"include",cache:"no-store"});
+   const data=await response.json();
+   if(generation!==accountRevision.current||accountIdRef.current!==requestAccountId)return;
+   if(!response.ok)throw Error(data.error||"Exclusive content is unavailable");
+   setOpenedExclusive(data.content);
+  }catch(error){if(generation===accountRevision.current&&accountIdRef.current===requestAccountId)setMessage(error instanceof Error?error.message:"Exclusive content is unavailable")}
+ };
+ const checkout=async()=>{
+  if(!selectedOffer)return;
+  const requestAccountId=accountId,generation=accountRevision.current;
+  setCheckoutBusy(true);setMessage("");
+  try{
+   const response=await fetch(apiBase+"/api/creator/checkout",{method:"POST",credentials:"include",headers:{"content-type":"application/json","Idempotency-Key":createIdempotencyKey()},body:JSON.stringify({offerId:selectedOffer,phone})});
+   const data=await response.json();
+   if(!response.ok)throw Error(data.error||"Payment could not be started");
+   if(generation!==accountRevision.current||accountIdRef.current!==requestAccountId)return;
+   setMessage(data.message||"M-Pesa prompt sent. Complete payment on your phone.");setSelectedOffer("");setPhone("");await refresh();
+  }catch(error){if(generation===accountRevision.current&&accountIdRef.current===requestAccountId)setMessage(error instanceof Error?error.message:"Payment could not be started")}
+  finally{if(generation===accountRevision.current&&accountIdRef.current===requestAccountId)setCheckoutBusy(false)}
+ };
  if(!apiBase)return <section className="directory-panel monetization-page"><h2>Creator Studio</h2><p>Creator monetization is unavailable until the Testagram API is configured.</p></section>;
  if(!signedIn)return <section className="directory-panel monetization-page"><div className="monetization-hero"><span className="monetization-kicker">TESTAGRAM CREATOR ECONOMY</span><h2>Turn your community into a creative livelihood.</h2><p>Create supporter offers, invite direct support and build a sustainable relationship with the people who value your work.</p><button type="button" onClick={onSignIn}>Sign in to open Creator Studio</button></div><div className="monetization-principles"><article><b>Direct support</b><p>Let your community support your work with transparent one-time, monthly or yearly offers.</p></article><article><b>Honest earnings</b><p>Only confirmed payments count. Pending M-Pesa requests never appear as earned income.</p></article><article><b>Creator control</b><p>You choose your price, benefits and whether an offer is active.</p></article></div></section>;
  return <section className="directory-panel monetization-page"><div className="monetization-hero"><span className="monetization-kicker">TESTAGRAM CREATOR STUDIO</span><h2>Build a community that supports your work.</h2><p>Create clear supporter offers, understand your earnings and grow without engagement traps.</p><div className="monetization-hero-meta"><span>Kenyan shillings · payment activation gated</span><span>Transparent 5% platform fee · provider fees may apply</span></div><div className="monetization-hero-actions"><button type="button" onClick={onCreateContent}>＋ Create a post</button><button type="button" className="monetization-secondary-action" onClick={onManagePosts}>Manage published posts</button></div></div>
