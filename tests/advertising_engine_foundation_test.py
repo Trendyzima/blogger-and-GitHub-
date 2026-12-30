@@ -207,11 +207,19 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("UPDATE creator_economic_journals SET description='changed' WHERE id='journal-1'")
 
-    def test_creator_statement_reconciliation_links_real_advertiser_statement_immutably(self):
+    def test_creator_statement_reconciliation_links_and_caps_multiple_advertisers(self):
         self.advertiser_fixture()
         self.db.execute(
             "INSERT INTO advertiser_billing_statements(id,advertiser_id,period_start,period_end,version,currency,qualified_impressions,qualified_views,qualified_clicks,gross_charge_minor,policy_version,reconciliation_status) "
-            "VALUES('advertiser-statement','adv-1','2026-12-01','2026-12-02',1,'KES',100,40,5,10000,'ads-v1','verified')"
+            "VALUES('advertiser-statement-1','adv-1','2026-12-01','2026-12-02',1,'KES',60,24,3,6000,'ads-v1','verified')"
+        )
+        self.db.execute(
+            "INSERT INTO advertiser_billing_statements(id,advertiser_id,period_start,period_end,version,currency,qualified_impressions,qualified_views,qualified_clicks,gross_charge_minor,policy_version,reconciliation_status) "
+            "VALUES('advertiser-statement-2','adv-1','2026-12-01','2026-12-02',2,'KES',40,16,2,4000,'ads-v1','verified')"
+        )
+        self.db.execute(
+            "INSERT INTO advertiser_billing_statements(id,advertiser_id,period_start,period_end,version,currency,qualified_impressions,qualified_views,qualified_clicks,gross_charge_minor,policy_version,reconciliation_status) "
+            "VALUES('advertiser-statement-3','adv-1','2026-12-01','2026-12-02',3,'KES',1,1,0,100,'ads-v1','verified')"
         )
         self.db.execute(
             "INSERT INTO creator_ad_revenue_statements(id,creator_id,period_start,period_end,version,currency,qualified_impressions,advertiser_gross_minor,provider_fee_minor,tax_withheld_minor,reserve_minor,creator_share_minor,platform_share_minor,policy_version,reconciliation_status) "
@@ -219,8 +227,17 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
         )
         self.db.execute(
             "INSERT INTO creator_ad_statement_reconciliations(id,creator_statement_id,advertiser_statement_id,creator_id,version,currency,advertiser_gross_minor,creator_share_minor,reconciliation_status,idempotency_key,policy_version) "
-            "VALUES('reconciliation-1','creator-statement','advertiser-statement','creator',1,'KES',10000,7000,'awaiting_funds','reconcile-idempotency-0001','ads-v1')"
+            "VALUES('reconciliation-1','creator-statement','advertiser-statement-1','creator',1,'KES',6000,4200,'awaiting_funds','reconcile-idempotency-0001','ads-v1')"
         )
+        self.db.execute(
+            "INSERT INTO creator_ad_statement_reconciliations(id,creator_statement_id,advertiser_statement_id,creator_id,version,currency,advertiser_gross_minor,creator_share_minor,reconciliation_status,idempotency_key,policy_version) "
+            "VALUES('reconciliation-2','creator-statement','advertiser-statement-2','creator',1,'KES',4000,2800,'awaiting_funds','reconcile-idempotency-0002','ads-v1')"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO creator_ad_statement_reconciliations(id,creator_statement_id,advertiser_statement_id,creator_id,version,currency,advertiser_gross_minor,creator_share_minor,reconciliation_status,idempotency_key,policy_version) "
+                "VALUES('reconciliation-over','creator-statement','advertiser-statement-3','creator',1,'KES',100,70,'awaiting_funds','reconcile-idempotency-0003','ads-v1')"
+            )
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
                 "UPDATE creator_ad_statement_reconciliations SET reconciliation_status='verified' WHERE id='reconciliation-1'"
