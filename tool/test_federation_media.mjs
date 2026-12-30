@@ -49,7 +49,7 @@ test("federated media import and rehosting endpoints are disabled without deleti
   assert.match(worker, /storage:"remote-reference",importRequired:false/);
 });
 
-test("the discovery directory contains exactly fifteen candidates and is enforced server-side", () => {
+test("the fifteen-instance list is a starter set and safe peer discovery is explicit", () => {
   const candidates = federationUi.match(/const CURATED_INSTANCE_CANDIDATES = (\[[^;]+\]) as const/);
   assert.ok(candidates);
   const uiDomains = JSON.parse(candidates[1]).map(item => item.domain);
@@ -57,14 +57,20 @@ test("the discovery directory contains exactly fifteen candidates and is enforce
   assert.ok(backendCandidates);
   const backendDomains = JSON.parse(backendCandidates[1]);
   assert.equal(uiDomains.length, 15);
-  // backend and UI discovery shortlist are identical
   assert.deepEqual(backendDomains, uiDomains);
-  assert.match(federationUi, /CURATED_INSTANCE_DOMAINS/);
-  assert.match(federationUi, /Choose one of the 15 curated instances/);
+  assert.doesNotMatch(federationUi, /CURATED_INSTANCE_DOMAINS/);
+  assert.match(federationUi, /instanceCandidates/);
+  assert.match(federationUi, /discoveredInstance\?\.peers/);
+  assert.match(federationUi, /federation-instance-search/);
+  assert.match(federationUi, /15 curated Fediverse instances \+ discovered peers/);
+  assert.match(federationUi, /Peer discovery is bounded to 15 suggestions per checked instance/);
+  assert.match(federationUi, /no account is followed automatically/);
   assert.match(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS/);
-  assert.match(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS\.has\(domain\)/);
-  assert.match(worker, /Instance discovery is limited to the 15 curated worldwide candidates/);
-  assert.match(worker, /return json\(\{error:.*\},403\)/);
+  assert.doesNotMatch(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS\.has\(domain\)/);
+  assert.match(worker, /isPublicFederationDomain\(domain\)/);
+  assert.match(worker, /Peer domains are suggestions only/);
+  assert.match(worker, /federation-instance-discovery:/);
+  assert.match(worker, /rawPeers\.filter\(\(x:any\)=>typeof x==="string"&&isPublicFederationDomain\(x\)\)/);
   assert.match(worker, /healthStatus:"reachable"/);
 });
 
