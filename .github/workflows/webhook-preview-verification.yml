@@ -52,8 +52,8 @@ jobs:
             set +e
             if [[ -n "$CLOUDFLARE_API_TOKEN" && -n "$CLOUDFLARE_ACCOUNT_ID" ]]; then
               if [[ -n "$WORKER_NAME" && -n "$CONFIG" ]]; then
-                npx wrangler secret delete GITHUB_WEBHOOK_SECRET --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
-                npx wrangler delete --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+                npx wrangler secret delete GITHUB_WEBHOOK_SECRET --config "$CONFIG" --force >/dev/null 2>&1 || true
+                npx wrangler delete --config "$CONFIG" --force >/dev/null 2>&1 || true
               fi
               if [[ -n "$DB_ID" ]]; then
                 npx wrangler d1 delete "$DB_NAME" --config "$CONFIG" --skip-confirmation >/dev/null 2>&1 || true
@@ -68,7 +68,8 @@ jobs:
           DB_ID="$(printf '%s\\n' "$CREATE_OUTPUT" | grep -Eo '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | tail -n1)"
           [[ -n "$DB_ID" ]] || { echo "::error::Could not extract the isolated D1 database ID."; exit 1; }
 
-          sed -e "s/database_name = \"blueski-preview\"/database_name = \"$DB_NAME\"/" -e "s/database_id = \"[^\"]*\"/database_id = \"$DB_ID\"/" wrangler.webhook-preview.toml > "$CONFIG"
+          sed -e "s/^name = \"blueski-webhook-preview\"$/name = \"$WORKER_NAME\"/" -e "s/database_name = \"blueski-preview\"/database_name = \"$DB_NAME\"/" -e "s/database_id = \"[^\"]*\"/database_id = \"$DB_ID\"/" wrangler.webhook-preview.toml > "$CONFIG"
+          grep -q "^name = \"$WORKER_NAME\"$" "$CONFIG" || { echo "::error::Generated preview configuration does not use the run-scoped Worker name."; exit 1; }
           grep -q '^binding = "DB"$' "$CONFIG" || { echo "::error::Generated preview configuration does not bind D1 as DB."; exit 1; }
           grep -q "^database_name = \"$DB_NAME\"$" "$CONFIG" || { echo "::error::Generated preview configuration points at the wrong D1 database name."; exit 1; }
           grep -q "^database_id = \"$DB_ID\"$" "$CONFIG" || { echo "::error::Generated preview configuration points at the wrong D1 database ID."; exit 1; }
@@ -78,13 +79,13 @@ jobs:
           npx wrangler d1 execute "$DB_NAME" --remote --config "$CONFIG" --file=worker/migrations/20261227_github_webhook_inbox_outbox.sql
 
           echo "Deploying isolated preview Worker: $WORKER_NAME"
-          npx wrangler deploy --config "$CONFIG" --name "$WORKER_NAME" --var "GITHUB_WEBHOOK_ENABLED:true" 2>&1 | tee /tmp/blueski-webhook-preview-deploy.log
+          npx wrangler deploy --config "$CONFIG" --var "GITHUB_WEBHOOK_ENABLED:true" 2>&1 | tee /tmp/blueski-webhook-preview-deploy.log
           grep -F 'env.DB (' /tmp/blueski-webhook-preview-deploy.log || { echo "::error::Deployed Worker does not expose the required env.DB D1 binding."; exit 1; }
           PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' /tmp/blueski-webhook-preview-deploy.log | tail -n1 || true)"
           [[ -n "$PREVIEW_URL" ]] || { echo "::error::Wrangler did not report a workers.dev URL."; exit 1; }
 
-          printf "%s" "$TEST_SECRET" | npx wrangler secret put GITHUB_WEBHOOK_SECRET --config "$CONFIG" --name "$WORKER_NAME"
-          npx wrangler deploy --config "$CONFIG" --name "$WORKER_NAME" --var "GITHUB_WEBHOOK_ENABLED:true"
+          printf "%s" "$TEST_SECRET" | npx wrangler secret put GITHUB_WEBHOOK_SECRET --config "$CONFIG"
+          npx wrangler deploy --config "$CONFIG" --var "GITHUB_WEBHOOK_ENABLED:true"
           sleep 5
 
           {
@@ -109,8 +110,8 @@ jobs:
         run: |
           set +e
           if [[ -n "${CLOUDFLARE_API_TOKEN:-}" && -n "${CLOUDFLARE_ACCOUNT_ID:-}" && -n "${WORKER_NAME:-}" && -n "${CONFIG:-}" ]]; then
-            npx wrangler secret delete GITHUB_WEBHOOK_SECRET --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
-            npx wrangler delete --config "$CONFIG" --name "$WORKER_NAME" --force >/dev/null 2>&1 || true
+            npx wrangler secret delete GITHUB_WEBHOOK_SECRET --config "$CONFIG" --force >/dev/null 2>&1 || true
+            npx wrangler delete --config "$CONFIG" --force >/dev/null 2>&1 || true
             if [[ -n "${DB_NAME:-}" ]]; then
               npx wrangler d1 delete "$DB_NAME" --config "$CONFIG" --skip-confirmation >/dev/null 2>&1 || true
             fi
