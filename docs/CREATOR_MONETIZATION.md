@@ -1,40 +1,61 @@
-# Testagram Creator Economy — implementation and launch gates
+# Blueski Creator Economy — implementation and launch gates
 
-## Current implementation
+## Existing capabilities verified in Main source
 
-- Creators can publish and pause public supporter offers priced in KES (KES 20 minimum, whole-shilling prices).
-- Offers support one-time, monthly and yearly payment intervals. Monthly/yearly offers are **manual renewals**, not automatic recurring billing.
-- Creator Studio combines the existing post composer/publishing workflow with audience and engagement analytics. Revenue is shown only from balanced ledger journals; pending payment requests are displayed separately.
-- Offer prices and transaction components are stored as integer KES minor units with an explicit ISO currency.
-- Checkout requires a client idempotency key; duplicate keys return the existing payment intent instead of issuing another STK prompt.
-- A transaction is counted as paid only after Safaricom callback metadata matches the expected amount and phone number, the STK Push Query confirms success, and an idempotent balanced double-entry journal is posted.
-- Monthly and yearly membership records are created only after that balanced journal is confirmed; one-time support does not create a membership. Membership records currently show the access period but do not yet gate paid posts or videos.
-- The platform fee is disclosed as 5% before payment activation; provider fees and applicable taxes may also apply.
-- The ledger records the creator's net payable liability. It does not claim that this amount has been withdrawn or settled to a creator. Pending STK intents are displayed separately and are never included in confirmed earnings. Journal headers, amount components and journal lines are append-only.
+The production Main repository currently contains:
+- Creator Studio with audience/engagement analytics, creator offer creation, offer pause/archive, member-only content composition and a creator transaction ledger view.
+- KES supporter offers with one-time, monthly and yearly billing labels. Monthly/yearly payments are manual renewals; automatic recurring billing is not implemented.
+- A separate creator checkout path using M-Pesa STK, an idempotency key and a server-created payment intent.
+- Callback metadata validation followed by an STK Push Query before a confirmed payment is journaled.
+- Append-only, double-entry creator journal records. A creator payable is a platform liability, not proof that a creator has received cash.
+- Membership records created after payment reconciliation and a Worker endpoint that checks for a current, matching membership before returning full exclusive-content bodies. Public preview metadata is separate from the full body.
 
-## Mandatory launch gates
+## Still disabled or incomplete
 
-Creator checkout is deliberately disabled unless `CREATOR_PAYMENTS_ENABLED=true` **and** the existing Daraja credentials are present. Do not enable this flag just because marketplace STK checkout works.
+- Creator checkout remains disabled unless `CREATOR_PAYMENTS_ENABLED=true` and the required Daraja configuration is present. Do not enable it merely because marketplace checkout is operational.
+- Creator withdrawals/payouts are explicitly disabled. The current dashboard returns `payoutsEnabled=false`.
+- Monthly and yearly offers do not automatically renew.
+- The current exclusive-content endpoint gates text bodies, but paid media/video delivery, signed media access and Blogger URL bypass resistance need separate verification before the feature can be advertised as a complete paywall.
+- No creator ad-revenue-share pipeline currently turns valid, viewable ad impressions and advertiser settlement statements into ledger-posted creator earnings.
+- No separate gifts/live-gifts product, brand campaign marketplace, or affiliate attribution and settlement system is verified.
+- Refund, chargeback, dispute, tax reporting and creator payout operations are not complete.
+- Engagement views and video plays are not payable ad impressions. No creator earnings may be estimated from raw views.
 
-Before activation, Testagram must establish and document:
+## Expansion foundation
 
-1. The appropriate licensed payment-service-provider / marketplace arrangement and Safaricom approval for the intended creator-funds flow.
-2. Safeguarding, segregation, reconciliation, chargeback/refund, complaints and unclaimed-funds procedures suitable for the selected arrangement.
-3. A verified creator payout rail (including identity/KYC, beneficiary validation, payout reconciliation and failed-payout handling).
-4. Terms covering creator eligibility, prohibited content, refunds, taxes, fees, cancellations and disputes.
-5. End-to-end sandbox and low-value production verification with real authorized accounts, including duplicate callbacks, callback loss, mismatch and refund cases.
+Migration `20261230_creator_economy_foundation.sql` adds additive, initially empty structures for:
+- creator program eligibility and append-only review history;
+- per-creator monetization product preferences, all disabled by default;
+- deduplicated public-content ad-impression event candidates and append-only qualification decisions;
+- immutable, versioned ad-revenue period statements with integer-minor-unit allocation and explicit reconciliation state.
 
-The Central Bank of Kenya describes payment service providers broadly to include entities that receive, store or process payments, and the National Payment System Regulations include authorization and safeguarding requirements. Obtain Kenyan legal/compliance review and use an appropriately authorized partner before handling creator funds. See the CBK National Payments System information and Kenya Law's current National Payment System Regulations.
+These tables do not enroll existing members, create money, activate advertising, or enable payouts. A trusted server-side ad event verifier and ad-serving integration must create and qualify impression events. Period statements must be reconciled to advertiser/provider funds and posted through the existing balanced creator ledger before any amount can be called payable.
 
-## Not yet implemented
+## Target monetization products
 
-- Automatic subscription renewal and paid-content entitlement enforcement.
-- Creator cash-out / B2C payouts.
-- Paid post/video access controls.
-- Refund execution and dispute workflows for creator payments.
-- Tax documents and creator tax reporting.
+1. **Ads revenue share:** eligible public posts and Shorts/Reels, with viewability, valid-traffic, frequency, geography and content-suitability checks; deduplicated event attribution; transparent policy version; reconciled advertiser receipts; immutable creator statements.
+2. **Tips and gifts:** voluntary one-time support, including live gifts only after live-session integrity, abuse controls and payment confirmation are ready.
+3. **Memberships:** clear benefits, pricing, renewal terms, cancellation, failed-payment and expiry states. Do not describe manual renewal as recurring subscription billing.
+4. **Paid content and experiences:** server-side entitlement checks on every read and media delivery; no public Blogger URL may bypass paid access.
+5. **Brand partnerships:** creator discovery, campaign briefs, contracts, deliverables, approval, disclosure, budget controls and evidence-backed reporting.
+6. **Affiliate commerce:** explicit disclosures, click/conversion attribution, returns and refund reconciliation.
+7. **Creator financial center:** gross receipts, provider/platform fees, taxes/withholding, reserves, creator net, pending, available, paid, statements, adjustments and dispute history.
+8. **Payout operations:** verified beneficiary, approved Kenyan disbursement partner, idempotent payout batches, dual control, provider acknowledgments, status reconciliation and returned-payment recovery.
 
-Creator offer benefits are descriptive only until paid-content entitlement checks are built. Monthly and yearly offers require manual supporter approval for each payment.
+## Non-negotiable money and trust controls
 
+- Use integer minor units and ISO currency; never floating-point money.
+- Keep payment collection and creator disbursement separate.
+- Never accept a client-provided creator, impression count, CPM, revenue amount, fee or payout status as authoritative.
+- Do not pay for raw likes, autoplay, refreshes, notification opens or time-on-screen.
+- Organic ranking and moderation must not be bought by advertisers, creators or supporters.
+- Store and disclose the applicable policy version and fee schedule; do not invent a revenue split or CPM guarantee.
+- Use append-only journals and statement snapshots; corrections use reversal/adjustment records.
+- Keep fraud holds, refunds, disputes and provider mismatches out of available creator funds.
+- Production activation requires legal and tax review, an approved payment partner, safeguarded-funds arrangements, creator/payee verification, published terms, dispute handling and verified payout reconciliation.
 
-Do not market any of these as available until they are built, tested and operational.
+## Architecture boundaries
+
+Main remains the authoritative production runtime with Worker/D1 for social and monetization metadata. Blogger remains each member's own canonical public publishing/media store. Preserve existing account data and ownership; no account migration or data transfer. Do not introduce Supabase, TinyFish, Redis or Vercel. Do not alter production secrets or activate payment/payout flags without explicit authorization and completed operational gates.
+
+A feature is complete only after its UI, Worker authorization, durable schema, tests, provider evidence where applicable, reconciliation and production-safe smoke checks pass.
