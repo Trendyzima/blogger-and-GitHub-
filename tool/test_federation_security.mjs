@@ -76,7 +76,7 @@ test("all untrusted federation fetch paths preflight DNS and retain manual redir
   assert.match(federationWorker,/await resolveRemoteHostPublicly\(new URL\(url\)\.hostname\)/);
   assert.match(federationWorker,/await resolveRemoteHostPublicly\(new URL\(inbox\)\.hostname\)/);
   assert.match(federationWorker,/redirect: "manual"/);
-  assert.match(federationWorker,/deployed Workers global fetch layer also\s+blocks private\/reserved targets at connection time/);
+  assert.match(federationWorker,/deployed Workers global fetch layer also blocks private\/reserved targets at connection time/);
 });
 
 test("bounded request reader accepts bodies within the exact byte limit", async () => {
@@ -257,7 +257,7 @@ test("Mastodon instance discovery is bounded, authenticated, and reads public in
   assert.ok(federationWorker.includes('base+".well-known/nodeinfo"'));
   assert.ok(federationWorker.includes('base+"api/v1/instance/peers"'));
   assert.ok(federationWorker.includes('redirect: "manual"'));
-  assert.ok(federationWorker.includes('slice(0,30)'));
+  assert.ok(federationWorker.includes('slice(0,15)'));
   assert.ok(federationWorker.includes("CURATED_FEDERATION_INSTANCE_DOMAINS"),"retain the starter-instance manifest");
   assert.ok(!federationWorker.includes("CURATED_FEDERATION_INSTANCE_DOMAINS.has(domain)"),"the starter list must not gate explicit instance discovery");
   assert.ok(federationWorker.includes("isPublicFederationDomain(domain)"),"every explicit instance lookup must pass public-domain validation");
