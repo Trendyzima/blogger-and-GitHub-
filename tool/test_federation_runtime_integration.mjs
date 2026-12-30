@@ -887,8 +887,8 @@ async function main() {
     DB.prepare("DELETE FROM federation_remote_blocks WHERE local_user_id=? AND actor_url=?")
       .bind(localUserId, remoteActorUrl).run();
 
-    // The first five accepted/retried delivery attempts should exhaust the per-domain window.
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 6);
+    // Five accepted/retried delivery attempts exhaust the per-domain window.
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 5);
     DB.prepare("DELETE FROM federation_domain_delivery_attempts").run();
 
     // Create a separate public remote object for outgoing interactions; the earlier
