@@ -2,6 +2,7 @@ import * as React from "react";
 import type { FederatedDiscoveryPost } from "./organic-feed";
 import { RichText } from "./social-rich-text";
 import { UnifiedVideoPlayer } from "./unified-video-player";
+import { safeFederatedMediaUrl } from "./federation-media-url";
 
 type Props = {
   post: FederatedDiscoveryPost;
@@ -38,11 +39,11 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, on
   const [replyError,setReplyError]=React.useState("");
   const postUrl = safeHttpsUrl(post.url);
   const actorUrl = safeHttpsUrl(post.actorUrl);
-  const avatarUrl = safeHttpsUrl(post.avatarUrl || "");
+  const avatarUrl = safeFederatedMediaUrl(post.avatarUrl || "");
   const title = post.title.trim();
   const preview = title.length > 360 ? title.slice(0, 357) + "…" : title;
   const attachments = (post.attachments || []).slice(0, 20).flatMap(item => {
-    const url = safeHttpsUrl(item.url);
+    const url = safeFederatedMediaUrl(item.url);
     if (!url) return [];
     const mediaType = String(item.mediaType || "").toLowerCase().split(";", 1)[0].trim();
     const kind = item.type === "Image" || mediaType.startsWith("image/") ? "image"
@@ -128,7 +129,7 @@ export function FederatedShortVideoCard({
   const [replyError,setReplyError]=React.useState("");
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const sourceUrl = safeHttpsUrl(post.url);
-  const mediaUrl = safeHttpsUrl(videoUrl);
+  const mediaUrl = safeFederatedMediaUrl(videoUrl);
   const [failed, setFailed] = React.useState(false);
   if (!actorUrl || !sourceUrl || !mediaUrl) return null;
   const instance = new URL(actorUrl).hostname;
@@ -153,8 +154,8 @@ export function FederatedShortVideoCard({
       <div className="short-video-overlay">
         <div className="short-video-copy">
           <button type="button" className="short-video-author" onClick={() => onOpenActor(actorUrl)}>
-            {post.avatarUrl && safeHttpsUrl(post.avatarUrl)
-              ? <img src={safeHttpsUrl(post.avatarUrl)} alt="" loading="lazy" referrerPolicy="no-referrer"/>
+            {post.avatarUrl && safeFederatedMediaUrl(post.avatarUrl)
+              ? <img src={safeFederatedMediaUrl(post.avatarUrl)} alt="" loading="lazy" referrerPolicy="no-referrer"/>
               : <span>{(post.author || "F").slice(0,1).toUpperCase()}</span>}
             @{post.author || post.handle || "Fediverse member"}
           </button>
