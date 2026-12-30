@@ -369,6 +369,26 @@ CREATE TABLE IF NOT EXISTS creator_ad_statement_reconciliations (
 );
 CREATE INDEX IF NOT EXISTS idx_creator_ad_reconciliation_creator
   ON creator_ad_statement_reconciliations(creator_id,created_at DESC);
+CREATE TRIGGER IF NOT EXISTS creator_ad_statement_reconciliation_source_guard
+  BEFORE INSERT ON creator_ad_statement_reconciliations
+  WHEN NOT EXISTS(
+    SELECT 1 FROM creator_ad_revenue_statements cs
+    JOIN advertiser_billing_statements ab ON ab.id=NEW.advertiser_statement_id
+    WHERE cs.id=NEW.creator_statement_id AND cs.creator_id=NEW.creator_id
+      AND cs.currency=NEW.currency AND ab.currency=NEW.currency
+      AND cs.advertiser_gross_minor=NEW.advertiser_gross_minor
+      AND cs.creator_share_minor>=NEW.creator_share_minor
+  )
+  BEGIN SELECT RAISE(ABORT,'creator and advertiser statements do not reconcile'); END;
+CREATE TRIGGER IF NOT EXISTS creator_ad_statement_reconciliation_journal_guard
+  BEFORE INSERT ON creator_ad_statement_reconciliations
+  WHEN NEW.reconciliation_status='ledger_posted' AND NOT EXISTS(
+    SELECT 1 FROM creator_economic_journals j
+    WHERE j.id=NEW.economic_journal_id AND j.status='posted'
+      AND j.source_type='ad_delivery_settlement'
+      AND j.source_id=NEW.creator_statement_id AND j.currency=NEW.currency
+  )
+  BEGIN SELECT RAISE(ABORT,'ledger-posted reconciliation requires its posted ad settlement journal'); END;
 CREATE TRIGGER IF NOT EXISTS creator_ad_statement_reconciliations_no_update
   BEFORE UPDATE ON creator_ad_statement_reconciliations BEGIN
     SELECT RAISE(ABORT,'creator ad statement reconciliations are immutable');
