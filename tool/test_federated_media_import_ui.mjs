@@ -9,7 +9,8 @@ const federationUi = fs.readFileSync("src/federation.tsx", "utf8");
 
 assert.match(card, /function safeHttpsUrl/);
 assert.match(card, /src=\{item\.url\}/);
-assert.match(card, /ORIGIN-HOSTED MEDIA/);
+assert.match(card, /Remote media is not loaded automatically for privacy/);
+assert.match(card, /Loading requests it directly from the originating server; that host may see your network address/);
 assert.match(card, /does not import, proxy, cache or re-host these bytes/);
 assert.doesNotMatch(card, /onImportMedia/);
 assert.doesNotMatch(card, /Import media to Blogger/);
