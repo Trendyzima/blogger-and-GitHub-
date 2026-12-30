@@ -1036,7 +1036,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const valid=await verifyVpsIngestRequestSignature(e.VIDEO_INGEST_HMAC_KEY,"POST",p,body,r.headers);
   if(!valid)return json({error:"Invalid wake acknowledgment signature"},401);
   let payload:any;try{payload=JSON.parse(body);}catch{return json({error:"Invalid wake acknowledgment body"},400);}
-  const match=typeof payload?.request_id==="string"?/^wake_(\\d{10})$/.exec(payload.request_id):null;
+  const match=typeof payload?.request_id==="string"?/^wake_(\d{10})$/.exec(payload.request_id):null;
   if(!match||typeof payload?.requested_at!=="string")return json({error:"Invalid wake acknowledgment identity"},400);
   const epoch=Number(match[1]);
   if(!Number.isSafeInteger(epoch)||new Date(epoch*1000).toISOString()!==payload.requested_at)return json({error:"Invalid wake acknowledgment timestamp"},400);
