@@ -116,6 +116,26 @@ CREATE TABLE IF NOT EXISTS ad_placements (
 );
 CREATE INDEX IF NOT EXISTS idx_ad_placements_delivery
   ON ad_placements(status,placement_kind,campaign_id);
+CREATE TRIGGER IF NOT EXISTS ad_placement_active_requires_approved_assets
+  BEFORE INSERT ON ad_placements
+  WHEN NEW.status='active' AND NOT EXISTS(
+    SELECT 1 FROM ad_campaigns c
+    JOIN advertiser_accounts a ON a.id=c.advertiser_id
+    JOIN ad_creatives cr ON cr.id=NEW.creative_id AND cr.campaign_id=c.id
+    WHERE c.id=NEW.campaign_id AND c.status='approved'
+      AND cr.status='approved' AND a.status='active'
+  )
+  BEGIN SELECT RAISE(ABORT,'active ad placement requires an active advertiser and approved campaign and creative'); END;
+CREATE TRIGGER IF NOT EXISTS ad_placement_update_active_requires_approved_assets
+  BEFORE UPDATE OF status,campaign_id,creative_id ON ad_placements
+  WHEN NEW.status='active' AND NOT EXISTS(
+    SELECT 1 FROM ad_campaigns c
+    JOIN advertiser_accounts a ON a.id=c.advertiser_id
+    JOIN ad_creatives cr ON cr.id=NEW.creative_id AND cr.campaign_id=c.id
+    WHERE c.id=NEW.campaign_id AND c.status='approved'
+      AND cr.status='approved' AND a.status='active'
+  )
+  BEGIN SELECT RAISE(ABORT,'active ad placement requires an active advertiser and approved campaign and creative'); END;
 
 -- Server-verified signed delivery events. No raw viewer identity or client-supplied
 -- price/earnings is stored. The keyed hashes are dedupe and abuse-control material.
@@ -144,6 +164,37 @@ CREATE INDEX IF NOT EXISTS idx_ad_delivery_creator_time
   ON ad_delivery_events(creator_id,event_type,occurred_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ad_delivery_content_time
   ON ad_delivery_events(content_key,event_type,occurred_at DESC);
+CREATE TRIGGER IF NOT EXISTS ad_delivery_requires_approved_campaign
+  BEFORE INSERT ON ad_delivery_events
+  WHEN NOT EXISTS(
+    SELECT 1 FROM ad_campaigns c
+    JOIN advertiser_accounts a ON a.id=c.advertiser_id
+    JOIN ad_creatives cr ON cr.id=NEW.creative_id AND cr.campaign_id=c.id
+    JOIN ad_placements p ON p.id=NEW.placement_id
+      AND p.campaign_id=c.id AND p.creative_id=cr.id
+    WHERE c.id=NEW.campaign_id AND c.status='approved' AND cr.status='approved'
+      AND p.status='active' AND a.status='active'
+      AND (c.starts_at IS NULL OR NEW.occurred_at>=c.starts_at)
+      AND (c.ends_at IS NULL OR NEW.occurred_at<c.ends_at)
+  )
+  BEGIN SELECT RAISE(ABORT,'ad delivery requires an active advertiser and approved, in-window campaign assets'); END;
+CREATE TRIGGER IF NOT EXISTS ad_delivery_creator_revenue_requires_opt_in
+  BEFORE INSERT ON ad_delivery_events
+  WHEN NEW.creator_id IS NOT NULL OR NEW.content_key IS NOT NULL
+  BEGIN
+    SELECT CASE WHEN NEW.creator_id IS NULL OR NEW.content_key IS NULL OR NOT EXISTS(
+      SELECT 1 FROM creator_monetization_content mc
+      JOIN creator_monetization_settings ms ON ms.creator_id=mc.owner_id
+      JOIN creator_program_enrollments pe ON pe.creator_id=mc.owner_id
+      WHERE mc.content_key=NEW.content_key AND mc.owner_id=NEW.creator_id
+        AND mc.eligibility_state IN ('eligible','active') AND mc.creator_enabled=1
+        AND mc.rights_attested_at IS NOT NULL AND mc.rights_verified_at IS NOT NULL
+        AND mc.policy_reviewed_at IS NOT NULL
+        AND ms.enabled=1 AND ms.ads_enabled=1
+        AND pe.status='eligible' AND pe.age_verified=1
+        AND pe.identity_verified=1 AND pe.payee_verified=1
+    ) THEN RAISE(ABORT,'creator ad revenue requires verified program eligibility, rights and explicit ads opt-in') END;
+  END;
 CREATE TRIGGER IF NOT EXISTS ad_delivery_events_no_update
   BEFORE UPDATE ON ad_delivery_events BEGIN
     SELECT RAISE(ABORT,'ad delivery events are immutable');
@@ -299,6 +350,7 @@ CREATE TRIGGER IF NOT EXISTS creator_economic_journal_post_guard
       (SELECT COALESCE(SUM(debit_minor),0) FROM creator_economic_journal_lines WHERE journal_id=OLD.id)
       <>
       (SELECT COALESCE(SUM(credit_minor),0) FROM creator_economic_journal_lines WHERE journal_id=OLD.id)
+      OR NEW.posted_at IS NULL
       OR
       EXISTS(SELECT 1 FROM creator_economic_journal_lines WHERE journal_id=OLD.id AND currency<>OLD.currency)
     THEN RAISE(ABORT,'economic journal must have at least two currency-matched balanced lines before posting') END;
