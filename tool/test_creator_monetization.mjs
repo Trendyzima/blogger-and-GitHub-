@@ -116,3 +116,12 @@ assert.equal(packageJson.scripts['db:migrate-creator-monetization-catalogue'],'w
 assert.match(worker,/lifetimeEarnedMinor:Number\(earned\?\.amount_minor\|\|0\),lifetimePaidMinor:0/);
 assert.match(ui,/Lifetime earned/);
 assert.match(ui,/lifetime withdrawn/);
+
+assert.match(worker,/rights_attested_at/);
+assert.match(worker,/rights_verified_at/);
+assert.match(worker,/policy_reviewed_at/);
+assert.match(worker,/p\.startsWith\("\/api\/moderation\/creator-monetization\/"\)/);
+assert.match(worker,/if\(!isModerator\(me,e\)\)return json\(\{error:"Moderator access required"\},403\)/);
+assert.match(worker,/Creator rights attestation is required before approval/);
+assert.match(ui,/Confirm rights/);
+assert.match(ui,/Withdraw rights/);
