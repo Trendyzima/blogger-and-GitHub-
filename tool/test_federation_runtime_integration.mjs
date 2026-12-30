@@ -131,6 +131,8 @@ async function main() {
   const localInboxUrl = localActorUrl + "/inbox";
   const remoteActorUrl = "https://remote.social/users/alice";
   const remoteInboxUrl = "https://remote.social/inbox";
+  const bloggerRemoteActorUrl = "https://blogger-remote.social/users/alice";
+  const bloggerRemoteInboxUrl = "https://blogger-remote.social/inbox";
   const relayFallbackInboxUrl = "https://relay-fallback.social/inbox";
   const remoteKeyId = remoteActorUrl + "#main-key";
   const localKeys = await generateKeys();
@@ -1245,8 +1247,6 @@ async function main() {
     // A creator-owned Blogger post must be re-read through that owner's OAuth grant,
     // then published as ActivityPub Create and updated using the same stable Note ID.
     const bloggerPostKey = "blogger:223344:998877";
-    const bloggerRemoteActorUrl = "https://blogger-remote.social/users/alice";
-    const bloggerRemoteInboxUrl = "https://blogger-remote.social/inbox";
     DB.prepare("INSERT INTO federation_remote_actors(actor_url,preferred_username,domain,inbox_url,public_key_id,public_key_pem,display_name) VALUES(?,?,?,?,?,?,?)")
       .bind(bloggerRemoteActorUrl,"alice","blogger-remote.social",bloggerRemoteInboxUrl,bloggerRemoteActorUrl+"#main-key",remoteKeys.publicKeyPem,"Blogger Remote Alice").run();
     DB.prepare("INSERT INTO federation_follows(local_user_id,remote_actor_url,direction,status,inbox_url) VALUES(?,?,'inbound','accepted',?)")
