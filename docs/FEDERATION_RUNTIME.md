@@ -62,7 +62,7 @@ Federation must remain operational when the VPS is sleeping, unavailable, full o
 ## Security and delivery invariants
 
 - Verify inbound HTTP signatures and body digests against the key owned by the authenticated actor; enforce freshness, payload bounds, replay protection and idempotency.
-- Fetch actor documents and remote resources with strict HTTPS, redirect, timeout, response-size and destination controls. Hostname checks alone do not prove connection-time DNS/IP safety; DNS-rebinding defenses require independent validation.
+- Fetch actor documents and remote resources with strict HTTPS, redirect, timeout, response-size and destination controls. Hostname checks alone do not prove connection-time DNS/IP safety; every untrusted outbound host also requires A/AAAA preflight and a connection-time egress guard.
 - Sanitize remote HTML; never render remote markup as trusted application HTML.
 - Public Notes are accepted only from eligible followed actors or valid replies to local federated content.
 - Private, followers-only, deleted, blocked, suspended or moderated content is never promoted to public discovery.
@@ -105,6 +105,6 @@ That optional assertion proves an already-ingested remote object is visible to t
 
 ### Outbound destination enforcement
 
-User-selected instance, actor, and NodeInfo URLs pass the canonical safeRemoteUrl guard before any request. It rejects URL credentials, non-HTTPS destinations, non-standard ports, all literal IP addresses (including public IPv4 and IPv6), and special-use hostnames (including .localhost, .local, .internal, .test, .invalid, .example, and .onion). Redirects are not followed; NodeInfo links are accepted only when they remain on the selected instance origin.
+User-selected instance, actor, and NodeInfo URLs pass the canonical safeRemoteUrl guard before any request. It rejects URL credentials, non-HTTPS destinations, non-standard ports, all literal IP addresses (including public IPv4 and IPv6), and special-use hostnames (including .localhost, .local, .internal, .test, .invalid, .example, and .onion). Before untrusted fetches, resolveRemoteHostPublicly checks every DNS A/AAAA answer through the fixed Cloudflare DNS-over-HTTPS resolver and fails closed on any private, reserved, documentation-only or malformed address. Redirects are not followed; NodeInfo links are accepted only when they remain on the selected instance origin.
 
-The deployed Cloudflare Workers global fetch() runtime also enforces outbound IP protections after DNS resolution: private/reserved DNS destinations are rejected, and internal Cloudflare address ranges are rejected. This platform egress enforcement is the connection-time private-network boundary; the application does not claim to implement its own DNS resolver or socket-level IP pinning. Any change of outbound runtime or egress path must retain an explicit live DNS-to-private-address regression check.
+The deployed Cloudflare Workers global fetch() runtime independently enforces outbound IP protections after DNS resolution: private/reserved DNS destinations and internal Cloudflare address ranges are rejected at connection time. This platform egress enforcement closes the DNS-rebinding race between application preflight and the actual connection. The application does not claim socket-level IP pinning for arbitrary external hosts. Any change of outbound runtime or egress path must retain an explicit live DNS-to-private-address regression check.
