@@ -509,7 +509,7 @@ CREATE TRIGGER IF NOT EXISTS creator_ad_statement_reconciliation_journal_guard
     SELECT 1 FROM creator_economic_journals j
     WHERE j.id=NEW.economic_journal_id AND j.status='posted'
       AND j.source_type='ad_delivery_settlement'
-      AND j.source_id=NEW.creator_statement_id AND j.currency=NEW.currency
+      AND j.source_id=NEW.id AND j.currency=NEW.currency
   )
   BEGIN SELECT RAISE(ABORT,'ledger-posted reconciliation requires its posted ad settlement journal'); END;
 CREATE TRIGGER IF NOT EXISTS creator_ad_statement_reconciliations_no_update
