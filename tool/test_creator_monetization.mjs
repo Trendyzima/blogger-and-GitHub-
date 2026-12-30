@@ -122,7 +122,7 @@ assert.match(deployWorker,/apply_creator_monetization_catalogue_migration/);
 assert.match(deployWorker,/20261230_creator_monetization_catalogue\.sql/);
 assert.equal(packageJson.scripts['db:migrate-creator-monetization-catalogue'],'wrangler d1 execute blueski-core --remote --file=worker/migrations/20261230_creator_monetization_catalogue.sql');
 
-assert.match(worker,/lifetimeEarnedMinor:Number\(earned\?\.amount_minor\|\|0\),lifetimePaidMinor:0/);
+assert.ok(worker.includes('lifetimeEarnedMinor:Number(earned?.amount_minor||0)+Number(adEarned?.amount_minor||0),lifetimePaidMinor:0'),"Lifetime earned must include posted ad settlements without enabling withdrawals");
 assert.match(ui,/Lifetime earned/);
 assert.match(ui,/lifetime withdrawn/);
 
