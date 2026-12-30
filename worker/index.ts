@@ -2445,10 +2445,10 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
  }
  if((p==="/api/me/wallet"||p==="/api/creator/earnings/summary")&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  const ledger=await e.DB.prepare("SELECT a.account_code,COALESCE(SUM(l.credit_minor-l.debit_minor),0) AS balance_minor FROM creator_ledger_accounts a LEFT JOIN creator_journal_lines l ON l.account_id=a.id WHERE a.owner_type='creator' AND a.owner_id=? AND a.currency='KES' GROUP BY a.account_code").bind(me.id).all();
+  const ledger=await e.DB.prepare("SELECT a.account_code,COALESCE(SUM(l.credit_minor-l.debit_minor),0) AS balance_minor FROM creator_ledger_accounts a LEFT JOIN creator_journal_lines l ON l.account_id=a.id LEFT JOIN creator_journals j ON j.id=l.journal_id LEFT JOIN creator_journal_balances b ON b.journal_id=j.id AND b.debit_total_minor=b.credit_total_minor AND b.line_count>=2 WHERE a.owner_type='creator' AND a.owner_id=? AND a.currency='KES' AND (l.id IS NULL OR b.journal_id IS NOT NULL) GROUP BY a.account_code").bind(me.id).all();
   const byCode=new Map((ledger.results||[]).map((x:any)=>[x.account_code,Number(x.balance_minor||0)]));
   const pending=await e.DB.prepare("SELECT COALESCE(SUM(creator_net_kes*100),0) AS amount_minor FROM creator_transactions WHERE creator_id=? AND status IN ('initiated','pending','reconciliation_hold')").bind(me.id).first<any>();
-  const paid=await e.DB.prepare("SELECT COALESCE(SUM(creator_net_kes*100),0) AS amount_minor FROM creator_transactions WHERE creator_id=? AND status='paid'").bind(me.id).first<any>();
+  const paid=await e.DB.prepare("SELECT COALESCE(SUM(t.creator_net_kes*100),0) AS amount_minor FROM creator_transactions t JOIN creator_journals j ON j.transaction_id=t.id JOIN creator_journal_balances b ON b.journal_id=j.id AND b.debit_total_minor=b.credit_total_minor AND b.line_count>=2 WHERE t.creator_id=? AND t.status='paid'").bind(me.id).first<any>();
   const available=Number(byCode.get("creator_payable")||0),reserved=Number(byCode.get("creator_reserve_payable")||0);
   return json({currency:"KES",availableMinor:available,reservedMinor:reserved,pendingMinor:Number(pending?.amount_minor||0),lifetimePaidMinor:Number(paid?.amount_minor||0),asOf:new Date().toISOString(),payoutsEnabled:false,payoutStatus:"not_configured",sources:{supporterPayments:"confirmed_from_balanced_ledger",advertising:"not_yet_live"},profileWallet:true});
  }
