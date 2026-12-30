@@ -182,6 +182,7 @@ function safeRemoteUrl(value: string, label: string): string {
         (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19 || b === 51 && c === 100)) ||
         (a === 203 && b === 0 && c === 113)) throw new TypeError("Private or reserved remote IP");
   }
+  if (ipv4) throw new TypeError("Remote federation URLs must use DNS hostnames, not IP literals");
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
       host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid") || host.endsWith(".example") ||
       host.endsWith(".onion") || host.includes(":")) throw new TypeError("Unsafe remote hostname");
