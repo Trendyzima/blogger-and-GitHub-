@@ -16,6 +16,8 @@ assert.ok(component.includes("const accountRevision=React.useRef(0)"), "private 
 assert.ok(component.includes("const checkoutKeysRef=React.useRef<Map<string,string>>(new Map())"), "creator checkout retries need a session-local intent-scoped idempotency key store");
 assert.ok(component.includes("checkoutKeysRef.current.get(intent)||createIdempotencyKey()"), "retries for the same offer and phone must reuse their original idempotency key");
 assert.ok(component.includes('"Idempotency-Key":idempotencyKey'), "creator checkout must send the stable key to the idempotent Backend");
+assert.ok(component.includes("disabled={checkoutBusy} value={phone}"), "the checkout phone cannot change while its idempotent request is in flight");
+assert.ok(component.includes("className=\"monetization-cancel\" disabled={checkoutBusy}"), "the checkout intent cannot be dismissed while its request is in flight");
 assert.ok(component.includes("checkoutKeysRef.current.clear()")&&component.includes("checkoutKeysRef.current.delete(intent)"), "account changes and successful checkout must clear completed or previous-account retry keys");
 assert.ok(component.includes("accountIdRef.current=accountId"), "account changes must invalidate in-flight creator requests immediately");
 assert.ok(component.includes("setOpenedExclusive(null)"), "private exclusive-content detail must be cleared on account changes");
