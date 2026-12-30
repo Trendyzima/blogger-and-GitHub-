@@ -119,7 +119,7 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
       if (requestRevision !== attendeeRequestRevision.current) return;
       setAttendeesByEvent(current => ({ ...current, [item.id]: Array.isArray(data.attendees) ? data.attendees : [] }));
     } catch (error) {
-      if (listRevision !== loadRevision.current || requestRevision !== attendeeRequestRevision.current) return;
+      if (requestRevision !== attendeeRequestRevision.current) return;
       setExpandedAttendees("");
       setMessage(error instanceof Error ? error.message : "Attendees could not be loaded");
     } finally {
