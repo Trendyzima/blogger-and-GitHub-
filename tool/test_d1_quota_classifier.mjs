@@ -46,7 +46,7 @@ test("Google OAuth admission is edge-limited and does not consume D1 quota", () 
   const end = worker.indexOf("async function reconcileMediaUploadJobs", start);
   assert.ok(start >= 0 && end > start, "rate limiter function boundaries found");
   const limiter = worker.slice(start, end);
-  assert.ok(limiter.includes('scope.startsWith("oauth:")?e.API_RATE_LIMITER'), "OAuth scopes use the existing Cloudflare API edge limiter");
+  assert.ok(limiter.includes('scope.startsWith("oauth:")||scope.startsWith("write:")||scope.startsWith("unified-search")?e.API_RATE_LIMITER'), "OAuth scopes use the existing Cloudflare API edge limiter");
   assert.ok(limiter.includes('scope.startsWith("oauth:")||scope.startsWith("write:")'), "OAuth limiter capacity is explicitly bounded");
   assert.ok(worker.includes('rateLimited(r,e,"oauth:start",1,60)'), "web and mobile OAuth start use the edge limiter");
   assert.ok(worker.includes('rateLimited(r,e,"oauth:callback",1,60)'), "OAuth callback uses the edge limiter");
