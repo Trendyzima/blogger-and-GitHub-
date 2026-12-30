@@ -185,10 +185,10 @@ class CreatorMonetizationSchemaTests(unittest.TestCase):
     def test_creator_wallet_projection_counts_only_balanced_journals(self):
         migration = (ROOT / 'worker/migrations/20261230_creator_monetization_catalogue.sql').read_text()
         self.db.executescript(migration)
-        for ident, status, net in [('balanced-tx', 'paid', 190), ('unbalanced-tx', 'paid', 180)]:
+        for ident, status, net, fee in [('balanced-tx', 'paid', 190, 10), ('unbalanced-tx', 'paid', 180, 20)]:
             self.db.execute(
                 "INSERT INTO creator_transactions(id,creator_id,supporter_id,offer_id,amount_kes,platform_fee_kes,creator_net_kes,phone,status) VALUES(?,?,?,?,?,?,?,?,?)",
-                (ident, 'creator', 'supporter', 'offer', 200, 10, net, '254712345678', status),
+                (ident, 'creator', 'supporter', 'offer', 200, fee, net, '254712345678', status),
             )
         accounts = [
             ('wallet-clearing', 'platform', 'testagram', 'mpesa_clearing', 'debit'),
