@@ -301,9 +301,8 @@ async function fetchJson(
   accept = ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON + ", application/json"
 ): Promise<any> {
   const url = safeRemoteUrl(urlValue, "remote actor URL");
-  // Preflight every A/AAAA answer. The deployed Workers global fetch layer also
-  // blocks private/reserved targets at connection time, closing DNS-rebinding
-  // races between this lookup and the actual outbound connection.
+  // Preflight every A/AAAA answer. The deployed Workers global fetch layer also blocks private/reserved targets at connection time,
+  // closing DNS-rebinding races between this lookup and the actual outbound connection.
   await resolveRemoteHostPublicly(new URL(url).hostname);
   const headers = new Headers({ accept });
   if (signer) {
