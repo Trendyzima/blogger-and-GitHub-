@@ -39,6 +39,8 @@ test("federated attachments require explicit consent before remote media loads",
   assert.match(feedCard, /referrerPolicy=\"no-referrer\"/);
   assert.doesNotMatch(feedCard, /onImportMedia/);
   assert.doesNotMatch(feedCard, /Blogger-hosted copy/);
+  assert.match(federationUi, /FederatedRemoteAttachment attachment=\{attachment\}/);
+  assert.doesNotMatch(federationUi, /src=\{attachment\.url\}/);
 });
 
 test("federated media import and rehosting endpoints are disabled without deleting metadata", () => {
