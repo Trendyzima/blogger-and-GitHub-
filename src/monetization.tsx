@@ -67,7 +67,7 @@ export function Monetization({apiBase,signedIn,accountId,onSignIn,onCreateConten
   setDashboard(null);setAnalytics(null);setMyMemberships([]);setOffers([]);setPaymentsEnabled(false);
   setMyExclusive([]);setAccessibleExclusive([]);setOpenedExclusive(null);
   setBusy(false);setExclusiveBusy(false);setCheckoutBusy(false);setSelectedOffer("");setPhone("");
-  setMessage("");setLoadError("");setTitle("Supporter");setDescription("Help me create more useful stories and community content.");setPrice("200");setInterval("monthly");setPerks("Behind-the-scenes updates\\nSupporter badge\\nEarly previews");
+  setMessage("");setLoadError("");setTitle("Supporter");setDescription("Help me create more useful stories and community content.");setPrice("200");setInterval("monthly");setPerks("Behind-the-scenes updates\nSupporter badge\nEarly previews");
   setExclusiveTitle("");setExclusivePreview("");setExclusiveBody("");setExclusiveOfferId("");setExclusiveStatus("draft");
   void refresh();
   const onFocus=()=>{if(document.visibilityState==="visible")void refresh()};
@@ -85,7 +85,7 @@ export function Monetization({apiBase,signedIn,accountId,onSignIn,onCreateConten
   const requestAccountId=accountId,generation=accountRevision.current;
   setBusy(true);setMessage("");
   try{
-   const response=await fetch(apiBase+"/api/creator/offers",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({title,description,priceKes:Number(price),billingInterval:interval,perks:perks.split("\\n").map(x=>x.trim()).filter(Boolean)})});
+   const response=await fetch(apiBase+"/api/creator/offers",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({title,description,priceKes:Number(price),billingInterval:interval,perks:perks.split("\n").map(x=>x.trim()).filter(Boolean)})});
    const data=await response.json();
    if(!response.ok)throw Error(data.error||"Offer could not be saved");
    if(generation!==accountRevision.current||accountIdRef.current!==requestAccountId)return;
