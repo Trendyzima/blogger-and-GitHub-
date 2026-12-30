@@ -2402,7 +2402,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
    e.DB.prepare("INSERT INTO creator_monetization_audit(id,creator_id,content_key,actor_id,action,details_json) SELECT 'cma_'||lower(hex(randomblob(16))),c.owner_id,c.content_key,c.owner_id,'source_removed',json_object('reason','source_content_missing_or_no_longer_public') FROM creator_monetization_content c WHERE c.owner_id=? AND c.eligibility_state<>'removed' AND ((c.source_type='blogger' AND NOT EXISTS(SELECT 1 FROM blogger_public_posts b JOIN blogger_post_owners o ON o.post_key=b.post_key AND o.owner_id=b.owner_id WHERE b.post_key=c.source_id AND b.owner_id=c.owner_id)) OR (c.source_type='native' AND NOT EXISTS(SELECT 1 FROM testagram_native_posts n WHERE n.post_key=c.source_id AND n.owner_id=c.owner_id AND n.status='published')) OR (c.source_type='youtube' AND NOT EXISTS(SELECT 1 FROM youtube_public_videos v WHERE v.video_id=c.source_id AND v.owner_id=c.owner_id AND v.privacy_status='public' AND v.embeddable=1 AND v.excluded_at IS NULL AND COALESCE(v.made_for_kids,1)=0)))").bind(me.id),
    e.DB.prepare("UPDATE creator_monetization_content SET eligibility_state='removed',eligibility_reason='source_content_missing_or_no_longer_public',updated_at=CURRENT_TIMESTAMP WHERE owner_id=? AND eligibility_state<>'removed' AND ((source_type='blogger' AND NOT EXISTS(SELECT 1 FROM blogger_public_posts b JOIN blogger_post_owners o ON o.post_key=b.post_key AND o.owner_id=b.owner_id WHERE b.post_key=creator_monetization_content.source_id AND b.owner_id=creator_monetization_content.owner_id)) OR (source_type='native' AND NOT EXISTS(SELECT 1 FROM testagram_native_posts n WHERE n.post_key=creator_monetization_content.source_id AND n.owner_id=creator_monetization_content.owner_id AND n.status='published')) OR (source_type='youtube' AND NOT EXISTS(SELECT 1 FROM youtube_public_videos v WHERE v.video_id=creator_monetization_content.source_id AND v.owner_id=creator_monetization_content.owner_id AND v.privacy_status='public' AND v.embeddable=1 AND v.excluded_at IS NULL AND COALESCE(v.made_for_kids,1)=0)))").bind(me.id)
   ]);
-  const rows=await e.DB.prepare("SELECT content_key,source_type,content_type,source_id,eligibility_state,creator_enabled,eligibility_reason,source_updated_at,last_catalogued_at FROM creator_monetization_content WHERE owner_id=? AND eligibility_state<>'removed' ORDER BY last_catalogued_at DESC,content_key LIMIT 500").bind(me.id).all();
+  const rows=await e.DB.prepare("SELECT content_key,source_type,content_type,source_id,eligibility_state,creator_enabled,rights_attested_at,policy_reviewed_at,eligibility_reason,source_updated_at,last_catalogued_at FROM creator_monetization_content WHERE owner_id=? AND eligibility_state<>'removed' ORDER BY last_catalogued_at DESC,content_key LIMIT 500").bind(me.id).all();
   const counts=await e.DB.prepare("SELECT content_type,eligibility_state,COUNT(*) AS count FROM creator_monetization_content WHERE owner_id=? GROUP BY content_type,eligibility_state").bind(me.id).all();
   return json({termsAccepted:!!settings?.terms_accepted_at,termsVersion:settings?.terms_version||null,enabled:Number(settings?.enabled||0)===1,items:rows.results||[],counts:counts.results||[],automaticEnrollment:"public_creator_owned_content",monetizationLive:false,reason:"Ad delivery and revenue attribution remain disabled until policy review, ad measurement and settlement are implemented."});
  }
@@ -2432,16 +2432,40 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   let contentKey="";try{contentKey=decodeURIComponent(p.slice("/api/creator/monetization/content/".length));}catch{return json({error:"Invalid content key"},400);}
   if(!contentKey||contentKey.length>1024)return json({error:"Invalid content key"},400);
-  const b=await r.json() as {enabled?:boolean};if(typeof b.enabled!=="boolean")return json({error:"enabled must be a boolean"},400);
-  const item=await e.DB.prepare("SELECT content_key,eligibility_state FROM creator_monetization_content WHERE content_key=? AND owner_id=?").bind(contentKey,me.id).first<any>();
+  const b=await r.json() as {enabled?:boolean;rightsAttested?:boolean};if(typeof b.enabled!=="boolean"&&typeof b.rightsAttested!=="boolean")return json({error:"Provide enabled or rightsAttested"},400);
+  const item=await e.DB.prepare("SELECT content_key,eligibility_state,rights_attested_at FROM creator_monetization_content WHERE content_key=? AND owner_id=?").bind(contentKey,me.id).first<any>();
   if(!item)return json({error:"Content not found"},404);
   const settings=await e.DB.prepare("SELECT terms_accepted_at,enabled FROM creator_monetization_settings WHERE creator_id=?").bind(me.id).first<any>();
-  if(b.enabled&&(!settings?.terms_accepted_at||Number(settings.enabled)!==1))return json({error:"Accept terms and enable creator monetization before enabling an item"},409);
+  if(b.enabled===true&&(!settings?.terms_accepted_at||Number(settings.enabled)!==1))return json({error:"Accept terms and enable creator monetization before enabling an item"},409);
+  const statements:any[]=[];
+  if(typeof b.enabled==="boolean"){
+   statements.push(e.DB.prepare("UPDATE creator_monetization_content SET creator_enabled=?,updated_at=CURRENT_TIMESTAMP WHERE content_key=? AND owner_id=?").bind(b.enabled?1:0,contentKey,me.id));
+   statements.push(e.DB.prepare("INSERT INTO creator_monetization_audit(id,creator_id,content_key,actor_id,action,details_json) VALUES(?,?,?,?,?,?)").bind("cma_"+rnd(16),me.id,contentKey,me.id,b.enabled?"content_enabled":"content_disabled","{}"));
+  }
+  if(typeof b.rightsAttested==="boolean"){
+   statements.push(e.DB.prepare("UPDATE creator_monetization_content SET rights_attested_at=?,eligibility_state=CASE WHEN ?=0 THEN 'pending_review' ELSE eligibility_state END,eligibility_reason=CASE WHEN ?=0 THEN 'creator_rights_attestation_withdrawn' ELSE 'awaiting_policy_review' END,policy_reviewed_at=CASE WHEN ?=0 THEN NULL ELSE policy_reviewed_at END,reviewed_by=CASE WHEN ?=0 THEN NULL ELSE reviewed_by END,updated_at=CURRENT_TIMESTAMP WHERE content_key=? AND owner_id=?").bind(b.rightsAttested?new Date().toISOString():null,b.rightsAttested?1:0,b.rightsAttested?1:0,b.rightsAttested?1:0,b.rightsAttested?1:0,contentKey,me.id));
+   statements.push(e.DB.prepare("INSERT INTO creator_monetization_audit(id,creator_id,content_key,actor_id,action,details_json) VALUES(?,?,?,?,?,?)").bind("cma_"+rnd(16),me.id,contentKey,me.id,b.rightsAttested?"rights_attested":"rights_withdrawn","{}"));
+  }
+  await e.DB.batch(statements);
+  return json({updated:true,contentKey,enabled:typeof b.enabled==="boolean"?b.enabled:undefined,rightsAttested:typeof b.rightsAttested==="boolean"?b.rightsAttested:undefined,eligibilityState:item.eligibility_state,monetizationLive:false});
+ }
+ if(p.startsWith("/api/moderation/creator-monetization/")&&p.endsWith("/review")&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(!isModerator(me,e))return json({error:"Moderator access required"},403);
+  let contentKey="";try{contentKey=decodeURIComponent(p.slice("/api/moderation/creator-monetization/".length,-"/review".length));}catch{return json({error:"Invalid content key"},400);}
+  if(!contentKey||contentKey.length>1024)return json({error:"Invalid content key"},400);
+  const b=await r.json() as {decision?:string;reasonCode?:string;policyReviewed?:boolean};
+  const decision=String(b.decision||"");
+  const reasonCode=String(b.reasonCode||"").trim().toLowerCase();
+  if(!["eligible","limited","ineligible"].includes(decision)||!b.policyReviewed||!/^[a-z0-9_]{3,80}$/.test(reasonCode))return json({error:"A valid decision, policy review confirmation and reason code are required"},400);
+  const item=await e.DB.prepare("SELECT content_key,owner_id,rights_attested_at FROM creator_monetization_content WHERE content_key=?").bind(contentKey).first<any>();
+  if(!item)return json({error:"Content not found"},404);
+  if(decision==="eligible"&&!item.rights_attested_at)return json({error:"Creator rights attestation is required before approval"},409);
   await e.DB.batch([
-   e.DB.prepare("UPDATE creator_monetization_content SET creator_enabled=?,updated_at=CURRENT_TIMESTAMP WHERE content_key=? AND owner_id=?").bind(b.enabled?1:0,contentKey,me.id),
-   e.DB.prepare("INSERT INTO creator_monetization_audit(id,creator_id,content_key,actor_id,action,details_json) VALUES(?,?,?,?,?,?)").bind("cma_"+rnd(16),me.id,contentKey,me.id,b.enabled?"content_enabled":"content_disabled","{}")
+   e.DB.prepare("UPDATE creator_monetization_content SET eligibility_state=?,eligibility_reason=?,rights_verified_at=CASE WHEN rights_attested_at IS NOT NULL THEN CURRENT_TIMESTAMP ELSE NULL END,policy_reviewed_at=CURRENT_TIMESTAMP,reviewed_by=?,updated_at=CURRENT_TIMESTAMP WHERE content_key=?").bind(decision,reasonCode,me.id,contentKey),
+   e.DB.prepare("INSERT INTO creator_monetization_audit(id,creator_id,content_key,actor_id,action,details_json) VALUES(?,?,?,?, 'reviewed',?)").bind("cma_"+rnd(16),item.owner_id,contentKey,me.id,JSON.stringify({decision,reasonCode}))
   ]);
-  return json({updated:true,contentKey,enabled:b.enabled,eligibilityState:item.eligibility_state,monetizationLive:false});
+  return json({reviewed:true,contentKey,decision,reasonCode,monetizationLive:false});
  }
  if((p==="/api/me/wallet"||p==="/api/creator/earnings/summary")&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
