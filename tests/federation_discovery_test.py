@@ -214,19 +214,22 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         self.assertEqual(second[0]["id"], "paged-2")
 
 
-class FederationCuratedInstanceBoundaryTests(unittest.TestCase):
-    def test_directory_endpoint_enforces_the_same_fifteen_candidates_server_side(self):
+class FederationOpenInstanceBoundaryTests(unittest.TestCase):
+    def test_directory_endpoint_accepts_public_domains_beyond_seed_candidates(self):
         source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
-        match = re.search(r"CURATED_FEDERATION_INSTANCE_DOMAINS = new Set\(\[(.*?)\]\);", source, re.DOTALL)
-        self.assertIsNotNone(match, "The Worker must own a curated instance directory")
-        domains = re.findall(r'"([a-z0-9.-]+)"', match.group(1))
-        self.assertEqual(len(domains), 15)
-        self.assertEqual(len(set(domains)), 15)
+        self.assertNotIn("CURATED_FEDERATION_INSTANCE_DOMAINS", source)
+        self.assertIn("User-directed discovery accepts public domains beyond the seed directory", source)
         handler = source.split('if (path === "/api/federation/instances"', 1)[1].split('if (path === "/api/federation/resolve"', 1)[0]
-        self.assertIn("CURATED_FEDERATION_INSTANCE_DOMAINS.has(domain)", handler)
-        self.assertIn("},403)", handler)
+        self.assertIn("discoverFederationInstance(domain)", handler)
+        self.assertIn("isPublicFederationDomain(domain)", source)
 
-    def test_explicit_actor_resolution_is_not_limited_by_the_directory_shortlist(self):
+    def test_peer_discovery_is_bounded_and_does_not_recursively_crawl(self):
+        source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
+        self.assertIn("rawPeers.slice(0,500)", source)
+        self.assertIn(".slice(0,30)", source)
+        self.assertNotIn("CURATED_FEDERATION_INSTANCE_DOMAINS", source)
+
+    def test_explicit_actor_resolution_is_not_limited_by_directory_candidates(self):
         source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
         handler = source.split('if (path === "/api/federation/resolve"', 1)[1].split('if (path === "/.well-known/nodeinfo"', 1)[0]
         self.assertIn("resolveActorInput(handle,signer)", handler)
