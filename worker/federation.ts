@@ -14,6 +14,9 @@ import {
   requireHttpsUrl
 } from "@testagram/federation";
 
+// Fifteen starter suggestions for the UI; this set is not an authorization or discovery allowlist.
+const CURATED_FEDERATION_INSTANCE_DOMAINS = new Set(["mastodon.social","pixelfed.social","pixelfed.tokyo","lemmy.world","infosec.exchange","mstdn.jp","mstdn.social","mas.to","hachyderm.io","misskey.io","fosstodon.org","misskey.design","social.vivaldi.net","fedibird.com","wirtube.de"]);
+
 interface FederationEnv {
   DB: D1Database;
   BLOGGER_CLIENT_ID: string;
