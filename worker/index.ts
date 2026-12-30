@@ -2391,6 +2391,65 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const rows=await e.DB.prepare("SELECT u.id,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,p.username,p.bio,p.blogger_profile_url AS profile_url,COALESCE(mc.is_private,0) AS is_private,COALESCE(mc.verified_at,'') AS verified_at,(SELECT COUNT(*) FROM follows common JOIN follows mine ON mine.followed_id=common.followed_id AND mine.follower_id=? WHERE common.follower_id=u.id) AS mutual_following,(SELECT COUNT(*) FROM community_members cm1 JOIN community_members cm2 ON cm1.community_id=cm2.community_id AND cm2.user_id=? WHERE cm1.user_id=u.id) AS shared_communities,(SELECT COUNT(*) FROM follows f WHERE f.followed_id=u.id) AS followers,((SELECT COUNT(*) FROM blogger_public_posts bp JOIN connected_blogs cb ON cb.blog_id=bp.blog_id AND cb.user_id=bp.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') WHERE bp.owner_id=u.id)+(SELECT COUNT(*) FROM testagram_native_posts np WHERE np.owner_id=u.id AND np.status='published')+(SELECT COUNT(*) FROM youtube_public_videos y WHERE y.owner_id=u.id AND y.excluded_at IS NULL AND y.privacy_status='public' AND y.embeddable=1)) AS published_posts FROM users u LEFT JOIN testagram_member_profiles p ON p.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls mc ON mc.user_id=u.id WHERE u.id<>? AND NOT EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=u.id) AND NOT EXISTS(SELECT 1 FROM follow_requests fr WHERE fr.requester_id=? AND fr.target_id=u.id AND fr.status='pending') AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=?)) ORDER BY mutual_following DESC,shared_communities DESC,CASE WHEN COALESCE(mc.verified_at,'')<>'' THEN 1 ELSE 0 END DESC,followers DESC,published_posts DESC LIMIT 16").bind(viewer,viewer,viewer,viewer,viewer,viewer,viewer).all();
   return json({suggestions:rows.results||[]});
  }
+ if(p==="/api/creator/monetization/catalogue"&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const settings=await e.DB.prepare("SELECT terms_version,terms_accepted_at,enabled FROM creator_monetization_settings WHERE creator_id=?").bind(me.id).first<any>();
+  // Reconcile only public, creator-owned source rows. Existing creator decisions are preserved.
+  await e.DB.batch([
+   e.DB.prepare("INSERT INTO creator_monetization_content(content_key,owner_id,source_type,content_type,source_id,source_updated_at,eligibility_state,eligibility_reason) SELECT 'blogger:'||b.post_key,b.owner_id,'blogger',CASE WHEN b.has_video=1 THEN 'video' ELSE 'article' END,b.post_key,b.source_updated_at,'pending_review','awaiting_policy_and_rights_review' FROM blogger_public_posts b JOIN blogger_post_owners o ON o.post_key=b.post_key AND o.owner_id=b.owner_id WHERE b.owner_id=? ON CONFLICT(content_key) DO UPDATE SET source_updated_at=excluded.source_updated_at,eligibility_state=CASE WHEN creator_monetization_content.source_updated_at<>excluded.source_updated_at THEN 'pending_review' ELSE creator_monetization_content.eligibility_state END,eligibility_reason=CASE WHEN creator_monetization_content.source_updated_at<>excluded.source_updated_at THEN 'source_updated_recheck_required' ELSE creator_monetization_content.eligibility_reason END,last_catalogued_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE creator_monetization_content.owner_id=excluded.owner_id").bind(me.id),
+   e.DB.prepare("INSERT INTO creator_monetization_content(content_key,owner_id,source_type,content_type,source_id,source_updated_at,eligibility_state,eligibility_reason) SELECT 'native:'||n.post_key,n.owner_id,'native','article',n.post_key,n.updated_at,'pending_review','awaiting_policy_and_rights_review' FROM testagram_native_posts n WHERE n.owner_id=? AND n.status='published' ON CONFLICT(content_key) DO UPDATE SET source_updated_at=excluded.source_updated_at,eligibility_state=CASE WHEN creator_monetization_content.source_updated_at<>excluded.source_updated_at THEN 'pending_review' ELSE creator_monetization_content.eligibility_state END,eligibility_reason=CASE WHEN creator_monetization_content.source_updated_at<>excluded.source_updated_at THEN 'source_updated_recheck_required' ELSE creator_monetization_content.eligibility_reason END,last_catalogued_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE creator_monetization_content.owner_id=excluded.owner_id").bind(me.id),
+   e.DB.prepare("INSERT INTO creator_monetization_content(content_key,owner_id,source_type,content_type,source_id,source_updated_at,eligibility_state,eligibility_reason) SELECT 'youtube:'||v.video_id,v.owner_id,'youtube','video',v.video_id,v.updated_at,'pending_review','awaiting_policy_and_rights_review' FROM youtube_public_videos v WHERE v.owner_id=? AND v.privacy_status='public' AND v.embeddable=1 AND v.excluded_at IS NULL AND COALESCE(v.made_for_kids,1)=0 ON CONFLICT(content_key) DO UPDATE SET source_updated_at=excluded.source_updated_at,eligibility_state=CASE WHEN creator_monetization_content.source_updated_at<>excluded.source_updated_at THEN 'pending_review' ELSE creator_monetization_content.eligibility_state END,eligibility_reason=CASE WHEN creator_monetization_content.source_updated_at<>excluded.source_updated_at THEN 'source_updated_recheck_required' ELSE creator_monetization_content.eligibility_reason END,last_catalogued_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE creator_monetization_content.owner_id=excluded.owner_id").bind(me.id)
+  ]);
+  const rows=await e.DB.prepare("SELECT content_key,source_type,content_type,source_id,eligibility_state,creator_enabled,eligibility_reason,source_updated_at,last_catalogued_at FROM creator_monetization_content WHERE owner_id=? AND eligibility_state<>'removed' ORDER BY last_catalogued_at DESC,content_key LIMIT 500").bind(me.id).all();
+  const counts=await e.DB.prepare("SELECT content_type,eligibility_state,COUNT(*) AS count FROM creator_monetization_content WHERE owner_id=? GROUP BY content_type,eligibility_state").bind(me.id).all();
+  return json({termsAccepted:!!settings?.terms_accepted_at,termsVersion:settings?.terms_version||null,enabled:Number(settings?.enabled||0)===1,items:rows.results||[],counts:counts.results||[],automaticEnrollment:"public_creator_owned_content",monetizationLive:false,reason:"Ad delivery and revenue attribution remain disabled until policy review, ad measurement and settlement are implemented."});
+ }
+ if(p==="/api/creator/monetization/settings"&&r.method==="PATCH"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const b=await r.json() as {acceptTerms?:boolean;enabled?:boolean};
+  if(typeof b.enabled!=="boolean"&&typeof b.acceptTerms!=="boolean")return json({error:"Provide an enabled preference or acceptTerms"},400);
+  const prior=await e.DB.prepare("SELECT terms_accepted_at,enabled FROM creator_monetization_settings WHERE creator_id=?").bind(me.id).first<any>();
+  const accepting=b.acceptTerms===true;
+  if(b.enabled===true&&!prior?.terms_accepted_at&&!accepting)return json({error:"Accept the current creator monetization terms before enabling monetization"},409);
+  const enabled=typeof b.enabled==="boolean"?b.enabled:Number(prior?.enabled||0)===1;
+  if(accepting){
+   await e.DB.batch([
+    e.DB.prepare("INSERT INTO creator_monetization_settings(creator_id,terms_version,terms_accepted_at,enabled) VALUES(?,'blueski-creator-monetization-v1',CURRENT_TIMESTAMP,?) ON CONFLICT(creator_id) DO UPDATE SET terms_version='blueski-creator-monetization-v1',terms_accepted_at=COALESCE(creator_monetization_settings.terms_accepted_at,CURRENT_TIMESTAMP),enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP").bind(me.id,enabled?1:0),
+    e.DB.prepare("INSERT INTO creator_monetization_audit(id,creator_id,actor_id,action,details_json) VALUES(?,?,?,'terms_accepted',?)").bind("cma_"+rnd(16),me.id,me.id,JSON.stringify({termsVersion:"blueski-creator-monetization-v1",enabled}))
+   ]);
+  }else{
+   if(!prior?.terms_accepted_at)return json({error:"Creator terms have not been accepted"},409);
+   await e.DB.batch([
+    e.DB.prepare("UPDATE creator_monetization_settings SET enabled=?,updated_at=CURRENT_TIMESTAMP WHERE creator_id=?").bind(enabled?1:0,me.id),
+    e.DB.prepare("INSERT INTO creator_monetization_audit(id,creator_id,actor_id,action,details_json) VALUES(?,?,?, ?,?)").bind("cma_"+rnd(16),me.id,me.id,enabled?"creator_enabled":"creator_disabled",JSON.stringify({enabled}))
+   ]);
+  }
+  return json({updated:true,enabled,termsAccepted:true,monetizationLive:false});
+ }
+ if(p.startsWith("/api/creator/monetization/content/")&&r.method==="PATCH"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  let contentKey="";try{contentKey=decodeURIComponent(p.slice("/api/creator/monetization/content/".length));}catch{return json({error:"Invalid content key"},400);}
+  if(!contentKey||contentKey.length>1024)return json({error:"Invalid content key"},400);
+  const b=await r.json() as {enabled?:boolean};if(typeof b.enabled!=="boolean")return json({error:"enabled must be a boolean"},400);
+  const item=await e.DB.prepare("SELECT content_key,eligibility_state FROM creator_monetization_content WHERE content_key=? AND owner_id=?").bind(contentKey,me.id).first<any>();
+  if(!item)return json({error:"Content not found"},404);
+  const settings=await e.DB.prepare("SELECT terms_accepted_at,enabled FROM creator_monetization_settings WHERE creator_id=?").bind(me.id).first<any>();
+  if(b.enabled&&(!settings?.terms_accepted_at||Number(settings.enabled)!==1))return json({error:"Accept terms and enable creator monetization before enabling an item"},409);
+  await e.DB.batch([
+   e.DB.prepare("UPDATE creator_monetization_content SET creator_enabled=?,updated_at=CURRENT_TIMESTAMP WHERE content_key=? AND owner_id=?").bind(b.enabled?1:0,contentKey,me.id),
+   e.DB.prepare("INSERT INTO creator_monetization_audit(id,creator_id,content_key,actor_id,action,details_json) VALUES(?,?,?,?,?,?)").bind("cma_"+rnd(16),me.id,contentKey,me.id,b.enabled?"content_enabled":"content_disabled","{}")
+  ]);
+  return json({updated:true,contentKey,enabled:b.enabled,eligibilityState:item.eligibility_state,monetizationLive:false});
+ }
+ if((p==="/api/me/wallet"||p==="/api/creator/earnings/summary")&&r.method==="GET"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  const ledger=await e.DB.prepare("SELECT a.account_code,COALESCE(SUM(l.credit_minor-l.debit_minor),0) AS balance_minor FROM creator_ledger_accounts a LEFT JOIN creator_journal_lines l ON l.account_id=a.id WHERE a.owner_type='creator' AND a.owner_id=? AND a.currency='KES' GROUP BY a.account_code").bind(me.id).all();
+  const byCode=new Map((ledger.results||[]).map((x:any)=>[x.account_code,Number(x.balance_minor||0)]));
+  const pending=await e.DB.prepare("SELECT COALESCE(SUM(creator_net_kes*100),0) AS amount_minor FROM creator_transactions WHERE creator_id=? AND status IN ('initiated','pending','reconciliation_hold')").bind(me.id).first<any>();
+  const paid=await e.DB.prepare("SELECT COALESCE(SUM(creator_net_kes*100),0) AS amount_minor FROM creator_transactions WHERE creator_id=? AND status='paid'").bind(me.id).first<any>();
+  const available=Number(byCode.get("creator_payable")||0),reserved=Number(byCode.get("creator_reserve_payable")||0);
+  return json({currency:"KES",availableMinor:available,reservedMinor:reserved,pendingMinor:Number(pending?.amount_minor||0),lifetimePaidMinor:Number(paid?.amount_minor||0),asOf:new Date().toISOString(),payoutsEnabled:false,payoutStatus:"not_configured",sources:{supporterPayments:"confirmed_from_balanced_ledger",advertising:"not_yet_live"},profileWallet:true});
+ }
  if(p==="/api/creator/analytics"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const totals=await e.DB.prepare("SELECT (SELECT COUNT(*) FROM blogger_post_owners WHERE owner_id=?) AS posts,(SELECT COUNT(*) FROM follows WHERE followed_id=?) AS followers,(SELECT COUNT(*) FROM follows WHERE follower_id=?) AS following,(SELECT COUNT(*) FROM reactions r JOIN blogger_post_owners b ON b.post_key=r.post_key WHERE b.owner_id=?) AS likes,(SELECT COUNT(*) FROM reposts r JOIN blogger_post_owners b ON b.post_key=r.post_key WHERE b.owner_id=?) AS reposts,(SELECT COUNT(*) FROM social_comments c JOIN blogger_post_owners b ON b.post_key=c.post_key WHERE b.owner_id=? AND c.status='visible') AS comments,(SELECT COUNT(*) FROM saved_posts s JOIN blogger_post_owners b ON b.post_key=s.post_key WHERE b.owner_id=?) AS bookmarks,(SELECT COALESCE(SUM(v.views),0) FROM post_view_daily_counts v JOIN blogger_post_owners b ON b.post_key=v.post_key WHERE b.owner_id=?) AS views").bind(me.id,me.id,me.id,me.id,me.id,me.id,me.id,me.id).first();
