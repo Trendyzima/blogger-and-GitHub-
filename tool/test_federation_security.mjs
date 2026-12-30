@@ -191,6 +191,7 @@ test("Mastodon discovery rejects IP literals, malformed domains and local hostna
   await assert.rejects(() => discoverFederationInstance("8.8.8.8"), /valid public instance domain/);
   await assert.rejects(() => discoverFederationInstance("localhost"), /valid public instance domain|Unsafe remote hostname/);
   await assert.rejects(() => discoverFederationInstance("bad_domain.example"), /valid public instance domain/);
+  await assert.rejects(() => discoverFederationInstance("service.example"), /valid public instance domain|Unsafe remote hostname/, "RFC 2606 example domains are reserved and must never be probed");
   await assert.rejects(() => discoverFederationInstance("user@example.social"), /Enter an instance domain/);
 });
 
