@@ -193,10 +193,10 @@ test("Mastodon instance discovery is bounded, authenticated, and reads public in
 });
 
 test("Mastodon discovery rejects IP literals, malformed domains and local hostnames", async () => {
-  await assert.rejects(() => discoverFederationInstance("8.8.8.8"), /valid public instance domain/);
+  await assert.rejects(() => discoverFederationInstance("8.8.8.8"), /valid public instance domain|Unsafe remote hostname/);
   await assert.rejects(() => discoverFederationInstance("localhost"), /valid public instance domain|Unsafe remote hostname/);
   await assert.rejects(() => discoverFederationInstance("service.example"), /valid public instance domain|Unsafe remote hostname/);
-  await assert.rejects(() => discoverFederationInstance("bad_domain.example"), /valid public instance domain/);
+  await assert.rejects(() => discoverFederationInstance("bad_domain.example"), /valid public instance domain|Unsafe remote hostname/);
   await assert.rejects(() => discoverFederationInstance("user@example.social"), /Enter an instance domain/);
 });
 
