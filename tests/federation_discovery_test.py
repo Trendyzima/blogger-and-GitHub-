@@ -223,6 +223,13 @@ class FederationOpenInstanceBoundaryTests(unittest.TestCase):
         self.assertIn("discoverFederationInstance(domain)", handler)
         self.assertIn("isPublicFederationDomain(domain)", source)
 
+    def test_peer_suggestions_are_bounded_and_never_recursively_followed(self):
+        source = (ROOT / "src" / "federation.tsx").read_text(encoding="utf-8")
+        self.assertIn("discoveredInstance?.peers", source)
+        self.assertIn("Select a peer above to check its public metadata", source)
+        self.assertIn("Peer discovery is bounded to 15 suggestions per checked instance", source)
+        self.assertIn("no account is followed automatically", source)
+
     def test_peer_discovery_is_bounded_and_does_not_recursively_crawl(self):
         source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
         self.assertIn("rawPeers.slice(0,500)", source)
@@ -230,6 +237,37 @@ class FederationOpenInstanceBoundaryTests(unittest.TestCase):
         self.assertNotIn("CURATED_FEDERATION_INSTANCE_DOMAINS", source)
 
     def test_explicit_actor_resolution_is_not_limited_by_directory_candidates(self):
+        source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
+        handler = source.split('if (path === "/api/federation/resolve"', 1)[1].split('if (path === "/.well-known/nodeinfo"', 1)[0]
+        self.assertIn("resolveActorInput(handle,signer)", handler)
+        self.assertNotIn("CURATED_FEDERATION_INSTANCE_DOMAINS", handler)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class FederationOpenInstanceDiscoveryBoundaryTests(unittest.TestCase):
+    def test_instance_discovery_is_open_but_authenticated_rate_limited_and_public_only(self):
+        source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
+        handler_start = source.index('if (path === "/api/federation/instances"')
+        handler_end = source.index('if (path === "/api/federation/resolve"', handler_start)
+        handler = source[handler_start:handler_end]
+        self.assertIn("services.current()", handler, "instance discovery must require an authenticated member")
+        self.assertIn("rateLimitScoped", handler, "instance discovery must be scoped and rate limited")
+        self.assertIn("isPublicFederationDomain(domain)", handler, "only public, safe HTTPS instance domains may be probed")
+        self.assertIn("discoverFederationInstance(domain)", handler, "the explicitly selected domain must be checked")
+        self.assertNotIn("CURATED_FEDERATION_INSTANCE_DOMAINS", handler,
+                         "the curated starter list must not be a server-side discovery allowlist")
+
+    def test_peer_suggestions_are_bounded_and_never_recursively_followed(self):
+        source = (ROOT / "src" / "federation.tsx").read_text(encoding="utf-8")
+        self.assertIn("discoveredInstance?.peers", source)
+        self.assertIn("Select a peer above to check its public metadata", source)
+        self.assertIn("Peer discovery is bounded to 15 suggestions per checked instance", source)
+        self.assertIn("no account is followed automatically", source)
+
+    def test_explicit_actor_resolution_is_not_limited_by_the_directory_shortlist(self):
         source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
         handler = source.split('if (path === "/api/federation/resolve"', 1)[1].split('if (path === "/.well-known/nodeinfo"', 1)[0]
         self.assertIn("resolveActorInput(handle,signer)", handler)
