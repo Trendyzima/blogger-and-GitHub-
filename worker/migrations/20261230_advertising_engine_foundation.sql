@@ -485,6 +485,31 @@ CREATE TRIGGER IF NOT EXISTS creator_ad_statement_reconciliation_reversal_guard
       AND reversal.source_type='accounting_adjustment'
       AND reversal.reverses_journal_id=previous.economic_journal_id
       AND reversal.currency=NEW.currency
+      AND reversal.source_id=NEW.id
+      AND NOT EXISTS(
+        SELECT 1 FROM creator_economic_journal_lines original_line
+        WHERE original_line.journal_id=previous.economic_journal_id
+          AND NOT EXISTS(
+            SELECT 1 FROM creator_economic_journal_lines reverse_line
+            WHERE reverse_line.journal_id=reversal.id
+              AND reverse_line.account_id=original_line.account_id
+              AND reverse_line.currency=original_line.currency
+              AND reverse_line.debit_minor=original_line.credit_minor
+              AND reverse_line.credit_minor=original_line.debit_minor
+          )
+      )
+      AND NOT EXISTS(
+        SELECT 1 FROM creator_economic_journal_lines reverse_line
+        WHERE reverse_line.journal_id=reversal.id
+          AND NOT EXISTS(
+            SELECT 1 FROM creator_economic_journal_lines original_line
+            WHERE original_line.journal_id=previous.economic_journal_id
+              AND original_line.account_id=reverse_line.account_id
+              AND original_line.currency=reverse_line.currency
+              AND original_line.debit_minor=reverse_line.credit_minor
+              AND original_line.credit_minor=reverse_line.debit_minor
+          )
+      )
   )
   BEGIN SELECT RAISE(ABORT,'reversing a posted reconciliation requires a balanced posted journal that reverses its settlement'); END;
 
@@ -501,6 +526,31 @@ CREATE TRIGGER IF NOT EXISTS creator_ad_statement_reconciliation_no_unrelated_re
       AND reversal.source_type='accounting_adjustment'
       AND reversal.reverses_journal_id=previous.economic_journal_id
       AND reversal.currency=NEW.currency
+      AND reversal.source_id=NEW.id
+      AND NOT EXISTS(
+        SELECT 1 FROM creator_economic_journal_lines original_line
+        WHERE original_line.journal_id=previous.economic_journal_id
+          AND NOT EXISTS(
+            SELECT 1 FROM creator_economic_journal_lines reverse_line
+            WHERE reverse_line.journal_id=reversal.id
+              AND reverse_line.account_id=original_line.account_id
+              AND reverse_line.currency=original_line.currency
+              AND reverse_line.debit_minor=original_line.credit_minor
+              AND reverse_line.credit_minor=original_line.debit_minor
+          )
+      )
+      AND NOT EXISTS(
+        SELECT 1 FROM creator_economic_journal_lines reverse_line
+        WHERE reverse_line.journal_id=reversal.id
+          AND NOT EXISTS(
+            SELECT 1 FROM creator_economic_journal_lines original_line
+            WHERE original_line.journal_id=previous.economic_journal_id
+              AND original_line.account_id=reverse_line.account_id
+              AND original_line.currency=reverse_line.currency
+              AND original_line.debit_minor=reverse_line.credit_minor
+              AND original_line.credit_minor=reverse_line.debit_minor
+          )
+      )
   )
   BEGIN SELECT RAISE(ABORT,'reversal journal must reverse the immediately preceding posted settlement'); END;
 
