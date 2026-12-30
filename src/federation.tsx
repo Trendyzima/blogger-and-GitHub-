@@ -3,7 +3,7 @@ import type { FederatedDiscoveryPost } from "./organic-feed";
 import { FederatedDiscoveryCard, FederatedRemoteAttachment } from "./federated-feed-card";
 import "./federation.css";
 
-const API_BASE = import.meta.env.VITE_FLIXNET_API_URL || "";
+const API_BASE = import.meta.env.VITE_FLIXNET_API_URL || "https://api.blueski.top";
 function safeFederationHttpsUrl(value:string):string {
  try {
   const url=new URL(value),host=url.hostname.toLowerCase();
@@ -21,7 +21,13 @@ type RemotePost = { object_id:string; actor_url:string; content_text:string; can
 async function api<T>(path:string,init:RequestInit={}):Promise<T>{
  const response=await fetch(API_BASE+path,{...init,credentials:"include",headers:{"content-type":"application/json",...(init.headers||{})}});
  const data=await response.json().catch(()=>({error:"The server returned an unreadable response"}));
- if(!response.ok)throw new Error(data.error||"Federation request failed");
+ const payload=data&&typeof data==="object"?data as Record<string,unknown>:{};
+ if(!response.ok){
+  const details=[typeof payload.error==="string"?payload.error:"Federation request failed","HTTP "+response.status,
+   typeof payload.diagnosticCode==="string"?"code: "+payload.diagnosticCode:"",
+   typeof payload.requestId==="string"?"request: "+payload.requestId:""].filter(Boolean);
+  throw new Error(details.join(" · "));
+ }
  return data as T;
 }
 function ago(value:string){const time=new Date(value).getTime();if(!Number.isFinite(time))return "Recently";const minutes=Math.max(1,Math.floor((Date.now()-time)/60000));return minutes<60?minutes+"m ago":minutes<1440?Math.floor(minutes/60)+"h ago":Math.floor(minutes/1440)+"d ago";}
@@ -45,14 +51,22 @@ export function FederationPanel({signedIn,onOpenPostByKey,focusObjectId}:{signed
   if(!signedIn)return;
   setLoading(true);setError("");
   try{
-   const [s,r,f,p]=await Promise.all([
+   // A single unavailable federation section must not blank the other sections.
+   // Keep each endpoint's failure visible, including the Worker diagnostic code
+   // and request ID, so production 500s can be traced without exposing internals.
+   const [s,r,f,p]=await Promise.allSettled([
     api<FederationSettings>("/api/federation/settings"),
     api<{requests:FollowRequest[]}>("/api/federation/follow-requests"),
     api<{posts:RemotePost[]}>("/api/federation/feed?"+(focusObjectId?"objectId="+encodeURIComponent(focusObjectId):"limit=30")),
     api<{posts:PublishedPost[]}>("/api/federation/published")
    ]);
-   setSettings(s);setRequests(r.requests||[]);setPosts(f.posts||[]);setPublishedPosts(p.posts||[]);
-  }catch(e){setError(e instanceof Error?e.message:"Could not load Fediverse settings")}
+   const failures:string[]=[];
+   if(s.status==="fulfilled")setSettings(s.value);else failures.push("Settings: "+(s.reason instanceof Error?s.reason.message:"request failed"));
+   if(r.status==="fulfilled")setRequests(r.value.requests||[]);else failures.push("Follow requests: "+(r.reason instanceof Error?r.reason.message:"request failed"));
+   if(f.status==="fulfilled")setPosts(f.value.posts||[]);else failures.push("Remote feed: "+(f.reason instanceof Error?f.reason.message:"request failed"));
+   if(p.status==="fulfilled")setPublishedPosts(p.value.posts||[]);else failures.push("Published posts: "+(p.reason instanceof Error?p.reason.message:"request failed"));
+   setError(failures.length?"Some federation sections could not load. "+failures.join(" | "):"");
+  }catch(e){setError(e instanceof Error?e.message:"Could not load federation data")}
   finally{setLoading(false)}
  },[signedIn,focusObjectId]);
  React.useEffect(()=>{void refresh()},[refresh]);

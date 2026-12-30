@@ -88,6 +88,39 @@ async function verifyRemoteInstance(handle, domain) {
   process.stdout.write("PASS authenticated live resolver: " + resource + " -> " + resolved.actorUrl + "\n");
 }
 
+async function verifyAuthenticatedFederationPanel() {
+  const smokeToken = process.env.TESTAGRAM_FEDERATION_SMOKE_TOKEN || "";
+  if (!smokeToken) {
+    process.stdout.write("SKIP authenticated federation panel endpoints: no dedicated smoke identity is configured.\n");
+    return;
+  }
+  const endpoints = [
+    ["/api/federation/settings", "settings"],
+    ["/api/federation/follow-requests", "requests"],
+    ["/api/federation/feed?limit=5", "posts"],
+    ["/api/federation/published", "posts"]
+  ];
+  const responses = await Promise.all(endpoints.map(async ([path]) => ({
+    path,
+    response: await request(new URL(path, apiOrigin), {
+      headers: { authorization: "Bearer " + smokeToken, accept: "application/json" }
+    })
+  })));
+  for (const { path, response } of responses) {
+    await expectStatus(response, 200, "authenticated federation panel " + path);
+    const body = await jsonBody(response, "authenticated federation panel " + path);
+    const endpoint = endpoints.find(([candidate]) => candidate === path);
+    if (endpoint[1] === "settings") {
+      assert.equal(typeof body.enabled, "boolean", "federation settings must return an enabled flag");
+      assert.equal(typeof body.acceptFollowRequests, "boolean", "federation settings must return follow policy");
+    } else {
+      const field = endpoint[1];
+      assert.ok(Array.isArray(body[field]), path + " must return an array in " + field);
+    }
+  }
+  process.stdout.write("PASS authenticated federation panel: settings, follow requests, remote feed and published posts all returned valid HTTP 200 responses.\n");
+}
+
 async function verifyLiveIngestedRemotePost() {
   const smokeToken = process.env.TESTAGRAM_FEDERATION_SMOKE_TOKEN || "";
   const expectedPostId = process.env.TESTAGRAM_FEDERATION_SMOKE_REMOTE_POST_ID || "";
@@ -149,7 +182,7 @@ async function main() {
   await expectStatus(health, 200, "Testagram Worker health");
   const healthBody = await jsonBody(health, "Testagram Worker health");
   assert.equal(healthBody.ok, true);
-  assert.equal(healthBody.service, "flixnet-api");
+  assert.equal(healthBody.service, "blueski-api");
 
   const capabilities = await request(new URL("/api/capabilities", apiOrigin));
   await expectStatus(capabilities, 200, "Testagram API capabilities");
@@ -234,6 +267,7 @@ async function main() {
 
   await verifyRemoteInstance("Gargron@mastodon.social", "mastodon.social");
   await verifyRemoteInstance("syuilo@misskey.io", "misskey.io");
+  await verifyAuthenticatedFederationPanel();
   await verifyLiveIngestedRemotePost();
   await verifyPrivateDnsEgress();
 
