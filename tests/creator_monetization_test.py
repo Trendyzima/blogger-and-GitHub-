@@ -154,5 +154,33 @@ class CreatorMonetizationSchemaTests(unittest.TestCase):
         self.assertIsNone(public)
 
 
+    def test_additive_monetization_catalogue_migration_is_idempotent(self):
+        migration = (ROOT / 'worker/migrations/20261230_creator_monetization_catalogue.sql').read_text()
+        self.db.executescript(migration)
+        self.db.executescript(migration)
+        self.db.execute("INSERT INTO creator_monetization_settings(creator_id,terms_version,terms_accepted_at,enabled) VALUES('creator','blueski-creator-monetization-v1',CURRENT_TIMESTAMP,1)")
+        self.db.execute("INSERT INTO creator_monetization_content(content_key,owner_id,source_type,content_type,source_id,source_updated_at) VALUES('blogger:post-1','creator','blogger','article','post-1',CURRENT_TIMESTAMP)")
+        row = self.db.execute("SELECT eligibility_state,creator_enabled FROM creator_monetization_content WHERE content_key='blogger:post-1'").fetchone()
+        self.assertEqual(row, ('pending_review', 1))
+        self.assertEqual(self.db.execute("SELECT enabled FROM creator_monetization_settings WHERE creator_id='creator'").fetchone(), (1,))
+
+    def test_catalogue_content_cannot_be_reassigned_between_creators(self):
+        migration = (ROOT / 'worker/migrations/20261230_creator_monetization_catalogue.sql').read_text()
+        self.db.executescript(migration)
+        self.db.execute("INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES('other','google-other','other@example.test',1,'Other')")
+        self.db.execute("INSERT INTO creator_monetization_content(content_key,owner_id,source_type,content_type,source_id,source_updated_at) VALUES('blogger:owned','creator','blogger','article','owned',CURRENT_TIMESTAMP)")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("INSERT INTO creator_monetization_content(content_key,owner_id,source_type,content_type,source_id,source_updated_at) VALUES('blogger:owned','other','blogger','article','owned',CURRENT_TIMESTAMP)")
+
+    def test_creator_monetization_audit_is_append_only(self):
+        migration = (ROOT / 'worker/migrations/20261230_creator_monetization_catalogue.sql').read_text()
+        self.db.executescript(migration)
+        self.db.execute("INSERT INTO creator_monetization_audit(id,creator_id,actor_id,action) VALUES('audit-one','creator','creator','terms_accepted')")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE creator_monetization_audit SET action='creator_disabled' WHERE id='audit-one'")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("DELETE FROM creator_monetization_audit WHERE id='audit-one'")
+
+
 if __name__ == '__main__':
     unittest.main()
