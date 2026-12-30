@@ -194,8 +194,34 @@ test("Mastodon instance discovery is bounded, authenticated, and reads public in
 test("Mastodon discovery rejects IP literals, malformed domains and local hostnames", async () => {
   await assert.rejects(() => discoverFederationInstance("8.8.8.8"), /valid public instance domain/);
   await assert.rejects(() => discoverFederationInstance("localhost"), /valid public instance domain|Unsafe remote hostname/);
+  await assert.rejects(() => discoverFederationInstance("service.example"), /valid public instance domain|Unsafe remote hostname/);
   await assert.rejects(() => discoverFederationInstance("bad_domain.example"), /valid public instance domain/);
   await assert.rejects(() => discoverFederationInstance("user@example.social"), /Enter an instance domain/);
+});
+
+test("an explicitly selected non-starter public peer can be discovered without recursive crawling", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async input => {
+    const url = String(input); requests.push(url);
+    if (url.endsWith("/api/v2/instance")) return new Response(JSON.stringify({
+      domain:"peer.social", title:"Peer Social", version:"4.4.0"
+    }), {headers:{"content-type":"application/json"}});
+    return new Response("{}", {status:404,headers:{"content-type":"application/json"}});
+  };
+  try {
+    const direct = await discoverFederationInstance("peer.social");
+    assert.equal(direct.domain,"peer.social");
+    const response = await handleFederationRequest(
+      new Request("https://api.testagram.example/api/federation/instances?domain=peer.social"),
+      {},
+      {current:async()=>({id:"member-1",display_name:"Member"}),rateLimitScoped:async()=>false}
+    );
+    assert.equal(response?.status,200);
+    const payload = await response.json();
+    assert.equal(payload.instance.domain,"peer.social");
+    assert.ok(requests.every(url=>new URL(url).hostname==="peer.social"));
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test("Mastodon discovery reads instance metadata and exposes bounded safe peer domains without crawling them", async () => {
@@ -215,7 +241,7 @@ test("Mastodon discovery reads instance metadata and exposes bounded safe peer d
       software:{name:"mastodon",version:"4.3.0"},metadata:{nodeName:"Mastodon Example"}
     }), {headers:{"content-type":"application/json"}});
     if (url.endsWith("/api/v1/instance/peers")) return new Response(JSON.stringify([
-      "misskey.io","peer.example","localhost","127.0.0.1","bad_domain.example","another-peer.example"
+      "misskey.io","peer.social","localhost","127.0.0.1","bad_domain.example","another-peer.org"
     ]), {headers:{"content-type":"application/json"}});
     throw new Error("Unexpected discovery request: "+url);
   };
@@ -227,7 +253,7 @@ test("Mastodon discovery reads instance metadata and exposes bounded safe peer d
     assert.equal(result.activeMonth,300,"Mastodon v2 usage.users.active_month must be normalized");
     assert.equal(result.statuses,null,"Do not invent a v2 status count");
     assert.equal(result.description,"Public server");
-    assert.deepEqual(result.peers,["misskey.io","peer.example","another-peer.example"],"safe public peers outside the starter list must remain discoverable");
+    assert.deepEqual(result.peers,["misskey.io","peer.social","another-peer.org"],"safe public peers outside the starter list must remain discoverable");
     assert.ok(requests.every(url=>new URL(url).hostname==="mastodon.social"));
     assert.ok(!requests.some(url=>url.includes("attacker.example")));
   } finally { globalThis.fetch = originalFetch; }
