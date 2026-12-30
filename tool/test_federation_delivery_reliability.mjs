@@ -13,13 +13,14 @@ test("delivery retries use capped exponential backoff with bounded jitter", () =
 });
 
 test("delivery throttling keys are normalized remote hostnames", () => {
-  assert.equal(federationDeliveryDomain("https://Mastodon.Example/inbox"), "mastodon.example");
-  assert.equal(federationDeliveryDomain("https://social.example:443/inbox"), "social.example");
-  assert.throws(() => federationDeliveryDomain("http://mastodon.example/inbox"), /Unsafe|HTTPS/);
+  assert.equal(federationDeliveryDomain("https://Mastodon.Social/inbox"), "mastodon.social");
+  assert.equal(federationDeliveryDomain("https://social.example.org:443/inbox"), "social.example.org");
+  assert.throws(() => federationDeliveryDomain("http://mastodon.social/inbox"), /Unsafe|HTTPS/);
   assert.throws(() => federationDeliveryDomain("https://127.0.0.1/inbox"), /reserved|Private/i);
-  assert.throws(() => federationDeliveryDomain("https://mastodon.example:8443/inbox"), /port/i);
+  assert.throws(() => federationDeliveryDomain("https://mastodon.social:8443/inbox"), /port/i);
   assert.throws(() => federationDeliveryDomain("https://localhost./inbox"), /Unsafe remote hostname/);
   assert.throws(() => federationDeliveryDomain("https://cache.local./inbox"), /Unsafe remote hostname/);
   assert.throws(() => federationDeliveryDomain("https://metadata.internal./inbox"), /Unsafe remote hostname/);
-  assert.equal(federationDeliveryDomain("https://mastodon.example./inbox"), "mastodon.example");
+  assert.throws(() => federationDeliveryDomain("https://mastodon.example/inbox"), /Unsafe remote hostname/, "RFC 2606 reserved example TLDs must not be used as remote delivery hosts");
+  assert.equal(federationDeliveryDomain("https://mastodon.social./inbox"), "mastodon.social");
 });
