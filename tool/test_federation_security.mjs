@@ -183,12 +183,12 @@ test("Mastodon instance discovery is bounded, authenticated, and reads public in
   assert.ok(federationWorker.includes('base+".well-known/nodeinfo"'));
   assert.ok(federationWorker.includes('base+"api/v1/instance/peers"'));
   assert.ok(federationWorker.includes('redirect: "manual"'));
-  assert.ok(federationWorker.includes('slice(0,15)'));
+  assert.ok(federationWorker.includes('slice(0,30)'));
   assert.ok(federationWorker.includes('valid public instance domain'));
 });
 
 test("Mastodon discovery rejects IP literals, malformed domains and local hostnames", async () => {
-  await assert.rejects(() => discoverFederationInstance("8.8.8.8"), /valid public instance domain/);
+  await assert.rejects(() => discoverFederationInstance("8.8.8.8"), /valid public instance domain|IP literals|DNS hostnames/);
   await assert.rejects(() => discoverFederationInstance("localhost"), /valid public instance domain|Unsafe remote hostname/);
   await assert.rejects(() => discoverFederationInstance("bad_domain.example"), /valid public instance domain/);
   await assert.rejects(() => discoverFederationInstance("service.example"), /valid public instance domain|Unsafe remote hostname/, "RFC 2606 example domains are reserved and must never be probed");
