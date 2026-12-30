@@ -125,3 +125,7 @@ assert.match(worker,/if\(!isModerator\(me,e\)\)return json\(\{error:"Moderator a
 assert.match(worker,/Creator rights attestation is required before approval/);
 assert.match(ui,/Confirm rights/);
 assert.match(ui,/Withdraw rights/);
+
+assert.match(app,/Creator wallet/);
+assert.match(app,/profile-wallet-trigger/);
+assert.match(app,/navigatePage\("monetization"\)/);
