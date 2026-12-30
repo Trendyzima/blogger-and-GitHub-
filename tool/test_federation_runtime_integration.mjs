@@ -888,7 +888,7 @@ async function main() {
       .bind(localUserId, remoteActorUrl).run();
 
     // Five accepted/retried delivery attempts exhaust the per-domain window.
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 5);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 1, "only the post-window retry should consume a fresh domain slot");
     DB.prepare("DELETE FROM federation_domain_delivery_attempts").run();
 
     // Create a separate public remote object for outgoing interactions; the earlier
@@ -1077,7 +1077,18 @@ async function main() {
 
     deliveryStatuses.push(202);
     await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
-    const undoJob = DB.prepare("SELECT status,attempts,last_status FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Undo'").first();
+    // The per-domain rolling budget may defer this final Follow Undo. Verify it
+    // remains durable and retryable, then simulate expiry of the isolated test
+    // window and prove the exact revocation is delivered on the next sweep.
+    const unfollowUndoJob = DB.prepare("SELECT id,status,attempts,last_error FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Undo' AND json_extract(payload_json,'$.object.type')='Follow' AND json_extract(payload_json,'$.actor')=? ORDER BY rowid DESC LIMIT 1").bind(localActorUrl).first();
+    assert.ok(unfollowUndoJob, "local unfollow must persist its outbound Follow Undo");
+    assert.equal(unfollowUndoJob.status, "retry", "domain throttling must defer rather than lose the revocation");
+    assert.match(unfollowUndoJob.last_error || "", /delivery budget/i);
+    assert.equal(unfollowUndoJob.attempts, 0, "a budget deferral is not a network attempt");
+    DB.prepare("UPDATE federation_domain_delivery_attempts SET attempted_at=0").run();
+    DB.prepare("UPDATE federation_delivery_jobs SET next_attempt_at=0 WHERE id=? AND status='retry'").bind(unfollowUndoJob.id).run();
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    const undoJob = DB.prepare("SELECT status,attempts,last_status FROM federation_delivery_jobs WHERE id=?").bind(unfollowUndoJob.id).first();
     assert.equal(undoJob.status, "delivered");
     assert.equal(undoJob.attempts, 1);
     assert.equal(undoJob.last_status, 202);
