@@ -63,5 +63,5 @@ test("remote media is consent-gated while verified Blogger copies remain eligibl
   assert.match(feedCard, /FederatedRemoteAttachment/);
   assert.match(feedCard, /src=\{item\.url\}/);
   assert.match(feedCard, /setRemoteVideoLoaded\(true\)/);
-  assert.match(feedCard, /storage === "blogger"/);
+  assert.match(feedCard, /storage\\s*===\\s*"blogger"/);
 });
