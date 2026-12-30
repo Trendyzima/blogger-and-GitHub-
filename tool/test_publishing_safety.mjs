@@ -86,6 +86,15 @@ test("rejects malformed post objects and non-boolean draft flags", () => {
   assert.equal(validateBloggerPostInput({ blogId, title: "Title", content: "<p>Body</p>", draft: "yes" }).ok, false);
 });
 
+test("Blueski composer presents the connected member-owned Blogger blog as the publishing destination", () => {
+  const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+  assert.match(main, /Blogger publishing destination/);
+  assert.match(main, /connectedBlogs\.map\(blog=>/);
+  assert.match(main, /publish to your own connected Blogger blog/);
+  assert.doesNotMatch(main, /choose YouTube or Blogger as the publishing destination/);
+  assert.doesNotMatch(main, /YouTube is an optional secondary destination/);
+});
+
 test("Blogger post writes carry a stable marker and unknown publishes reconcile without replay", () => {
   const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
   assert.match(worker, /publishMarker="tgpub_"/);
