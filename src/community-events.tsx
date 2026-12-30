@@ -39,8 +39,6 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
 
   const load = React.useCallback(async () => {
     const revision = ++loadRevision.current;
-    attendeeRequestRevision.current++;
-    setAttendeesBusy("");
     setLoading(true);
     try {
       const response = await fetch(apiBase + "/api/communities/events?communityId=" + encodeURIComponent(communityId), { credentials: "include", cache: "no-store" });
@@ -62,7 +60,7 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
     setExpandedAttendees("");
     setAttendeesBusy("");
     void load();
-    return () => { loadRevision.current++; };
+    return () => { loadRevision.current++; attendeeRequestRevision.current++; };
   }, [load]);
 
   async function createEvent(event: React.FormEvent) {
@@ -95,6 +93,8 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Your RSVP could not be saved");
+      attendeeRequestRevision.current++;
+      setAttendeesBusy("");
       setAttendeesByEvent(current => { const next = { ...current }; delete next[item.id]; return next; });
       await load();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Your RSVP could not be saved"); }
