@@ -31,11 +31,11 @@ class CreatorEconomyExpansionTests(unittest.TestCase):
             self.db.execute("DELETE FROM creator_program_reviews WHERE id='review'")
 
     def test_ad_impressions_are_deduplicated_public_only_and_immutable(self):
-        self.db.execute("INSERT INTO creator_ad_impression_events(id,event_key_hash,creator_id,post_key,placement_kind,placement_id,content_visibility,policy_version,viewable_ms,visible_ratio_bp,occurred_at) VALUES('event','a'*64,'creator','post-1','short_video','slot-1','public','ads-v1',1000,5000,CURRENT_TIMESTAMP)")
+        self.db.execute("INSERT INTO creator_ad_impression_events(id,event_key_hash,creator_id,post_key,placement_kind,placement_id,content_visibility,policy_version,viewable_ms,visible_ratio_bp,occurred_at) VALUES('event','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','creator','post-1','short_video','slot-1','public','ads-v1',1000,5000,CURRENT_TIMESTAMP)")
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("INSERT INTO creator_ad_impression_events(id,event_key_hash,creator_id,post_key,placement_kind,placement_id,content_visibility,policy_version,viewable_ms,visible_ratio_bp,occurred_at) VALUES('event-2','a'*64,'creator','post-1','short_video','slot-1','public','ads-v1',1000,5000,CURRENT_TIMESTAMP)")
         with self.assertRaises(sqlite3.IntegrityError):
-            self.db.execute("INSERT INTO creator_ad_impression_events(id,event_key_hash,creator_id,post_key,placement_kind,placement_id,content_visibility,policy_version,viewable_ms,visible_ratio_bp,occurred_at) VALUES('private','b'*64,'creator','post-2','feed','slot-2','followers','ads-v1',1000,5000,CURRENT_TIMESTAMP)")
+            self.db.execute("INSERT INTO creator_ad_impression_events(id,event_key_hash,creator_id,post_key,placement_kind,placement_id,content_visibility,policy_version,viewable_ms,visible_ratio_bp,occurred_at) VALUES('private','bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb','creator','post-2','feed','slot-2','followers','ads-v1',1000,5000,CURRENT_TIMESTAMP)")
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("UPDATE creator_ad_impression_events SET creator_id='creator' WHERE id='event'")
 
