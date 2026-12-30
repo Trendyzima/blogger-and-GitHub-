@@ -16,8 +16,8 @@ assert.match(component, /if \(revision !== loadRevision\.current\) return/, "a s
 assert.match(component, /setEvents\(\[\]\);\s*setAttendeesByEvent\(\{\}\);\s*setExpandedAttendees\(""\);/, "switching communities must clear the previous community's event and attendee state");
 assert.ok(component.includes("setAttendeesByEvent(current => { const next = { ...current }; delete next[item.id]; return next; })"), "RSVP changes must invalidate the attendee cache before the next expansion");
 assert.ok(component.includes("const attendeeRequestRevision = React.useRef(0)"), "attendee requests need an independent revision");
-assert.ok(component.includes("if (listRevision !== loadRevision.current || requestRevision !== attendeeRequestRevision.current) return"), "late attendee responses must not repopulate state after a community or request transition");
-assert.ok(component.includes('if (listRevision === loadRevision.current && requestRevision === attendeeRequestRevision.current) setAttendeesBusy("")'), "only the current attendee request may clear its loading state");
+assert.ok(component.includes("if (requestRevision !== attendeeRequestRevision.current) return"), "late attendee responses must not repopulate state after a community, RSVP or request transition");
+assert.ok(component.includes('if (requestRevision === attendeeRequestRevision.current) setAttendeesBusy("")'), "only the current attendee request may clear its loading state");
 assert.ok(component.includes("return () => { loadRevision.current++; attendeeRequestRevision.current++; };"), "changing communities must invalidate attendee requests from the previous community");
 assert.ok(component.includes('attendeeRequestRevision.current++;\n      setAttendeesBusy("");\n      setAttendeesByEvent(current => { const next = { ...current }; delete next[item.id]; return next; });'), "a successful RSVP must invalidate pending attendee data for the changed event");
 assert.ok(component.includes("attendeeRequestRevision.current++"), "closing the attendee panel or changing its context must invalidate pending requests");
