@@ -63,7 +63,7 @@ export function Monetization({apiBase,signedIn,accountId,onSignIn,onCreateConten
    if(revision===refreshRevision.current&&accountGeneration===accountRevision.current&&accountIdRef.current===requestAccountId)setLoading(false);
   }
  },[apiBase,signedIn,accountId]);
- React.useEffect(()=>{
+ React.useLayoutEffect(()=>{
   accountRevision.current++;
   checkoutKeysRef.current.clear();
   setDashboard(null);setAnalytics(null);setMyMemberships([]);setOffers([]);setPaymentsEnabled(false);
