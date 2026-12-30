@@ -265,7 +265,7 @@ test("Mastodon instance discovery is bounded, authenticated, and reads public in
   assert.ok(federationWorker.includes('redirect: "manual"'));
   assert.ok(federationWorker.includes('slice(0,15)'));
   assert.ok(federationWorker.includes("SEED_FEDERATION_INSTANCE_DOMAINS"),"retain the starter-instance suggestions manifest");
-  assert.ok(!federationWorker.includes("if(!SEED_FEDERATION_INSTANCE_DOMAINS.includes(domain))","the starter list must not gate explicit instance discovery");
+  assert.ok(!federationWorker.includes("if(!SEED_FEDERATION_INSTANCE_DOMAINS.includes(domain))"),"the starter list must not gate explicit instance discovery");
   assert.ok(federationWorker.includes("isPublicFederationDomain(domain)"),"every explicit instance lookup must pass public-domain validation");
   assert.ok(federationSettings.includes("instanceCandidates"),"safe peer suggestions must be rendered in the instance directory");
   assert.ok(federationSettings.includes("Discovered peer"),"peer instances must be distinguishable from starter candidates");
