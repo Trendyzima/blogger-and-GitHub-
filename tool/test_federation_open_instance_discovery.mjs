@@ -21,3 +21,12 @@ test("discovery requires a requested domain and rejects malformed input", () => 
   assert.match(source, /domain\.length>253/);
   assert.match(source, /\[\\\\\/@\?#\]/);
 });
+
+const panel = readFileSync(new URL("../src/federation.tsx", import.meta.url), "utf8");
+
+test("Federation settings exposes user-directed instance discovery", () => {
+  assert.match(panel, /Discover a Fediverse instance/);
+  assert.match(panel, /aria-label="Fediverse instance domain"/);
+  assert.match(panel, /discoverInstance\(\)/);
+  assert.doesNotMatch(panel, /CURATED_INSTANCE_DOMAINS/);
+});
