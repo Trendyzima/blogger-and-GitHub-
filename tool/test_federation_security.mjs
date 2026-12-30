@@ -314,7 +314,10 @@ test("an explicitly selected non-starter public peer can be discovered without r
   const originalFetch = globalThis.fetch;
   const requests = [];
   globalThis.fetch = async input => {
-    const url = String(input); requests.push(url);
+    const url = String(input);
+    const dnsResponse = dnsFixtureResponse(url);
+    if (dnsResponse) return dnsResponse;
+    requests.push(url);
     if (url.endsWith("/api/v2/instance")) return new Response(JSON.stringify({
       domain:"peer.social", title:"Peer Social", version:"4.4.0"
     }), {headers:{"content-type":"application/json"}});
@@ -339,7 +342,10 @@ test("Mastodon discovery reads instance metadata and exposes bounded safe peer d
   const originalFetch = globalThis.fetch;
   const requests = [];
   globalThis.fetch = async (input) => {
-    const url = String(input); requests.push(url);
+    const url = String(input);
+    const dnsResponse = dnsFixtureResponse(url);
+    if (dnsResponse) return dnsResponse;
+    requests.push(url);
     if (url.endsWith("/api/v2/instance")) return new Response(JSON.stringify({
       domain:"mastodon.social", title:"Mastodon Example", description:"<p>Public server</p>",
       usage:{users:{active_month:300}}, version:"4.3.0", languages:["en"]
