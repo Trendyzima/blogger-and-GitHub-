@@ -29,6 +29,15 @@ test("federated mention resolution uses WebFinger and returns the canonical prof
   const actorUrl = "https://social.social/users/alice";
   globalThis.fetch = async input => {
     const url = String(input);
+    if (url.startsWith("https://cloudflare-dns.com/dns-query?")) {
+      const type = new URL(url).searchParams.get("type");
+      const Answer = type === "AAAA"
+        ? [{ type: 28, data: "2606:4700:4700::1111", TTL: 30 }]
+        : [{ type: 1, data: "93.184.216.34", TTL: 30 }];
+      return new Response(JSON.stringify({ Status: 0, Answer }), {
+        status: 200, headers: { "content-type": "application/dns-json" }
+      });
+    }
     if (url.startsWith("https://social.social/.well-known/webfinger?")) {
       return new Response(JSON.stringify({ subject: "acct:alice@social.social", links: [{ rel: "self", type: "application/activity+json", href: actorUrl }] }), {
         status: 200, headers: { "content-type": "application/jrd+json" }

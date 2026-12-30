@@ -26,15 +26,21 @@ test("outbound media extraction refuses non-Blogger hosts and unsafe URL forms",
   assert.deepEqual(extractBloggerMediaAttachments(html), []);
 });
 
-test("federated attachments render directly from their canonical remote origin", () => {
+test("federated attachments require explicit consent before remote media loads", () => {
   assert.match(feedCard, /function safeHttpsUrl/);
+  assert.match(feedCard, /function safeBloggerMediaUrl/);
+  assert.match(feedCard, /safeBloggerMediaUrl\(post\.avatarUrl/);
+  assert.match(feedCard, /Remote avatar not loaded for privacy/);
+  assert.match(feedCard, /Remote media is not loaded automatically for privacy/);
   assert.match(feedCard, /src=\{item\.url\}/);
-  assert.match(feedCard, /ORIGIN-HOSTED MEDIA/);
-  assert.match(feedCard, /Loaded directly from the originating instance/);
+  assert.match(feedCard, /FederatedRemoteAttachment/);
+  assert.match(feedCard, /storage===\"blogger\"/);
   assert.match(feedCard, /does not import, proxy, cache or re-host these bytes/);
-  assert.match(feedCard, /referrerPolicy="no-referrer"/);
+  assert.match(feedCard, /referrerPolicy=\"no-referrer\"/);
   assert.doesNotMatch(feedCard, /onImportMedia/);
   assert.doesNotMatch(feedCard, /Blogger-hosted copy/);
+  assert.match(federationUi, /FederatedRemoteAttachment attachment=\{attachment\}/);
+  assert.doesNotMatch(federationUi, /src=\{attachment\.url\}/);
 });
 
 test("federated media import and rehosting endpoints are disabled without deleting metadata", () => {
@@ -47,31 +53,38 @@ test("federated media import and rehosting endpoints are disabled without deleti
   assert.doesNotMatch(workerIndex, /reconcileFederatedMediaImportJobs/);
   assert.doesNotMatch(workerIndex, /deliverFederatedImageToBlogger/);
   assert.match(worker, /storage:"remote-reference",importRequired:false/);
+  assert.match(worker, /User-directed discovery accepts public domains beyond the seed directory/);
 });
 
-test("the discovery directory contains exactly fifteen candidates and is enforced server-side", () => {
-  const candidates = federationUi.match(/const CURATED_INSTANCE_CANDIDATES = (\[[^;]+\]) as const/);
-  assert.ok(candidates);
-  const uiDomains = JSON.parse(candidates[1]).map(item => item.domain);
-  const backendCandidates = worker.match(/const CURATED_FEDERATION_INSTANCE_DOMAINS = new Set\((\[[^;]+\])\);/);
-  assert.ok(backendCandidates);
-  const backendDomains = JSON.parse(backendCandidates[1]);
-  assert.equal(uiDomains.length, 15);
-  assert.deepEqual(backendDomains, uiDomains);
-  assert.doesNotMatch(federationUi, /CURATED_INSTANCE_DOMAINS/);
-  assert.match(federationUi, /instanceCandidates/);
-  assert.match(federationUi, /discoveredInstance\?\.peers/);
-  assert.match(federationUi, /federation-instance-search/);
-  assert.match(federationUi, /15 curated Fediverse instances \+ discovered peers/);
-  assert.match(federationUi, /Peer discovery is bounded to 15 suggestions per checked instance/);
-  assert.match(federationUi, /no account is followed automatically/);
-  assert.match(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS/);
-  assert.doesNotMatch(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS\.has\(domain\)/);
+test("origin-hosted remote media discloses consent and network visibility", () => {
+  assert.match(feedCard, /Remote media is not loaded automatically for privacy/);
+  assert.match(feedCard, /that host may see your network address/);
+  assert.match(feedCard, /Blueski does not import, proxy, cache or re-host these bytes/);
+});
+
+test("user-directed instance discovery stays open beyond suggestions and bounded server-side", () => {
+  assert.match(federationUi, /CURATED_INSTANCE_CANDIDATES/);
+  assert.match(federationUi, /These are starting points, not a closed directory/);
+  assert.match(federationUi, /you can also enter any public HTTPS domain/);
+  assert.match(worker, /path === "\/api\/federation\/instances"/);
+  assert.match(worker, /const user=await services\.current\(\);if\(!user\)return json\(\{error:"Sign in required"\},401\)/);
+  assert.match(worker, /rateLimitScoped\("federation-instance-discovery:"\+user\.id,8,60\)/);
   assert.match(worker, /isPublicFederationDomain\(domain\)/);
-  assert.match(worker, /Peer domains are suggestions only/);
+  assert.match(worker, /safeRemoteUrl\("https:\/\/"\+raw,"Fediverse instance"\)/);
+  assert.match(worker, /rawPeers\.slice\(0,500\)/);
+  assert.match(worker, /slice\(0,15\)/);
   assert.match(worker, /federation-instance-discovery:/);
-  assert.match(worker, /rawPeers\.filter\(\(x:any\)=>typeof x==="string"&&isPublicFederationDomain\(x\)\)/);
-  assert.match(worker, /\.slice\(0,15\)/, "server-side peer suggestions must be capped at fifteen");
+  assert.match(worker, /redirect: "manual"/);
+  assert.doesNotMatch(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS/);
+  assert.doesNotMatch(federationUi, /SEED_INSTANCE_CANDIDATES/);
+  const uiSeedMatch = federationUi.match(/const CURATED_INSTANCE_CANDIDATES = (\[[\s\S]*?\]) as const;/);
+  const backendSeedMatch = worker.match(/export const SEED_FEDERATION_INSTANCE_DOMAINS = (\[[\s\S]*?\]) as const;/);
+  assert.ok(uiSeedMatch && backendSeedMatch, "frontend and backend must expose the same suggestion seed list");
+  const uiDomains = JSON.parse(uiSeedMatch[1]).map((item) => item.domain);
+  const backendDomains = JSON.parse(backendSeedMatch[1]);
+  assert.deepEqual(backendDomains, uiDomains);
+  assert.match(worker, /const suggested=SEED_FEDERATION_INSTANCE_DOMAINS\.includes\(domain as typeof SEED_FEDERATION_INSTANCE_DOMAINS\[number\]\)/);
+  assert.match(worker, /return json\(\{instance:\{\.\.\.instance,suggested\}\}\)/);
   assert.match(worker, /healthStatus:"reachable"/);
 });
 

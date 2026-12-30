@@ -69,12 +69,12 @@ Federation must remain operational when the VPS is sleeping, unavailable, full o
 ## Security and delivery invariants
 
 - Verify inbound HTTP signatures and body digests against the key owned by the authenticated actor; enforce freshness, payload bounds, replay protection and idempotency.
-- Fetch actor documents and remote resources with strict HTTPS, redirect, timeout, response-size and destination controls. Hostname checks alone do not prove connection-time DNS/IP safety; DNS-rebinding defenses require independent validation.
+- Fetch actor documents and remote resources with strict HTTPS, redirect, timeout, response-size and destination controls. Hostname checks alone do not prove connection-time DNS/IP safety; every untrusted outbound host also requires A/AAAA preflight and a connection-time egress guard.
 - Sanitize remote HTML; never render remote markup as trusted application HTML.
 - Public Notes are accepted only from eligible followed actors or valid replies to local federated content.
 - Private, followers-only, deleted, blocked, suspended or moderated content is never promoted to public discovery.
 - Durable D1 delivery jobs use bounded concurrency, per-domain rate budgets, exponential backoff with jitter and terminal dead-letter state. Remote failures never block local Blogger publishing.
-- Remote media bytes are never imported, mirrored or re-hosted. The platform stores bounded metadata and validated canonical origin URLs only; source deletion, moderation and actor blocks prevent later display.
+- Remote media bytes are never imported, mirrored, cached or re-hosted. Only bounded metadata and validated canonical origin URLs are stored; source deletion, moderation and actor blocks prevent later display. Media is not fetched or embedded automatically. A member must explicitly choose to load or open an origin-hosted attachment, which may expose their network address to that origin.
 - Disable/revoke federation by stopping new exports, queuing required Delete/Undo activities, and draining only those revocations.
 
 ## Release acceptance — evidence required
@@ -102,3 +102,16 @@ After accepting an offer, the relay obtains a one-use/lease-bound execution enve
 Before the remote POST, the VPS durably marks delivery as started. It then persists only the minimal outcome before acknowledging Main. A failed Main acknowledgment is retried without repeating the remote POST. If the process restarts in the ambiguous window, it reports retry rather than issuing a second POST. The VPS deletes the spool entry only after Main confirms durable D1 acknowledgment.
 
 If Instabox is asleep, unavailable, rejects an offer, or its 90-second lease expires, Main's dispatcher reclaims the D1 row and delivers directly. Ambiguous offer timeouts remain fenced until lease expiry; they never trigger a racing direct POST. The relay is disabled by default and must remain disabled until the Main routes, additive D1 lease/nonce migrations, dedicated credentials and real compatibility checks are verified. No DNS change or account migration is part of this relay.
+
+
+## Live remote-ingestion acceptance
+
+The manually dispatched, read-only federation smoke verifies public WebFinger and NodeInfo interoperability, canonical actor metadata where the remote instance permits unsigned actor reads, and rejection of unsigned inbound ActivityPub POSTs. When the dedicated `TESTAGRAM_FEDERATION_SMOKE_TOKEN`, `TESTAGRAM_FEDERATION_SMOKE_REMOTE_POST_ID`, and `TESTAGRAM_FEDERATION_SMOKE_REMOTE_ACTOR_URL` values are configured, it also performs an authenticated GET against `/api/federation/discovery` and requires the pre-existing remote post to appear with its canonical actor and HTTPS object URL.
+
+That optional assertion proves an already-ingested remote object is visible to the configured follower. It does not create a follow, publish a post, write D1, or mutate routes. It is skipped when the dedicated smoke identity and expected remote post are not configured; therefore a skipped smoke is not evidence of live remote-post ingestion.
+
+### Outbound destination enforcement
+
+User-selected instance, actor, and NodeInfo URLs pass the canonical safeRemoteUrl guard before any request. It rejects URL credentials, non-HTTPS destinations, non-standard ports, all literal IP addresses (including public IPv4 and IPv6), and special-use hostnames (including .localhost, .local, .internal, .test, .invalid, .example, and .onion). Before untrusted fetches, resolveRemoteHostPublicly checks every DNS A/AAAA answer through the fixed Cloudflare DNS-over-HTTPS resolver and fails closed on any private, reserved, documentation-only or malformed address. Redirects are not followed; NodeInfo links are accepted only when they remain on the selected instance origin.
+
+The deployed Cloudflare Workers global fetch() runtime independently enforces outbound IP protections after DNS resolution: private/reserved DNS destinations and internal Cloudflare address ranges are rejected at connection time. This platform egress enforcement closes the DNS-rebinding race between application preflight and the actual connection. The application does not claim socket-level IP pinning for arbitrary external hosts. Any change of outbound runtime or egress path must retain an explicit live DNS-to-private-address regression check.

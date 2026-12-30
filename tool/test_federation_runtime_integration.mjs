@@ -131,6 +131,8 @@ async function main() {
   const localInboxUrl = localActorUrl + "/inbox";
   const remoteActorUrl = "https://remote.social/users/alice";
   const remoteInboxUrl = "https://remote.social/inbox";
+  const bloggerRemoteActorUrl = "https://blogger-remote.social/users/alice";
+  const bloggerRemoteInboxUrl = "https://blogger-remote.social/inbox";
   const relayFallbackInboxUrl = "https://relay-fallback.social/inbox";
   const remoteKeyId = remoteActorUrl + "#main-key";
   const localKeys = await generateKeys();
@@ -161,7 +163,7 @@ async function main() {
       return localKeys.privateKeyPem;
     },
     accessToken: async userId => {
-      assert.equal(userId, localUserId, "Blogger access must remain scoped to the publishing member");
+      assert.equal(userId, localUserId, "Blogger publishing must use the connected owner's token only");
       return "blogger-test-access-token";
     },
     rateLimit: async () => false,
@@ -322,13 +324,26 @@ async function main() {
   const deliveryStatuses = [];
   let relayHealthUnavailable = false;
   let authorizedActorFetches = 0;
+  let bloggerPostContent = "<p>Creator-owned Blogger post</p>";
   globalThis.fetch = async (input, init = {}) => {
     const url = typeof input === "string" ? input : input.url;
     const method = String(init.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
     const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
 
+    if (url.startsWith("https://cloudflare-dns.com/dns-query?")) {
+      const recordType = new URL(url).searchParams.get("type");
+      const answer = recordType === "AAAA"
+        ? [{ type: 28, data: "2606:4700:4700::1111", TTL: 30 }]
+        : [{ type: 1, data: "93.184.216.34", TTL: 30 }];
+      return new Response(JSON.stringify({ Status: 0, Answer: answer }), {
+        status: 200, headers: { "content-type": "application/dns-json" }
+      });
+    }
+
     if (url.startsWith("https://www.googleapis.com/blogger/v3/blogs/") && method === "GET") {
-      if (url.includes("?view=ADMIN")) {
+      assert.equal(headers.get("authorization"), "Bearer blogger-test-access-token",
+        "Blogger API reads must use the authenticated creator's OAuth grant");
+      if (url.endsWith("/123456?view=ADMIN")) {
         return new Response(JSON.stringify({ id: "123456", isPrivate: false }),
           { status: 200, headers: { "content-type": "application/json" } });
       }
@@ -338,10 +353,25 @@ async function main() {
           url: "https://localuser.blogspot.com/2026/12/local-post.html",
           status: "LIVE",
           published: "2026-12-30T11:00:00Z",
-          content: "<p>Creator-owned Blogger post</p>",
+          content: bloggerPostContent,
           labels: ["blueski"]
         }), { status: 200, headers: { "content-type": "application/json" } });
       }
+      if (url.endsWith("/223344?view=ADMIN")) {
+        return new Response(JSON.stringify({ id: "223344", isPrivate: false }),
+          { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (url.endsWith("/posts/998877?fetchBody=true")) {
+        return new Response(JSON.stringify({
+          id: "998877",
+          url: "https://localuser.blogspot.com/2026/12/local-post.html",
+          status: "LIVE",
+          published: "2026-12-30T11:00:00Z",
+          content: bloggerPostContent,
+          labels: ["blueski"]
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      throw new Error("Unexpected Blogger API request: " + url);
     }
 
     if (new URL(url).hostname === "ingest.blueski.top" && new URL(url).pathname === "/v1/relay/healthz" && method === "GET") {
@@ -398,7 +428,7 @@ async function main() {
       return new Response(JSON.stringify(remoteActor), { headers: { "content-type": "application/activity+json" } });
     }
 
-    if ((url === remoteInboxUrl || url === relayFallbackInboxUrl) && method === "POST") {
+    if ((url === remoteInboxUrl || url === relayFallbackInboxUrl || url === bloggerRemoteInboxUrl) && method === "POST") {
       const body = typeof init.body === "string" ? init.body : await input.clone().text();
       const modern = headers.has("signature-input");
       if (modern) assert.ok(headers.has("content-digest"), "RFC 9421 POST must cover Content-Digest");
@@ -948,12 +978,68 @@ async function main() {
 
     // Outbound local reply Create and Delete must use the same verified actor,
     // recipient queue, signing and retry pipeline as ordinary federation delivery.
-    const localPostKey = "https://blogger.example/posts/local-1";
+    const localPostKey = "https://localuser.blogspot.com/2026/12/local-1.html";
     let localPostObjectId = "";
     DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url) VALUES(?,?,?,?)")
       .bind("123456", localUserId, "Local Blogger", "https://localuser.blogspot.com").run();
     DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?)")
       .bind(localPostKey, localUserId, "123456", "987654", "Local post").run();
+
+    // A transient post-persistence notification failure must not poison ActivityPub deduplication.
+    // The remote object insert is idempotent; retrying the same signed Create must finish processing.
+    const retryNoteId = "https://remote.social/notes/retry-reply-1";
+    const retryActivity = {
+      "@context": "https://www.w3.org/ns/activitystreams",
+      id: "https://remote.social/activities/create-retry-reply-1",
+      type: "Create",
+      actor: remoteActorUrl,
+      object: {
+        id: retryNoteId,
+        type: "Note",
+        attributedTo: remoteActorUrl,
+        content: "<p>A remote reply whose notification is retried safely.</p>",
+        published: "2026-12-14T10:06:00Z",
+        url: "https://remote.social/@alice/replies/1",
+        inReplyTo: localPostKey,
+        to: [PUBLIC],
+        cc: [],
+        attachment: [],
+        tag: []
+      },
+      to: [PUBLIC]
+    };
+    let notificationAttempts = 0;
+    let firstProcessingError = null;
+    try {
+      await handleFederationRequest(
+        await signedInboundActivity(localInboxUrl, retryActivity, remoteKeyId, remoteKeys.privateKeyPem),
+        env,
+        { ...services, notify: async () => { notificationAttempts += 1; if (notificationAttempts === 1) throw new Error("transient notification failure"); } }
+      );
+    } catch (error) { firstProcessingError = error; }
+    assert.ok(firstProcessingError, "the injected transient notification failure must surface");
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities WHERE activity_id=?")
+      .bind(remoteActorUrl + "\n" + retryActivity.id).first().total, 0,
+      "failed processing must release the actor-scoped activity deduplication key");
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_objects WHERE object_id=?")
+      .bind(retryNoteId).first().total, 1,
+      "the first attempt may persist the remote object before a downstream notification failure");
+    const retriedCreate = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, retryActivity, remoteKeyId, remoteKeys.privateKeyPem),
+      env,
+      { ...services, notify: async () => { notificationAttempts += 1; } }
+    );
+    assert.equal(retriedCreate.status, 202);
+    assert.equal(notificationAttempts, 2, "retry must finish the failed downstream notification");
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities WHERE activity_id=?")
+      .bind(remoteActorUrl + "\n" + retryActivity.id).first().total, 1);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_objects WHERE object_id=?")
+      .bind(retryNoteId).first().total, 1, "retry must not duplicate the remote object");
+    const duplicateRetriedCreate = await handleFederationRequest(
+      await signedInboundActivity(localInboxUrl, retryActivity, remoteKeyId, remoteKeys.privateKeyPem),
+      env, services
+    );
+    assert.equal((await json(duplicateRetriedCreate, "duplicate retried Create")).duplicate, true);
 
     // The four Like/Announce/Undo deliveries consume the refreshed domain budget window.
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 4);
@@ -1229,6 +1315,57 @@ async function main() {
     assert.equal(fallbackDelivered.relay_lease_token, null);
     assert.equal(fallbackDelivered.relay_lease_expires_at, null);
     assert.equal(deliveries.some(activity => activity.id === relayFallbackActivityId), true);
+
+    // A creator-owned Blogger post must be re-read through that owner's OAuth grant,
+    // then published as ActivityPub Create and updated using the same stable Note ID.
+    const bloggerPostKey = "blogger:223344:998877";
+    DB.prepare("INSERT INTO federation_remote_actors(actor_url,preferred_username,domain,inbox_url,public_key_id,public_key_pem,display_name) VALUES(?,?,?,?,?,?,?)")
+      .bind(bloggerRemoteActorUrl,"alice","blogger-remote.social",bloggerRemoteInboxUrl,bloggerRemoteActorUrl+"#main-key",remoteKeys.publicKeyPem,"Blogger Remote Alice").run();
+    DB.prepare("INSERT INTO federation_follows(local_user_id,remote_actor_url,direction,status,inbox_url) VALUES(?,?,'inbound','accepted',?)")
+      .bind(localUserId,bloggerRemoteActorUrl,bloggerRemoteInboxUrl).run();
+    DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url) VALUES(?,?,?,?)")
+      .bind("223344", localUserId, "Local Blogger", "https://localuser.blogspot.com").run();
+    DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?)")
+      .bind(bloggerPostKey, localUserId, "223344", "998877", "Creator-owned Blogger post").run();
+    const publishBlogger = await handleFederationRequest(new Request(apiOrigin + "/api/federation/publish", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ postKey: bloggerPostKey })
+    }), env, services);
+    assert.equal(publishBlogger.status, 201, await publishBlogger.clone().text());
+    const publishedBlogger = await json(publishBlogger, "creator-owned Blogger post federation publish");
+    assert.equal(publishedBlogger.published, true);
+    assert.equal(publishedBlogger.mediaStorage, "blogger");
+    const bloggerObjectId = publishedBlogger.objectId;
+    const creatorOwnedBloggerCreateJob = DB.prepare("SELECT payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Create' AND json_extract(payload_json,'$.object.id')=?")
+      .bind(bloggerObjectId).first();
+    assert.ok(creatorOwnedBloggerCreateJob, "Blogger publication must enqueue an ActivityPub Create for accepted remote followers");
+    const creatorOwnedBloggerCreateActivity = JSON.parse(creatorOwnedBloggerCreateJob.payload_json);
+    assert.equal(creatorOwnedBloggerCreateActivity.object.url, "https://localuser.blogspot.com/2026/12/local-post.html");
+    assert.match(creatorOwnedBloggerCreateActivity.object.content, /Creator-owned Blogger post/);
+    assert.equal(creatorOwnedBloggerCreateActivity.object.attributedTo, localActorUrl);
+    deliveryStatuses.push(202);
+    await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    const bloggerCreateDelivery = DB.prepare("SELECT status FROM federation_delivery_jobs WHERE inbox_url=? AND json_extract(payload_json,'$.type')='Create' AND json_extract(payload_json,'$.object.id')=?")
+      .bind(bloggerRemoteInboxUrl,bloggerObjectId).first();
+    assert.equal(bloggerCreateDelivery.status,"delivered","creator-owned Blogger post must reach the accepted remote follower");
+    const deliveredBloggerCreate = deliveries.find(activity => activity.type === "Create" && activity.object?.id === bloggerObjectId);
+    assert.ok(deliveredBloggerCreate, "the signed Blogger Create must be sent to a remote inbox");
+    assert.equal(deliveredBloggerCreate.object.url, "https://localuser.blogspot.com/2026/12/local-post.html");
+
+    bloggerPostContent = "<p>Edited creator-owned Blogger post</p>";
+    const updateBlogger = await handleFederationRequest(new Request(apiOrigin + "/api/federation/publish", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ postKey: bloggerPostKey })
+    }), env, services);
+    assert.equal(updateBlogger.status, 201, await updateBlogger.clone().text());
+    const updatedBlogger = await json(updateBlogger, "creator-owned Blogger post federation Update");
+    assert.equal(updatedBlogger.updated, true);
+    assert.equal(updatedBlogger.objectId, bloggerObjectId, "Blogger edits must preserve the original ActivityPub Note ID");
+    const bloggerUpdateJob = DB.prepare("SELECT payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Update' AND json_extract(payload_json,'$.object.id')=?")
+      .bind(bloggerObjectId).first();
+    assert.ok(bloggerUpdateJob, "Blogger edits must enqueue an ActivityPub Update");
+    assert.match(JSON.parse(bloggerUpdateJob.payload_json).object.content, /Edited creator-owned Blogger post/);
+    const bloggerUpdateDelivery = DB.prepare("SELECT status FROM federation_delivery_jobs WHERE inbox_url=? AND json_extract(payload_json,'$.type')='Update' AND json_extract(payload_json,'$.object.id')=?")
+      .bind(bloggerRemoteInboxUrl,bloggerObjectId).first();
+    assert.ok(bloggerUpdateDelivery, "Blogger edits must enqueue an Update for the accepted remote follower");
 
     // Queue consumers acknowledge only the versioned wake envelope. The
     // ActivityPub payload and recipient remain in the authoritative D1 outbox.

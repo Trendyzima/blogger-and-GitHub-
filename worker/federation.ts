@@ -15,7 +15,14 @@ import {
 } from "@testagram/federation";
 
 // Fifteen starter suggestions for the UI; this set is not an authorization or discovery allowlist.
-const CURATED_FEDERATION_INSTANCE_DOMAINS = new Set(["mastodon.social","pixelfed.social","pixelfed.tokyo","lemmy.world","infosec.exchange","mstdn.jp","mstdn.social","mas.to","hachyderm.io","misskey.io","fosstodon.org","misskey.design","social.vivaldi.net","fedibird.com","wirtube.de"]);
+// Discovery is open to any syntactically valid public HTTPS Fediverse host. Every outbound URL still passes safeRemoteUrl; peer lists are bounded and never followed recursively.
+// These are UI suggestions only, never an allowlist. User-directed discovery accepts
+// any public ActivityPub-compatible domain that passes the outbound URL guard.
+export const SEED_FEDERATION_INSTANCE_DOMAINS = [
+  "mastodon.social","pixelfed.social","pixelfed.tokyo","lemmy.world","infosec.exchange",
+  "mstdn.jp","mstdn.social","mas.to","hachyderm.io","misskey.io","fosstodon.org",
+  "misskey.design","social.vivaldi.net","fedibird.com","wirtube.de"
+] as const;
 
 interface FederationEnv {
   DB: D1Database;
@@ -183,10 +190,95 @@ function safeRemoteUrl(value: string, label: string): string {
         (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19 || b === 51 && c === 100)) ||
         (a === 203 && b === 0 && c === 113)) throw new TypeError("Private or reserved remote IP");
   }
+  if (ipv4) throw new TypeError("Remote federation URLs must use DNS hostnames, not IP literals");
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
       host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid") || host.endsWith(".example") ||
       host.endsWith(".onion") || host.includes(":")) throw new TypeError("Unsafe remote hostname");
   return url.href;
+}
+
+type FederationDnsAnswer = {type?:number;data?:string;TTL?:number};
+type FederationDnsResponse = {Status?:number;Answer?:FederationDnsAnswer[]};
+const federationDnsCache = new Map<string,{expiresAt:number;addresses:string[]}>();
+
+function ipv4Octets(value:string):number[]|null {
+  const parts=value.split(".");
+  if(parts.length!==4||parts.some(part=>!/^\d{1,3}$/.test(part)))return null;
+  const octets=parts.map(Number);
+  return octets.every(part=>part>=0&&part<=255)?octets:null;
+}
+function ipv4Number(value:string):number|null {
+  const parts=ipv4Octets(value);
+  return parts?((parts[0]*256+parts[1])*256+parts[2])*256+parts[3]:null;
+}
+function ipv4InCidr(value:string,network:string,prefix:number):boolean {
+  const address=ipv4Number(value),base=ipv4Number(network);
+  if(address===null||base===null)return false;
+  const mask=prefix===0?0:(0xffffffff<<(32-prefix))>>>0;
+  return ((address>>>0)&mask)===((base>>>0)&mask);
+}
+export function isPublicFederationDnsAddress(value:string):boolean {
+  if(ipv4Octets(value)){
+    const blocked:[string,number][]=[
+      ["0.0.0.0",8],["10.0.0.0",8],["100.64.0.0",10],["127.0.0.0",8],
+      ["169.254.0.0",16],["172.16.0.0",12],["192.0.0.0",24],["192.0.2.0",24],
+      ["192.88.99.0",24],["192.168.0.0",16],["198.18.0.0",15],
+      ["198.51.100.0",24],["203.0.113.0",24],["224.0.0.0",4],["240.0.0.0",4]
+    ];
+    return !blocked.some(([network,prefix])=>ipv4InCidr(value,network,prefix));
+  }
+  let raw=value.toLowerCase().replace(/^\[|\]$/g,"");
+  if(raw.includes("%"))return false;
+  if(raw.includes(".")){
+    const split=raw.lastIndexOf(":");
+    if(split<0)return false;
+    const octets=ipv4Octets(raw.slice(split+1));
+    if(!octets)return false;
+    raw=raw.slice(0,split)+":"+((octets[0]<<8)|octets[1]).toString(16)+":"+((octets[2]<<8)|octets[3]).toString(16);
+  }
+  const halves=raw.split("::");
+  if(halves.length>2)return false;
+  const left=halves[0]?halves[0].split(":"):[];
+  const right=halves.length===2&&halves[1]?halves[1].split(":"):[];
+  const words=halves.length===2
+    ? [...left,...Array(Math.max(0,8-left.length-right.length)).fill("0"),...right]
+    : left;
+  if(words.length!==8||words.some(word=>! /^[0-9a-f]{1,4}$/.test(word)))return false;
+  const first=parseInt(words[0],16),second=parseInt(words[1],16);
+  // Only global-unicast 2000::/3 is eligible. Exclude protocol assignments,
+  // 6to4 and documentation ranges even though some sit inside that aggregate.
+  if(first<0x2000||first>0x3fff)return false;
+  if(first===0x2001&&second<=0x01ff)return false;
+  if(first===0x2001&&second===0x0db8)return false;
+  if(first===0x2002)return false;
+  if(first===0x3fff&&second<=0x0fff)return false;
+  return true;
+}
+
+export async function resolveRemoteHostPublicly(hostname:string,fetcher:typeof fetch=fetch):Promise<{addresses:string[];ttlSeconds:number}> {
+  const host=hostname.toLowerCase().replace(/\.$/,"");
+  if(!host||host.includes(":")||!host.includes("."))throw new TypeError("Remote host must be a public DNS hostname");
+  const cached=federationDnsCache.get(host);
+  if(cached&&cached.expiresAt>Date.now())return {addresses:[...cached.addresses],ttlSeconds:Math.max(1,Math.ceil((cached.expiresAt-Date.now())/1000))};
+  const query=async(type:"A"|"AAAA")=>{
+    const url="https://cloudflare-dns.com/dns-query?name="+encodeURIComponent(host)+"&type="+type;
+    const response=await fetcher(url,{headers:{accept:"application/dns-json"},redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(5000)});
+    if(!response.ok||response.status>=300&&response.status<400)throw new Error("Federation DNS preflight failed");
+    const payload=await response.json() as FederationDnsResponse;
+    if(payload.Status!==0)throw new TypeError("Remote host did not resolve cleanly");
+    return payload.Answer||[];
+  };
+  const [aRecords,aaaaRecords]=await Promise.all([query("A"),query("AAAA")]);
+  const records=[...aRecords,...aaaaRecords].filter(record=>record.type===1||record.type===28);
+  const addresses=records.map(record=>String(record.data||"")).filter(Boolean);
+  if(!addresses.length)throw new TypeError("Remote host has no public A or AAAA address");
+  if(records.some(record=>record.type===1?!ipv4Octets(String(record.data||"")):ipv4Octets(String(record.data||""))!==null))
+    throw new TypeError("Remote DNS answer address family did not match its record type");
+  if(addresses.some(address=>!isPublicFederationDnsAddress(address)))throw new TypeError("Remote host resolves to a private or reserved address");
+  const ttlValues=records.map(record=>Number.isFinite(Number(record.TTL))?Number(record.TTL):30);
+  const ttlSeconds=Math.max(0,Math.min(30,...ttlValues));
+  if(ttlSeconds>0)federationDnsCache.set(host,{expiresAt:Date.now()+ttlSeconds*1000,addresses});
+  return {addresses:[...addresses],ttlSeconds};
 }
 
 export function federationDeliveryDomain(value: string): string {
@@ -209,6 +301,9 @@ async function fetchJson(
   accept = ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON + ", application/json"
 ): Promise<any> {
   const url = safeRemoteUrl(urlValue, "remote actor URL");
+  // Preflight every A/AAAA answer. The deployed Workers global fetch layer also blocks private/reserved targets at connection time,
+  // closing DNS-rebinding races between this lookup and the actual outbound connection.
+  await resolveRemoteHostPublicly(new URL(url).hostname);
   const headers = new Headers({ accept });
   if (signer) {
     // Mastodon instances with Authorized Fetch require signed GET requests for
@@ -327,7 +422,7 @@ export type DiscoveredFederationInstance = {
   description:string; users:number|null; activeMonth:number|null; statuses:number|null;
   languages:string[]; peers:string[]; discoveredAt:string; healthStatus:"reachable";
 };
-/** Probe one explicitly selected public instance. This is not a crawler. */
+/** Probe one explicitly requested public Fediverse instance. This is bounded, user-directed discovery, not an open-ended crawler. */
 export async function discoverFederationInstance(input:string):Promise<DiscoveredFederationInstance>{
   const raw=input.trim().replace(/^https?:\/\//i,"").replace(/\/$/,"");
   if(!raw||raw.length>253||/[\/@?#]/.test(raw))throw new TypeError("Enter an instance domain such as mastodon.social");
@@ -361,7 +456,7 @@ export async function discoverFederationInstance(input:string):Promise<Discovere
   let peers:string[]=[];
   try{
     const rawPeers=await fetchJson(base+"api/v1/instance/peers",65536);
-    if(Array.isArray(rawPeers))peers=Array.from(new Set(rawPeers.filter((x:any)=>typeof x==="string"&&isPublicFederationDomain(x)).map((x:string)=>x.toLowerCase()))).slice(0,15);
+    if(Array.isArray(rawPeers))peers=Array.from(new Set(rawPeers.slice(0,500).filter((x:any)=>typeof x==="string"&&isPublicFederationDomain(x)).map((x:string)=>x.trim().toLowerCase()))).slice(0,15);
   }catch{}
   if(!instance&&!nodeInfo)throw new Error("The server did not publish reachable Mastodon or NodeInfo metadata; it is not marked as a healthy discovery candidate");
   const stats=instance?.stats||{};
@@ -1187,12 +1282,17 @@ export async function handleFederationRequest(request: Request, env: FederationE
     const user=await services.current();if(!user)return json({error:"Sign in required"},401);
     if(services.rateLimitScoped&&await services.rateLimitScoped("federation-instance-discovery:"+user.id,8,60))return json({error:"Instance discovery is refreshing too quickly. Please wait a moment."},429);
     const domain=(url.searchParams.get("domain")||"").trim().toLowerCase();
-    if(!domain)return json({error:"An instance domain is required"},400);
-    // Discovery is explicit and user-initiated. The request is authenticated, scoped-rate-limited,
-    // HTTPS-only, redirect-disabled, size-bounded and time-bounded by discoverFederationInstance.
-    // Peer domains are suggestions only: they are never recursively crawled or auto-followed.
+    if(!domain)return json({error:"Provide a public Fediverse instance domain to discover"},400);
+    if(domain.length>253||/[\\/@?#]/.test(domain))return json({error:"Enter a valid public instance domain without a path, credentials or query"},400);
     if(!isPublicFederationDomain(domain))return json({error:"Enter a valid public Fediverse instance domain"},400);
-    try{return json({instance:await discoverFederationInstance(domain)});}
+    // User-directed discovery accepts public domains beyond the seed directory.
+    // safeRemoteUrl blocks private/reserved destinations; rate limiting and bounded
+    // metadata/peer responses prevent this endpoint becoming an unbounded crawler.
+    try{
+      const instance=await discoverFederationInstance(domain);
+      const suggested=SEED_FEDERATION_INSTANCE_DOMAINS.includes(domain as typeof SEED_FEDERATION_INSTANCE_DOMAINS[number]);
+      return json({instance:{...instance,suggested}});
+    }
     catch(error){return json({error:error instanceof Error?error.message:"This instance could not be discovered"},422);}
   }
   if (path === "/api/federation/resolve" && request.method === "GET") {
@@ -2001,6 +2101,7 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
       const privateKeyPem=await decrypt(job.private_key_encrypted);
       const signature = await signHttpRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem});
       if(!signature.digest)throw new Error("ActivityPub POST signature is missing its body digest");
+      await resolveRemoteHostPublicly(new URL(inbox).hostname);
       let response = await fetch(inbox,{method:"POST",redirect: "manual",signal:AbortSignal.timeout(15000),
         headers:{"content-type":ACTIVITYPUB_POST_CONTENT_TYPE,"date":signature.date,"digest":signature.digest,"signature":signature.signature},
         body:job.payload_json});

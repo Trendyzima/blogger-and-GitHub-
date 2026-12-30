@@ -8,6 +8,7 @@ export type FederatedDiscoveryPost = {
   source: "federation";
   actorUrl: string;
   avatarUrl?: string;
+  avatarStorage?: string;
   author: string;
   handle: string;
   url: string;

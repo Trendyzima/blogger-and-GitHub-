@@ -2,6 +2,7 @@ import * as React from "react";
 import type { FederatedDiscoveryPost } from "./organic-feed";
 import { RichText } from "./social-rich-text";
 import { UnifiedVideoPlayer } from "./unified-video-player";
+import { safeFederatedMediaUrl, safeBloggerMediaUrl as safeBloggerMediaOriginUrl } from "./federation-media-url";
 
 type Props = {
   post: FederatedDiscoveryPost;
@@ -31,6 +32,38 @@ function safeHttpsUrl(value: string): string {
   }
 }
 
+function isNativeBloggerVideoUrl(value:string):boolean {
+  try {
+    const url=new URL(value);
+    return url.protocol==="https:" && url.hostname.toLowerCase()==="www.blogger.com" &&
+      url.pathname==="/video.g" && (url.searchParams.get("token")||"").length>=8;
+  } catch { return false; }
+}
+export function safeBloggerMediaUrl(value:string):string {
+  return safeBloggerMediaOriginUrl(value);
+}
+
+type FederatedAttachment = {type?:string;mediaType?:string;name?:string;url:string;storage?:string};
+export function FederatedRemoteAttachment({attachment}:{attachment:FederatedAttachment}) {
+  const [loaded,setLoaded]=React.useState(false);
+  const bloggerUrl=attachment.storage==="blogger" ? safeBloggerMediaUrl(attachment.url) : "";
+  const item={...attachment,url:bloggerUrl || safeFederatedMediaUrl(attachment.url)};
+  if(!item.url)return <small>Remote attachment unavailable.</small>;
+  const mediaType=String(item.mediaType||"").toLowerCase().split(";",1)[0].trim();
+  const kind=item.type==="Image"||mediaType.startsWith("image/")?"image"
+    :mediaType.startsWith("video/")?"video"
+    :mediaType.startsWith("audio/")?"audio":"link";
+  if(bloggerUrl&&kind==="image")return <a href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" aria-label={item.name||"Open verified Blogger image"}><img src={item.url} alt={item.name||"Verified Blogger-hosted image"} loading="lazy" referrerPolicy="no-referrer"/></a>;
+  if(bloggerUrl&&kind==="video"&&isNativeBloggerVideoUrl(item.url))return <iframe src={item.url} title={item.name||"Verified Blogger video"} loading="lazy" referrerPolicy="no-referrer" allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen/>;
+  if(bloggerUrl&&kind==="video")return <video src={item.url} controls playsInline preload="metadata" aria-label={item.name||"Verified Blogger video"}/>;
+  if(bloggerUrl&&kind==="audio")return <audio src={item.url} controls preload="none" aria-label={item.name||"Verified Blogger audio"}/>;
+  if(!bloggerUrl&&["image","video","audio"].includes(kind)&&!loaded)return <div className="federated-remote-media-consent"><button type="button" className="federated-remote-media-link" onClick={()=>setLoaded(true)}>Load remote {kind}</button><a href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original ↗</a><small>Remote media is not loaded automatically for privacy. Loading requests it directly from the originating server; that host may see your network address. Blueski does not import, proxy, cache or re-host these bytes.</small></div>;
+  if(!bloggerUrl&&kind==="image")return <img src={item.url} alt={item.name||"Remote federated image"} loading="lazy" referrerPolicy="no-referrer"/>;
+  if(!bloggerUrl&&kind==="video")return <video src={item.url} controls playsInline preload="metadata" ref={node=>{if(node)node.setAttribute("referrerpolicy","no-referrer")}} aria-label={item.name||"Remote federated video"}/>;
+  if(!bloggerUrl&&kind==="audio")return <audio src={item.url} controls preload="none" ref={node=>{if(node)node.setAttribute("referrerpolicy","no-referrer")}} aria-label={item.name||"Remote federated audio"}/>;
+  return <a className="federated-remote-media-link" href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original attachment ↗</a>;
+}
+
 export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, onOpenActor, feedReason, onLike, onReply, onRepost, onShare, saved, onSave }: Props) {
   const [replyOpen,setReplyOpen]=React.useState(false);
   const [replyText,setReplyText]=React.useState("");
@@ -38,18 +71,10 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, on
   const [replyError,setReplyError]=React.useState("");
   const postUrl = safeHttpsUrl(post.url);
   const actorUrl = safeHttpsUrl(post.actorUrl);
-  const avatarUrl = safeHttpsUrl(post.avatarUrl || "");
+  const avatarUrl = post.avatarStorage === "blogger" ? safeBloggerMediaUrl(post.avatarUrl || "") : "";
   const title = post.title.trim();
   const preview = title.length > 360 ? title.slice(0, 357) + "…" : title;
-  const attachments = (post.attachments || []).slice(0, 20).flatMap(item => {
-    const url = safeHttpsUrl(item.url);
-    if (!url) return [];
-    const mediaType = String(item.mediaType || "").toLowerCase().split(";", 1)[0].trim();
-    const kind = item.type === "Image" || mediaType.startsWith("image/") ? "image"
-      : mediaType.startsWith("video/") ? "video"
-      : mediaType.startsWith("audio/") ? "audio" : "link";
-    return [{ ...item, url, mediaType, kind }];
-  });
+  const attachments = (post.attachments || []).slice(0, 20);
   if (!postUrl || !actorUrl) return null;
 
   return (
@@ -57,7 +82,7 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, on
       <div className="post-top">
         {avatarUrl
           ? <img className="post-avatar federated-post-avatar" src={avatarUrl} alt="" loading="lazy" referrerPolicy="no-referrer"/>
-          : <span className="post-avatar federated-post-avatar" title="Remote avatar not loaded">{(post.author || "F").slice(0,1).toUpperCase()}</span>}
+          : <span className="post-avatar federated-post-avatar" title="Remote avatar not loaded for privacy">{(post.author || "F").slice(0,1).toUpperCase()}</span>}
         <div className="post-byline">
           <button type="button" className="author-profile-link" onClick={() => onOpenActor(actorUrl)}>{post.author || "Fediverse member"}</button>
           <small>{post.handle} <span>·</span> {timeAgo(post.published)} <span>·</span> {new URL(actorUrl).hostname}</small>
@@ -68,12 +93,8 @@ export function FederatedDiscoveryCard({ post, timeAgo, onHashtag, onMention, on
       <p className="federated-post-content"><RichText value={preview} onHashtag={onHashtag} onMention={onMention}/></p>
       {!!attachments.length && <div className="federated-discovery-attachments" aria-label="Origin-hosted media attached to the federated post">
         {attachments.map((item,index) => <div className="federated-discovery-attachment" key={item.url+":"+index}>
-          {item.kind === "image" ? <a href={item.url} target="_blank" rel="noopener noreferrer" aria-label={item.name || "Open original remote image"}><img src={item.url} alt={item.name || "Federated image"} loading="lazy" decoding="async" referrerPolicy="no-referrer"/></a>
-          : item.kind === "video" ? <video src={item.url} controls playsInline preload="metadata" ref={node=>{if(node)node.setAttribute("referrerpolicy","no-referrer")}} aria-label={item.name || "Federated video"}/>
-          : item.kind === "audio" ? <audio src={item.url} controls preload="none" ref={node=>{if(node)node.setAttribute("referrerpolicy","no-referrer")}} aria-label={item.name || "Federated audio"}/>
-          : <a className="federated-remote-media-link" href={item.url} target="_blank" rel="noopener noreferrer">Open original attachment ↗</a>}
+          <FederatedRemoteAttachment attachment={item}/>
         </div>)}
-        <small className="federated-media-source">ORIGIN-HOSTED MEDIA · Loaded directly from the originating instance. Blueski does not import, proxy, cache or re-host these bytes.</small>
       </div>}
       {!!post.labels.length && <div className="post-tags">{post.labels.slice(0,5).map(tag => <button key={tag} onClick={() => onHashtag(tag)}>#{tag}</button>)}</div>}
       <div className="post-actions federated-post-actions" aria-label="Federated post engagement">
@@ -128,14 +149,18 @@ export function FederatedShortVideoCard({
   const [replyError,setReplyError]=React.useState("");
   const actorUrl = safeHttpsUrl(post.actorUrl);
   const sourceUrl = safeHttpsUrl(post.url);
-  const mediaUrl = safeHttpsUrl(videoUrl);
+  const videoAttachment = post.attachments?.find(item => item.url === videoUrl);
+  const bloggerVideoUrl = videoAttachment?.storage === "blogger" ? safeBloggerMediaUrl(videoUrl) : "";
+  const mediaUrl = bloggerVideoUrl || safeFederatedMediaUrl(videoUrl);
+  const avatarUrl = post.avatarStorage === "blogger" ? safeBloggerMediaUrl(post.avatarUrl || "") : "";
+  const [remoteVideoLoaded,setRemoteVideoLoaded] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
   if (!actorUrl || !sourceUrl || !mediaUrl) return null;
   const instance = new URL(actorUrl).hostname;
   return (
     <article className="short-video-card federated-short-video-card" data-testagram-source="federation" data-video-card={post.objectId || post.url}>
       <div className="short-video-media">
-        <UnifiedVideoPlayer
+        {bloggerVideoUrl || remoteVideoLoaded ? <UnifiedVideoPlayer
           immersive
           src={mediaUrl}
           title={post.title || "Federated video"}
@@ -144,18 +169,18 @@ export function FederatedShortVideoCard({
           onLoadedData={() => setFailed(false)}
           onPlayback={onPlayback}
           onDoubleClick={onLike}
-        />
+        /> : <div className="federated-remote-video-consent"><button type="button" onClick={()=>setRemoteVideoLoaded(true)}>Load remote video</button><a href={mediaUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original media ↗</a><small>Remote media is not loaded automatically for privacy. The originating host may see your network address.</small></div>}
         {failed && <div className="video-player-status" role="alert">
           <span>Video unavailable at its originating instance.</span>
-          <a href={mediaUrl} target="_blank" rel="noopener noreferrer">Open original media ↗</a>
+          <a href={mediaUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original media ↗</a>
         </div>}
       </div>
       <div className="short-video-overlay">
         <div className="short-video-copy">
           <button type="button" className="short-video-author" onClick={() => onOpenActor(actorUrl)}>
-            {post.avatarUrl && safeHttpsUrl(post.avatarUrl)
-              ? <img src={safeHttpsUrl(post.avatarUrl)} alt="" loading="lazy" referrerPolicy="no-referrer"/>
-              : <span>{(post.author || "F").slice(0,1).toUpperCase()}</span>}
+            {avatarUrl
+              ? <img src={avatarUrl} alt="" loading="lazy" referrerPolicy="no-referrer"/>
+              : <span title="Remote avatar not loaded for privacy">{(post.author || "F").slice(0,1).toUpperCase()}</span>}
             @{post.author || post.handle || "Fediverse member"}
           </button>
           <button type="button" className={"short-video-follow" + (following ? " is-following" : "")}

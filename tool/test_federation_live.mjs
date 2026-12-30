@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { lookup } from "node:dns/promises";
 
 const apiOrigin = new URL(process.env.TESTAGRAM_API_ORIGIN || "https://api.blueski.top");
 const publicOrigin = new URL(process.env.TESTAGRAM_PUBLIC_ORIGIN || "https://blueski.top");
@@ -85,6 +86,62 @@ async function verifyRemoteInstance(handle, domain) {
   assert.equal(resolved.actorUrl, actor?.id || self.href, "Testagram must resolve the same canonical actor ID as remote WebFinger");
   assert.ok(resolved.profileUrl.startsWith("https://"));
   process.stdout.write("PASS authenticated live resolver: " + resource + " -> " + resolved.actorUrl + "\n");
+}
+
+async function verifyLiveIngestedRemotePost() {
+  const smokeToken = process.env.TESTAGRAM_FEDERATION_SMOKE_TOKEN || "";
+  const expectedPostId = process.env.TESTAGRAM_FEDERATION_SMOKE_REMOTE_POST_ID || "";
+  const expectedActorUrl = process.env.TESTAGRAM_FEDERATION_SMOKE_REMOTE_ACTOR_URL || "";
+  if (!smokeToken || !expectedPostId || !expectedActorUrl) {
+    process.stdout.write("SKIP live remote-post ingestion assertion: configure the dedicated federation smoke token, expected remote post ID and remote actor URL. No writes were performed.\n");
+    return;
+  }
+  const discoveryUrl = new URL("/api/federation/discovery", apiOrigin);
+  discoveryUrl.searchParams.set("limit", "100");
+  discoveryUrl.searchParams.set("offset", "0");
+  const response = await request(discoveryUrl, {
+    headers: { authorization: "Bearer " + smokeToken }
+  });
+  await expectStatus(response, 200, "authenticated live federated discovery");
+  const body = await jsonBody(response, "authenticated live federated discovery");
+  assert.ok(Array.isArray(body.posts), "federated discovery must return a posts array");
+  const post = body.posts.find(item =>
+    item.id === expectedPostId || item.objectId === expectedPostId || item.url === expectedPostId);
+  assert.ok(post, "expected remote post has not been ingested into the signed-in follower's eligible feed");
+  assert.equal(post.source, "federation", "the expected item must be remote federated content");
+  assert.equal(post.actorUrl, expectedActorUrl, "remote content must retain its canonical actor identity");
+  assert.ok(typeof post.url === "string" && post.url.startsWith("https://"), "remote post must retain its canonical HTTPS URL");
+  process.stdout.write("PASS live remote-post ingestion: " + expectedPostId + " from " + expectedActorUrl + " is visible in the authenticated federated discovery feed.\n");
+}
+
+async function verifyPrivateDnsEgress() {
+  const smokeToken = process.env.TESTAGRAM_FEDERATION_SMOKE_TOKEN || "";
+  if (!smokeToken) {
+    process.stdout.write("SKIP private-DNS egress smoke: no dedicated authenticated federation identity is configured.\n");
+    return;
+  }
+  const probeHost = "127.0.0.1.nip.io";
+  let resolved;
+  try { resolved = await lookup(probeHost, { family: 4 }); }
+  catch {
+    process.stdout.write("SKIP private-DNS egress smoke: the external loopback test hostname could not be resolved by the release runner.\n");
+    return;
+  }
+  if (resolved.address !== "127.0.0.1") {
+    process.stdout.write("SKIP private-DNS egress smoke: the test hostname did not resolve to the expected loopback address.\n");
+    return;
+  }
+  const discoveryUrl = new URL("/api/federation/instances", apiOrigin);
+  discoveryUrl.searchParams.set("domain", probeHost);
+  const response = await request(discoveryUrl, {
+    headers: { authorization: "Bearer " + smokeToken }
+  });
+  assert.equal(response.status, 422,
+    "a public DNS hostname resolving to loopback must be rejected by the deployed Worker egress boundary");
+  const body = await jsonBody(response, "private-DNS egress rejection");
+  assert.ok(typeof body.error === "string" && !body.instance,
+    "a private-DNS target must never be returned as a discovered federation instance");
+  process.stdout.write("PASS private-DNS egress guard: deployed Worker rejected " + probeHost + " after the release runner confirmed it resolves to 127.0.0.1.\n");
 }
 
 async function main() {
@@ -177,6 +234,8 @@ async function main() {
 
   await verifyRemoteInstance("Gargron@mastodon.social", "mastodon.social");
   await verifyRemoteInstance("syuilo@misskey.io", "misskey.io");
+  await verifyLiveIngestedRemotePost();
+  await verifyPrivateDnsEgress();
 
   process.stdout.write("PASS read-only Testagram federation smoke checks; no follows, posts, D1 writes or route changes were performed.\n");
 }

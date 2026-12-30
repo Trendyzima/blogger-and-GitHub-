@@ -214,6 +214,39 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         self.assertEqual(second[0]["id"], "paged-2")
 
 
+class FederationOpenInstanceBoundaryTests(unittest.TestCase):
+    def test_directory_endpoint_accepts_public_domains_beyond_seed_candidates(self):
+        source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
+        self.assertNotIn("CURATED_FEDERATION_INSTANCE_DOMAINS", source)
+        self.assertIn("User-directed discovery accepts public domains beyond the seed directory", source)
+        handler = source.split('if (path === "/api/federation/instances"', 1)[1].split('if (path === "/api/federation/resolve"', 1)[0]
+        self.assertIn("discoverFederationInstance(domain)", handler)
+        self.assertIn("isPublicFederationDomain(domain)", source)
+
+    def test_peer_suggestions_are_bounded_and_never_recursively_followed(self):
+        source = (ROOT / "src" / "federation.tsx").read_text(encoding="utf-8")
+        self.assertIn("discoveredInstance?.peers", source)
+        self.assertIn("Select a peer above to check its public metadata", source)
+        self.assertIn("Peer discovery is bounded to 15 suggestions per checked instance", source)
+        self.assertIn("no account is followed automatically", source)
+
+    def test_peer_discovery_is_bounded_and_does_not_recursively_crawl(self):
+        source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
+        self.assertIn("rawPeers.slice(0,500)", source)
+        self.assertIn(".slice(0,15)", source)
+        self.assertNotIn("CURATED_FEDERATION_INSTANCE_DOMAINS", source)
+
+    def test_explicit_actor_resolution_is_not_limited_by_directory_candidates(self):
+        source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
+        handler = source.split('if (path === "/api/federation/resolve"', 1)[1].split('if (path === "/.well-known/nodeinfo"', 1)[0]
+        self.assertIn("resolveActorInput(handle,signer)", handler)
+        self.assertNotIn("CURATED_FEDERATION_INSTANCE_DOMAINS", handler)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
 class FederationOpenInstanceDiscoveryBoundaryTests(unittest.TestCase):
     def test_instance_discovery_is_open_but_authenticated_rate_limited_and_public_only(self):
         source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
