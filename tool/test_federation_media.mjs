@@ -26,13 +26,17 @@ test("outbound media extraction refuses non-Blogger hosts and unsafe URL forms",
   assert.deepEqual(extractBloggerMediaAttachments(html), []);
 });
 
-test("federated attachments render directly from their canonical remote origin", () => {
+test("federated attachments require explicit consent before remote media loads", () => {
   assert.match(feedCard, /function safeHttpsUrl/);
+  assert.match(feedCard, /function safeBloggerMediaUrl/);
+  assert.match(feedCard, /safeBloggerMediaUrl\(post\.avatarUrl/);
+  assert.match(feedCard, /Remote avatar not loaded for privacy/);
+  assert.match(feedCard, /Remote media is not loaded automatically for privacy/);
   assert.match(feedCard, /src=\{item\.url\}/);
-  assert.match(feedCard, /ORIGIN-HOSTED MEDIA/);
-  assert.match(feedCard, /Loaded directly from the originating instance/);
+  assert.match(feedCard, /FederatedRemoteAttachment/);
+  assert.match(feedCard, /storage===\"blogger\"/);
   assert.match(feedCard, /does not import, proxy, cache or re-host these bytes/);
-  assert.match(feedCard, /referrerPolicy="no-referrer"/);
+  assert.match(feedCard, /referrerPolicy=\"no-referrer\"/);
   assert.doesNotMatch(feedCard, /onImportMedia/);
   assert.doesNotMatch(feedCard, /Blogger-hosted copy/);
 });
@@ -50,8 +54,9 @@ test("federated media import and rehosting endpoints are disabled without deleti
   assert.match(worker, /User-directed discovery accepts public domains beyond the seed directory/);
 });
 
-test("origin-hosted remote media discloses direct-load privacy and storage boundaries", () => {
-  assert.match(feedCard, /Loaded directly from the originating instance; that host may see your network address/);
+test("origin-hosted remote media discloses consent and network visibility", () => {
+  assert.match(feedCard, /Remote media is not loaded automatically for privacy/);
+  assert.match(feedCard, /that host may see your network address/);
   assert.match(feedCard, /Blueski does not import, proxy, cache or re-host these bytes/);
 });
 
@@ -69,6 +74,14 @@ test("user-directed instance discovery stays open beyond suggestions and bounded
   assert.match(worker, /redirect: "manual"/);
   assert.doesNotMatch(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS/);
   assert.doesNotMatch(federationUi, /CURATED_INSTANCE_CANDIDATES/);
+  const uiSeedMatch = federationUi.match(/const SEED_INSTANCE_CANDIDATES = (\\[[\\s\\S]*?\\]) as const;/);
+  const backendSeedMatch = worker.match(/export const SEED_FEDERATION_INSTANCE_DOMAINS = (\\[[\\s\\S]*?\\]) as const;/);
+  assert.ok(uiSeedMatch && backendSeedMatch, "frontend and backend must expose the same suggestion seed list");
+  const uiDomains = JSON.parse(uiSeedMatch[1]).map((item) => item.domain);
+  const backendDomains = JSON.parse(backendSeedMatch[1]);
+  assert.deepEqual(backendDomains, uiDomains);
+  assert.match(worker, /suggested:SEED_FEDERATION_INSTANCE_DOMAINS\.includes\(domain as typeof SEED_FEDERATION_INSTANCE_DOMAINS\[number\]\)/);
+  assert.match(worker, /return json\(\{instance:\{\.\.\.instance,suggested\}\}\)/);
   assert.match(worker, /healthStatus:"reachable"/);
 });
 
