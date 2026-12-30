@@ -101,6 +101,17 @@ try {
   globalThis.fetch = async () => {
     requestCount += 1;
     if (requestCount === 1) return new Response(JSON.stringify({ ready: true, role: "metadata-ingest" }), { status: 200 });
+    return new Response("admission paused", { status: 429, headers: { "retry-after": "300" } });
+  };
+  await assert.rejects(requestVpsVideoManifest(env, {
+    job_id: manifest.job_id, blog_id: manifest.blog_id
+  }), /vps_ingest_http_429/);
+  assert.equal(requestCount, 2);
+
+  requestCount = 0;
+  globalThis.fetch = async () => {
+    requestCount += 1;
+    if (requestCount === 1) return new Response(JSON.stringify({ ready: true, role: "metadata-ingest" }), { status: 200 });
     return new Response("upstream unavailable", { status: 503 });
   };
   await assert.rejects(requestVpsVideoManifest(env, {

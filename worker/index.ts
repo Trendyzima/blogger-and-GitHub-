@@ -4982,13 +4982,16 @@ async function dispatchVpsVideoIngestion(e:Env){
   }
   await e.DB.prepare(`UPDATE blogger_vps_video_ingest_state SET
     failure_count=MIN(failure_count+1,10),
-    retry_after=CASE WHEN ?=1 THEN datetime('now','+5 minutes')
+    retry_after=CASE
+      WHEN ?='vps_ingest_http_429' OR ?=1 THEN datetime('now','+5 minutes')
       ELSE datetime('now','+'||MIN(3600,1800*(1 << MIN(failure_count,1)))||' seconds') END,
     last_error_code=?,
-    last_dispatched_at=CASE WHEN ?=1 THEN datetime('now','-30 minutes') ELSE last_dispatched_at END,
+    last_dispatched_at=CASE
+      WHEN ?='vps_ingest_http_429' OR ?=1 THEN datetime('now','-30 minutes')
+      ELSE last_dispatched_at END,
     lease_token=NULL,lease_expires_at=NULL,updated_at=CURRENT_TIMESTAMP
    WHERE user_id=? AND blog_id=? AND lease_token=?`)
-   .bind(wakeRequested?1:0,diagnosticCode,wakeRequested?1:0,due.user_id,due.blog_id,leaseToken).run().catch(()=>{});
+   .bind(diagnosticCode,wakeRequested?1:0,diagnosticCode,wakeRequested?1:0,due.user_id,due.blog_id,leaseToken).run().catch(()=>{});
   console.warn("Optional VPS Blogger video ingestion deferred",JSON.stringify({diagnosticCode,wakeRequested}));
   return {disabled:false,dispatched:1,queued,error:diagnosticCode,wakeRequested};
  }
