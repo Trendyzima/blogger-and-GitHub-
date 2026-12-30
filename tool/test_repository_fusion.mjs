@@ -86,7 +86,8 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(apiContractPin, "Main CI must pin the central API contract repository to an immutable commit");
   assert.ok(fusionDocs.includes(apiContractPin), "fusion documentation must match the central API contract pin");
   const deployApiPin = deployWorkflow.match(/repository: Trendyzima\/testagram-api\n\s+ref: ([a-f0-9]{40})/)?.[1];
-  assert.equal(deployApiPin, apiContractPin, "manual Worker deployment and Main CI must consume the same immutable API contract revision");
+  assert.equal(deployApiPin, "3c36c9a0628f25c88273d26e780f520b34413fa3", "production Worker must remain pinned to the accepted API mainline while Main CI validates the monetization candidate");
+  assert.notEqual(deployApiPin, apiContractPin, "an unmerged API candidate must never silently replace the production Worker pin");
   assert.ok(deployWorkflow.includes("node scripts/check-nine-repository-architecture.mjs"));
   const domainSource = read("PRODUCTION_DOMAIN_SOURCE_OF_TRUTH.md");
   assert.ok(domainSource.includes("Production website") && domainSource.includes("blueski.top") && domainSource.includes("www.blueski.top"));
@@ -110,8 +111,10 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   }
   const sourceLock = JSON.parse(read("api-contracts/contracts/sources.lock.json"));
   assert.equal(sourceLock.repositories["flutter-client"].ref, flutterPin, "Flutter CI pin must match the central API source lock");
-  assert.equal(sourceLock.repositories["actions-rank"].ref, actionsRankPin, "Actions Rank CI pin must match the central API source lock");
-  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, actionsRankPin, "Main must consume the Actions Rank v115 contract pin");
+  assert.equal(sourceLock.repositories["actions-rank"].ref, "92b79d3fbc4025046c9fa1ebaabbe821be0192c7", "the stable Actions Rank mainline pin must remain unchanged during candidate validation");
+  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, "92b79d3fbc4025046c9fa1ebaabbe821be0192c7", "the accepted Main integration pin must remain the stable mainline revision");
+  assert.equal(sourceLock.repositories["actions-rank"].candidateRef, actionsRankPin, "the candidate Actions Rank PR must be pinned separately for cross-PR validation");
+  
   assert.equal(sourceLock.repositories.federation.mainIntegratedRef, federationCommit, "Main's Federation package must match the central API source lock");
   assert.equal(sourceLock.repositories.cdn.ref, cdnPin, "CDN CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["data-centre"].ref, dataCentrePin, "Data Centre CI pin must match the central API source lock");
@@ -274,13 +277,13 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 115, "Main and the pinned Actions Rank contract must share version 115");
+  assert.equal(contract.contract_version, 116, "Main and the pinned Actions Rank candidate contract must share version 116");
   const mainWorker = read("worker/index.ts");
   const missingWorkerContract = (contract.required_runtime_features["worker/index.ts"] || []).filter(token => token !== "creator_rank=1" && !mainWorker.includes(token));
   assert.ok(mainWorker.includes("creator_rank<=4"), "Main Worker must use bounded multi-blog fairness instead of the superseded one-blog-per-creator limit.");
   assert.deepEqual(missingWorkerContract, [], "Main Worker is missing Actions Rank contract wiring: " + missingWorkerContract.join(" | "));
   assert.ok(Number.isSafeInteger(contract.contract_version) && contract.contract_version > 0, "Actions Rank contract version must be a positive integer");
-  assert.equal(contract.contract_version, 115, "Main must pin the current Actions Rank v115 contract");
+  assert.equal(contract.contract_version, 116, "Main must pin the candidate Actions Rank v116 contract");
   const weeklyIntelligence = read(".github/workflows/weekly-intelligence.yml");
   assert.ok(weeklyIntelligence.includes("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"), "Main weekly intelligence must pin the Node 24 artifact action to an immutable SHA");
   assert.equal(contract.ranking_orchestration.live_ranking_authority, "Trendyzima/blogger-and-GitHub- Worker");
@@ -353,7 +356,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("FederatedLocalIdentityCard"));
   assert.ok(contract.required_runtime_features["src/federation.tsx"].includes("YOUR FEDIVERSE IDENTITY"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("onOpenActor={openProfile}"));
-  assert.ok(contract.required_runtime_features["src/federation.tsx"].includes("15 curated Fediverse instances"));
+  assert.ok(contract.federation_architecture.discovery_policy.includes("User-directed discovery accepts any valid public HTTPS ActivityPub/WebFinger peer"));
   assert.ok(contract.required_runtime_features["src/world-class-mosaic.css"].includes(".federated-world-pulse"));
   for (const token of contract.required_federated_media_privacy_tokens) assert.ok(federatedCard.includes(token), token);
   for (const token of contract.required_federated_media_ui_test_tokens) assert.ok(mediaImportUiTest.includes(token), token);
@@ -527,11 +530,16 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_files.includes("tool/test_federated_media_import_ui.mjs"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("FederatedWorldPulse"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("FederatedActorProfile"));
-  assert.ok(contract.required_runtime_features["src/federation.tsx"].includes("15 curated Fediverse instances"));
+  const federationDiscoveryUi = read("src/federation.tsx");
+  const curatedCandidates = federationDiscoveryUi.match(/const CURATED_INSTANCE_CANDIDATES = \[(.*?)\] as const;/s)?.[1] || "";
+  assert.equal((curatedCandidates.match(/"domain":/g) || []).length, 15,
+    "the federation panel must retain exactly fifteen curated starter instances");
+  assert.match(federationDiscoveryUi, /Discover instance/,
+    "members must be able to explicitly discover a public instance beyond the starter list");
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("ORIGIN-HOSTED MEDIA"));
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("function safeHttpsUrl"));
   const rankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
-  assert.match(rankWorkflow, /node --test tool\/test_federation_media\.mjs/, "Actions Rank v115 must execute the active origin-hosted federation media conformance suite, not the retired import UI test");
+  assert.match(rankWorkflow, /node --test tool\/test_federation_media\.mjs/, "Actions Rank v116 must execute the active origin-hosted federation media conformance suite, not the retired import UI test");
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_security.mjs"));
   for (const required of [
     "src/notification-center.tsx", "src/notification-center.css",
@@ -681,7 +689,10 @@ test("signed inbound and outbound federation lifecycle is exercised against SQLi
   const runtimeTest = read("tool/test_federation_runtime_integration.mjs");
   const packageJson = JSON.parse(read("package.json"));
   const ci = read(".github/workflows/testagram-ci.yml");
-  assert.equal(packageJson.scripts["test:federation-runtime"], "node --experimental-strip-types tool/test_federation_runtime_integration.mjs && node --test tool/test_federation_api_route_contract.mjs");
+  const federationRuntimeCommand = packageJson.scripts["test:federation-runtime"] || "";
+  assert.ok(federationRuntimeCommand.startsWith("node --experimental-strip-types tool/test_federation_runtime_integration.mjs && node --test tool/test_federation_api_route_contract.mjs"), "federation runtime must execute integration and API route tests");
+  assert.ok(federationRuntimeCommand.includes("npm run test:federation-security"), "federation runtime must execute security regressions");
+  assert.ok(federationRuntimeCommand.includes("npm run test:federation-delivery-reliability"), "federation runtime must execute delivery reliability regressions");
   assert.ok(ci.includes("npm run test:federation-runtime"));
   for (const required of [
     'from "node:sqlite"',

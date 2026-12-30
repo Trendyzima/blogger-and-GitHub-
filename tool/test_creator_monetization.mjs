@@ -82,3 +82,66 @@ assert.match(worker,/creator_memberships m WHERE m\.member_id/);
 assert.match(ui,/Publish exclusive content/);
 assert.match(ui,/Your exclusive content/);
 assert.match(ui,/Exclusive content for your memberships/);
+
+const catalogueMigration=readFileSync(new URL('../worker/migrations/20261230_creator_monetization_catalogue.sql',import.meta.url),'utf8');
+assert.match(catalogueMigration,/creator_monetization_settings/);
+assert.match(catalogueMigration,/source_type TEXT NOT NULL CHECK\(source_type IN \('blogger','native'\)\)/);
+const catalogueStart=worker.indexOf('if(p==="/api/creator/monetization/catalogue"&&r.method==="GET")');
+const catalogueEnd=worker.indexOf('if(p==="/api/creator/monetization/settings"',catalogueStart);
+const catalogueRoute=worker.slice(catalogueStart,catalogueEnd);
+assert.match(catalogueRoute,/blogger_public_posts/);
+assert.match(catalogueRoute,/testagram_native_posts/);
+assert.doesNotMatch(catalogueRoute,/youtube_public_videos|source_type='youtube'|'youtube:'/,'Read-only external YouTube metadata must never enter Testagram-authored monetization inventory');
+assert.match(catalogueMigration,/creator_monetization_content/);
+assert.match(catalogueMigration,/creator_monetization_audit_no_update/);
+assert.match(catalogueMigration,/creator_monetization_audit_no_delete/);
+assert.match(worker,/if\(p===\"\/api\/creator\/monetization\/catalogue\"&&r\.method===\"GET\"\)/);
+assert.match(worker,/if\(p===\"\/api\/creator\/monetization\/settings\"&&r\.method===\"PATCH\"\)/);
+assert.match(worker,/api\/creator\/monetization\/content\//);
+assert.match(worker,/if\(\(p===\"\/api\/me\/wallet\"\|\|p===\"\/api\/creator\/earnings\/summary\"\)&&r\.method===\"GET\"\)/);
+assert.match(worker,/awaiting_policy_and_rights_review/);
+assert.match(worker,/source_updated_recheck_required/);
+assert.match(worker,/WHERE content_key=\? AND owner_id=\?/);
+assert.match(worker,/Accept the current creator monetization terms before enabling monetization/);
+assert.match(worker,/payoutsEnabled:false/);
+assert.match(worker,/advertising:\"not_yet_live\"/);
+console.log('PASS: owner-scoped monetization catalogue, terms and item controls, and profile wallet read API remain explicitly non-live for advertising/payouts.');
+
+const deployWorker=readFileSync(new URL('../.github/workflows/deploy-worker.yml',import.meta.url),'utf8');
+const packageJson=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
+assert.match(worker,/LEFT JOIN creator_journal_balances b ON b\.journal_id=j\.id AND b\.debit_total_minor=b\.credit_total_minor AND b\.line_count>=2/);
+assert.match(worker,/creator_monetization_audit/);
+assert.match(worker,/eligibility_state='removed'/);
+assert.match(ui,/Your Blueski creator wallet/);
+assert.match(ui,/Articles and videos eligible for monetization/);
+assert.match(ui,/Accept terms and enable monetization/);
+assert.match(ui,/Advertising earnings/);
+assert.match(deployWorker,/apply_creator_monetization_catalogue_migration/);
+assert.match(deployWorker,/20261230_creator_monetization_catalogue\.sql/);
+assert.equal(packageJson.scripts['db:migrate-creator-monetization-catalogue'],'wrangler d1 execute blueski-core --remote --file=worker/migrations/20261230_creator_monetization_catalogue.sql');
+
+assert.match(worker,/lifetimeEarnedMinor:Number\(earned\?\.amount_minor\|\|0\),lifetimePaidMinor:0/);
+assert.match(ui,/Lifetime earned/);
+assert.match(ui,/lifetime withdrawn/);
+
+assert.match(worker,/rights_attested_at/);
+assert.match(worker,/rights_verified_at/);
+assert.match(worker,/policy_reviewed_at/);
+assert.match(worker,/p\.startsWith\("\/api\/moderation\/creator-monetization\/"\)/);
+assert.match(worker,/if\(!isModerator\(me,e\)\)return json\(\{error:"Moderator access required"\},403\)/);
+assert.match(worker,/Creator rights attestation is required before approval/);
+assert.match(ui,/Confirm rights/);
+assert.match(ui,/Withdraw rights/);
+
+assert.match(app,/Creator wallet/);
+assert.match(app,/profile-wallet-trigger/);
+assert.match(app,/navigatePage\("monetization"\)/);
+
+assert.match(worker,/upper\(cb\.role\) IN \('ADMIN','AUTHOR'\)/);
+assert.match(worker,/COALESCE\(pc\.is_private,0\)=0/);
+
+assert.match(worker,/LEFT JOIN member_profile_controls pc ON pc.user_id=b.owner_id WHERE b.post_key=creator_monetization_content.source_id AND b.owner_id=creator_monetization_content.owner_id AND COALESCE.{0,30}pc.is_private,0.{0,10}=0/,"Blogger content must leave the monetization catalogue when its owner profile becomes private");
+
+assert.match(worker,/nextCursor,hasMore/);
+assert.match(ui,/Load more articles and videos/);
+assert.match(ui,/catalogue\?limit=200/);

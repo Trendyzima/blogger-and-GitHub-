@@ -14,6 +14,12 @@ assert.doesNotMatch(worker, /reconcileFederatedMediaImportJobs/);
 assert.doesNotMatch(worker, /deliverFederatedImageToBlogger/);
 assert.match(legacyImporter, /export async function fetchBloggerImportImage/);
 assert.match(runtime, /storage:"remote-reference",importRequired:false/);
-assert.match(runtime, /CURATED_FEDERATION_INSTANCE_DOMAINS/);
+assert.match(runtime, /isPublicFederationDomain/);
+const discoveryStart = runtime.indexOf('if (path === "/api/federation/instances"');
+const discoveryEnd = runtime.indexOf('if (path === "/api/federation/resolve"', discoveryStart);
+assert.ok(discoveryStart >= 0 && discoveryEnd > discoveryStart, "instance discovery handler must be present");
+const discoveryHandler = runtime.slice(discoveryStart, discoveryEnd);
+assert.doesNotMatch(discoveryHandler, /CURATED_FEDERATION_INSTANCE_DOMAINS/,
+  "curated starter suggestions must not restrict explicit public instance discovery");
 
 console.log("Federated media rehosting is disabled; legacy importer is inert and no longer wired into the Worker.");

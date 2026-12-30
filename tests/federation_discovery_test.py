@@ -214,17 +214,25 @@ class FederationDiscoveryQueryTests(unittest.TestCase):
         self.assertEqual(second[0]["id"], "paged-2")
 
 
-class FederationCuratedInstanceBoundaryTests(unittest.TestCase):
-    def test_directory_endpoint_enforces_the_same_fifteen_candidates_server_side(self):
+class FederationOpenInstanceDiscoveryBoundaryTests(unittest.TestCase):
+    def test_instance_discovery_is_open_but_authenticated_rate_limited_and_public_only(self):
         source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
-        match = re.search(r"CURATED_FEDERATION_INSTANCE_DOMAINS = new Set\(\[(.*?)\]\);", source, re.DOTALL)
-        self.assertIsNotNone(match, "The Worker must own a curated instance directory")
-        domains = re.findall(r'"([a-z0-9.-]+)"', match.group(1))
-        self.assertEqual(len(domains), 15)
-        self.assertEqual(len(set(domains)), 15)
-        handler = source.split('if (path === "/api/federation/instances"', 1)[1].split('if (path === "/api/federation/resolve"', 1)[0]
-        self.assertIn("CURATED_FEDERATION_INSTANCE_DOMAINS.has(domain)", handler)
-        self.assertIn("},403)", handler)
+        handler_start = source.index('if (path === "/api/federation/instances"')
+        handler_end = source.index('if (path === "/api/federation/resolve"', handler_start)
+        handler = source[handler_start:handler_end]
+        self.assertIn("services.current()", handler, "instance discovery must require an authenticated member")
+        self.assertIn("rateLimitScoped", handler, "instance discovery must be scoped and rate limited")
+        self.assertIn("isPublicFederationDomain(domain)", handler, "only public, safe HTTPS instance domains may be probed")
+        self.assertIn("discoverFederationInstance(domain)", handler, "the explicitly selected domain must be checked")
+        self.assertNotIn("CURATED_FEDERATION_INSTANCE_DOMAINS", handler,
+                         "the curated starter list must not be a server-side discovery allowlist")
+
+    def test_peer_suggestions_are_bounded_and_never_recursively_followed(self):
+        source = (ROOT / "src" / "federation.tsx").read_text(encoding="utf-8")
+        self.assertIn("discoveredInstance?.peers", source)
+        self.assertIn("Select a peer above to check its public metadata", source)
+        self.assertIn("Peer discovery is bounded to 15 suggestions per checked instance", source)
+        self.assertIn("no account is followed automatically", source)
 
     def test_explicit_actor_resolution_is_not_limited_by_the_directory_shortlist(self):
         source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")

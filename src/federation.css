@@ -94,3 +94,5 @@
 .federated-reply-error{margin:0;color:var(--danger,#ef6b73);font-size:12px}
 .federated-video-reply-composer{position:relative;z-index:5;margin:10px 12px;background:#101827f2;color:#fff;border-color:#ffffff30}
 .federated-video-reply-composer textarea{background:#080d16;color:#fff;border-color:#ffffff30}
+
+.federation-instance-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:12px 0}.federation-instance-search input{min-width:0;width:100%;border:1px solid var(--line,#344054);border-radius:10px;padding:10px 12px;background:var(--surface,#0b1220);color:inherit;font:inherit}.federation-instance-search button{border:0;border-radius:10px;padding:10px 14px;background:var(--accent,#5b8cff);color:#fff;font-weight:700;cursor:pointer}.federation-instance-search button:disabled{opacity:.55;cursor:not-allowed}@media(max-width:520px){.federation-instance-search{grid-template-columns:1fr}}
