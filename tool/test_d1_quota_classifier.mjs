@@ -50,5 +50,5 @@ test("Google OAuth admission is edge-limited and does not consume D1 quota", () 
   assert.ok(limiter.includes('scope.startsWith("oauth:")||scope.startsWith("write:")'), "OAuth limiter capacity is explicitly bounded");
   assert.ok(worker.includes('rateLimited(r,e,"oauth:start",1,60)'), "web and mobile OAuth start use the edge limiter");
   assert.ok(worker.includes('rateLimited(r,e,"oauth:callback",1,60)'), "OAuth callback uses the edge limiter");
-  assert.ok(worker.includes("OAuth rate limiting is edge-enforced so D1 read/write exhaustion cannot disable sign-in admission"), "the D1 independence is documented");
+  assert.ok(worker.includes("Google OAuth admission is edge-enforced so D1 quota exhaustion cannot disable sign-in admission"), "the D1 independence is documented");
 });
