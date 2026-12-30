@@ -355,7 +355,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("FederatedLocalIdentityCard"));
   assert.ok(contract.required_runtime_features["src/federation.tsx"].includes("YOUR FEDIVERSE IDENTITY"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("onOpenActor={openProfile}"));
-  assert.ok(contract.required_runtime_features["src/federation.tsx"].includes("15 curated Fediverse instances"));
+  assert.ok(contract.required_runtime_features["src/federation.tsx"].includes("webfingerHandle"), "federation contract must retain handle-based identity discovery while instance discovery remains user-directed");
   assert.ok(contract.required_runtime_features["src/world-class-mosaic.css"].includes(".federated-world-pulse"));
   for (const token of contract.required_federated_media_privacy_tokens) assert.ok(federatedCard.includes(token), token);
   for (const token of contract.required_federated_media_ui_test_tokens) assert.ok(mediaImportUiTest.includes(token), token);
