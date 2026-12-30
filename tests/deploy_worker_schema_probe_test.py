@@ -263,7 +263,7 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         # Do not silently move the production Worker onto an unmerged candidate.
         self.assertEqual(worker_pin.group(1), "3c36c9a0628f25c88273d26e780f520b34413fa3", "Production Worker must retain the accepted API contract pin")
         self.assertEqual(main_pin.group(1), "98b25a6250ee53aadb2f35f8cbd3a23649781a02", "Main CI must pin the coordinated API candidate for live federation discovery")
-        rank_pin = re.search(r"repository: Trendyzima/actions-rank\\s+ref: ([a-f0-9]{40})", main_workflow)
+        rank_pin = re.search(r"repository: Trendyzima/actions-rank\s+ref: ([a-f0-9]{40})", main_workflow)
         self.assertIsNotNone(rank_pin, "Main CI must pin the coordinated Actions Rank candidate immutably")
         self.assertEqual(rank_pin.group(1), "1d66af64246dc4fc72541b1a6e2468a7ad9a47c7", "Main CI must pin the federation-compatible Actions Rank contract")
         self.assertNotIn("ref: 31e7ab5049fd4067aee2532a0243c65bfee8c5a5", worker_workflow)
