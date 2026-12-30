@@ -69,8 +69,19 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
                 "VALUES('bad-creative','campaign-1','image','Bad URL','advertiser_upload','http://unsafe.example','v1')"
             )
 
+    def enable_creator_ads(self):
+        self.db.execute(
+            "INSERT INTO creator_program_enrollments(creator_id,status,age_verified,identity_verified,payee_verified,policy_version) "
+            "VALUES('creator','eligible',1,1,1,'creator-policy-v1')"
+        )
+        self.db.execute(
+            "INSERT INTO creator_monetization_settings(creator_id,terms_version,terms_accepted_at,enabled,ads_enabled) "
+            "VALUES('creator','creator-terms-v1',CURRENT_TIMESTAMP,1,1)"
+        )
+
     def test_delivery_requires_unique_signed_event_and_immutable_decision(self):
         self.advertiser_fixture()
+        self.enable_creator_ads()
         self.db.execute(
             "INSERT INTO ad_delivery_events(id,event_key_hash,event_nonce_hash,campaign_id,creative_id,placement_id,creator_id,content_key,event_type,viewable_ms,visible_ratio_bp,viewer_session_hash,signature_key_id,signature_verified_at,occurred_at,policy_version) "
             "VALUES('event-1',?,?, 'campaign-1','creative-1','placement-1','creator','blogger:post-1','view',1200,7500,?,'ads-key-1',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'ads-policy-v1')",
@@ -90,6 +101,40 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
             self.db.execute("UPDATE ad_delivery_decisions SET decision='rejected' WHERE id='decision-1'")
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("UPDATE ad_delivery_events SET viewable_ms=0 WHERE id='event-1'")
+
+    def test_active_placement_requires_approved_advertiser_campaign_and_creative(self):
+        self.db.execute(
+            "INSERT INTO advertiser_accounts(id,owner_id,legal_name,display_name,status) "
+            "VALUES('adv-1','advertiser','Advertiser Limited','Advertiser','active')"
+        )
+        self.db.execute(
+            "INSERT INTO ad_campaigns(id,advertiser_id,name,objective,billing_model,currency,total_budget_minor,daily_budget_minor,status) "
+            "VALUES('campaign-pending','adv-1','Pending campaign','reach','CPM','KES',100000,10000,'pending_review')"
+        )
+        self.db.execute(
+            "INSERT INTO ad_creatives(id,campaign_id,format,headline,media_source,status) "
+            "VALUES('creative-pending','campaign-pending','image','Pending creative','advertiser_upload','approved')"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO ad_placements(id,campaign_id,creative_id,placement_kind,status) "
+                "VALUES('placement-pending','campaign-pending','creative-pending','feed','active')"
+            )
+
+    def test_creator_attributed_delivery_requires_verified_program_and_ads_opt_in(self):
+        self.advertiser_fixture()
+        event = (
+            "INSERT INTO ad_delivery_events(id,event_key_hash,event_nonce_hash,campaign_id,creative_id,placement_id,creator_id,content_key,event_type,signature_key_id,signature_verified_at,occurred_at,policy_version) "
+            "VALUES('creator-event',? ,?,'campaign-1','creative-1','placement-1','creator','blogger:post-1','impression','ads-key-1',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'ads-policy-v1')"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(event, ("d" * 64, "e" * 64))
+        self.enable_creator_ads()
+        self.db.execute(event, ("d" * 64, "e" * 64))
+        self.assertEqual(
+            self.db.execute("SELECT COUNT(*) FROM ad_delivery_events WHERE id='creator-event'").fetchone()[0],
+            1
+        )
 
     def test_economic_journal_cannot_post_unbalanced_or_change_after_posting(self):
         self.db.executemany(
