@@ -87,6 +87,32 @@ async function verifyRemoteInstance(handle, domain) {
   process.stdout.write("PASS authenticated live resolver: " + resource + " -> " + resolved.actorUrl + "\n");
 }
 
+async function verifyLiveIngestedRemotePost() {
+  const smokeToken = process.env.TESTAGRAM_FEDERATION_SMOKE_TOKEN || "";
+  const expectedPostId = process.env.TESTAGRAM_FEDERATION_SMOKE_REMOTE_POST_ID || "";
+  const expectedActorUrl = process.env.TESTAGRAM_FEDERATION_SMOKE_REMOTE_ACTOR_URL || "";
+  if (!smokeToken || !expectedPostId || !expectedActorUrl) {
+    process.stdout.write("SKIP live remote-post ingestion assertion: configure the dedicated federation smoke token, expected remote post ID and remote actor URL. No writes were performed.\n");
+    return;
+  }
+  const discoveryUrl = new URL("/api/federation/discovery", apiOrigin);
+  discoveryUrl.searchParams.set("limit", "100");
+  discoveryUrl.searchParams.set("offset", "0");
+  const response = await request(discoveryUrl, {
+    headers: { authorization: "Bearer " + smokeToken }
+  });
+  await expectStatus(response, 200, "authenticated live federated discovery");
+  const body = await jsonBody(response, "authenticated live federated discovery");
+  assert.ok(Array.isArray(body.posts), "federated discovery must return a posts array");
+  const post = body.posts.find(item =>
+    item.id === expectedPostId || item.objectId === expectedPostId || item.url === expectedPostId);
+  assert.ok(post, "expected remote post has not been ingested into the signed-in follower's eligible feed");
+  assert.equal(post.source, "federation", "the expected item must be remote federated content");
+  assert.equal(post.actorUrl, expectedActorUrl, "remote content must retain its canonical actor identity");
+  assert.ok(typeof post.url === "string" && post.url.startsWith("https://"), "remote post must retain its canonical HTTPS URL");
+  process.stdout.write("PASS live remote-post ingestion: " + expectedPostId + " from " + expectedActorUrl + " is visible in the authenticated federated discovery feed.\n");
+}
+
 async function main() {
   const health = await request(new URL("/health", apiOrigin));
   await expectStatus(health, 200, "Testagram Worker health");
@@ -177,6 +203,7 @@ async function main() {
 
   await verifyRemoteInstance("Gargron@mastodon.social", "mastodon.social");
   await verifyRemoteInstance("syuilo@misskey.io", "misskey.io");
+  await verifyLiveIngestedRemotePost();
 
   process.stdout.write("PASS read-only Testagram federation smoke checks; no follows, posts, D1 writes or route changes were performed.\n");
 }
