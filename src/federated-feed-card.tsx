@@ -2,7 +2,7 @@ import * as React from "react";
 import type { FederatedDiscoveryPost } from "./organic-feed";
 import { RichText } from "./social-rich-text";
 import { UnifiedVideoPlayer } from "./unified-video-player";
-import { safeFederatedMediaUrl } from "./federation-media-url";
+import { safeFederatedMediaUrl, safeBloggerMediaUrl as safeBloggerMediaOriginUrl } from "./federation-media-url";
 
 type Props = {
   post: FederatedDiscoveryPost;
@@ -32,7 +32,6 @@ function safeHttpsUrl(value: string): string {
   }
 }
 
-const BLOGGER_MEDIA_HOST = /^(?:[^.]+\\.)*(?:blogger\\.googleusercontent\\.com|bp\\.blogspot\\.com)$/i;
 function isNativeBloggerVideoUrl(value:string):boolean {
   try {
     const url=new URL(value);
@@ -41,15 +40,7 @@ function isNativeBloggerVideoUrl(value:string):boolean {
   } catch { return false; }
 }
 export function safeBloggerMediaUrl(value:string):string {
-  const safe=safeFederatedMediaUrl(value);
-  if(!safe)return "";
-  try {
-    const url=new URL(safe);
-    return BLOGGER_MEDIA_HOST.test(url.hostname) || (
-      url.hostname.toLowerCase()==="www.blogger.com" &&
-      url.pathname==="/video.g" && (url.searchParams.get("token")||"").length>=8
-    ) ? safe : "";
-  } catch { return ""; }
+  return safeBloggerMediaOriginUrl(value);
 }
 
 type FederatedAttachment = {type?:string;mediaType?:string;name?:string;url:string;storage?:string};
