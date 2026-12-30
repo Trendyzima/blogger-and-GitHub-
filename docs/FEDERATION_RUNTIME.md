@@ -63,7 +63,7 @@ Federation must remain operational when the VPS is sleeping, unavailable, full o
 
 ## Existing media interoperability
 
-- **Remote ActivityPub media:** attachments remain hosted by their originating instance and are rendered only through validated origin URLs. Remote binary import, mirroring and re-hosting are disabled; rights confirmation does not enable them.
+- **Existing Mastodon instance media lifecycle (origin-hosted only):** attachments remain hosted by their originating instance and are rendered only through validated origin URLs. Remote binary import, mirroring and re-hosting are disabled; rights confirmation does not enable them.
 - **Blogger-native video player URLs are exported as HTML links:** opaque native player URLs remain canonical links in ActivityPub HTML and are not rewritten into guessed direct-file URLs.
 
 ## Security and delivery invariants
