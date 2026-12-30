@@ -181,7 +181,7 @@ function safeRemoteUrl(value: string, label: string): string {
         (a === 203 && b === 0 && c === 113)) throw new TypeError("Private or reserved remote IP");
   }
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-      host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid") ||
+      host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid") || host.endsWith(".example") ||
       host.endsWith(".onion") || host.includes(":")) throw new TypeError("Unsafe remote hostname");
   return url.href;
 }
@@ -324,7 +324,7 @@ export type DiscoveredFederationInstance = {
   description:string; users:number|null; activeMonth:number|null; statuses:number|null;
   languages:string[]; peers:string[]; discoveredAt:string; healthStatus:"reachable";
 };
-/** Probe one member of the fixed 15-instance directory. This is not a crawler. */
+/** Probe one explicitly selected public instance. This is not a crawler. */
 export async function discoverFederationInstance(input:string):Promise<DiscoveredFederationInstance>{
   const raw=input.trim().replace(/^https?:\/\//i,"").replace(/\/$/,"");
   if(!raw||raw.length>253||/[\/@?#]/.test(raw))throw new TypeError("Enter an instance domain such as mastodon.social");
