@@ -888,7 +888,7 @@ async function main() {
       .bind(localUserId, remoteActorUrl).run();
 
     // The first five accepted/retried delivery attempts should exhaust the per-domain window.
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 6);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 5);
     DB.prepare("DELETE FROM federation_domain_delivery_attempts").run();
 
     // Create a separate public remote object for outgoing interactions; the earlier
