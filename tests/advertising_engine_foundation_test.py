@@ -121,7 +121,7 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
                 "VALUES('placement-pending','campaign-pending','creative-pending','feed','active')"
             )
 
-    def test_creator_attributed_delivery_requires_verified_program_and_ads_opt_in(self):
+    def test_creator_attributed_delivery_requires_verified_program_terms_and_ads_opt_in(self):
         self.advertiser_fixture()
         event = (
             "INSERT INTO ad_delivery_events(id,event_key_hash,event_nonce_hash,campaign_id,creative_id,placement_id,creator_id,content_key,event_type,signature_key_id,signature_verified_at,occurred_at,policy_version) "
@@ -129,12 +129,39 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
         )
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(event, ("d" * 64, "e" * 64))
-        self.enable_creator_ads()
-        self.db.execute(event, ("d" * 64, "e" * 64))
+        self.db.execute(
+            "INSERT INTO creator_program_enrollments(creator_id,status,age_verified,identity_verified,payee_verified,policy_version) "
+            "VALUES('creator','eligible',1,1,1,'creator-policy-v1')"
+        )
+        self.db.execute(
+            "INSERT INTO creator_monetization_settings(creator_id,terms_version,enabled,ads_enabled) "
+            "VALUES('creator','creator-terms-v1',1,1)"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(event, ("f" * 64, "g" * 64))
+        self.db.execute(
+            "UPDATE creator_monetization_settings SET terms_accepted_at=CURRENT_TIMESTAMP WHERE creator_id='creator'"
+        )
+        self.db.execute(event, ("h" * 64, "i" * 64))
         self.assertEqual(
             self.db.execute("SELECT COUNT(*) FROM ad_delivery_events WHERE id='creator-event'").fetchone()[0],
             1
         )
+
+    def test_campaign_funding_and_billing_currency_match_advertiser_account(self):
+        self.advertiser_fixture()
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE ad_campaigns SET currency='USD' WHERE id='campaign-1'")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO advertiser_funding_events(id,advertiser_id,provider,provider_reference,event_type,amount_minor,currency,idempotency_key,policy_version,occurred_at) "
+                "VALUES('funding-usd','adv-1','bank_transfer','usd-ref-1','funding_intent',10000,'USD','funding-idempotency-usd1','ads-v1',CURRENT_TIMESTAMP)"
+            )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO advertiser_billing_statements(id,advertiser_id,period_start,period_end,version,currency,qualified_impressions,qualified_views,qualified_clicks,gross_charge_minor,policy_version,reconciliation_status) "
+                "VALUES('advertiser-usd','adv-1','2026-12-01','2026-12-02',1,'USD',10,2,1,1000,'ads-v1','verified')"
+            )
 
     def test_confirmed_advertiser_funding_requires_verified_account_and_reference(self):
         self.db.execute(
@@ -229,6 +256,15 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
             "INSERT INTO creator_ad_statement_reconciliations(id,creator_statement_id,advertiser_statement_id,creator_id,version,currency,advertiser_gross_minor,creator_share_minor,reconciliation_status,idempotency_key,policy_version) "
             "VALUES('reconciliation-1','creator-statement','advertiser-statement-1','creator',1,'KES',6000,4200,'awaiting_funds','reconcile-idempotency-0001','ads-v1')"
         )
+        self.db.execute(
+            "INSERT INTO creator_ad_statement_reconciliations(id,creator_statement_id,advertiser_statement_id,creator_id,version,currency,advertiser_gross_minor,creator_share_minor,reconciliation_status,idempotency_key,policy_version) "
+            "VALUES('reconciliation-1-verified','creator-statement','advertiser-statement-1','creator',2,'KES',6000,4200,'verified','reconcile-idempotency-verified1','ads-v1')"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO creator_ad_statement_reconciliations(id,creator_statement_id,advertiser_statement_id,creator_id,version,currency,advertiser_gross_minor,creator_share_minor,reconciliation_status,idempotency_key,policy_version) "
+                "VALUES('reconciliation-invalid-transition','creator-statement','advertiser-statement-1','creator',3,'KES',6000,4200,'awaiting_funds','reconcile-idempotency-invalid1','ads-v1')"
+            )
         self.db.execute(
             "INSERT INTO creator_ad_statement_reconciliations(id,creator_statement_id,advertiser_statement_id,creator_id,version,currency,advertiser_gross_minor,creator_share_minor,reconciliation_status,idempotency_key,policy_version) "
             "VALUES('reconciliation-2','creator-statement','advertiser-statement-2','creator',1,'KES',4000,2800,'awaiting_funds','reconcile-idempotency-0002','ads-v1')"
