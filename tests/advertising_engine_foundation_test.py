@@ -279,6 +279,84 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
                 "UPDATE creator_ad_statement_reconciliations SET reconciliation_status='verified' WHERE id='reconciliation-1'"
             )
 
+    def test_reconciliation_versions_support_verified_posted_reversed_and_reopened_states(self):
+        self.advertiser_fixture()
+        self.db.execute(
+            "INSERT INTO advertiser_billing_statements(id,advertiser_id,period_start,period_end,version,currency,qualified_impressions,qualified_views,qualified_clicks,gross_charge_minor,policy_version,reconciliation_status) "
+            "VALUES('advertiser-statement','adv-1','2026-12-01','2026-12-02',1,'KES',60,24,3,6000,'ads-v1','verified')"
+        )
+        self.db.execute(
+            "INSERT INTO creator_ad_revenue_statements(id,creator_id,period_start,period_end,version,currency,qualified_impressions,advertiser_gross_minor,provider_fee_minor,tax_withheld_minor,reserve_minor,creator_share_minor,platform_share_minor,policy_version,reconciliation_status) "
+            "VALUES('creator-statement','creator','2026-12-01','2026-12-02',1,'KES',60,6000,0,0,0,4200,1800,'ads-v1','awaiting_funds')"
+        )
+        insert_reconciliation = (
+            "INSERT INTO creator_ad_statement_reconciliations(id,creator_statement_id,advertiser_statement_id,creator_id,version,currency,advertiser_gross_minor,creator_share_minor,reconciliation_status,economic_journal_id,reversal_journal_id,idempotency_key,policy_version) "
+            "VALUES(?,?,?,?,1,'KES',6000,4200,'awaiting_funds',NULL,NULL,?,'ads-v1')"
+        )
+        self.db.execute(insert_reconciliation, ("reconciliation-awaiting","creator-statement","advertiser-statement","creator","reconcile-state-0001"))
+        self.db.execute(
+            "INSERT INTO creator_ad_statement_reconciliations(id,creator_statement_id,advertiser_statement_id,creator_id,version,currency,advertiser_gross_minor,creator_share_minor,reconciliation_status,idempotency_key,policy_version) "
+            "VALUES('reconciliation-verified','creator-statement','advertiser-statement','creator',2,'KES',6000,4200,'verified','reconcile-state-0002','ads-v1')"
+        )
+
+        self.db.executemany(
+            "INSERT INTO creator_economic_accounts(id,owner_type,owner_id,account_code,currency,normal_balance) VALUES(?,?,?,?,?,?)",
+            [
+                ("clearing","platform","","payment_clearing","KES","debit"),
+                ("creator-payable","creator","creator","creator_ad_payable","KES","credit"),
+                ("platform-revenue","platform","","platform_ad_revenue","KES","credit"),
+            ]
+        )
+        self.db.execute(
+            "INSERT INTO creator_economic_journals(id,source_type,source_id,entry_type,currency,idempotency_key) "
+            "VALUES('settlement-journal','ad_delivery_settlement','reconciliation-ledger','ad_settlement','KES','settlement-idempotency-0001')"
+        )
+        self.db.executemany(
+            "INSERT INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,'KES',?,?)",
+            [
+                ("settlement-line-1","settlement-journal","clearing",6000,0),
+                ("settlement-line-2","settlement-journal","creator-payable",0,4200),
+                ("settlement-line-3","settlement-journal","platform-revenue",0,1800),
+            ]
+        )
+        self.db.execute(
+            "UPDATE creator_economic_journals SET status='posted',posted_at=CURRENT_TIMESTAMP WHERE id='settlement-journal'"
+        )
+        self.db.execute(
+            "INSERT INTO creator_ad_statement_reconciliations(id,creator_statement_id,advertiser_statement_id,creator_id,version,currency,advertiser_gross_minor,creator_share_minor,reconciliation_status,economic_journal_id,idempotency_key,policy_version) "
+            "VALUES('reconciliation-ledger','creator-statement','advertiser-statement','creator',3,'KES',6000,4200,'ledger_posted','settlement-journal','reconcile-state-0003','ads-v1')"
+        )
+
+        self.db.execute(
+            "INSERT INTO creator_economic_journals(id,source_type,source_id,entry_type,currency,idempotency_key,reverses_journal_id) "
+            "VALUES('reversal-journal','accounting_adjustment','reconciliation-reversal','ad_settlement_reversal','KES','reversal-idempotency-0001','settlement-journal')"
+        )
+        self.db.executemany(
+            "INSERT INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,'KES',?,?)",
+            [
+                ("reversal-line-1","reversal-journal","creator-payable",4200,0),
+                ("reversal-line-2","reversal-journal","platform-revenue",1800,0),
+                ("reversal-line-3","reversal-journal","clearing",0,6000),
+            ]
+        )
+        self.db.execute(
+            "UPDATE creator_economic_journals SET status='posted',posted_at=CURRENT_TIMESTAMP WHERE id='reversal-journal'"
+        )
+        self.db.execute(
+            "INSERT INTO creator_ad_statement_reconciliations(id,creator_statement_id,advertiser_statement_id,creator_id,version,currency,advertiser_gross_minor,creator_share_minor,reconciliation_status,reversal_journal_id,idempotency_key,policy_version) "
+            "VALUES('reconciliation-reversed','creator-statement','advertiser-statement','creator',4,'KES',6000,4200,'reversed','reversal-journal','reconcile-state-0004','ads-v1')"
+        )
+        self.db.execute(
+            "INSERT INTO creator_ad_statement_reconciliations(id,creator_statement_id,advertiser_statement_id,creator_id,version,currency,advertiser_gross_minor,creator_share_minor,reconciliation_status,idempotency_key,policy_version) "
+            "VALUES('reconciliation-reopened','creator-statement','advertiser-statement','creator',5,'KES',6000,4200,'awaiting_funds','reconcile-state-0005','ads-v1')"
+        )
+        states = self.db.execute(
+            "SELECT version,reconciliation_status FROM creator_ad_statement_reconciliations WHERE creator_statement_id='creator-statement' ORDER BY version"
+        ).fetchall()
+        self.assertEqual(states, [
+            (1,"awaiting_funds"),(2,"verified"),(3,"ledger_posted"),(4,"reversed"),(5,"awaiting_funds")
+        ])
+
     def test_journal_source_and_idempotency_are_unique(self):
         self.db.execute(
             "INSERT INTO creator_economic_journals(id,source_type,source_id,entry_type,currency,idempotency_key) "
