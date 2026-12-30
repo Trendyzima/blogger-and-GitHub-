@@ -37,3 +37,17 @@ test("numeric capacity signals require resource-specific corroboration", () => {
   assert.equal(classifyD1QuotaFailure("D1_ERROR: 7501 over capacity"), "rows_written");
   assert.equal(classifyD1QuotaFailure("D1_ERROR: 7501"), null);
 });
+
+
+test("Google OAuth admission is edge-limited and does not consume D1 quota", () => {
+  const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+  const start = worker.indexOf("async function rateLimited");
+  const end = worker.indexOf("async function reconcileMediaUploadJobs", start);
+  assert.ok(start >= 0 && end > start, "rate limiter function boundaries found");
+  const limiter = worker.slice(start, end);
+  assert.ok(limiter.includes('scope.startsWith("oauth:")?e.API_RATE_LIMITER'), "OAuth scopes use the existing Cloudflare API edge limiter");
+  assert.ok(limiter.includes('scope.startsWith("oauth:")||scope.startsWith("write:")'), "OAuth limiter capacity is explicitly bounded");
+  assert.ok(worker.includes('rateLimited(r,e,"oauth:start",1,60)'), "web and mobile OAuth start use the edge limiter");
+  assert.ok(worker.includes('rateLimited(r,e,"oauth:callback",1,60)'), "OAuth callback uses the edge limiter");
+  assert.ok(worker.includes("OAuth rate limiting is edge-enforced so D1 read/write exhaustion cannot disable sign-in admission"), "the D1 independence is documented");
+});
