@@ -44,6 +44,13 @@ CREATE TABLE IF NOT EXISTS advertiser_funding_events (
 );
 CREATE INDEX IF NOT EXISTS idx_advertiser_funding_account_time
   ON advertiser_funding_events(advertiser_id,created_at DESC);
+CREATE TRIGGER IF NOT EXISTS advertiser_funding_currency_matches_account
+  BEFORE INSERT ON advertiser_funding_events
+  WHEN NOT EXISTS(
+    SELECT 1 FROM advertiser_accounts a
+    WHERE a.id=NEW.advertiser_id AND a.currency=NEW.currency
+  )
+  BEGIN SELECT RAISE(ABORT,'advertiser funding currency must match the advertiser account'); END;
 CREATE TRIGGER IF NOT EXISTS advertiser_funding_confirmed_requires_reconciliation
   BEFORE INSERT ON advertiser_funding_events
   WHEN NEW.event_type='funds_confirmed' AND (
@@ -111,6 +118,21 @@ CREATE INDEX IF NOT EXISTS idx_ad_campaigns_advertiser
   ON ad_campaigns(advertiser_id,status,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ad_campaigns_delivery
   ON ad_campaigns(status,starts_at,ends_at);
+CREATE TRIGGER IF NOT EXISTS ad_campaign_currency_matches_advertiser
+  BEFORE INSERT ON ad_campaigns
+  WHEN NOT EXISTS(
+    SELECT 1 FROM advertiser_accounts a
+    WHERE a.id=NEW.advertiser_id AND a.currency=NEW.currency
+  )
+  BEGIN SELECT RAISE(ABORT,'campaign currency must match its advertiser account'); END;
+CREATE TRIGGER IF NOT EXISTS ad_campaign_currency_update_matches_advertiser
+  BEFORE UPDATE OF advertiser_id,currency ON ad_campaigns
+  WHEN NOT EXISTS(
+    SELECT 1 FROM advertiser_accounts a
+    WHERE a.id=NEW.advertiser_id AND a.currency=NEW.currency
+  )
+  BEGIN SELECT RAISE(ABORT,'campaign currency must match its advertiser account'); END;
+
 
 CREATE TABLE IF NOT EXISTS ad_creatives (
   id TEXT PRIMARY KEY,
@@ -223,6 +245,7 @@ CREATE TRIGGER IF NOT EXISTS ad_delivery_creator_revenue_requires_opt_in
         AND mc.rights_attested_at IS NOT NULL AND mc.rights_verified_at IS NOT NULL
         AND mc.policy_reviewed_at IS NOT NULL
         AND ms.enabled=1 AND ms.ads_enabled=1
+        AND length(trim(ms.terms_version))>0 AND ms.terms_accepted_at IS NOT NULL
         AND pe.status='eligible' AND pe.age_verified=1
         AND pe.identity_verified=1 AND pe.payee_verified=1
     ) THEN RAISE(ABORT,'creator ad revenue requires verified program eligibility, rights and explicit ads opt-in') END;
@@ -284,6 +307,14 @@ CREATE TABLE IF NOT EXISTS advertiser_billing_statements (
 );
 CREATE INDEX IF NOT EXISTS idx_advertiser_statements_period
   ON advertiser_billing_statements(advertiser_id,period_start DESC,created_at DESC);
+CREATE TRIGGER IF NOT EXISTS advertiser_billing_currency_matches_account
+  BEFORE INSERT ON advertiser_billing_statements
+  WHEN NOT EXISTS(
+    SELECT 1 FROM advertiser_accounts a
+    WHERE a.id=NEW.advertiser_id AND a.currency=NEW.currency
+  )
+  BEGIN SELECT RAISE(ABORT,'advertiser billing currency must match the advertiser account'); END;
+
 CREATE TRIGGER IF NOT EXISTS advertiser_billing_statements_no_update
   BEFORE UPDATE ON advertiser_billing_statements BEGIN
     SELECT RAISE(ABORT,'advertiser billing statements are immutable');
@@ -360,15 +391,76 @@ CREATE TABLE IF NOT EXISTS creator_ad_statement_reconciliations (
   reconciliation_status TEXT NOT NULL
     CHECK(reconciliation_status IN ('awaiting_funds','verified','ledger_posted','reversed')),
   economic_journal_id TEXT UNIQUE REFERENCES creator_economic_journals(id) ON DELETE RESTRICT,
+  reversal_journal_id TEXT UNIQUE REFERENCES creator_economic_journals(id) ON DELETE RESTRICT,
   idempotency_key TEXT NOT NULL UNIQUE CHECK(length(idempotency_key) BETWEEN 16 AND 128),
   policy_version TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE(creator_statement_id,advertiser_statement_id,version),
-  CHECK((reconciliation_status='ledger_posted' AND economic_journal_id IS NOT NULL)
+  CHECK((reconciliation_status='ledger_posted' AND economic_journal_id IS NOT NULL AND reversal_journal_id IS NULL)
     OR (reconciliation_status<>'ledger_posted' AND economic_journal_id IS NULL))
 );
 CREATE INDEX IF NOT EXISTS idx_creator_ad_reconciliation_creator
   ON creator_ad_statement_reconciliations(creator_id,created_at DESC);
+CREATE TRIGGER IF NOT EXISTS creator_ad_statement_reconciliation_version_guard
+  BEFORE INSERT ON creator_ad_statement_reconciliations
+  WHEN NEW.version<>COALESCE((
+    SELECT MAX(version)+1 FROM creator_ad_statement_reconciliations
+    WHERE creator_statement_id=NEW.creator_statement_id
+      AND advertiser_statement_id=NEW.advertiser_statement_id
+  ),1)
+  OR (NEW.version=1 AND NEW.reconciliation_status<>'awaiting_funds')
+  OR (NEW.version>1 AND NOT EXISTS(
+    SELECT 1 FROM creator_ad_statement_reconciliations previous
+    WHERE previous.creator_statement_id=NEW.creator_statement_id
+      AND previous.advertiser_statement_id=NEW.advertiser_statement_id
+      AND previous.version=NEW.version-1
+      AND (
+        (previous.reconciliation_status='awaiting_funds' AND NEW.reconciliation_status IN ('verified','reversed'))
+        OR (previous.reconciliation_status='verified' AND NEW.reconciliation_status IN ('ledger_posted','reversed'))
+        OR (previous.reconciliation_status='ledger_posted' AND NEW.reconciliation_status='reversed')
+        OR (previous.reconciliation_status='reversed' AND NEW.reconciliation_status='awaiting_funds')
+      )
+  ))
+  BEGIN SELECT RAISE(ABORT,'reconciliation versions must follow the append-only funds, verification, posting and reversal state machine'); END;
+
+CREATE TRIGGER IF NOT EXISTS creator_ad_statement_reconciliation_reversal_guard
+  BEFORE INSERT ON creator_ad_statement_reconciliations
+  WHEN EXISTS(
+    SELECT 1 FROM creator_ad_statement_reconciliations previous
+    WHERE previous.creator_statement_id=NEW.creator_statement_id
+      AND previous.advertiser_statement_id=NEW.advertiser_statement_id
+      AND previous.version=NEW.version-1
+      AND previous.reconciliation_status='ledger_posted'
+  ) AND NOT EXISTS(
+    SELECT 1 FROM creator_ad_statement_reconciliations previous
+    JOIN creator_economic_journals reversal ON reversal.id=NEW.reversal_journal_id
+    WHERE previous.creator_statement_id=NEW.creator_statement_id
+      AND previous.advertiser_statement_id=NEW.advertiser_statement_id
+      AND previous.version=NEW.version-1
+      AND previous.reconciliation_status='ledger_posted'
+      AND reversal.status='posted'
+      AND reversal.source_type='accounting_adjustment'
+      AND reversal.reverses_journal_id=previous.economic_journal_id
+      AND reversal.currency=NEW.currency
+  )
+  BEGIN SELECT RAISE(ABORT,'reversing a posted reconciliation requires a balanced posted journal that reverses its settlement'); END;
+
+CREATE TRIGGER IF NOT EXISTS creator_ad_statement_reconciliation_no_unrelated_reversal
+  BEFORE INSERT ON creator_ad_statement_reconciliations
+  WHEN NEW.reversal_journal_id IS NOT NULL AND NOT EXISTS(
+    SELECT 1 FROM creator_ad_statement_reconciliations previous
+    JOIN creator_economic_journals reversal ON reversal.id=NEW.reversal_journal_id
+    WHERE previous.creator_statement_id=NEW.creator_statement_id
+      AND previous.advertiser_statement_id=NEW.advertiser_statement_id
+      AND previous.version=NEW.version-1
+      AND previous.reconciliation_status='ledger_posted'
+      AND reversal.status='posted'
+      AND reversal.source_type='accounting_adjustment'
+      AND reversal.reverses_journal_id=previous.economic_journal_id
+      AND reversal.currency=NEW.currency
+  )
+  BEGIN SELECT RAISE(ABORT,'reversal journal must reverse the immediately preceding posted settlement'); END;
+
 CREATE TRIGGER IF NOT EXISTS creator_ad_statement_reconciliation_source_guard
   BEFORE INSERT ON creator_ad_statement_reconciliations
   WHEN NOT EXISTS(
@@ -379,14 +471,35 @@ CREATE TRIGGER IF NOT EXISTS creator_ad_statement_reconciliation_source_guard
       AND NEW.advertiser_gross_minor<=cs.advertiser_gross_minor-COALESCE((
         SELECT SUM(r.advertiser_gross_minor) FROM creator_ad_statement_reconciliations r
         WHERE r.creator_statement_id=cs.id AND r.reconciliation_status<>'reversed'
+          AND NOT (r.creator_statement_id=NEW.creator_statement_id AND r.advertiser_statement_id=NEW.advertiser_statement_id)
+          AND NOT EXISTS(
+            SELECT 1 FROM creator_ad_statement_reconciliations newer
+            WHERE newer.creator_statement_id=r.creator_statement_id
+              AND newer.advertiser_statement_id=r.advertiser_statement_id
+              AND newer.version>r.version
+          )
       ),0)
       AND NEW.creator_share_minor<=cs.creator_share_minor-COALESCE((
         SELECT SUM(r.creator_share_minor) FROM creator_ad_statement_reconciliations r
         WHERE r.creator_statement_id=cs.id AND r.reconciliation_status<>'reversed'
+          AND NOT (r.creator_statement_id=NEW.creator_statement_id AND r.advertiser_statement_id=NEW.advertiser_statement_id)
+          AND NOT EXISTS(
+            SELECT 1 FROM creator_ad_statement_reconciliations newer
+            WHERE newer.creator_statement_id=r.creator_statement_id
+              AND newer.advertiser_statement_id=r.advertiser_statement_id
+              AND newer.version>r.version
+          )
       ),0)
       AND NEW.advertiser_gross_minor<=ab.gross_charge_minor-COALESCE((
         SELECT SUM(r.advertiser_gross_minor) FROM creator_ad_statement_reconciliations r
         WHERE r.advertiser_statement_id=ab.id AND r.reconciliation_status<>'reversed'
+          AND NOT (r.creator_statement_id=NEW.creator_statement_id AND r.advertiser_statement_id=NEW.advertiser_statement_id)
+          AND NOT EXISTS(
+            SELECT 1 FROM creator_ad_statement_reconciliations newer
+            WHERE newer.creator_statement_id=r.creator_statement_id
+              AND newer.advertiser_statement_id=r.advertiser_statement_id
+              AND newer.version>r.version
+          )
       ),0)
   )
   BEGIN SELECT RAISE(ABORT,'creator and advertiser statements do not reconcile'); END;
