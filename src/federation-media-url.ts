@@ -24,7 +24,7 @@ export function safeFederatedMediaUrl(value: string): string {
   }
 }
 
-const BLOGGER_MEDIA_HOST = /^(?:[^.]+\\.)*(?:blogger\\.googleusercontent\\.com|bp\\.blogspot\\.com)$/i;
+const BLOGGER_MEDIA_HOST = /^(?:[^.]+\.)*(?:blogger\.googleusercontent\.com|bp\.blogspot\.com)$/i;
 
 export function safeBloggerMediaUrl(value: string): string {
   const safe = safeFederatedMediaUrl(value);
