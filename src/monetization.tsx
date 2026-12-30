@@ -11,7 +11,7 @@ type ExclusiveDetail=ExclusiveItem&{body:string};
 type CreatorMembership={id:string;member_id:string;member_name:string;starts_at:string;ends_at:string|null;status:string;offer_title:string|null};
 type SupporterMembership={id:string;creator_id:string;creator_name:string;creator_avatar?:string|null;creator_username?:string|null;offer_title:string|null;offer_description:string;perks_json:string;starts_at:string;ends_at:string|null;status:string;accessActive:boolean};
 type MonetizationCatalogueItem={content_key:string;source_type:string;content_type:string;source_id:string;eligibility_state:string;creator_enabled:number;eligibility_reason:string};
-type WalletSummary={currency:string;availableMinor:number;reservedMinor:number;pendingMinor:number;lifetimePaidMinor:number;asOf:string;payoutsEnabled:boolean;payoutStatus:string;sources:{supporterPayments:string;advertising:string}};
+type WalletSummary={currency:string;availableMinor:number;reservedMinor:number;pendingMinor:number;lifetimeEarnedMinor:number;lifetimePaidMinor:number;asOf:string;payoutsEnabled:boolean;payoutStatus:string;sources:{supporterPayments:string;advertising:string}};
 const money=(value:number)=>"KES "+Number(value||0).toLocaleString("en-KE",{minimumFractionDigits:0,maximumFractionDigits:2});
 const moneyIfLoaded=(value:number|undefined|null)=>value==null?"—":money(value);
 const countIfLoaded=(value:number|undefined|null)=>value==null?"—":Number(value).toLocaleString("en-KE");
@@ -189,9 +189,9 @@ export function Monetization({apiBase,signedIn,accountId,onSignIn,onCreateConten
    <article><small>Available</small><b>{wallet?money(wallet.availableMinor/100):"—"}</b></article>
    <article><small>Reserved</small><b>{wallet?money(wallet.reservedMinor/100):"—"}</b></article>
    <article><small>Pending</small><b>{wallet?money(wallet.pendingMinor/100):"—"}</b></article>
-   <article><small>Lifetime paid</small><b>{wallet?money(wallet.lifetimePaidMinor/100):"—"}</b></article>
+   <article><small>Lifetime earned</small><b>{wallet?money(wallet.lifetimeEarnedMinor/100):"—"}</b></article>
   </div>
-  <p className="monetization-disclaimer">Advertising earnings: {wallet?.sources.advertising==="not_yet_live"?"not live yet":"status unavailable"}. Withdrawals: {wallet?.payoutsEnabled?"enabled":"not enabled"}.</p>
+  <p className="monetization-disclaimer">Advertising earnings: {wallet?.sources.advertising==="not_yet_live"?"not live yet":"status unavailable"}. Withdrawals: {wallet?.payoutsEnabled?"enabled":"not enabled"} · lifetime withdrawn: {wallet?money(wallet.lifetimePaidMinor/100):"—"}.</p>
  </section>
  <section className="monetization-card blueski-catalogue-card">
   <div className="monetization-section-head"><div><h3>Articles and videos eligible for monetization</h3><p>Owned public Blogger posts, native articles and eligible public videos are catalogued automatically. Items remain pending until policy and rights checks pass.</p></div><span>{catalogue.length}</span></div>
