@@ -23,6 +23,19 @@ CREATE INDEX IF NOT EXISTS idx_advertiser_accounts_owner
   ON advertiser_accounts(owner_id,status,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_advertiser_accounts_review
   ON advertiser_accounts(status,region_code,created_at ASC);
+CREATE TRIGGER IF NOT EXISTS advertiser_accounts_active_requires_verification
+  BEFORE INSERT ON advertiser_accounts
+  WHEN NEW.status='active' AND (
+    NEW.verified_at IS NULL OR length(trim(NEW.verification_policy_version))=0
+  )
+  BEGIN SELECT RAISE(ABORT,'active advertiser accounts require verified identity and a policy version'); END;
+CREATE TRIGGER IF NOT EXISTS advertiser_accounts_active_update_requires_verification
+  BEFORE UPDATE OF status,verified_at,verification_policy_version ON advertiser_accounts
+  WHEN NEW.status='active' AND (
+    NEW.verified_at IS NULL OR length(trim(NEW.verification_policy_version))=0
+  )
+  BEGIN SELECT RAISE(ABORT,'active advertiser accounts require verified identity and a policy version'); END;
+
 
 -- Funding rows are immutable provider/reconciliation events, not a mutable balance.
 -- A campaign can spend only after a separately verified funding event is ledger-posted.
@@ -118,6 +131,19 @@ CREATE INDEX IF NOT EXISTS idx_ad_campaigns_advertiser
   ON ad_campaigns(advertiser_id,status,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ad_campaigns_delivery
   ON ad_campaigns(status,starts_at,ends_at);
+CREATE TRIGGER IF NOT EXISTS ad_campaign_approval_requires_review
+  BEFORE INSERT ON ad_campaigns
+  WHEN NEW.status='approved' AND (
+    NEW.reviewed_by IS NULL OR NEW.reviewed_at IS NULL OR length(trim(NEW.policy_version))=0
+  )
+  BEGIN SELECT RAISE(ABORT,'approved campaigns require a reviewer, review timestamp and policy version'); END;
+CREATE TRIGGER IF NOT EXISTS ad_campaign_approval_update_requires_review
+  BEFORE UPDATE OF status,reviewed_by,reviewed_at,policy_version ON ad_campaigns
+  WHEN NEW.status='approved' AND (
+    NEW.reviewed_by IS NULL OR NEW.reviewed_at IS NULL OR length(trim(NEW.policy_version))=0
+  )
+  BEGIN SELECT RAISE(ABORT,'approved campaigns require a reviewer, review timestamp and policy version'); END;
+
 CREATE TRIGGER IF NOT EXISTS ad_campaign_currency_matches_advertiser
   BEFORE INSERT ON ad_campaigns
   WHEN NOT EXISTS(
@@ -157,6 +183,19 @@ CREATE TABLE IF NOT EXISTS ad_creatives (
 );
 CREATE INDEX IF NOT EXISTS idx_ad_creatives_campaign
   ON ad_creatives(campaign_id,status,created_at DESC);
+CREATE TRIGGER IF NOT EXISTS ad_creative_approval_requires_review
+  BEFORE INSERT ON ad_creatives
+  WHEN NEW.status='approved' AND (
+    NEW.reviewed_by IS NULL OR NEW.reviewed_at IS NULL OR length(trim(NEW.policy_version))=0
+  )
+  BEGIN SELECT RAISE(ABORT,'approved creatives require a reviewer, review timestamp and policy version'); END;
+CREATE TRIGGER IF NOT EXISTS ad_creative_approval_update_requires_review
+  BEFORE UPDATE OF status,reviewed_by,reviewed_at,policy_version ON ad_creatives
+  WHEN NEW.status='approved' AND (
+    NEW.reviewed_by IS NULL OR NEW.reviewed_at IS NULL OR length(trim(NEW.policy_version))=0
+  )
+  BEGIN SELECT RAISE(ABORT,'approved creatives require a reviewer, review timestamp and policy version'); END;
+
 
 CREATE TABLE IF NOT EXISTS ad_placements (
   id TEXT PRIMARY KEY,
