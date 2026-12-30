@@ -196,6 +196,87 @@ function safeRemoteUrl(value: string, label: string): string {
   return url.href;
 }
 
+type FederationDnsAnswer = {type?:number;data?:string;TTL?:number};
+type FederationDnsResponse = {Status?:number;Answer?:FederationDnsAnswer[]};
+const federationDnsCache = new Map<string,{expiresAt:number;addresses:string[]}>();
+
+function ipv4Octets(value:string):number[]|null {
+  const parts=value.split(".");
+  if(parts.length!==4||parts.some(part=>!/^\\d{1,3}$/.test(part)))return null;
+  const octets=parts.map(Number);
+  return octets.every(part=>part>=0&&part<=255)?octets:null;
+}
+function ipv4Number(value:string):number|null {
+  const parts=ipv4Octets(value);
+  return parts?((parts[0]*256+parts[1])*256+parts[2])*256+parts[3]:null;
+}
+function ipv4InCidr(value:string,network:string,prefix:number):boolean {
+  const address=ipv4Number(value),base=ipv4Number(network);
+  if(address===null||base===null)return false;
+  const mask=prefix===0?0:(0xffffffff<<(32-prefix))>>>0;
+  return ((address>>>0)&mask)===((base>>>0)&mask);
+}
+export function isPublicFederationDnsAddress(value:string):boolean {
+  if(ipv4Octets(value)){
+    const blocked:[string,number][]=[
+      ["0.0.0.0",8],["10.0.0.0",8],["100.64.0.0",10],["127.0.0.0",8],
+      ["169.254.0.0",16],["172.16.0.0",12],["192.0.0.0",24],["192.0.2.0",24],
+      ["192.88.99.0",24],["192.168.0.0",16],["198.18.0.0",15],
+      ["198.51.100.0",24],["203.0.113.0",24],["224.0.0.0",4],["240.0.0.0",4]
+    ];
+    return !blocked.some(([network,prefix])=>ipv4InCidr(value,network,prefix));
+  }
+  let raw=value.toLowerCase().replace(/^\\[|\\]$/g,"");
+  if(raw.includes("%"))return false;
+  if(raw.includes(".")){
+    const split=raw.lastIndexOf(":");
+    if(split<0)return false;
+    const octets=ipv4Octets(raw.slice(split+1));
+    if(!octets)return false;
+    raw=raw.slice(0,split)+":"+((octets[0]<<8)|octets[1]).toString(16)+":"+((octets[2]<<8)|octets[3]).toString(16);
+  }
+  const halves=raw.split("::");
+  if(halves.length>2)return false;
+  const left=halves[0]?halves[0].split(":"):[];
+  const right=halves.length===2&&halves[1]?halves[1].split(":"):[];
+  const words=halves.length===2
+    ? [...left,...Array(Math.max(0,8-left.length-right.length)).fill("0"),...right]
+    : left;
+  if(words.length!==8||words.some(word=>! /^[0-9a-f]{1,4}$/.test(word)))return false;
+  const first=parseInt(words[0],16),second=parseInt(words[1],16);
+  // Only global-unicast 2000::/3 is eligible. Exclude protocol assignments,
+  // 6to4 and documentation ranges even though some sit inside that aggregate.
+  if(first<0x2000||first>0x3fff)return false;
+  if(first===0x2001&&second<=0x01ff)return false;
+  if(first===0x2001&&second===0x0db8)return false;
+  if(first===0x2002)return false;
+  if(first===0x3fff&&second<=0x0fff)return false;
+  return true;
+}
+
+export async function resolveRemoteHostPublicly(hostname:string,fetcher:typeof fetch=fetch):Promise<{addresses:string[];ttlSeconds:number}> {
+  const host=hostname.toLowerCase().replace(/\\.$/,"");
+  if(!host||host.includes(":")||!host.includes("."))throw new TypeError("Remote host must be a public DNS hostname");
+  const cached=federationDnsCache.get(host);
+  if(cached&&cached.expiresAt>Date.now())return {addresses:[...cached.addresses],ttlSeconds:Math.max(1,Math.ceil((cached.expiresAt-Date.now())/1000))};
+  const query=async(type:"A"|"AAAA")=>{
+    const url="https://cloudflare-dns.com/dns-query?name="+encodeURIComponent(host)+"&type="+type;
+    const response=await fetcher(url,{headers:{accept:"application/dns-json"},redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(5000)});
+    if(!response.ok||response.status>=300&&response.status<400)throw new Error("Federation DNS preflight failed");
+    const payload=await response.json() as FederationDnsResponse;
+    if(payload.Status!==0)throw new TypeError("Remote host did not resolve cleanly");
+    return payload.Answer||[];
+  };
+  const [aRecords,aaaaRecords]=await Promise.all([query("A"),query("AAAA")]);
+  const records=[...aRecords,...aaaaRecords].filter(record=>record.type===1||record.type===28);
+  const addresses=records.map(record=>String(record.data||"")).filter(Boolean);
+  if(!addresses.length)throw new TypeError("Remote host has no public A or AAAA address");
+  if(addresses.some(address=>!isPublicFederationDnsAddress(address)))throw new TypeError("Remote host resolves to a private or reserved address");
+  const ttlSeconds=Math.max(1,Math.min(30,...records.map(record=>Number(record.TTL)||30)));
+  federationDnsCache.set(host,{expiresAt:Date.now()+ttlSeconds*1000,addresses});
+  return {addresses:[...addresses],ttlSeconds};
+}
+
 export function federationDeliveryDomain(value: string): string {
   return new URL(safeRemoteUrl(value, "delivery inbox")).hostname.toLowerCase();
 }
@@ -216,6 +297,10 @@ async function fetchJson(
   accept = ACTIVITYPUB_POST_CONTENT_TYPE + ", " + ACTIVITY_JSON + ", application/json"
 ): Promise<any> {
   const url = safeRemoteUrl(urlValue, "remote actor URL");
+  // Preflight every A/AAAA answer. The deployed Workers global fetch layer also
+  // blocks private/reserved targets at connection time, closing DNS-rebinding
+  // races between this lookup and the actual outbound connection.
+  await resolveRemoteHostPublicly(new URL(url).hostname);
   const headers = new Headers({ accept });
   if (signer) {
     // Mastodon instances with Authorized Fetch require signed GET requests for
@@ -2012,6 +2097,7 @@ export async function dispatchFederationJobs(env: FederationEnv, decrypt: (value
       const privateKeyPem=await decrypt(job.private_key_encrypted);
       const signature = await signHttpRequest({url:inbox,method:"POST",bodyBytes:body,keyId:job.key_id,privateKeyPem});
       if(!signature.digest)throw new Error("ActivityPub POST signature is missing its body digest");
+      await resolveRemoteHostPublicly(new URL(inbox).hostname);
       let response = await fetch(inbox,{method:"POST",redirect: "manual",signal:AbortSignal.timeout(15000),
         headers:{"content-type":ACTIVITYPUB_POST_CONTENT_TYPE,"date":signature.date,"digest":signature.digest,"signature":signature.signature},
         body:job.payload_json});
