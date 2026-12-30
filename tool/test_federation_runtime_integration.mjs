@@ -954,7 +954,7 @@ async function main() {
 
     // Outbound local reply Create and Delete must use the same verified actor,
     // recipient queue, signing and retry pipeline as ordinary federation delivery.
-    const localPostKey = "https://blogger.example/posts/local-1";
+    const localPostKey = "https://localuser.blogspot.com/2026/12/local-1.html";
     const localPostObjectId = localActorUrl + "/ap/objects/local-post-1";
     DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url) VALUES(?,?,?,?)")
       .bind("123456", localUserId, "Local Blogger", "https://localuser.blogspot.com").run();
