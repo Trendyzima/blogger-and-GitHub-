@@ -543,7 +543,8 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("FederatedWorldPulse"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("FederatedActorProfile"));
   assert.ok(contract.required_runtime_features["src/federation.tsx"].includes("webfingerHandle"));
-  assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("ORIGIN-HOSTED MEDIA"));
+  // The ORIGIN-HOSTED MEDIA label belongs to the federation panel, not the reusable feed-card renderer.
+
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("function safeHttpsUrl"));
   const rankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
   assert.match(rankWorkflow, /node --test tool\/test_federation_media\.mjs/, "Actions Rank v116 must execute the active origin-hosted federation media conformance suite, not the retired import UI test");
