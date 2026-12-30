@@ -13,7 +13,7 @@ assert.ok(component.includes("||a.id.localeCompare(b.id)"), "Creator transaction
 assert.ok(component.includes("const refreshRevision=React.useRef(0)"), "Creator refreshes must carry a request revision");
 assert.ok(app.includes('accountId={accountUser?.id||""}'), "Creator Studio must be bound to the authenticated account identity");
 assert.ok(component.includes("const accountRevision=React.useRef(0)"), "private creator state needs an account-scoped revision");
-assert.ok(component.includes("const checkoutKeysRef=React.useRef<Map<string,string>>(new Map())"), "creator checkout retries need a bounded-in-memory intent-scoped idempotency key store");
+assert.ok(component.includes("const checkoutKeysRef=React.useRef<Map<string,string>>(new Map())"), "creator checkout retries need a session-local intent-scoped idempotency key store");
 assert.ok(component.includes("checkoutKeysRef.current.get(intent)||createIdempotencyKey()"), "retries for the same offer and phone must reuse their original idempotency key");
 assert.ok(component.includes('"Idempotency-Key":idempotencyKey'), "creator checkout must send the stable key to the idempotent Backend");
 assert.ok(component.includes("checkoutKeysRef.current.clear()")&&component.includes("checkoutKeysRef.current.delete(intent)"), "account changes and successful checkout must clear completed or previous-account retry keys");
