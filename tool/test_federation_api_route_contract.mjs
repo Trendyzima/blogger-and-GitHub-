@@ -68,3 +68,8 @@ test("Live federation smoke covers every authenticated panel endpoint", () => {
   assert.match(liveSmoke, /verifyAuthenticatedFederationPanel\(\)/,
     "live smoke must execute the authenticated panel endpoint checks");
 });
+
+test("Federation panel defaults to the canonical production API Worker", () => {
+  assert.match(federationUi, /VITE_FLIXNET_API_URL \|\| "https:\/\/api\.blueski\.top"/,
+    "the production federation panel must not send API requests to the Pages website origin");
+});

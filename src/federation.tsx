@@ -3,7 +3,7 @@ import type { FederatedDiscoveryPost } from "./organic-feed";
 import { FederatedDiscoveryCard, FederatedRemoteAttachment } from "./federated-feed-card";
 import "./federation.css";
 
-const API_BASE = import.meta.env.VITE_FLIXNET_API_URL || "";
+const API_BASE = import.meta.env.VITE_FLIXNET_API_URL || "https://api.blueski.top";
 function safeFederationHttpsUrl(value:string):string {
  try {
   const url=new URL(value),host=url.hostname.toLowerCase();
