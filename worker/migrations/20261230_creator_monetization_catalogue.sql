@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS creator_monetization_audit (
   creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   content_key TEXT REFERENCES creator_monetization_content(content_key) ON DELETE RESTRICT,
   actor_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-  action TEXT NOT NULL CHECK(action IN ('terms_accepted','creator_enabled','creator_disabled','content_enabled','content_disabled')),
+  action TEXT NOT NULL CHECK(action IN ('terms_accepted','creator_enabled','creator_disabled','content_enabled','content_disabled','source_removed')),
   details_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
