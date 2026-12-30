@@ -31,7 +31,8 @@ test("each major destination has a dedicated layout treatment", () => {
 test("messages retain inbox/thread responsive switching without inventing message previews", () => {
   assert.match(css, /\.dm-layout\.has-active-thread \.dm-inbox/);
   assert.match(css, /\.dm-layout\.has-active-thread \.dm-thread/);
-  assert.match(main, /Message content hidden until secure messaging is verified/);
+  const messages = readFileSync(new URL("../src/direct-messages.tsx", import.meta.url), "utf8");
+  assert.match(messages, /Message content hidden until secure messaging is verified/);
 });
 
 test("dark mode, keyboard focus and reduced-motion accessibility are covered", () => {
@@ -43,7 +44,7 @@ test("dark mode, keyboard focus and reduced-motion accessibility are covered", (
 
 test("Explore topic chips filter the discovery stream in place and expose their state", () => {
   const explore = readFileSync(new URL("../src/explore-studio.tsx", import.meta.url), "utf8");
-  assert.match(explore, /aria-label="Explore destinations"/);
+  assert.match(explore, /role="group" aria-label="Explore topics"/);
   assert.match(explore, /aria-pressed=\{!activeTopic\}/);
   assert.match(explore, /aria-pressed=\{normalize\(activeTopic\) === normalize\(topic\)\}/);
   assert.match(explore, /onClick=\{\(\) => setActiveTopic\(topic\)\}/);
