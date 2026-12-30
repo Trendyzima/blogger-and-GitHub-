@@ -45,7 +45,14 @@ Federation must remain operational when the VPS is sleeping, unavailable, full o
 - Inbound Create, Update, Follow, Undo, Delete and supported conversation activities.
 - D1-backed activity deduplication, durable outbound delivery, retries, dead-letter handling and per-domain delivery budgets.
 - Moderation, blocks, privacy changes and deletion/revocation take precedence over remote content visibility.
-- NodeInfo discovery is exposed by the Worker source; production availability must be verified against the currently deployed Worker rather than inferred from source or CI.
+- Authenticated instance discovery supports live metadata checks for explicit public HTTPS domains exposing the supported Mastodon instance or NodeInfo endpoints. The 15 known instances are starter suggestions, not a server allowlist. Validated peer domains are capped at 15 suggestions per checked instance; they are never recursively crawled or auto-followed.
+
+## Instance discovery and feed injection
+
+- The 15 curated Fediverse instances are a starter shortlist only. A signed-in member can explicitly check another valid public HTTPS instance when it exposes supported instance or NodeInfo metadata. Checks are authenticated, per-member rate-limited and bounded; unsupported metadata endpoints return a clear failure rather than a false reachability result.
+- Each checked instance may contribute at most 15 validated peer-domain suggestions. Peer domains are suggestions only: they are not fetched recursively, and Blueski never follows an account or creates a local member automatically. A member explicitly selects a peer before its metadata is checked.
+- Instance discovery and post ingestion are separate. Remote posts enter the shared feed through signed ActivityPub inbox delivery for remote actors followed by Blueski members, with replay-safe persistence and the existing public-visibility, moderation, block and deletion guards. The shared Latest feed can surface public posts from actors followed by Blueski members; Following remains personalized to the current member.
+- A server appearing in the directory does not subscribe Blueski to that server's entire public timeline. There is no unrestricted public-firehose crawler. To see posts from a server, a member must follow remote actors there and their server must deliver eligible activities through ActivityPub.
 
 ## Comment ownership and attribution
 
@@ -56,7 +63,7 @@ Federation must remain operational when the VPS is sleeping, unavailable, full o
 
 ## Existing media interoperability
 
-- **Existing Mastodon instance media lifecycle:** imported remote attachments remain origin-hosted until an explicit, rights-confirmed, supported Blogger destination workflow exists; source deletion, moderation and actor blocks must prevent later import or display.
+- **Existing Mastodon instance media lifecycle (origin-hosted only):** attachments remain hosted by their originating instance and are rendered only through validated origin URLs. Remote binary import, mirroring and re-hosting are disabled; rights confirmation does not enable them.
 - **Blogger-native video player URLs are exported as HTML links:** opaque native player URLs remain canonical links in ActivityPub HTML and are not rewritten into guessed direct-file URLs.
 
 ## Security and delivery invariants
@@ -67,7 +74,7 @@ Federation must remain operational when the VPS is sleeping, unavailable, full o
 - Public Notes are accepted only from eligible followed actors or valid replies to local federated content.
 - Private, followers-only, deleted, blocked, suspended or moderated content is never promoted to public discovery.
 - Durable D1 delivery jobs use bounded concurrency, per-domain rate budgets, exponential backoff with jitter and terminal dead-letter state. Remote failures never block local Blogger publishing.
-- Remote media is not fetched or embedded automatically; each member must explicitly choose to load or open an origin-hosted attachment, which may expose their network address to that origin. Media import/rehosting is currently disabled. Do not create copies unless a separately reviewed, rights-confirmed Blogger destination workflow is implemented.
+- Remote media bytes are never imported, mirrored, cached or re-hosted. Only bounded metadata and validated canonical origin URLs are stored; source deletion, moderation and actor blocks prevent later display. Media is not fetched or embedded automatically. A member must explicitly choose to load or open an origin-hosted attachment, which may expose their network address to that origin.
 - Disable/revoke federation by stopping new exports, queuing required Delete/Undo activities, and draining only those revocations.
 
 ## Release acceptance — evidence required
