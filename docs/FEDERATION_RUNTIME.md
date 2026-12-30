@@ -67,7 +67,7 @@ Federation must remain operational when the VPS is sleeping, unavailable, full o
 - Public Notes are accepted only from eligible followed actors or valid replies to local federated content.
 - Private, followers-only, deleted, blocked, suspended or moderated content is never promoted to public discovery.
 - Durable D1 delivery jobs use bounded concurrency, per-domain rate budgets, exponential backoff with jitter and terminal dead-letter state. Remote failures never block local Blogger publishing.
-- Remote media is not fetched or embedded automatically. Import is allowed only after explicit redistribution-rights confirmation and a supported destination workflow.
+- Remote media is not fetched or embedded automatically; each member must explicitly choose to load or open an origin-hosted attachment, which may expose their network address to that origin. Media import/rehosting is currently disabled. Do not create copies unless a separately reviewed, rights-confirmed Blogger destination workflow is implemented.
 - Disable/revoke federation by stopping new exports, queuing required Delete/Undo activities, and draining only those revocations.
 
 ## Release acceptance — evidence required
