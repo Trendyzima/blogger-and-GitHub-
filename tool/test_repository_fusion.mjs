@@ -111,8 +111,8 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   }
   const sourceLock = JSON.parse(read("api-contracts/contracts/sources.lock.json"));
   assert.equal(sourceLock.repositories["flutter-client"].ref, flutterPin, "Flutter CI pin must match the central API source lock");
-  assert.equal(sourceLock.repositories["actions-rank"].ref, "c5f0590c5f2a27a8ebbfe76958bef7b66b78bff0", "the accepted Actions Rank mainline pin must remain stable during candidate validation");
-  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, "c5f0590c5f2a27a8ebbfe76958bef7b66b78bff0", "Main must retain the accepted Actions Rank v117 contract pin");
+  assert.equal(sourceLock.repositories["actions-rank"].ref, "ea900fb10e38812d0bf2df44fb7fefd6f1c56cee", "the accepted Actions Rank mainline pin must remain stable during candidate validation");
+  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, "ea900fb10e38812d0bf2df44fb7fefd6f1c56cee", "Main must point at the current Actions Rank v117 integrated mainline");
   assert.equal(sourceLock.repositories["actions-rank"].candidateRef, actionsRankPin, "the candidate Actions Rank v117 revision must be separately pinned in the central source lock");
   assert.equal(sourceLock.repositories.federation.mainIntegratedRef, federationCommit, "Main's Federation package must match the central API source lock");
   assert.equal(sourceLock.repositories.cdn.ref, cdnPin, "CDN CI pin must match the central API source lock");
