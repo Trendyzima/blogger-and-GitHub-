@@ -307,11 +307,12 @@ jobs:
           LOCATION="$(awk 'BEGIN{IGNORECASE=1} /^location:/{sub(/^[^:]*:[[:space:]]*/, ""); sub(/\\r$/, ""); print; exit}' "$RUNNER_TEMP/google-start.headers")"
           if [[ "$STATUS" != "302" ]]; then
             DIAGNOSTIC="$(jq -r '.diagnosticCode // empty' "$RUNNER_TEMP/google-start.body" 2>/dev/null || true)"
+            FAILURE_STAGE="$(jq -r '.failureStage // empty' "$RUNNER_TEMP/google-start.body" 2>/dev/null || true)"
             if [[ "$STATUS" == "503" && "$DIAGNOSTIC" == "google_oauth_client_configuration" && ( "${{ steps.live_oauth_audit.outputs.has_id }}" != "true" || "${{ steps.live_oauth_audit.outputs.has_secret }}" != "true" || "${{ steps.live_oauth_audit.outputs.has_crypto }}" != "true" ) && "${{ steps.live_oauth_audit.outputs.redirect_valid }}" == "true" && "${{ steps.live_oauth_audit.outputs.origin_valid }}" == "true" ]]; then
               echo "EXPECTED_PRE_REPAIR_STATE: live Worker is missing one or both OAuth secrets; guarded main-branch repair will restore only those missing names."
               exit 0
             fi
-            echo "::error::Live /auth/google/start returned HTTP $STATUS with diagnostic ${DIAGNOSTIC:-unknown}; this is not explained by a missing live secret name."
+            echo "::error::Live /auth/google/start returned HTTP $STATUS at stage ${FAILURE_STAGE:-unknown} with diagnostic ${DIAGNOSTIC:-unknown}; this is not explained by a missing live secret name."
             exit 1
           fi
           node - "$LOCATION" "$EXPECTED_CLIENT_ID" <<'NODE'

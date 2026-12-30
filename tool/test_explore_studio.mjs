@@ -83,6 +83,8 @@ for (const category of ['Explore', 'Trending', 'News', 'Sports', 'Entertainment'
 }
 assert.match(exploreSource, /categoryTerms/);
 assert.match(exploreSource, /matchesCategory/);
+assert.ok(component.includes('normalize(searchBodyText([post.title || "", post.html || ""].join(" "))).includes(normalize(activeTopic))'), "Explore topic chips must match topic mentions in Blogger post bodies, not only titles and labels");
+assert.ok(component.includes("Number.isFinite(aTime) ? aTime : 0") && component.includes("safeBTime - safeATime || a.post.url.localeCompare(b.post.url)"), "Fresh discovery must handle invalid timestamps deterministically");
 assert.match(exploreSource, /data-category=\{category\}/);
 console.log('Explore category navigation contract passed: Explore, Trending, News, Sports and Entertainment filters are present.');
 

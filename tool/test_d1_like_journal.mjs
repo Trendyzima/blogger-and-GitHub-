@@ -168,3 +168,10 @@ test("Instabox wake acknowledgement accepts the queue's ten-digit request identi
   assert.equal(match?.[1], "1800000000");
   assert.equal(/^wake_(\d{10})$/.test("wake_180000000"), false);
 });
+
+test("Instabox wake acknowledgement accepts the queue's ten-digit request identity", () => {
+  has(worker, "/^wake_(\\d{10})$/.exec(payload.request_id)");
+  const match = /^wake_(\d{10})$/.exec("wake_1800000000");
+  assert.equal(match?.[1], "1800000000");
+  assert.equal(/^wake_(\d{10})$/.test("wake_180000000"), false);
+});

@@ -205,7 +205,7 @@ export function ExploreStudio({
       });
       const matchesCategory = category === "explore" || categoryTerms[category].test(text);
       const matchesTopic = !activeTopic || (post.labels || []).some((tag) => normalize(tag.replace(/^#/, "")) === normalize(activeTopic.replace(/^#/, ""))) ||
-        normalize(post.title || "").includes(normalize(activeTopic));
+        normalize(searchBodyText([post.title || "", post.html || ""].join(" "))).includes(normalize(activeTopic));
       const hasVisual = Boolean(post.image || post.images?.length || post.video);
       return matchesQuery && matchesTopic && matchesCategory && (mode !== "visual" || hasVisual);
     });
@@ -254,7 +254,11 @@ export function ExploreStudio({
       maxPerAuthor: 2, maxPerTopic: 4, maxPerSource: 10, deduplicateNearDuplicates: true,
     }).map((item) => item.entry as DiscoveryEntry);
     if (mode === "fresh") {
-      return [...ranked].sort((a, b) => Date.parse(b.post.published || "") - Date.parse(a.post.published || ""));
+      return [...ranked].sort((a, b) => {
+        const aTime = Date.parse(a.post.published || ""), bTime = Date.parse(b.post.published || "");
+        const safeATime = Number.isFinite(aTime) ? aTime : 0, safeBTime = Number.isFinite(bTime) ? bTime : 0;
+        return safeBTime - safeATime || a.post.url.localeCompare(b.post.url);
+      });
     }
     return ranked;
   }, [posts, federatedPosts, mixWindow, query, activeTopic, mode, category, followedAuthors, followedTopics, mutedAuthors, mutedTopics, notInterestedIds, parsedSearch]);
@@ -358,19 +362,19 @@ export function ExploreStudio({
         {savedSearchError && <p className="explore-studio-search-error" role="alert">{savedSearchError}</p>}
       </section>}
 
-      <nav className="explore-studio-primary-tabs" aria-label="Explore categories" role="tablist">
-        <button type="button" role="tab" aria-selected={category === "explore"} className={category === "explore" ? "is-active" : ""} onClick={() => onNavigate("explore")}>Explore</button>
+      <nav className="explore-studio-primary-tabs" aria-label="Explore categories"><span className="explore-studio-category-label">Explore categories</span>
+        <button type="button" aria-current={category === "explore" ? "page" : undefined} className={category === "explore" ? "is-active" : ""} onClick={() => onNavigate("explore")}>Explore</button>
         <button type="button" onClick={() => onNavigate("trending")}>↗ Trending</button>
-        <button type="button" role="tab" aria-selected={category === "news"} className={category === "news" ? "is-active" : ""} onClick={() => onNavigate("news")}>News</button>
-        <button type="button" role="tab" aria-selected={category === "sports"} className={category === "sports" ? "is-active" : ""} onClick={() => onNavigate("sports")}>Sports</button>
-        <button type="button" role="tab" aria-selected={category === "entertainment"} className={category === "entertainment" ? "is-active" : ""} onClick={() => { setCategory("entertainment"); setMode("fresh"); }}>Entertainment</button>
+        <button type="button" aria-current={category === "news" ? "page" : undefined} className={category === "news" ? "is-active" : ""} onClick={() => onNavigate("news")}>News</button>
+        <button type="button" aria-current={category === "sports" ? "page" : undefined} className={category === "sports" ? "is-active" : ""} onClick={() => onNavigate("sports")}>Sports</button>
+        <button type="button" aria-pressed={category === "entertainment"} className={category === "entertainment" ? "is-active" : ""} onClick={() => { setCategory("entertainment"); setMode("fresh"); }}>Entertainment</button>
       </nav>
 
       {category === "explore" && <ExploreDestinationDirectory onNavigate={onNavigate} isModerator={isModerator}/>}
 
       <div className="explore-studio-modes" role="tablist" aria-label="Discovery views">
         {modes.map((item) => (
-          <button type="button" role="tab" aria-selected={mode === item.id} className={mode === item.id ? "is-active" : ""} key={item.id} onClick={() => setMode(item.id)}>
+          <button type="button" aria-pressed={mode === item.id} className={mode === item.id ? "is-active" : ""} key={item.id} onClick={() => setMode(item.id)}>
             <b>{item.label}</b><small>{item.description}</small>
           </button>
         ))}
@@ -381,10 +385,10 @@ export function ExploreStudio({
           <div><span className="eyebrow">YOUR INTEREST GRAPH</span><h3>Explore a topic</h3></div>
           <button type="button" onClick={() => setShowAllTopics((value) => !value)}>{showAllTopics ? "Show less" : "More topics"}</button>
         </div>
-        <div className="explore-studio-topic-list">
-          <button type="button" className={!activeTopic ? "is-active" : ""} onClick={() => setActiveTopic("")}>All interests</button>
+        <div className="explore-studio-topic-list" role="group" aria-label="Explore topics">
+          <button type="button" aria-pressed={!activeTopic} className={!activeTopic ? "is-active" : ""} onClick={() => setActiveTopic("")}>All interests</button>
           {topicList.map((topic) => (
-            <button type="button" key={topic} className={normalize(activeTopic) === normalize(topic) ? "is-active" : ""} onClick={() => onOpenHashtag(topic)}>#{topic}</button>
+            <button type="button" key={topic} aria-pressed={normalize(activeTopic) === normalize(topic)} className={normalize(activeTopic) === normalize(topic) ? "is-active" : ""} onClick={() => setActiveTopic(topic)}>#{topic}</button>
           ))}
         </div>
       </div>

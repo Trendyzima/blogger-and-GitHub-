@@ -96,6 +96,12 @@ test("Blogger direct-origin delivery redirects validated media to its owner CDN 
  assert.ok(!handler.includes("await fetch(")&&!handler.includes("new Response(upstream.body"),"the Worker must not relay Blogger video payloads");
  assert.ok(handler.includes('"cache-control":"no-store"')&&handler.includes('"referrer-policy":"no-referrer"'),"signed source URLs must not be cached or leaked as referrers");
 });
+test("unified video player ignores stale play failures after a source or visibility transition",()=>{
+ const player=readFileSync("src/unified-video-player.tsx","utf8");
+ assert.ok(player.includes("playbackRevisionRef"),"play attempts must be revision-scoped");
+ assert.ok(player.includes("revision === playbackRevisionRef.current && error?.name !== \"AbortError\""),"late rejections from a previous clip must not poison the next clip");
+ assert.ok(player.includes("playbackRevisionRef.current++"),"source and visibility transitions must invalidate older play attempts");
+});
 test("immersive video preserves portrait and landscape source framing and reports buffering",()=>{
  assert.ok(css.includes(".short-video-media .immersive-video-player video { object-fit: contain; cursor: pointer; }"),"immersive video must not crop portrait or landscape footage");
  assert.ok(css.includes(".short-video-media iframe { display: block; width: 100%; height: 100%; max-height: none; border: 0; object-fit: contain;"),"provider players must use the non-cropping frame");
@@ -443,6 +449,22 @@ test("the actual immersive unified player attaches the source before retrying au
  assert.ok(unifiedPlayer.includes('node.setAttribute("playsinline", "")'));
  assert.doesNotMatch(unifiedPlayer,/play\(\)\.catch\(\(\)\s*=>\s*undefined\)/);
 });
+test("unified player fallback browsers retain viewport-gated playback without IntersectionObserver",()=>{
+ assert.ok(unifiedPlayer.includes('if (typeof IntersectionObserver === "undefined")'));
+ assert.ok(unifiedPlayer.includes('const measure = () =>'));
+ assert.ok(unifiedPlayer.includes('rect.bottom >= rootTop - 700 && rect.top <= rootBottom + 700'));
+ assert.ok(unifiedPlayer.includes('height / Math.max(1, Math.min(rect.height, rootHeight)) >= 0.62'));
+ assert.ok(unifiedPlayer.includes('scrollTarget.addEventListener("scroll", measure, { passive: true })'));
+ assert.ok(unifiedPlayer.includes('scrollTarget.removeEventListener("scroll", measure)'));
+});
+test("unified player releases native media resources outside the preload window and on observer cleanup",()=>{
+ assert.ok(unifiedPlayer.includes('if (!near && node.hasAttribute("src"))'));
+ assert.ok(unifiedPlayer.includes('node.removeAttribute("src")'));
+ assert.ok(unifiedPlayer.includes('node.load()'));
+ assert.ok(unifiedPlayer.includes('videoRef.current.removeAttribute("src")'));
+ assert.ok(unifiedPlayer.includes("setNear(false);\n    setActive(false);\n    setFailed(false);\n    setAutoplayBlocked(false);"), "changing a reused player source must re-evaluate visibility and clear stale failure state before loading the next clip");
+  assert.ok(unifiedPlayer.includes('activeObserver.disconnect();\n      preloadObserver.disconnect();\n      if (videoRef.current) {\n        videoRef.current.pause();\n        videoRef.current.removeAttribute("src");\n        videoRef.current.load();\n      }'), "IntersectionObserver teardown must release the media source and decoder resources");
+ });
 test("unified autoplay rejection is visible and has a user-gesture recovery",()=>{
  assert.ok(unifiedPlayer.includes('setAutoplayBlocked(true)'));
  assert.ok(unifiedPlayer.includes('className="unified-video-autoplay-fallback"'));
