@@ -82,7 +82,7 @@ test("user-directed instance discovery stays open beyond suggestions and bounded
   const uiDomains = JSON.parse(uiSeedMatch[1]).map((item) => item.domain);
   const backendDomains = JSON.parse(backendSeedMatch[1]);
   assert.deepEqual(backendDomains, uiDomains);
-  assert.match(worker, /suggested:SEED_FEDERATION_INSTANCE_DOMAINS\.includes\(domain as typeof SEED_FEDERATION_INSTANCE_DOMAINS\[number\]\)/);
+  assert.match(worker, /const suggested=SEED_FEDERATION_INSTANCE_DOMAINS\.includes\(domain as typeof SEED_FEDERATION_INSTANCE_DOMAINS\[number\]\)/);
   assert.match(worker, /return json\(\{instance:\{\.\.\.instance,suggested\}\}\)/);
   assert.match(worker, /healthStatus:"reachable"/);
 });
