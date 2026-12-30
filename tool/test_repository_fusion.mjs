@@ -685,7 +685,10 @@ test("signed inbound and outbound federation lifecycle is exercised against SQLi
   const runtimeTest = read("tool/test_federation_runtime_integration.mjs");
   const packageJson = JSON.parse(read("package.json"));
   const ci = read(".github/workflows/testagram-ci.yml");
-  assert.equal(packageJson.scripts["test:federation-runtime"], "node --experimental-strip-types tool/test_federation_runtime_integration.mjs && node --test tool/test_federation_api_route_contract.mjs tool/test_federation_open_instance_discovery.mjs");
+  const federationRuntimeCommand = packageJson.scripts["test:federation-runtime"] || "";
+  assert.ok(federationRuntimeCommand.startsWith("node --experimental-strip-types tool/test_federation_runtime_integration.mjs && node --test tool/test_federation_api_route_contract.mjs"), "federation runtime must execute its integration and API route tests");
+  assert.ok(federationRuntimeCommand.includes("npm run test:federation-security"), "federation runtime must execute security regressions");
+  assert.ok(federationRuntimeCommand.includes("npm run test:federation-delivery-reliability"), "federation runtime must execute delivery reliability regressions");
   assert.ok(ci.includes("npm run test:federation-runtime"));
   for (const required of [
     'from "node:sqlite"',
