@@ -93,6 +93,8 @@ test("Blueski composer presents the connected member-owned Blogger blog as the p
   assert.match(main, /publish to your own connected Blogger blog/);
   assert.doesNotMatch(main, /choose YouTube or Blogger as the publishing destination/);
   assert.doesNotMatch(main, /YouTube is an optional secondary destination/);
+  assert.doesNotMatch(main, /YouTube remains an optional secondary video destination/);
+  assert.doesNotMatch(main, /YouTube videos are uploaded in resumable/);
 });
 
 test("Blogger post writes carry a stable marker and unknown publishes reconcile without replay", () => {
