@@ -134,3 +134,7 @@ assert.match(worker,/upper\(cb\.role\) IN \('ADMIN','AUTHOR'\)/);
 assert.match(worker,/COALESCE\(pc\.is_private,0\)=0/);
 
 assert.match(worker,/LEFT JOIN member_profile_controls pc ON pc.user_id=b.owner_id WHERE b.post_key=creator_monetization_content.source_id AND b.owner_id=creator_monetization_content.owner_id AND COALESCE\\(pc\\.is_private,0\\)=0/,"Blogger content must leave the monetization catalogue when its owner profile becomes private");
+
+assert.match(worker,/nextCursor,hasMore/);
+assert.match(ui,/Load more articles and videos/);
+assert.match(ui,/catalogue\?limit=200/);
