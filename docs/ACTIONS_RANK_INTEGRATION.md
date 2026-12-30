@@ -1,4 +1,4 @@
-Machine-readable contract version: 116
+Machine-readable contract version: 117
 
 # Actions Rank — fused into the authoritative Testagram repository
 
