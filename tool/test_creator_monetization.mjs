@@ -104,7 +104,8 @@ assert.match(worker,/source_updated_recheck_required/);
 assert.match(worker,/WHERE content_key=\? AND owner_id=\?/);
 assert.match(worker,/Accept the current creator monetization terms before enabling monetization/);
 assert.match(worker,/payoutsEnabled:false/);
-assert.match(worker,/advertising:Number\\(adEarned\\?\\.amount_minor\\|\\|0\\)>0\\?\\"posted_balanced_ledger\\" : \\"no_posted_ad_earnings\\"/);
+assert.ok(worker.includes('advertising:Number(adEarned?.amount_minor||0)>0?"posted_balanced_ledger":"no_posted_ad_earnings"'),"Advertising wallet source must reflect only posted, balanced ad earnings");
+assert.match(worker,/payoutsEnabled:false/,"Advertising ledger inclusion must not activate withdrawals");
 assert.match(worker,/payoutsEnabled:false/,"Advertising ledger inclusion must not activate withdrawals");
 console.log('PASS: owner-scoped monetization catalogue, terms and item controls, and profile wallet read API remain explicitly non-live for advertising/payouts.');
 
