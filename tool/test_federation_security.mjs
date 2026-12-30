@@ -1,11 +1,66 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ACTIVITYPUB_POST_CONTENT_TYPE, activityResponseContentType, discoverFederationInstance, handleFederationRequest, isActivityPubContentType, readBoundedRequestBody } from "../worker/federation.ts";
+import { ACTIVITYPUB_POST_CONTENT_TYPE, activityResponseContentType, discoverFederationInstance, handleFederationRequest, isActivityPubContentType, readBoundedRequestBody, isPublicFederationDnsAddress, resolveRemoteHostPublicly } from "../worker/federation.ts";
 import { readFileSync } from "node:fs";
 
 const federationWorker = readFileSync(new URL("../worker/federation.ts", import.meta.url), "utf8");
 const federationSettings = readFileSync(new URL("../src/federation.tsx", import.meta.url), "utf8");
 import { signHttpRequest, verifyHttpSignature } from "@testagram/federation";
+
+test("DNS address classification rejects private, reserved, mapped and documentation ranges", () => {
+  for (const address of ["93.184.216.34","1.1.1.1","2606:4700:4700::1111","2001:4860:4860::8888"]) {
+    assert.equal(isPublicFederationDnsAddress(address), true, address);
+  }
+  for (const address of [
+    "0.0.0.0","10.0.0.1","100.64.0.1","127.0.0.1","169.254.169.254","172.16.0.1",
+    "192.0.2.1","192.168.1.1","198.18.0.1","198.51.100.1","203.0.113.1","224.0.0.1","240.0.0.1",
+    "::","::1","::ffff:127.0.0.1","fc00::1","fe80::1","ff02::1","2001:db8::1","2002:0808:0808::1","3fff::1"
+  ]) assert.equal(isPublicFederationDnsAddress(address), false, address);
+});
+
+test("remote DNS preflight validates every A and AAAA answer and fails closed", async () => {
+  const mockResolver = (answers:{A?:unknown[];AAAA?:unknown[];statusA?:number;statusAAAA?:number}) =>
+    async (input:RequestInfo|URL) => {
+      const type=new URL(String(input)).searchParams.get("type") as "A"|"AAAA";
+      const Status=type==="A"?(answers.statusA??0):(answers.statusAAAA??0);
+      const Answer=(type==="A"?answers.A:answers.AAAA)||[];
+      return new Response(JSON.stringify({Status,Answer}),{status:200,headers:{"content-type":"application/dns-json"}});
+    };
+  const publicResult=await resolveRemoteHostPublicly("public-dns-fixture.example.net",mockResolver({
+    A:[{type:1,data:"93.184.216.34",TTL:60}],
+    AAAA:[{type:28,data:"2606:4700:4700::1111",TTL:60}]
+  }) as typeof fetch);
+  assert.deepEqual(publicResult.addresses,["93.184.216.34","2606:4700:4700::1111"]);
+  await assert.rejects(
+    () => resolveRemoteHostPublicly("private-a-fixture.example.net",mockResolver({
+      A:[{type:1,data:"10.0.0.8",TTL:60}],AAAA:[]
+    }) as typeof fetch),
+    /private or reserved address/
+  );
+  await assert.rejects(
+    () => resolveRemoteHostPublicly("mixed-aaaa-fixture.example.net",mockResolver({
+      A:[{type:1,data:"93.184.216.34",TTL:60}],AAAA:[{type:28,data:"fd00::8",TTL:60}]
+    }) as typeof fetch),
+    /private or reserved address/
+  );
+  await assert.rejects(
+    () => resolveRemoteHostPublicly("nxdomain-fixture.example.net",mockResolver({
+      A:[],AAAA:[],statusA:3,statusAAAA:3
+    }) as typeof fetch),
+    /did not resolve cleanly/
+  );
+  await assert.rejects(
+    () => resolveRemoteHostPublicly("empty-dns-fixture.example.net",mockResolver({A:[],AAAA:[]}) as typeof fetch),
+    /no public A or AAAA address/
+  );
+});
+
+test("all untrusted federation fetch paths preflight DNS and retain manual redirects", () => {
+  assert.match(federationWorker,/await resolveRemoteHostPublicly\(new URL\(url\)\.hostname\)/);
+  assert.match(federationWorker,/await resolveRemoteHostPublicly\(new URL\(inbox\)\.hostname\)/);
+  assert.match(federationWorker,/redirect: "manual"/);
+  assert.match(federationWorker,/deployed Workers global fetch layer also blocks private\/reserved targets at connection time/);
+});
 
 test("bounded request reader accepts bodies within the exact byte limit", async () => {
   const body = new Uint8Array([1, 2, 3, 4]);
