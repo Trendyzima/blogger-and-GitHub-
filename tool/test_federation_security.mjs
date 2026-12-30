@@ -206,7 +206,7 @@ test("an explicitly entered non-seed public instance is discoverable without pee
     }), {headers:{"content-type":"application/json"}});
     if (url.endsWith("/.well-known/nodeinfo")) return new Response(JSON.stringify({links:[]}),
       {headers:{"content-type":"application/json"}});
-    if (url.endsWith("/api/v1/instance/peers")) return new Response("[]",
+    if (url.endsWith("/api/v1/instance/peers")) return new Response(JSON.stringify(["other.social"]),
       {headers:{"content-type":"application/json"}});
     throw new Error("Unexpected non-seed discovery request: "+url);
   };
@@ -216,8 +216,8 @@ test("an explicitly entered non-seed public instance is discoverable without pee
     assert.equal(direct.title,"Peer Social");
     assert.ok(requests.every(url=>new URL(url).hostname==="peer.social"),
       "all metadata requests must stay on the explicitly selected instance");
-    assert.equal(requests.some(url=>url.includes("api/v1/instance/peers/")),false,
-      "peer metadata must never be recursively crawled");
+    assert.equal(requests.some(url=>new URL(url).hostname==="other.social"),false,
+      "peer metadata must never be recursively crawled or probed without a separate user selection");
 
     const response = await handleFederationRequest(
       new Request("https://api.testagram.example/api/federation/instances?domain=peer.social"),
