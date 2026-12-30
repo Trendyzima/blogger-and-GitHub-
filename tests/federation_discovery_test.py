@@ -233,7 +233,7 @@ class FederationOpenInstanceBoundaryTests(unittest.TestCase):
     def test_peer_discovery_is_bounded_and_does_not_recursively_crawl(self):
         source = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
         self.assertIn("rawPeers.slice(0,500)", source)
-        self.assertIn(".slice(0,30)", source)
+        self.assertIn(".slice(0,15)", source)
         self.assertNotIn("CURATED_FEDERATION_INSTANCE_DOMAINS", source)
 
     def test_explicit_actor_resolution_is_not_limited_by_directory_candidates(self):
