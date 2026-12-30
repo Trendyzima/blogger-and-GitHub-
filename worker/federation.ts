@@ -183,7 +183,7 @@ function safeRemoteUrl(value: string, label: string): string {
         (a === 203 && b === 0 && c === 113)) throw new TypeError("Private or reserved remote IP");
   }
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-      host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid") ||
+      host.endsWith(".internal") || host.endsWith(".test") || host.endsWith(".invalid") || host.endsWith(".example") ||
       host.endsWith(".onion") || host.includes(":")) throw new TypeError("Unsafe remote hostname");
   return url.href;
 }
