@@ -1,0 +1,322 @@
+-- Blueski advertising marketplace and source-aware accounting foundation.
+-- Additive, empty-by-default structures only. No campaigns, funding, ad delivery,
+-- creator earnings, withdrawals or production D1 changes are activated by this migration.
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS advertiser_accounts (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  legal_name TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  region_code TEXT NOT NULL DEFAULT 'KE' CHECK(length(region_code)=2),
+  currency TEXT NOT NULL DEFAULT 'KES' CHECK(currency IN ('KES','USD')),
+  status TEXT NOT NULL DEFAULT 'pending_review'
+    CHECK(status IN ('pending_review','active','restricted','suspended','rejected')),
+  verification_policy_version TEXT NOT NULL DEFAULT '',
+  verified_at TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CHECK(length(trim(legal_name)) BETWEEN 2 AND 180),
+  CHECK(length(trim(display_name)) BETWEEN 2 AND 80)
+);
+CREATE INDEX IF NOT EXISTS idx_advertiser_accounts_owner
+  ON advertiser_accounts(owner_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_advertiser_accounts_review
+  ON advertiser_accounts(status,region_code,created_at ASC);
+
+-- Funding rows are immutable provider/reconciliation events, not a mutable balance.
+-- A campaign can spend only after a separately verified funding event is ledger-posted.
+CREATE TABLE IF NOT EXISTS advertiser_funding_events (
+  id TEXT PRIMARY KEY,
+  advertiser_id TEXT NOT NULL REFERENCES advertiser_accounts(id) ON DELETE RESTRICT,
+  provider TEXT NOT NULL CHECK(provider IN ('mpesa','bank_transfer','manual_reconciliation')),
+  provider_reference TEXT NOT NULL,
+  event_type TEXT NOT NULL CHECK(event_type IN ('funding_intent','funds_confirmed','funds_rejected','funds_reversed')),
+  amount_minor INTEGER NOT NULL CHECK(amount_minor>0),
+  currency TEXT NOT NULL CHECK(currency IN ('KES','USD')),
+  idempotency_key TEXT NOT NULL UNIQUE CHECK(length(idempotency_key) BETWEEN 16 AND 128),
+  reconciliation_reference TEXT NOT NULL DEFAULT '',
+  policy_version TEXT NOT NULL,
+  occurred_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(provider,provider_reference,event_type),
+  CHECK((currency='KES' AND amount_minor%1=0) OR currency='USD')
+);
+CREATE INDEX IF NOT EXISTS idx_advertiser_funding_account_time
+  ON advertiser_funding_events(advertiser_id,created_at DESC);
+CREATE TRIGGER IF NOT EXISTS advertiser_funding_events_no_update
+  BEFORE UPDATE ON advertiser_funding_events BEGIN
+    SELECT RAISE(ABORT,'advertiser funding events are immutable');
+  END;
+CREATE TRIGGER IF NOT EXISTS advertiser_funding_events_no_delete
+  BEFORE DELETE ON advertiser_funding_events BEGIN
+    SELECT RAISE(ABORT,'advertiser funding events are immutable');
+  END;
+
+CREATE TABLE IF NOT EXISTS ad_campaigns (
+  id TEXT PRIMARY KEY,
+  advertiser_id TEXT NOT NULL REFERENCES advertiser_accounts(id) ON DELETE RESTRICT,
+  name TEXT NOT NULL,
+  objective TEXT NOT NULL CHECK(objective IN ('reach','video_views','traffic','engagement')),
+  billing_model TEXT NOT NULL CHECK(billing_model IN ('CPM','CPV','CPC')),
+  currency TEXT NOT NULL CHECK(currency IN ('KES','USD')),
+  total_budget_minor INTEGER NOT NULL CHECK(total_budget_minor>0),
+  daily_budget_minor INTEGER NOT NULL CHECK(daily_budget_minor>0 AND daily_budget_minor<=total_budget_minor),
+  status TEXT NOT NULL DEFAULT 'draft'
+    CHECK(status IN ('draft','pending_review','approved','paused','ended','rejected')),
+  starts_at TEXT,
+  ends_at TEXT,
+  targeting_json TEXT NOT NULL DEFAULT '{}',
+  policy_version TEXT NOT NULL DEFAULT '',
+  reviewed_by TEXT REFERENCES users(id) ON DELETE RESTRICT,
+  reviewed_at TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CHECK(length(trim(name)) BETWEEN 2 AND 120),
+  CHECK(starts_at IS NULL OR ends_at IS NULL OR starts_at<ends_at)
+);
+CREATE INDEX IF NOT EXISTS idx_ad_campaigns_advertiser
+  ON ad_campaigns(advertiser_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ad_campaigns_delivery
+  ON ad_campaigns(status,starts_at,ends_at);
+
+CREATE TABLE IF NOT EXISTS ad_creatives (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES ad_campaigns(id) ON DELETE RESTRICT,
+  format TEXT NOT NULL CHECK(format IN ('image','video','carousel','text')),
+  headline TEXT NOT NULL,
+  body_text TEXT NOT NULL DEFAULT '',
+  media_source TEXT NOT NULL CHECK(media_source IN ('advertiser_upload','blogger_owned')),
+  media_reference TEXT NOT NULL DEFAULT '',
+  media_sha256 TEXT NOT NULL DEFAULT '',
+  landing_url TEXT,
+  status TEXT NOT NULL DEFAULT 'pending_review'
+    CHECK(status IN ('pending_review','approved','rejected','paused','removed')),
+  policy_version TEXT NOT NULL DEFAULT '',
+  reviewed_by TEXT REFERENCES users(id) ON DELETE RESTRICT,
+  reviewed_at TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CHECK(length(trim(headline)) BETWEEN 2 AND 120),
+  CHECK(landing_url IS NULL OR (substr(landing_url,1,8)='https://' AND length(landing_url)<=2048)),
+  CHECK(media_sha256='' OR length(media_sha256)=64)
+);
+CREATE INDEX IF NOT EXISTS idx_ad_creatives_campaign
+  ON ad_creatives(campaign_id,status,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS ad_placements (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL REFERENCES ad_campaigns(id) ON DELETE RESTRICT,
+  creative_id TEXT NOT NULL REFERENCES ad_creatives(id) ON DELETE RESTRICT,
+  placement_kind TEXT NOT NULL CHECK(placement_kind IN ('feed','short_video','video')),
+  status TEXT NOT NULL DEFAULT 'paused' CHECK(status IN ('paused','active','ended')),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(campaign_id,creative_id,placement_kind)
+);
+CREATE INDEX IF NOT EXISTS idx_ad_placements_delivery
+  ON ad_placements(status,placement_kind,campaign_id);
+
+-- Server-verified signed delivery events. No raw viewer identity or client-supplied
+-- price/earnings is stored. The keyed hashes are dedupe and abuse-control material.
+CREATE TABLE IF NOT EXISTS ad_delivery_events (
+  id TEXT PRIMARY KEY,
+  event_key_hash TEXT NOT NULL UNIQUE CHECK(length(event_key_hash)=64),
+  event_nonce_hash TEXT NOT NULL UNIQUE CHECK(length(event_nonce_hash)=64),
+  campaign_id TEXT NOT NULL REFERENCES ad_campaigns(id) ON DELETE RESTRICT,
+  creative_id TEXT NOT NULL REFERENCES ad_creatives(id) ON DELETE RESTRICT,
+  placement_id TEXT NOT NULL REFERENCES ad_placements(id) ON DELETE RESTRICT,
+  creator_id TEXT REFERENCES users(id) ON DELETE RESTRICT,
+  content_key TEXT REFERENCES creator_monetization_content(content_key) ON DELETE RESTRICT,
+  event_type TEXT NOT NULL CHECK(event_type IN ('impression','view','click')),
+  viewable_ms INTEGER NOT NULL DEFAULT 0 CHECK(viewable_ms BETWEEN 0 AND 600000),
+  visible_ratio_bp INTEGER NOT NULL DEFAULT 0 CHECK(visible_ratio_bp BETWEEN 0 AND 10000),
+  viewer_session_hash TEXT NOT NULL DEFAULT '' CHECK(viewer_session_hash='' OR length(viewer_session_hash)=64),
+  signature_key_id TEXT NOT NULL,
+  signature_verified_at TEXT NOT NULL,
+  occurred_at TEXT NOT NULL,
+  received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  policy_version TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ad_delivery_campaign_time
+  ON ad_delivery_events(campaign_id,event_type,occurred_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ad_delivery_creator_time
+  ON ad_delivery_events(creator_id,event_type,occurred_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ad_delivery_content_time
+  ON ad_delivery_events(content_key,event_type,occurred_at DESC);
+CREATE TRIGGER IF NOT EXISTS ad_delivery_events_no_update
+  BEFORE UPDATE ON ad_delivery_events BEGIN
+    SELECT RAISE(ABORT,'ad delivery events are immutable');
+  END;
+CREATE TRIGGER IF NOT EXISTS ad_delivery_events_no_delete
+  BEFORE DELETE ON ad_delivery_events BEGIN
+    SELECT RAISE(ABORT,'ad delivery events are immutable');
+  END;
+
+CREATE TABLE IF NOT EXISTS ad_delivery_decisions (
+  id TEXT PRIMARY KEY,
+  delivery_event_id TEXT NOT NULL UNIQUE REFERENCES ad_delivery_events(id) ON DELETE RESTRICT,
+  decision TEXT NOT NULL CHECK(decision IN ('qualified','rejected','held')),
+  reason_code TEXT NOT NULL,
+  verifier_version TEXT NOT NULL,
+  decided_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_ad_delivery_decisions_queue
+  ON ad_delivery_decisions(decision,decided_at DESC);
+CREATE TRIGGER IF NOT EXISTS ad_delivery_qualified_requires_signature
+  BEFORE INSERT ON ad_delivery_decisions
+  WHEN NEW.decision='qualified' AND NOT EXISTS(
+    SELECT 1 FROM ad_delivery_events e
+    WHERE e.id=NEW.delivery_event_id AND e.signature_verified_at IS NOT NULL
+  )
+  BEGIN SELECT RAISE(ABORT,'qualified ad delivery requires a verified signed event'); END;
+CREATE TRIGGER IF NOT EXISTS ad_delivery_decisions_no_update
+  BEFORE UPDATE ON ad_delivery_decisions BEGIN
+    SELECT RAISE(ABORT,'ad delivery decisions are append-only');
+  END;
+CREATE TRIGGER IF NOT EXISTS ad_delivery_decisions_no_delete
+  BEFORE DELETE ON ad_delivery_decisions BEGIN
+    SELECT RAISE(ABORT,'ad delivery decisions are append-only');
+  END;
+
+CREATE TABLE IF NOT EXISTS advertiser_billing_statements (
+  id TEXT PRIMARY KEY,
+  advertiser_id TEXT NOT NULL REFERENCES advertiser_accounts(id) ON DELETE RESTRICT,
+  period_start TEXT NOT NULL,
+  period_end TEXT NOT NULL,
+  version INTEGER NOT NULL CHECK(version>0),
+  currency TEXT NOT NULL CHECK(currency IN ('KES','USD')),
+  qualified_impressions INTEGER NOT NULL CHECK(qualified_impressions>=0),
+  qualified_views INTEGER NOT NULL CHECK(qualified_views>=0),
+  qualified_clicks INTEGER NOT NULL CHECK(qualified_clicks>=0),
+  gross_charge_minor INTEGER NOT NULL CHECK(gross_charge_minor>=0),
+  policy_version TEXT NOT NULL,
+  reconciliation_status TEXT NOT NULL
+    CHECK(reconciliation_status IN ('estimated','awaiting_funds','verified','ledger_posted','reversed')),
+  provider_statement_reference TEXT NOT NULL DEFAULT '',
+  reverses_statement_id TEXT REFERENCES advertiser_billing_statements(id) ON DELETE RESTRICT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(advertiser_id,period_start,period_end,version),
+  CHECK(period_start<period_end)
+);
+CREATE INDEX IF NOT EXISTS idx_advertiser_statements_period
+  ON advertiser_billing_statements(advertiser_id,period_start DESC,created_at DESC);
+CREATE TRIGGER IF NOT EXISTS advertiser_billing_statements_no_update
+  BEFORE UPDATE ON advertiser_billing_statements BEGIN
+    SELECT RAISE(ABORT,'advertiser billing statements are immutable');
+  END;
+CREATE TRIGGER IF NOT EXISTS advertiser_billing_statements_no_delete
+  BEFORE DELETE ON advertiser_billing_statements BEGIN
+    SELECT RAISE(ABORT,'advertiser billing statements are immutable');
+  END;
+
+-- Source-aware accounting is separate from the legacy supporter-payment journal,
+-- whose creator_journals.transaction_id is intentionally NOT generalized by a
+-- destructive rewrite. Amounts are integer minor units; every posted journal balances.
+CREATE TABLE IF NOT EXISTS creator_economic_accounts (
+  id TEXT PRIMARY KEY,
+  owner_type TEXT NOT NULL CHECK(owner_type IN ('platform','advertiser','creator','provider','tax_authority')),
+  owner_id TEXT NOT NULL DEFAULT '',
+  account_code TEXT NOT NULL CHECK(account_code IN (
+    'payment_clearing','advertiser_funds_liability','creator_ad_payable',
+    'platform_ad_revenue','provider_fee_payable','tax_withheld_payable',
+    'creator_reserve_payable','advertiser_refund_payable','creator_cash_clearing',
+    'platform_cash_clearing','invalid_traffic_expense'
+  )),
+  currency TEXT NOT NULL CHECK(currency IN ('KES','USD')),
+  normal_balance TEXT NOT NULL CHECK(normal_balance IN ('debit','credit')),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(owner_type,owner_id,account_code,currency)
+);
+CREATE INDEX IF NOT EXISTS idx_creator_economic_accounts_owner
+  ON creator_economic_accounts(owner_type,owner_id,account_code,currency);
+
+CREATE TABLE IF NOT EXISTS creator_economic_journals (
+  id TEXT PRIMARY KEY,
+  source_type TEXT NOT NULL CHECK(source_type IN (
+    'advertiser_funding','ad_delivery_settlement','advertiser_refund',
+    'creator_payout','creator_payout_return','accounting_adjustment'
+  )),
+  source_id TEXT NOT NULL,
+  entry_type TEXT NOT NULL,
+  currency TEXT NOT NULL CHECK(currency IN ('KES','USD')),
+  description TEXT NOT NULL DEFAULT '',
+  idempotency_key TEXT NOT NULL UNIQUE CHECK(length(idempotency_key) BETWEEN 16 AND 128),
+  status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','posted')),
+  reverses_journal_id TEXT REFERENCES creator_economic_journals(id) ON DELETE RESTRICT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  posted_at TEXT,
+  UNIQUE(source_type,source_id),
+  CHECK(reverses_journal_id IS NULL OR reverses_journal_id<>id)
+);
+CREATE INDEX IF NOT EXISTS idx_creator_economic_journals_source
+  ON creator_economic_journals(source_type,source_id);
+CREATE INDEX IF NOT EXISTS idx_creator_economic_journals_posted
+  ON creator_economic_journals(status,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS creator_economic_journal_lines (
+  id TEXT PRIMARY KEY,
+  journal_id TEXT NOT NULL REFERENCES creator_economic_journals(id) ON DELETE RESTRICT,
+  account_id TEXT NOT NULL REFERENCES creator_economic_accounts(id) ON DELETE RESTRICT,
+  currency TEXT NOT NULL CHECK(currency IN ('KES','USD')),
+  debit_minor INTEGER NOT NULL DEFAULT 0 CHECK(debit_minor>=0),
+  credit_minor INTEGER NOT NULL DEFAULT 0 CHECK(credit_minor>=0),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(journal_id,account_id),
+  CHECK((debit_minor>0 AND credit_minor=0) OR (credit_minor>0 AND debit_minor=0))
+);
+CREATE INDEX IF NOT EXISTS idx_creator_economic_lines_account
+  ON creator_economic_journal_lines(account_id,created_at DESC);
+CREATE TRIGGER IF NOT EXISTS creator_economic_line_currency_guard
+  BEFORE INSERT ON creator_economic_journal_lines
+  WHEN NOT EXISTS(
+    SELECT 1 FROM creator_economic_accounts a
+    JOIN creator_economic_journals j ON j.id=NEW.journal_id
+    WHERE a.id=NEW.account_id AND a.currency=NEW.currency AND j.currency=NEW.currency
+      AND j.status='draft'
+  )
+  BEGIN SELECT RAISE(ABORT,'economic journal line currency mismatch or journal is not draft'); END;
+CREATE TRIGGER IF NOT EXISTS creator_economic_line_no_insert_after_post
+  BEFORE INSERT ON creator_economic_journal_lines
+  WHEN (SELECT status FROM creator_economic_journals WHERE id=NEW.journal_id)='posted'
+  BEGIN SELECT RAISE(ABORT,'posted economic journal lines are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS creator_economic_line_no_update_after_post
+  BEFORE UPDATE ON creator_economic_journal_lines
+  WHEN (SELECT status FROM creator_economic_journals WHERE id=OLD.journal_id)='posted'
+  BEGIN SELECT RAISE(ABORT,'posted economic journal lines are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS creator_economic_line_no_delete_after_post
+  BEFORE DELETE ON creator_economic_journal_lines
+  WHEN (SELECT status FROM creator_economic_journals WHERE id=OLD.journal_id)='posted'
+  BEGIN SELECT RAISE(ABORT,'posted economic journal lines are immutable'); END;
+
+CREATE TRIGGER IF NOT EXISTS creator_economic_journal_post_guard
+  BEFORE UPDATE OF status ON creator_economic_journals
+  WHEN OLD.status='draft' AND NEW.status='posted'
+  BEGIN
+    SELECT CASE WHEN
+      (SELECT COUNT(*) FROM creator_economic_journal_lines WHERE journal_id=OLD.id)<2
+      OR
+      (SELECT COALESCE(SUM(debit_minor),0) FROM creator_economic_journal_lines WHERE journal_id=OLD.id)
+      <>
+      (SELECT COALESCE(SUM(credit_minor),0) FROM creator_economic_journal_lines WHERE journal_id=OLD.id)
+      OR
+      EXISTS(SELECT 1 FROM creator_economic_journal_lines WHERE journal_id=OLD.id AND currency<>OLD.currency)
+    THEN RAISE(ABORT,'economic journal must have at least two currency-matched balanced lines before posting') END;
+  END;
+CREATE TRIGGER IF NOT EXISTS creator_economic_journal_no_update_after_post
+  BEFORE UPDATE ON creator_economic_journals
+  WHEN OLD.status='posted'
+  BEGIN SELECT RAISE(ABORT,'posted economic journals are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS creator_economic_journals_no_delete
+  BEFORE DELETE ON creator_economic_journals BEGIN
+    SELECT RAISE(ABORT,'economic journal history is append-only');
+  END;
+
+CREATE VIEW IF NOT EXISTS creator_economic_journal_balances AS
+  SELECT j.id AS journal_id,j.source_type,j.source_id,j.currency,j.status,
+    COALESCE(SUM(l.debit_minor),0) AS debit_total_minor,
+    COALESCE(SUM(l.credit_minor),0) AS credit_total_minor,
+    COUNT(l.id) AS line_count
+  FROM creator_economic_journals j
+  LEFT JOIN creator_economic_journal_lines l ON l.journal_id=j.id
+  GROUP BY j.id,j.source_type,j.source_id,j.currency,j.status;
