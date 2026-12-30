@@ -4,6 +4,7 @@ export type D1JournalEnv = {
   D1_JOURNAL_HMAC_KEY?: string;
   D1_JOURNAL_ACCESS_CLIENT_ID?: string;
   D1_JOURNAL_ACCESS_CLIENT_SECRET?: string;
+  BLUESKI_ACTIONS_WEBHOOK_TOKEN?: string;
 };
 
 export type D1JournalCommand = {
@@ -26,6 +27,59 @@ export type D1JournalLeasedCommand = D1JournalCommand & {
 };
 
 const JOURNAL_HOST = "ingest.blueski.top";
+
+const WAKE_REPOSITORY = "Trendyzima/Testagram-backend-";
+const WAKE_EVENT = "blueski-vps-wake";
+const wakeDispatches = new Map<string, { until: number; promise: Promise<void> }>();
+
+export async function dispatchVpsWakeSignal(
+  env: D1JournalEnv,
+  resource: "d1.rows_read" | "d1.rows_written"
+): Promise<void> {
+  const token = env.BLUESKI_ACTIONS_WEBHOOK_TOKEN?.trim() || "";
+  if (token.length < 20) throw new Error("vps_wake_dispatch_not_configured");
+  const now = Date.now();
+  const existing = wakeDispatches.get(resource);
+  if (existing && existing.until > now) return existing.promise;
+  const task = (async () => {
+    const requestedAt = new Date().toISOString();
+    const epoch = Math.floor(Date.now() / 1000);
+    const body = JSON.stringify({
+      event_type: WAKE_EVENT,
+      client_payload: {
+        request_id: "wake_" + String(epoch),
+        requested_at: requestedAt,
+        resource,
+        source: "blueski-main-worker"
+      }
+    });
+    const response = await fetch("https://api.github.com/repos/" + WAKE_REPOSITORY + "/dispatches", {
+      method: "POST",
+      headers: {
+        "Accept": "application/vnd.github+json",
+        "Authorization": "Bearer " + token,
+        "Content-Type": "application/json",
+        "X-GitHub-Api-Version": "2022-11-28"
+      },
+      body,
+      redirect: "manual",
+      signal: AbortSignal.timeout(5000)
+    });
+    if (response.status !== 204) {
+      await response.body?.cancel().catch(() => {});
+      throw new Error("vps_wake_dispatch_failed_http_" + response.status);
+    }
+  })();
+  wakeDispatches.set(resource, { until: now + 60_000, promise: task });
+  try {
+    await task;
+  } catch (error) {
+    const current = wakeDispatches.get(resource);
+    if (current?.promise === task) wakeDispatches.delete(resource);
+    throw error;
+  }
+}
+
 const MAX_RESPONSE_BYTES = 64 * 1024;
 const COMMAND_ID = /^[A-Za-z0-9_-]{16,96}$/;
 const SHA256 = /^[a-f0-9]{64}$/;
@@ -78,7 +132,7 @@ async function signedHeaders(
   };
 }
 
-async function readBounded(response: Response): Promise<string> {
+async function readBounded(response: Response, limit = MAX_RESPONSE_BYTES): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader) return "";
   const chunks: Uint8Array[] = [];
@@ -87,7 +141,7 @@ async function readBounded(response: Response): Promise<string> {
     const part = await reader.read();
     if (part.done) break;
     total += part.value.byteLength;
-    if (total > MAX_RESPONSE_BYTES) {
+    if (total > limit) {
       await reader.cancel().catch(() => {});
       throw new Error("d1_journal_response_too_large");
     }
@@ -102,7 +156,7 @@ async function readBounded(response: Response): Promise<string> {
   return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes);
 }
 
-async function journalPost<T>(env: D1JournalEnv, path: string, value: unknown): Promise<T> {
+async function journalPost<T>(env: D1JournalEnv, path: string, value: unknown, maxResponseBytes = MAX_RESPONSE_BYTES): Promise<T> {
   const url = journalEndpoint(env, path);
   const body = JSON.stringify(value);
   const headers = await signedHeaders(env, "POST", path, body);
@@ -114,7 +168,7 @@ async function journalPost<T>(env: D1JournalEnv, path: string, value: unknown): 
     signal: AbortSignal.timeout(4000)
   });
   if (response.status >= 300 && response.status < 400) throw new Error("d1_journal_redirect_rejected");
-  const text = await readBounded(response);
+  const text = await readBounded(response, maxResponseBytes);
   if (!response.ok) {
     const code = (() => {
       try { return String((JSON.parse(text) as { error?: unknown }).error || "journal_request_failed"); }
@@ -157,6 +211,74 @@ export async function submitD1JournalCommand(
     throw new Error("d1_journal_submit_response_invalid");
   }
   return result;
+}
+
+export async function putPublicFeedSnapshot(
+  env: D1JournalEnv,
+  key: string,
+  payload: unknown,
+  nowMs = Date.now()
+): Promise<void> {
+  if (!/^public-posts:v1:(?:[1-9][0-9]{0,2}):(?:[1-9][0-9]{0,5})$/.test(key)) {
+    throw new Error("public_feed_snapshot_key_invalid");
+  }
+  const body = JSON.stringify(payload);
+  if (new TextEncoder().encode(body).length > 256 * 1024) {
+    throw new Error("public_feed_snapshot_too_large");
+  }
+  const createdAt = Math.floor(nowMs / 1000);
+  const result = await journalPost<{ stored: boolean; key: string; scope: string }>(
+    env,
+    "/v1/continuity/public-snapshots/put",
+    { scope: "public-posts", key, created_at: createdAt, expires_at: createdAt + 300, payload }
+  );
+  if (result.stored !== true || result.key !== key || result.scope !== "public-posts") {
+    throw new Error("public_feed_snapshot_store_response_invalid");
+  }
+}
+
+export async function getPublicFeedSnapshot(
+  env: D1JournalEnv,
+  key: string,
+  nowMs = Date.now()
+): Promise<unknown | null> {
+  if (!/^public-posts:v1:(?:[1-9][0-9]{0,2}):(?:[1-9][0-9]{0,5})$/.test(key)) {
+    throw new Error("public_feed_snapshot_key_invalid");
+  }
+  let result: {
+    scope: string; key: string; created_at: number; expires_at: number; payload: unknown
+  };
+  try {
+    result = await journalPost<{
+      scope: string; key: string; created_at: number; expires_at: number; payload: unknown
+    }>(env, "/v1/continuity/public-snapshots/get", { scope: "public-posts", key }, 300 * 1024);
+  } catch (error) {
+    if (error instanceof Error && error.message === "d1_journal_public_snapshot_not_found") return null;
+    throw error;
+  }
+  const now = Math.floor(nowMs / 1000);
+  if (result.scope !== "public-posts" || result.key !== key ||
+      !Number.isSafeInteger(result.created_at) || !Number.isSafeInteger(result.expires_at) ||
+      result.created_at > now + 60 || result.expires_at <= now ||
+      result.expires_at - result.created_at > 300 ||
+      !result.payload || typeof result.payload !== "object" || Array.isArray(result.payload)) {
+    throw new Error("public_feed_snapshot_response_invalid");
+  }
+  return result.payload;
+}
+
+export async function reportD1QuotaFailure(
+  env: D1JournalEnv,
+  resource: "d1.rows_read" | "d1.rows_written"
+): Promise<void> {
+  const result = await journalPost<{ resource: string; state: string; accepted: boolean }>(
+    env,
+    "/v1/continuity/quota-signal",
+    { resource, window: "daily", observed_at: Math.floor(Date.now() / 1000) }
+  );
+  if (result.resource !== resource || result.state !== "takeover" || result.accepted !== true) {
+    throw new Error("d1_quota_signal_response_invalid");
+  }
 }
 
 export async function leaseD1JournalCommands(

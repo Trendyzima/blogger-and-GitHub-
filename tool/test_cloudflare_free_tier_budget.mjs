@@ -106,3 +106,27 @@ test("metadata retention is bounded without deleting verified Blogger assets", (
   assert.ok(unrelatedMigrationStep.includes("inputs.apply_d1_migrations && !inputs.audit_only"));
   assert.ok(packageJson.scripts["db:init"].includes("20261226_bounded_metadata_retention.sql"));
 });
+
+test("capacity governor keeps hard-limit handling resource-scoped and protects free-tier headroom", () => {
+  assert.ok(resourceBudget.includes("## 10. Capacity governor and exhaustion prevention"));
+  assert.ok(resourceBudget.includes("At/above 70%"));
+  assert.ok(resourceBudget.includes("At/above 90%"));
+  assert.ok(resourceBudget.includes("Snapshot reads are deliberately **opt-in and disabled by default**"));
+  assert.ok(resourceBudget.includes("five-minute maximum TTL"));
+  assert.ok(resourceBudget.includes("live signed write/read"));
+  assert.doesNotMatch(resourceBudget, /does not yet serve a VPS snapshot/);
+  assert.ok(resourceBudget.includes("only the allowlisted"));
+  assert.ok(resourceBudget.includes("never evict pending accepted commands"));
+  assert.ok(resourceBudget.includes("authoritative live account-wide quota counters"));
+  assert.ok(worker.includes('reportD1QuotaFailure(e,"d1.rows_read")'));
+  assert.ok(worker.includes('reportD1QuotaFailure(e,"d1.rows_written")'));
+});
+
+test("capacity exhaustion discards only disposable snapshots and preserves creator-owned Blogger data", () => {
+  assert.ok(resourceBudget.includes("### Full-capacity disposal and Blogger offload rules"));
+  assert.ok(resourceBudget.includes("separate bounded store/file from the D1 reaction journal"));
+  assert.ok(resourceBudget.includes("evict only expired or least-recently-used snapshots"));
+  assert.ok(resourceBudget.includes("never delete an unacknowledged item"));
+  assert.ok(resourceBudget.includes("Never use the platform's central Blogger blog"));
+  assert.ok(resourceBudget.includes("Do not inject VPS feed snapshots, quota counters, journal files"));
+});

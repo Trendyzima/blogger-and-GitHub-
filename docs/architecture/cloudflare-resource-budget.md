@@ -126,3 +126,81 @@ For the Blueski Fediverse, Cloudflare is a supporting edge provider, not the tar
 **Current deployment is not yet at this target:** Main still runs on Cloudflare Workers and stores platform/federation metadata and delivery jobs in Cloudflare D1. D1 and the Worker are transitional hosting adapters until an independent origin and durable storage provider are selected, provisioned and verified. The existing temporary video-ingestion VPS is not an approved replacement origin or general-purpose backend. GitHub Actions is not an always-on server and must not be put on the live inbox/delivery path.
 
 Target Cloudflare use is optional DNS, WAF/admission protection, short-lived public metadata cache and optional wake-up acceleration. Queue/cache/rate-limit exhaustion must not lose events or prevent the independent origin from processing the durable outbox. No per-member action may trigger a GitHub workflow. Production certification requires a direct-origin test with Cloudflare Worker proxy/cache/queue features disabled.
+
+## 10. Capacity governor and exhaustion prevention
+
+The platform must treat every free-tier allowance as a finite, shared budget. Per-user rate limits alone are not a global provider quota meter, and estimated application counters must never be represented as authoritative provider usage. The current Worker does not have a verified live provider-quota telemetry feed; until one is wired and independently validated, the exact provider hard-limit response is the only authoritative D1 exhaustion trigger. The VPS lifecycle policy can assess fresh exact evidence, but this is not proof that proactive account-wide quota telemetry is deployed.
+
+### Admission and load-shedding states
+
+Use the resource-specific lifecycle states already defined by the Backend quota policy. Thresholds are policy inputs, not claims about provider entitlements:
+
+| State | Threshold/evidence | Admission behaviour |
+|---|---|---|
+| Primary | Fresh exact usage below 70% of the configured budget | Normal bounded traffic and scheduled work |
+| Degraded | At/above 70% | Stop increasing concurrency; defer optional discovery, refresh and backfill; prefer cache hits and coalesce duplicate work |
+| Critical degraded | At/above 90% | Pause nonessential background D1 work, reduce batch sizes to the minimum, lengthen refresh intervals and reject abusive/high-cost requests early |
+| Takeover | Exact provider hard-limit signal for the named resource | Disable retries for that exhausted resource; activate only its explicitly approved continuity path |
+| Recovering | A new provider window is proven, primary probes are healthy and replay/reconciliation is complete | Gradually restore primary traffic; keep other resource states unchanged |
+
+Do not infer a quota reset from the clock alone. Do not let a read-limit event activate write continuity or vice versa. Unknown, stale, estimated or generic error evidence cannot trigger takeover. Apply exponential backoff with jitter to transient provider failures; a quota hard-limit response is not a transient error and must not be retried in a hot loop.
+
+### Resource-specific protection
+
+- **D1 rows read:** keep indexed predicates, bounded pages, avoid duplicate count queries where the product contract allows, coalesce identical public requests, and cache only public feed snapshots/responses. The Main Worker now writes eligible public `/api/public/posts` pages to the separate VPS snapshot store. Snapshot reads are deliberately **opt-in and disabled by default** (`D1_PUBLIC_SNAPSHOT_READ_ENABLED` must be exactly `true`): a five-minute stale snapshot could otherwise expose a post after its owner switches private, deletes it or moderation removes it, because the current snapshot record does not yet carry a verified revocation index. Do not enable this flag until targeted privacy/post/moderation invalidation is implemented and tested, alongside live signed write/read round-trip, quota-triggered fallback, expiry, eviction and restart tests. The snapshot contract is public-only, schema-validated, digest-checked, capped at 100 entries per page and 256 KiB per payload, with a five-minute maximum TTL and bounded store. Never cache authenticated, personalized, private-community, moderation, payment or identity results.
+- **D1 rows written:** batch metadata updates where safe, avoid no-op writes, debounce repeated preference/reaction updates, and stop optional background writes first. During exact exhaustion, only the allowlisted idempotent `reaction.set.v1` journal operation may be accepted by the VPS. Authentication, ownership, payments, private membership, moderation decisions and every other write remain on the primary and fail closed when unavailable.
+- **Worker requests/CPU:** keep per-user/IP admission limits, request-body and response-size bounds, pagination ceilings, and scheduled batch ceilings. Coalesce duplicate refreshes; never let a client poll trigger an upstream Blogger/Google refresh on every request.
+- **Blogger/Google APIs:** retain due-work selection, per-account concurrency and retry backoff. Use conditional/changed-since refresh where supported, avoid re-fetching unchanged pages, and stop optional discovery before interactive publishing/ownership checks. Each user continues to publish through their own Blogger blog.
+- **VPS disk and memory:** retain the video-ingest spool byte/file caps and four-hour expiry. Keep journal commands capped at 1,000, the journal state file capped at 1 MiB, nonce retention bounded, and never evict pending accepted commands to make room. Reject new continuity writes safely when the journal is full. Keep the journal, gateway, video worker and tunnel in separate non-root containers with read-only roots, dropped capabilities, PID/memory/CPU limits and bounded logs.
+- **GitHub Actions:** repository/contract events only; cancel superseded runs and never dispatch a workflow per user action.
+- **Storage:** Blogger owns public creator binaries; D1 holds metadata only. Do not move public media into D1 or turn the VPS into a permanent media origin or unrestricted database mirror.
+
+### Operator budget and safe degradation
+
+Keep a per-resource dashboard/ledger of *measured* provider usage, observation time, quota window, configured limit source and freshness. Store aggregate counters only; never include member identifiers, tokens, post bodies or media URLs in quota telemetry. A stale sample becomes `unknown`, not `primary`. Alert on 70%, 90%, sustained queue age, journal occupancy, disk headroom and repeated provider errors. At the critical threshold, shed optional work before the provider rejects requests.
+
+The current implementation has exact D1 read/write classification, resource-specific persisted takeover state, a bounded reaction journal, a separate public-only snapshot write/read path and a VPS Compose resource envelope. It does not yet have authoritative live account-wide quota counters, production alert delivery or verified live end-to-end VPS continuity evidence. Those remain explicit implementation gaps; do not fabricate usage percentages or claim the free tiers are guaranteed to remain free.
+
+
+### Full-capacity disposal and Blogger offload rules
+
+Capacity pressure must be handled by data class, never by deleting whichever file happens to be oldest:
+
+| Data class | When its bounded area fills | Permitted action | Forbidden action |
+|---|---|---|---|
+| Public feed snapshots (bounded VPS cache) | Snapshot byte/entry budget reached | Expire TTL first, then evict least-recently-used/oldest disposable snapshot atomically; reject the new snapshot if the remaining capacity is pinned by valid entries | Evict journal commands, alter D1, or persist snapshots in Blogger |
+| Video ingest staging | Spool byte/file cap reached | First reclaim expired temporary files; then remove only already acknowledged/committed staging copies; if still full, reject new ingest with retryable capacity response | Delete unacknowledged uploads, source Blogger media, or creator originals |
+| D1 continuity journal | Command/state cap reached | Prune expired nonces and terminal command metadata under retention policy; reject new commands with 507 if pending/leased essential commands occupy the cap | Evict pending/leased accepted commands or reset sequence/idempotency state |
+| Worker ephemeral cache | Memory/TTL limit reached | Drop cache entries and recompute from the authoritative source when available | Treat cache as durable data or return stale private/personalized records |
+| Creator content and Blogger originals | Creator storage/API allowance reached | Stop new optional uploads, explain the limit, and allow creator to retry or manage their own Blogger storage | Delete, rewrite, move or publish content to a different member's blog |
+
+**Blogger offload is for creator-owned content, not platform infrastructure.** When a creator submits a video, image or post and has authorized Blogger publishing, Blueski should stream/upload it directly to that creator's own connected Blogger blog, verify Blogger's successful response and resulting canonical media/post reference, persist only the metadata needed for feed indexing, and then reclaim the VPS staging copy. Do not wait for the VPS to become full before doing this. A failed or ambiguous Blogger upload must retain its staging item until the result is reconciled; never delete an unacknowledged item.
+
+Do not inject VPS feed snapshots, quota counters, journal files, user reactions, session data, or internal platform state into Blogger. Blogger is not a cache bucket or shared platform database. Never use the platform's central Blogger blog as a substitute for a member's own blog. The Blogger handoff must preserve each creator's ownership, authorization, blog ID and original media identity.
+
+**Snapshot cache eviction must be isolated from essential state.** Implement snapshots in a separate bounded store/file from the D1 reaction journal. The implemented VPS snapshot store uses atomic replacement, a 32-entry cap, a 7 MiB aggregate payload budget, a 256 KiB per-snapshot limit, a five-minute maximum TTL, strict versioned public-feed schema validation and SHA-256 digest verification. Eviction can remove only expired or least-recently-used snapshots. If a valid snapshot cannot fit without touching essential data, reject the new snapshot and keep the existing journal and state untouched. The Worker read-fallback code is present but is disabled by default until a revocation index can invalidate snapshots affected by account privacy changes, post deletion and moderation. It must not be enabled or certified as production continuity until that mechanism and signed live write/read, quota-triggered fallback, expiry, eviction and restart/failure-injection tests pass.
+
+
+The VPS snapshot store must evict only expired or least-recently-used snapshots; it must never evict essential journal or creator state.
+
+
+## 11. Automatic team-owned InstaBox wake signalling
+
+An exact D1 daily row-read or row-write hard-limit classification must trigger an automatic, metadata-only wake event from Main to the Backend repository. This signal is independent of the VPS tunnel: a sleeping or paused VPS cannot be expected to receive the request that wakes it.
+
+- Main dispatches the fixed GitHub repository event `blueski-vps-wake` to `Trendyzima/Testagram-backend-` using a narrowly scoped `BLUESKI_ACTIONS_WEBHOOK_TOKEN` Worker secret. The credential must be a fine-grained token restricted to that one repository and the minimum permission required for repository dispatch. Never log or return the token.
+- The payload contains only a bounded request ID, UTC request timestamp, one of the two exact D1 resource names, and a fixed source label. It never includes member IDs, post keys, OAuth data, content, media URLs, or journal payloads.
+- Main coalesces same-resource dispatches for one minute per Worker isolate and uses a strict five-second timeout, manual redirect rejection and fixed destination. Failed dispatches are logged as operational failures, not reported as successful wake requests.
+- Backend listens for the exact repository-dispatch event, validates the request ID, timestamp and resource allowlist, then runs the existing machine lifecycle workflow. The workflow checks current readiness and provisions only the approved stack when required; it must not stop, restart, prune or modify unrelated VPS workloads.
+- The existing five-minute D1 wake-queue poll remains as a fallback for queue-backed ingestion wake requests. Dispatch-triggered wake events do not depend on a D1 acknowledgement row, because D1 row-write exhaustion can make that acknowledgement impossible.
+- A wake workflow success is not itself proof of D1 continuity. It must verify machine state, journal readiness, gateway readiness and the existing private tunnel route before declaring the service ready. D1 read fallback and journal replay remain separately gated by their own verification.
+- GitHub Actions is used only for rare, exact provider hard-limit lifecycle events, not per-member traffic or ordinary likes/views/posts. The repository event is a wake-up control signal, not an application data queue.
+- A `d1.rows_read` wake brings up the approved bounded stack but does not by itself make public feeds available. The public-only snapshot store and Worker read-fallback code are implemented, but read serving is disabled by default. It must remain disabled until snapshot invalidation is tied to account privacy changes, post deletion and moderation events. Only after that gate is deliberately enabled may a cache hit serve an exact eligible page when the VPS journal endpoint is reachable and the snapshot remains within its TTL. If the VPS is still waking, the snapshot misses, credentials are incomplete or the snapshot is invalid, the Worker returns a controlled HTTP 503. Live end-to-end verification remains outstanding. A `d1.rows_written` wake prepares the journal path, but accepted reaction continuity additionally requires the complete Worker journal secret set and successful durable journal acceptance.
+
+**Deployment prerequisites and credential ownership:**
+
+- Add `BLUESKI_ACTIONS_WEBHOOK_TOKEN` as a GitHub Actions secret in the Main repository. It must be a fine-grained token scoped only to `Trendyzima/Testagram-backend-` with the minimum repository-dispatch permission (Contents: write). The same named secret is staged as a Main Worker secret by the existing secret-preparation workflow; use the explicit `sync_worker_secrets` deployment input to synchronize missing Worker secrets. Existing Worker secrets are preserved and never overwritten.
+- Configure the matching `D1_JOURNAL_HMAC_KEY` in both Main and Backend repository secret stores. The Backend wake workflow transfers it only to the protected journal secret file; the Main secret-preparation helper stages the same key for the Worker client. The D1 journal URL and Cloudflare Access service-token pair must also be supplied as a complete Main Worker secret set. Partial sets fail closed.
+- The Backend wake workflow requires the existing video-ingest HMAC key, Cloudflare Tunnel token and video-ingest Access service-token pair, plus the D1 journal HMAC key. It prepares a separate owner-bound persistent journal directory and never reuses the video spool for journal state.
+- The Backend image-release workflow builds all three VPS images in CI, publishes immutable multi-architecture GHCR tags on main, and verifies each commit-specific tag against its published digest. The wake workflow resolves and deploys all three by digest; it does not compile application code on the VPS.
+- Secret values are not committed, printed, or assumed to exist. Until the token and matching journal credentials are provisioned and the PR changes are merged/deployed, the wake dispatch and journal service remain source-implemented but not production-operational.

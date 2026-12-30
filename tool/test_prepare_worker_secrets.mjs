@@ -12,6 +12,16 @@ const vps = {
   VIDEO_INGEST_ACCESS_CLIENT_ID: "access-client-id",
   VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret"
 };
+const wake = {
+  BLUESKI_ACTIONS_WEBHOOK_TOKEN: "fine-grained-test-token-with-enough-length"
+};
+const journal = {
+  D1_JOURNAL_ENABLED: "true",
+  D1_JOURNAL_URL: "https://ingest.blueski.top",
+  D1_JOURNAL_HMAC_KEY: "j".repeat(64),
+  D1_JOURNAL_ACCESS_CLIENT_ID: "journal-access-client-id",
+  D1_JOURNAL_ACCESS_CLIENT_SECRET: "journal-access-client-secret"
+};
 const relay = {
   FEDERATION_RELAY_URL: "https://ingest.blueski.top",
   FEDERATION_RELAY_HMAC_KEY: "r".repeat(64),
@@ -113,4 +123,38 @@ await assert.rejects(
   /must not contain whitespace/
 );
 
-process.stdout.write("PASS optional VPS and federation relay secret staging, all-or-none validation, immutable existing secrets and no cross-repository GitHub PAT binding.\n");
+
+{
+  const secrets = await prepareWorkerSecrets([], { ...base, ...wake, ...journal });
+  assert.equal(secrets.BLUESKI_ACTIONS_WEBHOOK_TOKEN, wake.BLUESKI_ACTIONS_WEBHOOK_TOKEN);
+  for (const [name, value] of Object.entries(journal)) assert.equal(secrets[name], value);
+}
+{
+  const names = ["BLUESKI_ACTIONS_WEBHOOK_TOKEN", ...Object.keys(journal)];
+  const secrets = await prepareWorkerSecrets(names, {
+    ...base,
+    BLUESKI_ACTIONS_WEBHOOK_TOKEN: "replacement-wake-token",
+    ...journal,
+    D1_JOURNAL_HMAC_KEY: "replacement-journal-key"
+  });
+  assert.equal(Object.keys(secrets).some((name) => name === "BLUESKI_ACTIONS_WEBHOOK_TOKEN" || name.startsWith("D1_JOURNAL_")), false,
+    "existing wake and journal Worker secrets must never be overwritten");
+}
+await assert.rejects(
+  prepareWorkerSecrets([], { ...base, ...journal, D1_JOURNAL_ACCESS_CLIENT_SECRET: "" }),
+  /D1 journal source secret set is incomplete/
+);
+await assert.rejects(
+  prepareWorkerSecrets(["D1_JOURNAL_URL"], { ...base, ...journal }),
+  /partial D1 journal secret set/
+);
+await assert.rejects(
+  prepareWorkerSecrets([], { ...base, ...journal, D1_JOURNAL_URL: "https://other.example" }),
+  /D1 journal source configuration is invalid/
+);
+await assert.rejects(
+  prepareWorkerSecrets([], { ...base, ...wake, BLUESKI_ACTIONS_WEBHOOK_TOKEN: "token with whitespace" }),
+  /BLUESKI_ACTIONS_WEBHOOK_TOKEN/
+);
+
+process.stdout.write("PASS optional VPS/federation secrets, authenticated wake and D1 journal staging, all-or-none validation and immutable existing secrets.\n");

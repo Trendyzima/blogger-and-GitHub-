@@ -19,7 +19,8 @@ import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidat
 import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, verifyVpsIngestRequestSignature } from "./video-ingest-vps";
-import { isD1JournalConfigured, submitD1JournalCommand, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest } from "./d1-journal";
+import { isD1JournalConfigured, submitD1JournalCommand, reportD1QuotaFailure, dispatchVpsWakeSignal, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest, putPublicFeedSnapshot, getPublicFeedSnapshot } from "./d1-journal";
+import { classifyD1QuotaFailure, isD1WriteCapacityError } from "./d1-quota";
 import { verifyGoogleIdToken } from "./google-identity";
 import { handleGitHubWebhook } from "./github-webhook";
 import { listPendingGitHubWebhookOutbox, processGitHubWebhookOutbox } from "./github-webhook-outbox";
@@ -31,7 +32,7 @@ interface Env {
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
  VIDEO_INGEST_URL?:string; VIDEO_INGEST_HMAC_KEY?:string; VIDEO_INGEST_ACCESS_CLIENT_ID?:string; VIDEO_INGEST_ACCESS_CLIENT_SECRET?:string;
  FEDERATION_RELAY_URL?:string; FEDERATION_RELAY_HMAC_KEY?:string; FEDERATION_RELAY_ACCESS_CLIENT_ID?:string; FEDERATION_RELAY_ACCESS_CLIENT_SECRET?:string;
- D1_JOURNAL_ENABLED?:string; D1_JOURNAL_URL?:string; D1_JOURNAL_HMAC_KEY?:string; D1_JOURNAL_ACCESS_CLIENT_ID?:string; D1_JOURNAL_ACCESS_CLIENT_SECRET?:string;
+ D1_JOURNAL_ENABLED?:string; D1_JOURNAL_URL?:string; D1_JOURNAL_HMAC_KEY?:string; D1_JOURNAL_ACCESS_CLIENT_ID?:string; D1_JOURNAL_ACCESS_CLIENT_SECRET?:string; D1_PUBLIC_SNAPSHOT_READ_ENABLED?:string; BLUESKI_ACTIONS_WEBHOOK_TOKEN?:string;
  FEDERATION_DELIVERY_QUEUE?:{send(message:FederationDeliveryWakeMessage):Promise<void>};
  TESTAGRAM_BUILD_SHA?:string; TESTAGRAM_WORKER_SOURCE_FINGERPRINT?:string;
 }
@@ -39,14 +40,6 @@ type FederationDeliveryWakeMessage={kind:"federation.delivery.wake";version:1};
 type User={id:string;google_sub:string;email:string;email_verified:number;display_name:string;avatar_url:string|null;locale:string|null};
 type RateLimitBinding={limit(input:{key:string;delta?:number}):Promise<{success:boolean}>};
 type SocialPostVisibility="visible"|"not_found"|"private";
-function isD1WriteCapacityError(error:unknown):boolean{
- const message=String(error instanceof Error?error.message:error||"");
- // Exact observed Cloudflare free-tier daily row-write failure, plus the
- // documented numeric quota/capacity variants. Generic D1 errors never queue.
- return /D1_ERROR:\s*Your account has exceeded D1's free tier daily row write limit\b/i.test(message)||
-  (/D1_ERROR:\s*7500\b/i.test(message)&&/\b(daily|quota|row writes?|write limit)\b/i.test(message))||
-  (/D1_ERROR:\s*7501\b/i.test(message)&&/\b(over capacity|capacity)\b/i.test(message));
-}
 async function checkSocialPostVisibility(db:any,postKey:string,viewerId:string):Promise<SocialPostVisibility>{
  const post=await db.prepare("SELECT owner_id FROM (SELECT p.owner_id FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') WHERE p.post_key=? UNION ALL SELECT p.owner_id FROM testagram_native_posts p WHERE p.post_key=? AND p.status='published' UNION ALL SELECT p.owner_id FROM youtube_public_videos p WHERE p.canonical_url=? AND p.excluded_at IS NULL AND p.privacy_status='public' AND p.embeddable=1) LIMIT 1").bind(postKey,postKey,postKey).first() as {owner_id:string}|null;
  if(!post)return "not_found";
@@ -1652,16 +1645,40 @@ if(p==="/api/public/posts"&&r.method==="GET"){
  // invalidation cannot enumerate every maxResults/startIndex combination.
  // A stale empty page here masks successfully indexed posts from every client.
  schedulePublicPostsBackfill(r,e,ctx);
- const [rows,count]=await Promise.all([
+ let rows:any,count:{total:number}|null;
+ try{
+  [rows,count]=await Promise.all([
   e.DB.prepare("WITH candidates AS (SELECT post_key,title,content_html,labels_json,published_at,source_updated_at,owner_id,blog_id,NULL AS youtube_video_id,NULL AS youtube_thumbnail_url,'blogger' AS provider FROM blogger_public_posts UNION ALL SELECT post_key,title,content_html,labels_json,published_at,updated_at AS source_updated_at,owner_id,NULL AS blog_id,NULL AS youtube_video_id,NULL AS youtube_thumbnail_url,'testagram' AS provider FROM testagram_native_posts WHERE status='published' UNION ALL SELECT canonical_url AS post_key,title,'' AS content_html,'[]' AS labels_json,published_at,metadata_refreshed_at AS source_updated_at,owner_id,NULL AS blog_id,video_id AS youtube_video_id,thumbnail_url AS youtube_thumbnail_url,'youtube' AS provider FROM youtube_public_videos WHERE excluded_at IS NULL AND privacy_status='public' AND embeddable=1 AND metadata_refreshed_at>=datetime('now','-30 days') AND (?='true' OR is_testagram_upload=1)), eligible AS (SELECT p.*,u.display_name,COALESCE(NULLIF(pb.avatar_url,''),u.avatar_url) AS avatar_url,sp.blogger_profile_url FROM candidates p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND (p.provider<>'blogger' OR EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR')))), ranked AS (SELECT eligible.*,ROW_NUMBER() OVER(PARTITION BY post_key ORDER BY CASE provider WHEN 'blogger' THEN 0 WHEN 'testagram' THEN 1 ELSE 2 END,published_at DESC,post_key DESC) AS feed_rank FROM eligible) SELECT post_key,title,content_html,labels_json,published_at,source_updated_at,owner_id,blog_id,youtube_video_id,youtube_thumbnail_url,provider,display_name,avatar_url,blogger_profile_url FROM ranked WHERE feed_rank=1 ORDER BY published_at DESC,post_key DESC LIMIT ? OFFSET ?").bind(e.YOUTUBE_PUBLIC_FEED_ENABLED==="true"?"true":"false",maxResults,startIndex-1).all<any>(),
   e.DB.prepare("WITH candidates AS (SELECT post_key,owner_id,blog_id,'blogger' AS provider FROM blogger_public_posts UNION ALL SELECT post_key,owner_id,NULL AS blog_id,'testagram' AS provider FROM testagram_native_posts WHERE status='published' UNION ALL SELECT canonical_url AS post_key,owner_id,NULL AS blog_id,'youtube' AS provider FROM youtube_public_videos WHERE excluded_at IS NULL AND privacy_status='public' AND embeddable=1 AND metadata_refreshed_at>=datetime('now','-30 days') AND (?='true' OR is_testagram_upload=1)) SELECT COUNT(DISTINCT p.post_key) AS total FROM candidates p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND (p.provider<>'blogger' OR EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR')))").bind(e.YOUTUBE_PUBLIC_FEED_ENABLED==="true"?"true":"false").first<{total:number}>()
- ]);
+  ]);
+ }catch(error){
+  if(classifyD1QuotaFailure(error)==="rows_read"){
+   const snapshotKey="public-posts:v1:"+maxResults+":"+startIndex;
+   const snapshotConfigured=e.D1_PUBLIC_SNAPSHOT_READ_ENABLED==="true"&&isD1JournalConfigured(e);
+   const [wakeResult,signalResult,snapshotResult]=await Promise.allSettled([
+    dispatchVpsWakeSignal(e,"d1.rows_read"),
+    reportD1QuotaFailure(e,"d1.rows_read"),
+    snapshotConfigured?getPublicFeedSnapshot(e,snapshotKey):Promise.resolve(null)
+   ]);
+   if(wakeResult.status==="rejected")console.error("Team VPS wake dispatch failed",wakeResult.reason instanceof Error?wakeResult.reason.message:"unknown");
+   if(signalResult.status==="rejected")console.warn("VPS D1 read-quota signal failed",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
+   if(snapshotResult.status==="fulfilled"&&snapshotResult.value){
+    return new Response(JSON.stringify(snapshotResult.value),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","warning":'110 - "D1 read quota exhausted; serving short-lived public snapshot"',"x-testagram-cache":"VPS_PUBLIC_SNAPSHOT","x-content-type-options":"nosniff"}});
+   }
+   if(snapshotResult.status==="rejected")console.warn("VPS public feed snapshot unavailable",snapshotResult.reason instanceof Error?snapshotResult.reason.message:"unknown");
+   return json({error:"The public feed is temporarily unavailable while D1 read capacity is exhausted.",code:"D1_READ_QUOTA_EXHAUSTED",continuity:wakeResult.status==="fulfilled"?"vps_wake_requested":"vps_wake_dispatch_failed"},503);
+  }
+  throw error;
+ }
  const entries=(rows.results||[]).map((row:any)=>{
   let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string"&&generalAudienceTopicAllowed(value)).slice(0,50)}catch{}
   const authorUrl=String(row.blogger_profile_url||"").trim()||((e.APP_ORIGIN||"https://blueski.top").replace(/\/+$/,"")+"/#/profile?author="+encodeURIComponent(String(row.owner_id)));
   const videoId=String(row.youtube_video_id||"");const safeTitle=String(row.title||"Video").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");const externalWatchUrl="https://www.youtube.com/watch?v="+encodeURIComponent(videoId);const contentHtml=row.provider==="youtube"&&/^[A-Za-z0-9_-]{11}$/.test(videoId)?'<p><a href="'+externalWatchUrl+'" rel="noopener noreferrer">Open external video source</a></p>':String(row.content_html||"");return {id:{$t:String(row.post_key)},provider:String(row.provider||"blogger"),title:{$t:String(row.title||"Testagram update")},content:{$t:contentHtml},published:{$t:String(row.published_at)},updated:{$t:String(row.source_updated_at||row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram member")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:[...labels.map(term=>({term})),...(row.provider==="youtube"?[{term:"YouTube"}]:[])],...(row.youtube_thumbnail_url?{"media$thumbnail":{url:String(row.youtube_thumbnail_url)}}:{}),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};
  });
  const payload={feed:{title:{$t:"Testagram community posts"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}};
+ const snapshotKey="public-posts:v1:"+maxResults+":"+startIndex;
+ const saveSnapshot=()=>putPublicFeedSnapshot(e,snapshotKey,payload).catch(error=>console.warn("VPS public feed snapshot write deferred",error instanceof Error?error.message:"unknown"));
+ if(entries.length<=100){if(ctx)ctx.waitUntil(saveSnapshot());else await saveSnapshot()}
  return new Response(JSON.stringify(payload),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-testagram-cache":"BYPASS","x-content-type-options":"nosniff"}});
 }
 
@@ -2230,16 +2247,26 @@ if(p==="/api/post-interactions"&&r.method==="GET"){
    ]);
   }catch(err){
    if(!isD1WriteCapacityError(err))throw err;
-   if(!isD1JournalConfigured(e))return json({error:"Like updates are temporarily unavailable",code:"D1_WRITE_UNAVAILABLE"},503);
+   if(!isD1JournalConfigured(e)){
+    let wakeRequested=false;
+    try{await dispatchVpsWakeSignal(e,"d1.rows_written");wakeRequested=true}catch(wakeError){console.error("Team VPS wake dispatch failed",wakeError instanceof Error?wakeError.message:"unknown")}
+    return json({error:"Like updates are temporarily unavailable",code:"D1_WRITE_UNAVAILABLE",continuity:wakeRequested?"vps_wake_requested":"vps_wake_dispatch_failed"},503);
+   }
    const created=Math.floor(Date.now()/1000);
    const command={command_id:crypto.randomUUID(),operation:"reaction.set.v1" as const,actor_id:me.id,post_key:b.postKey,liked,created_at:created,expires_at:created+86400};
-   try{
-    const accepted=await submitD1JournalCommand(e,command);
-    return json({liked,count:Math.max(0,countBefore+(liked?1:-1)),pending:true,commandId:accepted.command_id},202);
-   }catch(journalError){
-    console.error("D1 journal rejected continuity command",journalError instanceof Error?journalError.message:"unknown");
-    return json({error:"Like updates are temporarily unavailable",code:"D1_WRITE_AND_JOURNAL_UNAVAILABLE"},503);
+   const [wakeResult,signalResult,journalResult]=await Promise.allSettled([
+    dispatchVpsWakeSignal(e,"d1.rows_written"),
+    reportD1QuotaFailure(e,"d1.rows_written"),
+    submitD1JournalCommand(e,command)
+   ]);
+   if(wakeResult.status==="rejected")console.error("Team VPS wake dispatch failed",wakeResult.reason instanceof Error?wakeResult.reason.message:"unknown");
+   if(signalResult.status==="rejected")console.warn("VPS quota takeover signal was not recorded",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
+   if(journalResult.status==="rejected"){
+    console.error("D1 journal rejected continuity command",journalResult.reason instanceof Error?journalResult.reason.message:"unknown");
+    return json({error:"Like updates are temporarily unavailable",code:"D1_WRITE_AND_JOURNAL_UNAVAILABLE",continuity:wakeResult.status==="fulfilled"?"vps_wake_requested":"vps_wake_dispatch_failed"},503);
    }
+   const accepted=journalResult.value;
+   return json({liked,count:Math.max(0,countBefore+(liked?1:-1)),pending:true,commandId:accepted.command_id},202);
   }
   if(liked)await notifyPostOwner(e,me.id,b.postKey,"like",b.postKey);
   const count=await e.DB.prepare("SELECT COUNT(*) AS count FROM reactions WHERE post_key=? AND reaction='like'").bind(b.postKey).first<{count:number}>();

@@ -421,6 +421,12 @@ jobs:
         env:
           SYNC_WORKER_SECRETS: ${{ inputs.sync_worker_secrets }}
           ACTIONS_RANK_DISPATCH_TOKEN: ${{ secrets.ACTIONS_RANK_DISPATCH_TOKEN }}
+          BLUESKI_ACTIONS_WEBHOOK_TOKEN: ${{ secrets.BLUESKI_ACTIONS_WEBHOOK_TOKEN }}
+          D1_JOURNAL_ENABLED: ${{ secrets.D1_JOURNAL_ENABLED }}
+          D1_JOURNAL_URL: ${{ secrets.D1_JOURNAL_URL }}
+          D1_JOURNAL_HMAC_KEY: ${{ secrets.D1_JOURNAL_HMAC_KEY }}
+          D1_JOURNAL_ACCESS_CLIENT_ID: ${{ secrets.D1_JOURNAL_ACCESS_CLIENT_ID }}
+          D1_JOURNAL_ACCESS_CLIENT_SECRET: ${{ secrets.D1_JOURNAL_ACCESS_CLIENT_SECRET }}
           VIDEO_INGEST_URL: ${{ secrets.VIDEO_INGEST_URL }}
           VIDEO_INGEST_HMAC_KEY: ${{ secrets.VIDEO_INGEST_HMAC_KEY }}
           VIDEO_INGEST_ACCESS_CLIENT_ID: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_ID }}
@@ -1541,6 +1547,26 @@ jobs:
             exit 1
           fi
           echo "Mandatory Blogger OAuth credentials and the persistent APP_CRYPTO_SECRET root verified for production deployment; Gemini and VAPID remain optional capabilities."
+          if jq -e 'any(.[]; .name == "BLUESKI_ACTIONS_WEBHOOK_TOKEN")' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null; then
+            echo "Automatic team-owned VPS wake dispatch token is present on the Worker."
+          else
+            echo "WARNING: BLUESKI_ACTIONS_WEBHOOK_TOKEN is absent; automatic VPS wake dispatch is not production-enabled."
+          fi
+          D1_JOURNAL_NAMES=(D1_JOURNAL_ENABLED D1_JOURNAL_URL D1_JOURNAL_HMAC_KEY D1_JOURNAL_ACCESS_CLIENT_ID D1_JOURNAL_ACCESS_CLIENT_SECRET)
+          D1_JOURNAL_COUNT=0
+          for name in "${D1_JOURNAL_NAMES[@]}"; do
+            if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null; then
+              D1_JOURNAL_COUNT=$((D1_JOURNAL_COUNT+1))
+            fi
+          done
+          if [[ "$D1_JOURNAL_COUNT" == "0" ]]; then
+            echo "WARNING: D1 journal Worker secret set is absent; reaction continuity remains disabled."
+          elif [[ "$D1_JOURNAL_COUNT" != "${#D1_JOURNAL_NAMES[@]}" ]]; then
+            echo "D1 journal Worker secret set is partial after deployment; refusing to certify continuity."
+            exit 1
+          else
+            echo "Complete D1 journal Worker secret set is present."
+          fi
       - name: Verify deployed D1 binding and Cron Trigger from Cloudflare control plane
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
         shell: bash

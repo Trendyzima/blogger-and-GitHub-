@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { dispatchVpsWakeSignal, putPublicFeedSnapshot, getPublicFeedSnapshot } from "../worker/d1-journal.ts";
 
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const client = readFileSync(new URL("../worker/d1-journal.ts", import.meta.url), "utf8");
+const quota = readFileSync(new URL("../worker/d1-quota.ts", import.meta.url), "utf8");
 const migration = readFileSync(new URL("../worker/migrations/20261227_d1_like_journal.sql", import.meta.url), "utf8");
 const has = (source, fragment) => assert.ok(source.includes(fragment), "missing expected source fragment: " + fragment);
 
@@ -12,7 +14,83 @@ test("journal client signs exact requests and pins its private ingress host", ()
 });
 
 test("only classified D1 quota/capacity failures may queue Like or Unlike", () => {
-  for (const value of ["function isD1WriteCapacityError", "Your account has exceeded D1's free tier daily row write limit", "7500", "7501", "daily", "submitD1JournalCommand", "pending:true", "D1_WRITE_AND_JOURNAL_UNAVAILABLE"]) has(worker, value);
+  for (const value of ["classifyD1QuotaFailure", "D1QuotaResource", '"rows_read"', '"rows_written"', "Your account has exceeded D1's free tier daily row read limit", "Your account has exceeded D1's free tier daily row write limit", "isD1WriteCapacityError"]) has(quota, value);
+  for (const value of ["isD1WriteCapacityError", "submitD1JournalCommand", "pending:true", "D1_WRITE_AND_JOURNAL_UNAVAILABLE"]) has(worker, value);
+});
+
+test("D1 write exhaustion is reported to the VPS independently of durable command acceptance", () => {
+  for (const value of ['"/v1/continuity/quota-signal"', 'resource, window: "daily"', "observed_at: Math.floor(Date.now() / 1000)", 'result.state !== "takeover"']) has(client, value);
+  has(worker, 'reportD1QuotaFailure(e,"d1.rows_written")');
+  has(worker, "Promise.allSettled([");
+});
+
+test("public feed reports exact D1 read exhaustion to the VPS without weakening feed privacy", () => {
+  has(worker, 'classifyD1QuotaFailure(error)==="rows_read"');
+  has(worker, 'reportD1QuotaFailure(e,"d1.rows_read")');
+  has(worker, 'code:"D1_READ_QUOTA_EXHAUSTED"');
+  has(worker, "COALESCE(c.is_private,0)=0");
+  has(worker, "upper(cb.role) IN ('ADMIN','AUTHOR')");
+});
+
+test("public feed snapshots are separate, short-lived, exact-page and public-only", () => {
+  for (const value of [
+    '"/v1/continuity/public-snapshots/put"',
+    '"/v1/continuity/public-snapshots/get"',
+    'scope: "public-posts"',
+    'expires_at: createdAt + 300',
+    'public_feed_snapshot_too_large',
+    '300 * 1024'
+  ]) has(client, value);
+  has(worker, 'const snapshotKey="public-posts:v1:"+maxResults+":"+startIndex');
+  has(worker, 'D1_PUBLIC_SNAPSHOT_READ_ENABLED?:string');
+  has(worker, 'e.D1_PUBLIC_SNAPSHOT_READ_ENABLED==="true"&&isD1JournalConfigured(e)');
+  has(worker, 'getPublicFeedSnapshot(e,snapshotKey)');
+  has(worker, 'putPublicFeedSnapshot(e,snapshotKey,payload)');
+  has(worker, 'entries.length<=100');
+  has(worker, 'x-testagram-cache":"VPS_PUBLIC_SNAPSHOT"');
+});
+
+test("public snapshot client uses signed private journal requests and treats misses as misses", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init, body: JSON.parse(init.body) });
+    if (String(url).endsWith("/public-snapshots/get") && calls.length === 3) {
+      return new Response(JSON.stringify({ error: "public_snapshot_not_found" }), {
+        status: 404, headers: { "content-type": "application/json" }
+      });
+    }
+    if (String(url).endsWith("/public-snapshots/get")) {
+      return new Response(JSON.stringify({
+        scope: "public-posts", key: "public-posts:v1:20:1",
+        created_at: 1000, expires_at: 1300, payload: { feed: { entry: [] } }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ stored: true, key: "public-posts:v1:20:1", scope: "public-posts" }), {
+      status: 202, headers: { "content-type": "application/json" }
+    });
+  };
+  try {
+    const env = {
+      D1_JOURNAL_ENABLED: "true",
+      D1_JOURNAL_URL: "https://ingest.blueski.top",
+      D1_JOURNAL_HMAC_KEY: "0123456789abcdef0123456789abcdef",
+      D1_JOURNAL_ACCESS_CLIENT_ID: "ci-client-id",
+      D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret"
+    };
+    const payload = { feed: { entry: [] } };
+    await putPublicFeedSnapshot(env, "public-posts:v1:20:1", payload, 1000000);
+    const got = await getPublicFeedSnapshot(env, "public-posts:v1:20:1", 1001000);
+    assert.deepEqual(got, { feed: { entry: [] } });
+    assert.equal(calls[0].body.scope, "public-posts");
+    assert.equal(calls[1].body.key, "public-posts:v1:20:1");
+    assert.equal(await getPublicFeedSnapshot(env, "public-posts:v1:20:1", 1001000), null);
+    assert.equal(calls.length, 3);
+    assert.ok(calls.every(call => call.init.method === "POST" && call.init.redirect === "manual"));
+    assert.ok(calls.every(call => call.init.headers["X-Testagram-Signature"]));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("replay verifies payload, actor, visibility, idempotency and commits before acknowledgement", () => {
@@ -33,6 +111,62 @@ test("D1 journal ledger is metadata-only and command ID is unique", () => {
 
 test("scheduled replay is gated by explicit journal configuration", () => {
   has(worker, "if(isD1JournalConfigured(e))ctx.waitUntil(replayD1Journal(e))");
+});
+
+test("exact D1 quota exhaustion dispatches a bounded team-owned VPS wake event", () => {
+  for (const value of [
+    'BLUESKI_ACTIONS_WEBHOOK_TOKEN?: string',
+    'WAKE_REPOSITORY = "Trendyzima/Testagram-backend-"',
+    'WAKE_EVENT = "blueski-vps-wake"',
+    'event_type: WAKE_EVENT',
+    'resource,',
+    'redirect: "manual"',
+    'AbortSignal.timeout(5000)',
+    'vps_wake_dispatch_not_configured'
+  ]) has(client, value);
+  has(worker, 'dispatchVpsWakeSignal(e,"d1.rows_read")');
+  has(worker, 'dispatchVpsWakeSignal(e,"d1.rows_written")');
+  has(worker, 'BLUESKI_ACTIONS_WEBHOOK_TOKEN?:string');
+});
+
+test("VPS wake dispatch is authenticated, resource-scoped, bounded and coalesced", async () => {
+  await assert.rejects(
+    dispatchVpsWakeSignal({}, "d1.rows_read"),
+    /vps_wake_dispatch_not_configured/
+  );
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init, payload: JSON.parse(init.body) });
+    return new Response(null, { status: 204 });
+  };
+  try {
+    const env = { BLUESKI_ACTIONS_WEBHOOK_TOKEN: "test-token-with-sufficient-length" };
+    await Promise.all([
+      dispatchVpsWakeSignal(env, "d1.rows_read"),
+      dispatchVpsWakeSignal(env, "d1.rows_read")
+    ]);
+    assert.equal(calls.length, 1, "same-resource wake signals are coalesced");
+    const call = calls[0];
+    assert.equal(call.url, "https://api.github.com/repos/Trendyzima/Testagram-backend-/dispatches");
+    assert.equal(call.init.method, "POST");
+    assert.equal(call.init.redirect, "manual");
+    assert.equal(call.init.signal instanceof AbortSignal, true);
+    assert.equal(call.init.headers.Authorization, "Bearer test-token-with-sufficient-length");
+    assert.equal(call.payload.event_type, "blueski-vps-wake");
+    assert.equal(call.payload.client_payload.resource, "d1.rows_read");
+    assert.match(call.payload.client_payload.request_id, /^wake_[0-9]{10}$/);
+    assert.doesNotMatch(JSON.stringify(call.payload), /actor_id|post_key|email|token|content|media_url/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Instabox wake acknowledgement accepts the queue's ten-digit request identity", () => {
+  has(worker, "/^wake_(\\d{10})$/.exec(payload.request_id)");
+  const match = /^wake_(\d{10})$/.exec("wake_1800000000");
+  assert.equal(match?.[1], "1800000000");
+  assert.equal(/^wake_(\d{10})$/.test("wake_180000000"), false);
 });
 
 test("Instabox wake acknowledgement accepts the queue's ten-digit request identity", () => {
