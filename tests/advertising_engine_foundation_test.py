@@ -23,6 +23,9 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
             "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES('advertiser','google-advertiser','advertiser@example.test',1,'Advertiser')"
         )
         self.db.execute(
+            "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES('moderator','google-moderator','moderator@example.test',1,'Moderator')"
+        )
+        self.db.execute(
             "INSERT INTO creator_monetization_content(content_key,owner_id,source_type,content_type,source_id,source_updated_at,eligibility_state,creator_enabled,rights_attested_at,rights_verified_at,policy_reviewed_at) "
             "VALUES('blogger:post-1','creator','blogger','article','post-1',CURRENT_TIMESTAMP,'eligible',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"
         )
@@ -36,12 +39,12 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
             "VALUES('adv-1','advertiser','Advertiser Limited','Advertiser','active','ads-policy-v1',CURRENT_TIMESTAMP)"
         )
         self.db.execute(
-            "INSERT INTO ad_campaigns(id,advertiser_id,name,objective,billing_model,currency,total_budget_minor,daily_budget_minor,status,policy_version) "
-            "VALUES('campaign-1','adv-1','Launch campaign','reach','CPM','KES',100000,10000,'approved','ads-policy-v1')"
+            "INSERT INTO ad_campaigns(id,advertiser_id,name,objective,billing_model,currency,total_budget_minor,daily_budget_minor,status,policy_version,reviewed_by,reviewed_at) "
+            "VALUES('campaign-1','adv-1','Launch campaign','reach','CPM','KES',100000,10000,'approved','ads-policy-v1','moderator',CURRENT_TIMESTAMP)"
         )
         self.db.execute(
-            "INSERT INTO ad_creatives(id,campaign_id,format,headline,media_source,media_reference,media_sha256,status,policy_version) "
-            "VALUES('creative-1','campaign-1','image','A clear product message','advertiser_upload','asset-1',?, 'approved','ads-policy-v1')",
+            "INSERT INTO ad_creatives(id,campaign_id,format,headline,media_source,media_reference,media_sha256,status,policy_version,reviewed_by,reviewed_at) "
+            "VALUES('creative-1','campaign-1','image','A clear product message','advertiser_upload','asset-1',?, 'approved','ads-policy-v1','moderator',CURRENT_TIMESTAMP)",
             ("a" * 64,)
         )
         self.db.execute(
@@ -104,16 +107,16 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
 
     def test_active_placement_requires_approved_advertiser_campaign_and_creative(self):
         self.db.execute(
-            "INSERT INTO advertiser_accounts(id,owner_id,legal_name,display_name,status) "
-            "VALUES('adv-1','advertiser','Advertiser Limited','Advertiser','active')"
+            "INSERT INTO advertiser_accounts(id,owner_id,legal_name,display_name,status,verification_policy_version,verified_at) "
+            "VALUES('adv-1','advertiser','Advertiser Limited','Advertiser','active','ads-policy-v1',CURRENT_TIMESTAMP)"
         )
         self.db.execute(
             "INSERT INTO ad_campaigns(id,advertiser_id,name,objective,billing_model,currency,total_budget_minor,daily_budget_minor,status) "
             "VALUES('campaign-pending','adv-1','Pending campaign','reach','CPM','KES',100000,10000,'pending_review')"
         )
         self.db.execute(
-            "INSERT INTO ad_creatives(id,campaign_id,format,headline,media_source,status) "
-            "VALUES('creative-pending','campaign-pending','image','Pending creative','advertiser_upload','approved')"
+            "INSERT INTO ad_creatives(id,campaign_id,format,headline,media_source,status,policy_version,reviewed_by,reviewed_at) "
+            "VALUES('creative-pending','campaign-pending','image','Pending creative','advertiser_upload','approved','ads-policy-v1','moderator',CURRENT_TIMESTAMP)"
         )
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
@@ -173,7 +176,7 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
                 "INSERT INTO advertiser_funding_events(id,advertiser_id,provider,provider_reference,event_type,amount_minor,currency,idempotency_key,policy_version,occurred_at) "
                 "VALUES('funding-1','adv-pending','bank_transfer','bank-ref-1','funds_confirmed',10000,'KES','funding-idempotency-0001','ads-v1',CURRENT_TIMESTAMP)"
             )
-        self.db.execute("UPDATE advertiser_accounts SET status='active',verified_at=CURRENT_TIMESTAMP WHERE id='adv-pending'")
+        self.db.execute("UPDATE advertiser_accounts SET status='active',verified_at=CURRENT_TIMESTAMP,verification_policy_version='ads-policy-v1' WHERE id='adv-pending'")
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
                 "INSERT INTO advertiser_funding_events(id,advertiser_id,provider,provider_reference,event_type,amount_minor,currency,idempotency_key,policy_version,occurred_at) "
