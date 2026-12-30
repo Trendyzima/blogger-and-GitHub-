@@ -9,7 +9,7 @@ Status: implementation contract for the global federation surface. This document
 - Federation is a protocol library. It owns ActivityPub/WebFinger vocabulary, parsing, serialization, validation and interoperability fixtures. It does not own production actor identities, durable inbox/outbox state, delivery queues, member permissions or a separate runtime.
 - CDN is compatibility and conformance tooling. It must never cache, store, proxy or rewrite Blogger-owned media bytes. It must not become an origin for federated media.
 - Cloudflare Workers/D1 are Main's product runtime and metadata/state layer. Cloudflare is not a central Fediverse authority; remote servers remain independently addressable and federation continues through ordinary HTTPS ActivityPub delivery.
-- The optional VPS worker is not in the federation request path and has no authority over identities, remote content, media bytes or federation delivery.
+- The optional VPS worker is never in the inbound federation/request path and has no authority over identities, actor keys, follower graphs, remote content, media bytes or durable delivery state. A separately bounded outbound egress relay may execute a Main-leased delivery only after retrieving a one-use, Main-authorized execution envelope; Main retains the durable outbox, lease/fencing token, retry decision and final acknowledgment. Direct Main delivery remains available whenever the relay is not safely available.
 
 ## Canonical content and media rules
 
