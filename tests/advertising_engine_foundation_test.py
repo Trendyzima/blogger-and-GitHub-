@@ -336,7 +336,7 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
 
         self.db.execute(
             "INSERT INTO creator_economic_journals(id,source_type,source_id,entry_type,currency,idempotency_key,reverses_journal_id) "
-            "VALUES('reversal-journal','accounting_adjustment','reconciliation-reversal','ad_settlement_reversal','KES','reversal-idempotency-0001','settlement-journal')"
+            "VALUES('reversal-journal','accounting_adjustment','reconciliation-reversed','ad_settlement_reversal','KES','reversal-idempotency-0001','settlement-journal')"
         )
         self.db.executemany(
             "INSERT INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,'KES',?,?)",
