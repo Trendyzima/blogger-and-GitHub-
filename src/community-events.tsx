@@ -110,21 +110,20 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
     }
     setExpandedAttendees(item.id);
     if (attendeesByEvent[item.id]) return;
-    const listRevision = loadRevision.current;
     const requestRevision = ++attendeeRequestRevision.current;
     setAttendeesBusy(item.id);
     try {
       const response = await fetch(apiBase + "/api/communities/events/attendees?eventId=" + encodeURIComponent(item.id), { credentials: "include", cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Attendees could not be loaded");
-      if (listRevision !== loadRevision.current || requestRevision !== attendeeRequestRevision.current) return;
+      if (requestRevision !== attendeeRequestRevision.current) return;
       setAttendeesByEvent(current => ({ ...current, [item.id]: Array.isArray(data.attendees) ? data.attendees : [] }));
     } catch (error) {
       if (listRevision !== loadRevision.current || requestRevision !== attendeeRequestRevision.current) return;
       setExpandedAttendees("");
       setMessage(error instanceof Error ? error.message : "Attendees could not be loaded");
     } finally {
-      if (listRevision === loadRevision.current && requestRevision === attendeeRequestRevision.current) setAttendeesBusy("");
+      if (requestRevision === attendeeRequestRevision.current) setAttendeesBusy("");
     }
   }
 
