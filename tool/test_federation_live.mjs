@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { lookup } from "node:dns/promises";
 
 const apiOrigin = new URL(process.env.TESTAGRAM_API_ORIGIN || "https://api.blueski.top");
 const publicOrigin = new URL(process.env.TESTAGRAM_PUBLIC_ORIGIN || "https://blueski.top");
@@ -113,6 +114,36 @@ async function verifyLiveIngestedRemotePost() {
   process.stdout.write("PASS live remote-post ingestion: " + expectedPostId + " from " + expectedActorUrl + " is visible in the authenticated federated discovery feed.\n");
 }
 
+async function verifyPrivateDnsEgress() {
+  const smokeToken = process.env.TESTAGRAM_FEDERATION_SMOKE_TOKEN || "";
+  if (!smokeToken) {
+    process.stdout.write("SKIP private-DNS egress smoke: no dedicated authenticated federation identity is configured.\n");
+    return;
+  }
+  const probeHost = "127.0.0.1.nip.io";
+  let resolved;
+  try { resolved = await lookup(probeHost, { family: 4 }); }
+  catch {
+    process.stdout.write("SKIP private-DNS egress smoke: the external loopback test hostname could not be resolved by the release runner.\n");
+    return;
+  }
+  if (resolved.address !== "127.0.0.1") {
+    process.stdout.write("SKIP private-DNS egress smoke: the test hostname did not resolve to the expected loopback address.\n");
+    return;
+  }
+  const discoveryUrl = new URL("/api/federation/instances", apiOrigin);
+  discoveryUrl.searchParams.set("domain", probeHost);
+  const response = await request(discoveryUrl, {
+    headers: { authorization: "Bearer " + smokeToken }
+  });
+  assert.equal(response.status, 422,
+    "a public DNS hostname resolving to loopback must be rejected by the deployed Worker egress boundary");
+  const body = await jsonBody(response, "private-DNS egress rejection");
+  assert.ok(typeof body.error === "string" && !body.instance,
+    "a private-DNS target must never be returned as a discovered federation instance");
+  process.stdout.write("PASS private-DNS egress guard: deployed Worker rejected " + probeHost + " after the release runner confirmed it resolves to 127.0.0.1.\n");
+}
+
 async function main() {
   const health = await request(new URL("/health", apiOrigin));
   await expectStatus(health, 200, "Testagram Worker health");
@@ -204,6 +235,7 @@ async function main() {
   await verifyRemoteInstance("Gargron@mastodon.social", "mastodon.social");
   await verifyRemoteInstance("syuilo@misskey.io", "misskey.io");
   await verifyLiveIngestedRemotePost();
+  await verifyPrivateDnsEgress();
 
   process.stdout.write("PASS read-only Testagram federation smoke checks; no follows, posts, D1 writes or route changes were performed.\n");
 }
