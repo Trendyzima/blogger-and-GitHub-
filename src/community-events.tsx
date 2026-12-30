@@ -35,6 +35,7 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
   const [expandedAttendees, setExpandedAttendees] = React.useState("");
   const [attendeesBusy, setAttendeesBusy] = React.useState("");
   const loadRevision = React.useRef(0);
+  const attendeeRequestRevision = React.useRef(0);
 
   const load = React.useCallback(async () => {
     const revision = ++loadRevision.current;
@@ -57,8 +58,9 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
     setEvents([]);
     setAttendeesByEvent({});
     setExpandedAttendees("");
+    setAttendeesBusy("");
     void load();
-    return () => { loadRevision.current++; };
+    return () => { loadRevision.current++; attendeeRequestRevision.current++; };
   }, [load]);
 
   async function createEvent(event: React.FormEvent) {
@@ -91,6 +93,8 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Your RSVP could not be saved");
+      attendeeRequestRevision.current++;
+      setAttendeesBusy("");
       setAttendeesByEvent(current => { const next = { ...current }; delete next[item.id]; return next; });
       await load();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Your RSVP could not be saved"); }
@@ -98,19 +102,29 @@ export function CommunityEvents({ apiBase, communityId, isMember }: Props) {
   }
 
   async function toggleAttendees(item: EventItem) {
-    if (expandedAttendees === item.id) { setExpandedAttendees(""); return; }
+    if (expandedAttendees === item.id) {
+      attendeeRequestRevision.current++;
+      setAttendeesBusy("");
+      setExpandedAttendees("");
+      return;
+    }
     setExpandedAttendees(item.id);
     if (attendeesByEvent[item.id]) return;
+    const requestRevision = ++attendeeRequestRevision.current;
     setAttendeesBusy(item.id);
     try {
       const response = await fetch(apiBase + "/api/communities/events/attendees?eventId=" + encodeURIComponent(item.id), { credentials: "include", cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Attendees could not be loaded");
+      if (requestRevision !== attendeeRequestRevision.current) return;
       setAttendeesByEvent(current => ({ ...current, [item.id]: Array.isArray(data.attendees) ? data.attendees : [] }));
     } catch (error) {
+      if (requestRevision !== attendeeRequestRevision.current) return;
       setExpandedAttendees("");
       setMessage(error instanceof Error ? error.message : "Attendees could not be loaded");
-    } finally { setAttendeesBusy(""); }
+    } finally {
+      if (requestRevision === attendeeRequestRevision.current) setAttendeesBusy("");
+    }
   }
 
   async function cancelEvent(item: EventItem) {
