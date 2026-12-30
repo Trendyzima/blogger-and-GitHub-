@@ -50,6 +50,11 @@ test("federated media import and rehosting endpoints are disabled without deleti
   assert.match(worker, /User-directed discovery accepts public domains beyond the seed directory/);
 });
 
+test("origin-hosted remote media discloses direct-load privacy and storage boundaries", () => {
+  assert.match(feedCard, /Loaded directly from the originating instance; that host may see your network address/);
+  assert.match(feedCard, /Blueski does not import, proxy, cache or re-host these bytes/);
+});
+
 test("user-directed instance discovery stays open beyond suggestions and bounded server-side", () => {
   assert.match(federationUi, /SEED_INSTANCE_CANDIDATES/);
   assert.match(federationUi, /suggestions below are starting points, not a closed directory/);
