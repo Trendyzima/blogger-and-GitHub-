@@ -160,6 +160,10 @@ async function main() {
       assert.equal(value, "encrypted-local-private-key");
       return localKeys.privateKeyPem;
     },
+    accessToken: async userId => {
+      assert.equal(userId, localUserId, "Blogger access must remain scoped to the publishing member");
+      return "blogger-test-access-token";
+    },
     rateLimit: async () => false,
     notify: async () => {},
     invalidateFeedEngagementCounts: async () => {}
@@ -322,6 +326,23 @@ async function main() {
     const url = typeof input === "string" ? input : input.url;
     const method = String(init.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
     const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+
+    if (url.startsWith("https://www.googleapis.com/blogger/v3/blogs/") && method === "GET") {
+      if (url.includes("?view=ADMIN")) {
+        return new Response(JSON.stringify({ id: "123456", isPrivate: false }),
+          { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (url.endsWith("/posts/987654?fetchBody=true")) {
+        return new Response(JSON.stringify({
+          id: "987654",
+          url: "https://localuser.blogspot.com/2026/12/local-post.html",
+          status: "LIVE",
+          published: "2026-12-30T11:00:00Z",
+          content: "<p>Creator-owned Blogger post</p>",
+          labels: ["blueski"]
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+    }
 
     if (new URL(url).hostname === "ingest.blueski.top" && new URL(url).pathname === "/v1/relay/healthz" && method === "GET") {
       assert.ok(headers.has("CF-Access-Client-Id") && headers.has("CF-Access-Client-Secret"), "relay health probe must use dedicated Cloudflare Access credentials");
@@ -867,7 +888,7 @@ async function main() {
       .bind(localUserId, remoteActorUrl).run();
 
     // The first five accepted/retried delivery attempts should exhaust the per-domain window.
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 5);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 6);
     DB.prepare("DELETE FROM federation_domain_delivery_attempts").run();
 
     // Create a separate public remote object for outgoing interactions; the earlier
@@ -928,19 +949,54 @@ async function main() {
     // Outbound local reply Create and Delete must use the same verified actor,
     // recipient queue, signing and retry pipeline as ordinary federation delivery.
     const localPostKey = "https://blogger.example/posts/local-1";
-    const localPostObjectId = localActorUrl + "/ap/objects/local-post-1";
+    let localPostObjectId = "";
     DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url) VALUES(?,?,?,?)")
       .bind("123456", localUserId, "Local Blogger", "https://localuser.blogspot.com").run();
     DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?)")
       .bind(localPostKey, localUserId, "123456", "987654", "Local post").run();
-    DB.prepare("INSERT INTO federation_local_objects(object_id,user_id,post_key,content_html,canonical_url,published_at,activity_json) VALUES(?,?,?,?,?,?,?)")
-      .bind(localPostObjectId, localUserId, localPostKey, "<p>Local post</p>", "https://localuser.blogspot.com/2026/12/local-post.html",
-        "2026-12-14T10:00:00Z", JSON.stringify({ type: "Create", object: { id: localPostObjectId } })).run();
 
     // The four Like/Announce/Undo deliveries consume the refreshed domain budget window.
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 4);
-    // Reset its rolling budget so the reply assertions test payload delivery, not rate-limit exhaustion.
+    // Reset its rolling budget so the real Blogger-to-ActivityPub publish tests delivery, not rate-limit exhaustion.
     DB.prepare("DELETE FROM federation_domain_delivery_attempts").run();
+
+    // End-to-end source handoff: the signed-in creator's owned Blogger post is re-read
+    // from Blogger, converted to one stable ActivityPub object and queued for the accepted remote follower.
+    const bloggerPublish = await handleFederationRequest(new Request(apiOrigin + "/api/federation/publish", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ postKey: localPostKey })
+    }), env, services);
+    assert.equal(bloggerPublish.status, 201, "owned public Blogger post must be accepted for explicit federation sharing");
+    const bloggerPublishBody = await json(bloggerPublish, "Blogger federation publish");
+    assert.equal(bloggerPublishBody.published, true);
+    assert.ok(bloggerPublishBody.recipientsQueued > 0, "published Blogger post must queue delivery to an accepted remote follower");
+    localPostObjectId = bloggerPublishBody.objectId;
+    const localPublishedObject = DB.prepare("SELECT user_id,post_key,canonical_url,content_html,activity_json FROM federation_local_objects WHERE object_id=?")
+      .bind(localPostObjectId).first();
+    assert.equal(localPublishedObject.user_id, localUserId);
+    assert.equal(localPublishedObject.post_key, localPostKey);
+    assert.equal(localPublishedObject.canonical_url, "https://localuser.blogspot.com/2026/12/local-post.html");
+    assert.match(localPublishedObject.content_html, /Creator-owned Blogger post/);
+    const bloggerCreateJob = DB.prepare("SELECT id,status,payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Create' AND json_extract(payload_json,'$.object.id')=?")
+      .bind(localPostObjectId).first();
+    assert.equal(bloggerCreateJob.status, "pending");
+    const bloggerCreateActivity = JSON.parse(bloggerCreateJob.payload_json);
+    assert.equal(bloggerCreateActivity.actor, localActorUrl);
+    assert.equal(bloggerCreateActivity.object.attributedTo, localActorUrl);
+    assert.equal(bloggerCreateActivity.object.url, "https://localuser.blogspot.com/2026/12/local-post.html");
+    const savedDeliveryStatuses = deliveryStatuses.splice(0);
+    deliveryStatuses.push(202);
+    try {
+      await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
+    } finally {
+      deliveryStatuses.splice(0, deliveryStatuses.length, ...savedDeliveryStatuses);
+    }
+    assert.ok(deliveries.some(activity => activity.type === "Create" && activity.object?.id === localPostObjectId),
+      "the actual Blogger-authored Create must reach the accepted remote follower inbox");
+    assert.equal(DB.prepare("SELECT status FROM federation_delivery_jobs WHERE id=?").bind(bloggerCreateJob.id).first()?.status, "delivered");
+
+    // Remote Create/Update/Delete lifecycle below exercises the reverse direction into Blueski's D1 feed store.
     const remoteReplyResponse = await handleFederationRequest(new Request(apiOrigin + "/api/federation/replies", {
       method:"POST", headers:{"content-type":"application/json"},
       body:JSON.stringify({objectId:interactionNoteId,content:"A native reply from Testagram"})
@@ -1091,10 +1147,10 @@ async function main() {
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_remote_likes WHERE actor_url=? AND object_id=?")
       .bind(remoteActorUrl, nativeObjectId).first().total, 0, "Ed25519 signed Undo must remove the originating actor's Like");
 
-    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Create", "Update", "Like", "Undo", "Announce", "Undo", "Create", "Delete", "Create", "Delete", "Undo"]);
+    assert.deepEqual(deliveries.map(activity => activity.type), ["Accept", "Follow", "Create", "Update", "Like", "Undo", "Announce", "Undo", "Create", "Create", "Delete", "Create", "Delete", "Undo"]);
     assert.ok(authorizedActorFetches >= 4, "actor dereferences must use the local authorized-fetch key");
     assert.ok(DB.prepare("SELECT COUNT(*) AS total FROM federation_activities").first().total >= 7);
-    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 14);
+    assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_delivery_jobs WHERE status='delivered'").first().total, 15);
     assert.equal(DB.prepare("SELECT COUNT(*) AS total FROM federation_domain_delivery_attempts").first().total, 5);
 
     // Optional relay offers contain metadata only; Main falls back to direct
