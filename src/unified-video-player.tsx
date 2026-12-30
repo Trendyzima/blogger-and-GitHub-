@@ -239,9 +239,14 @@ export function UnifiedVideoPlayer({
             node.defaultMuted = true;
             node.setAttribute("muted", "");
             node.setAttribute("playsinline", "");
+            const revision = ++playbackRevisionRef.current;
             const attempt = node.play();
-            if (attempt && typeof attempt.catch === "function") {
-              void attempt.then(() => setAutoplayBlocked(false)).catch(() => setAutoplayBlocked(true));
+            if (attempt && typeof attempt.then === "function") {
+              void attempt.then(() => {
+                if (revision === playbackRevisionRef.current) setAutoplayBlocked(false);
+              }).catch(() => {
+                if (revision === playbackRevisionRef.current) setAutoplayBlocked(true);
+              });
             }
           }}
           aria-label="Play video"

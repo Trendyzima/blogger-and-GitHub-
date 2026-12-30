@@ -470,6 +470,9 @@ test("unified autoplay rejection is visible and has a user-gesture recovery",()=
  assert.ok(unifiedPlayer.includes('className="unified-video-autoplay-fallback"'));
  assert.ok(unifiedPlayer.includes('aria-label="Play video"'));
  assert.ok(unifiedPlayer.includes('node.muted = true'));
+ assert.ok(unifiedPlayer.includes("const revision = ++playbackRevisionRef.current"), "manual autoplay recovery must use the shared playback revision");
+ assert.ok(unifiedPlayer.includes("if (revision === playbackRevisionRef.current) setAutoplayBlocked(false)"), "late successful recovery must not update a newer clip");
+ assert.ok(unifiedPlayer.includes("if (revision === playbackRevisionRef.current) setAutoplayBlocked(true)"), "late failed recovery must not poison a newer clip");
 });
 test("Blogger native iframe remains provider-controlled and is mounted only for the active visible card",()=>{
  assert.ok(unifiedPlayer.includes('{active && pageVisible && <iframe src={trustedEmbed.url}'));
