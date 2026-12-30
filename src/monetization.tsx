@@ -134,7 +134,7 @@ export function Monetization({apiBase,signedIn,accountId,onSignIn,onCreateConten
  const checkout=async()=>{
   if(!selectedOffer)return;
   const requestAccountId=accountId,generation=accountRevision.current;
-  const intent=selectedOffer+"|"+phone.replace(/\\D/g,"");
+  const intent=selectedOffer+"|"+phone.replace(/\D/g,"");
   const existing=checkoutKeyRef.current;
   const idempotencyKey=existing?.intent===intent?existing.key:createIdempotencyKey();
   checkoutKeyRef.current={intent,key:idempotencyKey};
