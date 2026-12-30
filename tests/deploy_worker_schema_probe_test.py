@@ -262,7 +262,7 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         # production deployment workflow remains pinned to the accepted mainline.
         # Do not silently move the production Worker onto an unmerged candidate.
         self.assertEqual(worker_pin.group(1), "3c36c9a0628f25c88273d26e780f520b34413fa3", "Production Worker must retain the accepted API contract pin")
-        self.assertEqual(main_pin.group(1), "98b25a6250ee53aadb2f35f8cbd3a23649781a02", "Main CI must pin the coordinated API candidate for this integration PR")
+        self.assertEqual(main_pin.group(1), "5cd734a70a3894e9c54ea2b2a715b5ccdead316a", "Main CI must pin the coordinated API candidate for this integration PR")
         self.assertNotIn("ref: 31e7ab5049fd4067aee2532a0243c65bfee8c5a5", worker_workflow)
 
 if __name__ == "__main__":
