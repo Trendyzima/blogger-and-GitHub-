@@ -24,9 +24,9 @@ assert.doesNotMatch(runtime, /loadVerifiedImportedMedia/);
 assert.doesNotMatch(runtime, /applyVerifiedImportedMedia/);
 assert.doesNotMatch(worker, /dispatchFederatedMediaImportJobs/);
 assert.doesNotMatch(worker, /reconcileFederatedMediaImportJobs/);
-assert.match(federationUi, /15 curated Fediverse instances/);
+assert.match(federationUi, /Discover a Fediverse instance/);
 assert.match(federationUi, /Reachable now/);
 assert.match(federationUi, /REMOTE ACTIVITYPUB IDENTITY/);
 assert.match(federationUi, /Canonical actor:/);
 
-console.log("Federated origin-media UI and no-rehosting contract: all checks passed");
+console.log("Federated origin-media UI and open, bounded instance-discovery contract: all checks passed");
