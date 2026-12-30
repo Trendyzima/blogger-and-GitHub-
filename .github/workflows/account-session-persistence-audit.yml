@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: blueski-account-session-schema-audit
+  group: blueski-account-session-schema-audit-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
