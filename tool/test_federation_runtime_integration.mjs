@@ -1311,13 +1311,13 @@ async function main() {
     assert.equal(publishedBlogger.published, true);
     assert.equal(publishedBlogger.mediaStorage, "blogger");
     const bloggerObjectId = publishedBlogger.objectId;
-    const bloggerCreateJob = DB.prepare("SELECT payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Create' AND json_extract(payload_json,'$.object.id')=?")
+    const creatorOwnedBloggerCreateJob = DB.prepare("SELECT payload_json FROM federation_delivery_jobs WHERE json_extract(payload_json,'$.type')='Create' AND json_extract(payload_json,'$.object.id')=?")
       .bind(bloggerObjectId).first();
-    assert.ok(bloggerCreateJob, "Blogger publication must enqueue an ActivityPub Create for accepted remote followers");
-    const bloggerCreateActivity = JSON.parse(bloggerCreateJob.payload_json);
-    assert.equal(bloggerCreateActivity.object.url, "https://localuser.blogspot.com/2026/12/local-post.html");
-    assert.match(bloggerCreateActivity.object.content, /Creator-owned Blogger post/);
-    assert.equal(bloggerCreateActivity.object.attributedTo, localActorUrl);
+    assert.ok(creatorOwnedBloggerCreateJob, "Blogger publication must enqueue an ActivityPub Create for accepted remote followers");
+    const creatorOwnedBloggerCreateActivity = JSON.parse(creatorOwnedBloggerCreateJob.payload_json);
+    assert.equal(creatorOwnedBloggerCreateActivity.object.url, "https://localuser.blogspot.com/2026/12/local-post.html");
+    assert.match(creatorOwnedBloggerCreateActivity.object.content, /Creator-owned Blogger post/);
+    assert.equal(creatorOwnedBloggerCreateActivity.object.attributedTo, localActorUrl);
     deliveryStatuses.push(202);
     await dispatchFederationJobs(env, async () => localKeys.privateKeyPem);
     const bloggerCreateDelivery = DB.prepare("SELECT status FROM federation_delivery_jobs WHERE inbox_url=? AND json_extract(payload_json,'$.type')='Create' AND json_extract(payload_json,'$.object.id')=?")
