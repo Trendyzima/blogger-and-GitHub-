@@ -1,0 +1,142 @@
+import sqlite3
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FOUNDATION = ROOT / "worker/migrations/20261230_creator_economy_foundation.sql"
+CATALOGUE = ROOT / "worker/migrations/20261230_creator_monetization_catalogue.sql"
+MIGRATION = ROOT / "worker/migrations/20261230_advertising_engine_foundation.sql"
+
+
+class AdvertisingEngineFoundationTests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.execute("PRAGMA foreign_keys=ON")
+        self.db.executescript((ROOT / "worker/schema.sql").read_text())
+        self.db.executescript(FOUNDATION.read_text())
+        self.db.executescript(CATALOGUE.read_text())
+        self.db.executescript(MIGRATION.read_text())
+        self.db.execute(
+            "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES('creator','google-creator','creator@example.test',1,'Creator')"
+        )
+        self.db.execute(
+            "INSERT INTO users(id,google_sub,email,email_verified,display_name) VALUES('advertiser','google-advertiser','advertiser@example.test',1,'Advertiser')"
+        )
+        self.db.execute(
+            "INSERT INTO creator_monetization_content(content_key,owner_id,source_type,content_type,source_id,source_updated_at,eligibility_state,creator_enabled,rights_attested_at,rights_verified_at,policy_reviewed_at) "
+            "VALUES('blogger:post-1','creator','blogger','article','post-1',CURRENT_TIMESTAMP,'eligible',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"
+        )
+
+    def tearDown(self):
+        self.db.close()
+
+    def advertiser_fixture(self):
+        self.db.execute(
+            "INSERT INTO advertiser_accounts(id,owner_id,legal_name,display_name,status,verification_policy_version,verified_at) "
+            "VALUES('adv-1','advertiser','Advertiser Limited','Advertiser','active','ads-policy-v1',CURRENT_TIMESTAMP)"
+        )
+        self.db.execute(
+            "INSERT INTO ad_campaigns(id,advertiser_id,name,objective,billing_model,currency,total_budget_minor,daily_budget_minor,status,policy_version) "
+            "VALUES('campaign-1','adv-1','Launch campaign','reach','CPM','KES',100000,10000,'approved','ads-policy-v1')"
+        )
+        self.db.execute(
+            "INSERT INTO ad_creatives(id,campaign_id,format,headline,media_source,media_reference,media_sha256,status,policy_version) "
+            "VALUES('creative-1','campaign-1','image','A clear product message','advertiser_upload','asset-1',?, 'approved','ads-policy-v1')",
+            ("a" * 64,)
+        )
+        self.db.execute(
+            "INSERT INTO ad_placements(id,campaign_id,creative_id,placement_kind,status) "
+            "VALUES('placement-1','campaign-1','creative-1','feed','active')"
+        )
+
+    def test_migration_is_repeatable_and_does_not_enroll_or_fund_anyone(self):
+        self.db.executescript(MIGRATION.read_text())
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM advertiser_accounts").fetchone()[0], 0)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM ad_campaigns").fetchone()[0], 0)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM creator_economic_journals").fetchone()[0], 0)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM creator_program_enrollments").fetchone()[0], 0)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM creator_journals").fetchone()[0], 0)
+
+    def test_advertiser_campaign_creative_and_placement_require_review_before_delivery(self):
+        self.advertiser_fixture()
+        campaign_status = self.db.execute("SELECT status FROM ad_campaigns WHERE id='campaign-1'").fetchone()[0]
+        creative_status = self.db.execute("SELECT status FROM ad_creatives WHERE id='creative-1'").fetchone()[0]
+        placement_status = self.db.execute("SELECT status FROM ad_placements WHERE id='placement-1'").fetchone()[0]
+        self.assertEqual((campaign_status, creative_status, placement_status), ("approved", "approved", "active"))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO ad_creatives(id,campaign_id,format,headline,media_source,landing_url,policy_version) "
+                "VALUES('bad-creative','campaign-1','image','Bad URL','advertiser_upload','http://unsafe.example','v1')"
+            )
+
+    def test_delivery_requires_unique_signed_event_and_immutable_decision(self):
+        self.advertiser_fixture()
+        self.db.execute(
+            "INSERT INTO ad_delivery_events(id,event_key_hash,event_nonce_hash,campaign_id,creative_id,placement_id,creator_id,content_key,event_type,viewable_ms,visible_ratio_bp,viewer_session_hash,signature_key_id,signature_verified_at,occurred_at,policy_version) "
+            "VALUES('event-1',?,?, 'campaign-1','creative-1','placement-1','creator','blogger:post-1','view',1200,7500,?,'ads-key-1',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'ads-policy-v1')",
+            ("a" * 64, "b" * 64, "c" * 64)
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO ad_delivery_events(id,event_key_hash,event_nonce_hash,campaign_id,creative_id,placement_id,event_type,signature_key_id,signature_verified_at,occurred_at,policy_version) "
+                "VALUES('event-duplicate',?,?,'campaign-1','creative-1','placement-1','view','ads-key-1',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'v1')",
+                ("a" * 64, "d" * 64)
+            )
+        self.db.execute(
+            "INSERT INTO ad_delivery_decisions(id,delivery_event_id,decision,reason_code,verifier_version) "
+            "VALUES('decision-1','event-1','qualified','viewability_threshold_met','verifier-v1')"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE ad_delivery_decisions SET decision='rejected' WHERE id='decision-1'")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE ad_delivery_events SET viewable_ms=0 WHERE id='event-1'")
+
+    def test_economic_journal_cannot_post_unbalanced_or_change_after_posting(self):
+        self.db.executemany(
+            "INSERT INTO creator_economic_accounts(id,owner_type,owner_id,account_code,currency,normal_balance) VALUES(?,?,?,?,?,?)",
+            [
+                ("clearing", "provider", "mpesa", "payment_clearing", "KES", "debit"),
+                ("advertiser-liability", "advertiser", "adv-1", "advertiser_funds_liability", "KES", "credit"),
+            ]
+        )
+        self.db.execute(
+            "INSERT INTO creator_economic_journals(id,source_type,source_id,entry_type,currency,idempotency_key) "
+            "VALUES('journal-1','advertiser_funding','funding-1','funding_confirmed','KES','funding-idempotency-0001')"
+        )
+        self.db.execute(
+            "INSERT INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) "
+            "VALUES('line-1','journal-1','clearing','KES',25000,0)"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE creator_economic_journals SET status='posted',posted_at=CURRENT_TIMESTAMP WHERE id='journal-1'")
+        self.db.execute(
+            "INSERT INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) "
+            "VALUES('line-2','journal-1','advertiser-liability','KES',0,25000)"
+        )
+        self.db.execute("UPDATE creator_economic_journals SET status='posted',posted_at=CURRENT_TIMESTAMP WHERE id='journal-1'")
+        balance = self.db.execute(
+            "SELECT debit_total_minor,credit_total_minor,line_count,status FROM creator_economic_journal_balances WHERE journal_id='journal-1'"
+        ).fetchone()
+        self.assertEqual(balance, (25000, 25000, 2, "posted"))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) "
+                "VALUES('line-3','journal-1','clearing','KES',1,0)"
+            )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE creator_economic_journals SET description='changed' WHERE id='journal-1'")
+
+    def test_journal_source_and_idempotency_are_unique(self):
+        self.db.execute(
+            "INSERT INTO creator_economic_journals(id,source_type,source_id,entry_type,currency,idempotency_key) "
+            "VALUES('journal-1','advertiser_funding','funding-1','funding_confirmed','KES','funding-idempotency-0001')"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO creator_economic_journals(id,source_type,source_id,entry_type,currency,idempotency_key) "
+                "VALUES('journal-2','advertiser_funding','funding-1','funding_confirmed','KES','funding-idempotency-0002')"
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
