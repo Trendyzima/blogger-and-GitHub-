@@ -356,7 +356,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("FederatedLocalIdentityCard"));
   assert.ok(contract.required_runtime_features["src/federation.tsx"].includes("YOUR FEDIVERSE IDENTITY"));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes("onOpenActor={openProfile}"));
-  assert.match(contract.federation_architecture.discovery_policy, /User-directed discovery accepts any valid public HTTPS ActivityPub\\/WebFinger peer/);
+  assert.ok(contract.federation_architecture.discovery_policy.includes("User-directed discovery accepts any valid public HTTPS ActivityPub/WebFinger peer"));
   assert.ok(contract.required_runtime_features["src/world-class-mosaic.css"].includes(".federated-world-pulse"));
   for (const token of contract.required_federated_media_privacy_tokens) assert.ok(federatedCard.includes(token), token);
   for (const token of contract.required_federated_media_ui_test_tokens) assert.ok(mediaImportUiTest.includes(token), token);
