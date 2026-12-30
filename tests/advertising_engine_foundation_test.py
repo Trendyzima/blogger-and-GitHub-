@@ -154,6 +154,8 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
     def test_campaign_funding_and_billing_currency_match_advertiser_account(self):
         self.advertiser_fixture()
         with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE advertiser_accounts SET currency='USD' WHERE id='adv-1'")
+        with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("UPDATE ad_campaigns SET currency='USD' WHERE id='campaign-1'")
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
@@ -216,6 +218,8 @@ class AdvertisingEngineFoundationTests(unittest.TestCase):
             "INSERT INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) "
             "VALUES('line-1','journal-1','clearing','KES',25000,0)"
         )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE creator_economic_journals SET currency='USD' WHERE id='journal-1'")
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("UPDATE creator_economic_journals SET status='posted',posted_at=CURRENT_TIMESTAMP WHERE id='journal-1'")
         with self.assertRaises(sqlite3.IntegrityError):
