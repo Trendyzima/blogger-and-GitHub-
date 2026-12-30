@@ -23,6 +23,10 @@ CREATE INDEX IF NOT EXISTS idx_advertiser_accounts_owner
   ON advertiser_accounts(owner_id,status,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_advertiser_accounts_review
   ON advertiser_accounts(status,region_code,created_at ASC);
+CREATE TRIGGER IF NOT EXISTS advertiser_accounts_currency_is_immutable
+  BEFORE UPDATE OF currency ON advertiser_accounts
+  WHEN NEW.currency<>OLD.currency
+  BEGIN SELECT RAISE(ABORT,'advertiser account currency is immutable after creation'); END;
 CREATE TRIGGER IF NOT EXISTS advertiser_accounts_active_requires_verification
   BEFORE INSERT ON advertiser_accounts
   WHEN NEW.status='active' AND (
@@ -573,6 +577,13 @@ CREATE TABLE IF NOT EXISTS creator_economic_journal_lines (
 );
 CREATE INDEX IF NOT EXISTS idx_creator_economic_lines_account
   ON creator_economic_journal_lines(account_id,created_at DESC);
+CREATE TRIGGER IF NOT EXISTS creator_economic_journal_currency_locked_after_lines
+  BEFORE UPDATE OF currency ON creator_economic_journals
+  WHEN NEW.currency<>OLD.currency AND EXISTS(
+    SELECT 1 FROM creator_economic_journal_lines l WHERE l.journal_id=OLD.id
+  )
+  BEGIN SELECT RAISE(ABORT,'economic journal currency cannot change after lines are recorded'); END;
+
 CREATE TRIGGER IF NOT EXISTS creator_economic_line_currency_guard
   BEFORE INSERT ON creator_economic_journal_lines
   WHEN NOT EXISTS(
@@ -617,7 +628,7 @@ CREATE TRIGGER IF NOT EXISTS creator_economic_journal_post_guard
       (SELECT COALESCE(SUM(credit_minor),0) FROM creator_economic_journal_lines WHERE journal_id=OLD.id)
       OR NEW.posted_at IS NULL
       OR
-      EXISTS(SELECT 1 FROM creator_economic_journal_lines WHERE journal_id=OLD.id AND currency<>OLD.currency)
+      EXISTS(SELECT 1 FROM creator_economic_journal_lines WHERE journal_id=OLD.id AND currency<>NEW.currency)
     THEN RAISE(ABORT,'economic journal must have at least two currency-matched balanced lines before posting') END;
   END;
 CREATE TRIGGER IF NOT EXISTS creator_economic_journal_no_update_after_post
