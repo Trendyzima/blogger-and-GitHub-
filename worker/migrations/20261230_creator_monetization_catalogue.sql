@@ -4,9 +4,15 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS creator_monetization_settings (
   creator_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  terms_version TEXT NOT NULL,
-  terms_accepted_at TEXT NOT NULL,
-  enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+  terms_version TEXT NOT NULL DEFAULT '',
+  terms_accepted_at TEXT,
+  enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+  ads_enabled INTEGER NOT NULL DEFAULT 0 CHECK(ads_enabled IN (0,1)),
+  tips_enabled INTEGER NOT NULL DEFAULT 0 CHECK(tips_enabled IN (0,1)),
+  memberships_enabled INTEGER NOT NULL DEFAULT 0 CHECK(memberships_enabled IN (0,1)),
+  gifts_enabled INTEGER NOT NULL DEFAULT 0 CHECK(gifts_enabled IN (0,1)),
+  brand_deals_enabled INTEGER NOT NULL DEFAULT 0 CHECK(brand_deals_enabled IN (0,1)),
+  affiliate_enabled INTEGER NOT NULL DEFAULT 0 CHECK(affiliate_enabled IN (0,1)),
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
