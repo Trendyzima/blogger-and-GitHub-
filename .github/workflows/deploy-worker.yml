@@ -879,8 +879,13 @@ jobs:
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,campaign_id,status FROM ad_creatives LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,campaign_id,creative_id,status FROM ad_placements LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,event_key_hash,event_nonce_hash,signature_verified_at FROM ad_delivery_events LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,delivery_event_id,decision,reason_code FROM ad_delivery_decisions LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,advertiser_id,event_type,amount_minor,currency FROM advertiser_funding_events LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,advertiser_id,period_start,period_end,gross_charge_minor,reconciliation_status FROM advertiser_billing_statements LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,target_type,target_id,action FROM advertising_moderation_events LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,source_type,source_id,currency,status FROM creator_economic_journals LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="SELECT journal_id,debit_total_minor,credit_total_minor,line_count FROM creator_economic_journal_balances LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,creator_statement_id,advertiser_statement_id,reconciliation_status,economic_journal_id FROM creator_ad_statement_reconciliations LIMIT 0"
       - name: Apply D1 schema
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
         run: npx wrangler d1 execute blueski-core --remote --file=worker/schema.sql
