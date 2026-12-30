@@ -7,8 +7,9 @@ const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.me
 
 assert.match(app, /import "\.\/theme-balance\.css";/, "Balanced theme must be imported by the production app");
 const cssImports = [...app.matchAll(/import "\.\/[^"]+\.css";/g)].map(match => match[0]);
-assert.equal(cssImports.at(-2), 'import "./theme-balance.css";', "Balanced shared theme must precede page-specific composition layers");
-assert.equal(cssImports.at(-1), 'import "./home-feed-experience.css";', "Dedicated Home composition must be the final page-specific cascade layer");
+assert.equal(cssImports.at(-3), 'import "./theme-balance.css";', "Balanced shared theme must precede page-specific composition layers");
+assert.equal(cssImports.at(-2), 'import "./home-feed-experience.css";', "Dedicated Home composition must follow the shared balanced theme");
+assert.equal(cssImports.at(-1), 'import "./social-screen-system.css";', "The unified social-screen composition must be the final page-specific cascade layer");
 assert.match(theme, /--tg-bg:#f4f7fb/, "Light mode must use the calm neutral canvas");
 assert.match(theme, /--tg-surface:#fff/, "Light mode must use clean white surfaces");
 assert.match(theme, /--tg-accent:#1769aa/, "Light mode must retain a clear Testagram blue accent");

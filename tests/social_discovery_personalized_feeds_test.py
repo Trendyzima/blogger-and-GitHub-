@@ -18,7 +18,8 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
         self.assertIn('"local" | "federated"', self.app)
         self.assertIn('view==="local"', self.app)
         self.assertIn('view==="federated"', self.app)
-        self.assertIn('(view==="latest"||(view==="following"&&post.personalized)||view==="federated"||(view==="saved"&&saved.includes(post.url)))&&(label==="All"', self.app)
+        self.assertIn('(view==="latest"||view==="local"||(view==="following"&&followingProfiles.includes(p.authorUrl))', self.app)
+        self.assertIn('(view==="latest"||(view==="following"&&post.personalized)||view==="federated"||(view==="saved"&&saved.includes(post.url)))', self.app)
         self.assertIn('return combined.filter(entry=>entry.source==="blogger")', self.app)
         self.assertIn('return combined.filter(entry=>entry.source==="federation")', self.app)
         self.assertIn('setView("local")', self.app)
@@ -208,12 +209,12 @@ class SocialDiscoveryPersonalizedFeedsTests(unittest.TestCase):
           INSERT INTO communities VALUES
             ('c1','Popular','popular','Desc','Tech','public','2026-12-01','active','owner'),
             ('c2','Active','active','Desc','Tech','public','2026-12-02','active','owner'),
-            ('c3','Private','private','Desc','Tech','private','2026-12-03','active','owner');
+            ('c3','Quiet','quiet','Desc','Tech','public','2026-12-03','active','owner');
           INSERT INTO community_members VALUES('c1','owner'),('c1','viewer'),('c2','owner'),('c2','viewer'),('c3','owner');
           INSERT INTO community_posts VALUES('p1','c2',datetime('now')),('p2','c2',datetime('now'));
           INSERT INTO community_post_states VALUES('p1','visible'),('p2','visible');
         """)
-        binds = ("viewer","viewer","viewer","viewer","viewer","viewer",0,0,"viewer","viewer","viewer","","%%","%%","%%","","","","","popular","popular","popular",2,0)
+        binds = ("viewer","viewer","viewer","viewer","viewer","viewer",0,"viewer","viewer","viewer","","%%","%%","%%","","","","","popular","popular","popular",2,0)
         first = db.execute(query, binds).fetchall()
         self.assertEqual(len(first), 2)
         self.assertEqual(first[0][0], "c2")

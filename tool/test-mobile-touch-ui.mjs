@@ -17,7 +17,9 @@ const required = [
   "backdrop-filter:blur(22px)",
   "linear-gradient(135deg,#5274f5,#7257df)",
   "border-radius:22px",
-  "grid-template-columns:230px minmax(0,680px) 290px"
+  "grid-template-columns:230px minmax(0,680px) 290px",
+  ".app-shell .mobile-nav>button:not(.mobile-create){flex:1 1 0;min-width:0}",
+  ".app-shell .topnav button{min-width:70px;padding:0 8px}"
 ];
 for (const token of required) assert.ok(css.includes(token), `Missing mobile usability rule: ${token}`);
 const actionRules = [...css.matchAll(/\.app-shell \.post-card \.post-actions button\s*\{([^}]+)\}/g)];

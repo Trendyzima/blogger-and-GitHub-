@@ -16,6 +16,19 @@ const routeBlock = routes.match(/export const APP_ROUTES: readonly AppPage\[\] =
 assert.ok(routeBlock, "the complete application route registry must be statically discoverable");
 const declaredPages = [...routeBlock[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
 assert.ok(declaredPages.length > 0, "the application route registry must not be empty");
+assert.equal(new Set(declaredPages).size, declaredPages.length, "the application route registry must not contain duplicate route identifiers");
+for (const [registryName, registryPattern] of [
+  ["PRIMARY_NAV_ITEMS", /export const PRIMARY_NAV_ITEMS = \[([\s\S]*?)\];/],
+  ["MOBILE_NAV_ITEMS", /export const MOBILE_NAV_ITEMS = \[([\s\S]*?)\];/],
+  ["APP_NAV_ITEMS", /export const APP_NAV_ITEMS = \[([\s\S]*?)\];/],
+  ["RAIL_NAV_ITEMS", /export const RAIL_NAV_ITEMS = \[([\s\S]*?)\];/],
+]) {
+  const registry = routes.match(registryPattern);
+  assert.ok(registry, `${registryName} must be statically discoverable`);
+  const targets = [...registry[1].matchAll(/page: "([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(targets).size, targets.length, `${registryName} must not contain duplicate destinations`);
+  for (const target of targets) assert.ok(declaredPages.includes(target), `${registryName} target must be registered: ${target}`);
+}
 for (const route of declaredPages) {
   assert.ok(app.includes(`page===\"${route}\"`) || app.includes(`page!==\"${route}\"`), `registered route must have an explicit render or layout branch: ${route}`);
 }
@@ -25,7 +38,14 @@ for (const match of routes.matchAll(/\{ page: \"([^\"]+)\"/g)) {
 assert.match(routes, /PRIMARY_NAV_ITEMS/, "primary navigation must come from the shared registry");
 assert.match(routes, /MOBILE_NAV_ITEMS/, "mobile navigation must come from the shared registry");
 assert.match(routes, /APP_NAV_ITEMS/, "all feature navigation must come from one shared registry");
-assert.equal((app.match(/APP_NAV_ITEMS\.map\(/g) || []).length, 2, "desktop rail and drawer must use the same complete feature registry");
+assert.equal((app.match(/APP_NAV_ITEMS[.]map[(]/g) || []).length, 1, "the full feature registry belongs in the complete navigation drawer");
+assert.ok(app.includes("RAIL_NAV_ITEMS.map("), "the desktop rail must use a compact workspace registry");
+assert.ok(app.includes("rail-more-link"), "the compact rail must keep all destinations reachable from More workspaces");
+assert.match(routes, /page: "questions", label: "Ask"/, "the Quora-inspired knowledge hub must be a first-class navigation destination");
+assert.ok((routes.match(/page: "questions", label: "Ask"/g) || []).length >= 3, "Ask must be available from the primary, mobile and desktop workspace navigation registries");
+assert.match(routes, /page: "events", label: "Events"/, "community events must have a first-class workspace route");
+assert.ok(app.includes('page==="events"&&'), "the events workspace must render through a dedicated route");
+assert.ok(app.includes("<EventsWorkspace"), "Events route must mount the shared events workspace component");
 assert.match(app, /const navigateFeature=/, "shared navigation surfaces must use one route handler");
 assert.match(routes, /"moderation".*moderatorOnly: true/, "moderation remains explicitly moderator-only");
 // Hash parsing moved into the shared deep-link module; invalid destinations must resolve to Home there.

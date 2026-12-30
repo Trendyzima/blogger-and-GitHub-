@@ -88,9 +88,27 @@ assert.equal(acceptedJson.status, "pending", "delivery must enter the durable ou
 assert.match(acceptedJson.eventId, /^[0-9a-f-]{36}$/i);
 
 const pollUrl = endpoint.replace(/\/$/, "") + "/api/webhooks/github/outbox/pending?limit=25";
-const polled = await fetch(pollUrl, { headers: { accept: "application/json", "cache-control": "no-cache" }, cache: "no-store", signal: AbortSignal.timeout(10000) });
-assert.equal(polled.status, 200, "metadata-only outbox poll endpoint must be available");
-const pollJson = await polled.json();
+let polled = null;
+for (let attempt = 0; attempt < 16; attempt++) {
+  const response = await fetch(pollUrl, {
+    headers: { accept: "application/json", "cache-control": "no-cache" },
+    cache: "no-store",
+    signal: AbortSignal.timeout(10000),
+  });
+  const contentType = response.headers.get("content-type") || "";
+  const responseText = await response.text();
+  const platformNotReady = contentType.includes("text/html") &&
+    (response.status === 404 || responseText.includes("Script not found"));
+  if (platformNotReady && attempt < 15) {
+    await new Promise(resolve => setTimeout(resolve, Math.min(5000, 1000 * (attempt + 1))));
+    continue;
+  }
+  polled = { status: response.status, text: responseText };
+  break;
+}
+assert.ok(polled, "metadata-only outbox poll endpoint did not return a response");
+assert.equal(polled.status, 200, `metadata-only outbox poll endpoint must be available; received HTTP ${polled.status}: ${polled.text.slice(0, 1000)}`);
+const pollJson = JSON.parse(polled.text);
 assert.equal(pollJson.ok, true);
 const polledEvent = pollJson.events.find(item => item.event_id === acceptedJson.eventId);
 assert.ok(polledEvent, "accepted event must be visible to the tokenless Actions Rank poller");

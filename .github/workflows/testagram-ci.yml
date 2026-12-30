@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: d57c0a594b7d016459475413ff6772a0b1160ba7
+          ref: 3c36c9a0628f25c88273d26e780f520b34413fa3
           path: api-contracts
           persist-credentials: false
       - name: Checkout pinned federation protocol tests
@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: 3065d45427edc8f04abb907b6872a685829faed4
+          ref: 92b79d3fbc4025046c9fa1ebaabbe821be0192c7
           path: actions-rank-contract
           persist-credentials: false
       - name: Checkout pinned Blogger media delivery compatibility tests
@@ -50,7 +50,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-flutter-client-
-          ref: 8cafb9f0760604d87144814c690154648cc7ca5d
+          ref: 49da88197e04a3f8fd42d48a262f03f30b482be1
           path: flutter-client
           persist-credentials: false
       - name: Checkout pinned Data Centre conformance source
@@ -105,6 +105,15 @@ jobs:
           go vet ./cmd/d1-journal
       - name: Link Main, Flutter, CDN, Data Centre and Federation sources for ten-repository contract verification
         run: |
+          rm -rf actions-rank-contract/testagram-source \
+            actions-rank-contract/api-contracts-source \
+            actions-rank-contract/federation-source \
+            actions-rank-contract/flutter-source \
+            actions-rank-contract/cdn-compat-source \
+            actions-rank-contract/data-centre-source \
+            actions-rank-contract/algorithm-source \
+            actions-rank-contract/community-notes-source \
+            actions-rank-contract/video-worker-source
           ln -s "$GITHUB_WORKSPACE" actions-rank-contract/testagram-source
           ln -s "$GITHUB_WORKSPACE/api-contracts" actions-rank-contract/api-contracts-source
           ln -s "$GITHUB_WORKSPACE/federation-protocol" actions-rank-contract/federation-source
@@ -263,6 +272,8 @@ jobs:
         run: npm run test:marketplace-discovery
       - name: Test unified theme and cross-feature dark surfaces
         run: npm run test:theme-ui
+      - name: Test unified social screen system
+        run: npm run test:social-screen-system
       - name: Test balanced world-class light and dark theme
         run: npm run test:theme-balance
       - name: Test production Settings navigation and preference integrations

@@ -31,6 +31,7 @@ export function UnifiedVideoPlayer({
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const frameRef = React.useRef<HTMLDivElement | null>(null);
   const playedRef = React.useRef(false);
+  const playbackRevisionRef = React.useRef(0);
   const lastTouchRef = React.useRef(0);
   const [near, setNear] = React.useState(false);
   const [active, setActive] = React.useState(false);
@@ -59,14 +60,41 @@ export function UnifiedVideoPlayer({
   // Observe the actual rendered surface. Blogger's cross-origin player is an
   // iframe and therefore needs its own visibility target; native media uses video.
   React.useEffect(() => {
+    playbackRevisionRef.current++;
+    // A source transition first releases the previous decoder, then re-evaluates
+    // visibility so a newly attached source is loaded only inside the preload window.
+    setNear(false);
+    setActive(false);
+    setFailed(false);
+    setAutoplayBlocked(false);
     const target: Element | null = trustedEmbed ? frameRef.current : videoRef.current;
     if (!target) return;
     const root = immersive ? target.closest<HTMLElement>(".short-video-feed") : null;
     if (typeof IntersectionObserver === "undefined") {
-      setNear(true);
-      setActive(true);
+      // Older browsers still need viewport gating. Treating every mounted card as
+      // active causes an entire long feed to autoplay at once.
+      const measure = () => {
+        const rect = target.getBoundingClientRect();
+        const bounds = root?.getBoundingClientRect();
+        const top = bounds ? Math.max(rect.top, bounds.top) : Math.max(rect.top, 0);
+        const bottom = bounds ? Math.min(rect.bottom, bounds.bottom) : Math.min(rect.bottom, window.innerHeight);
+        const rootTop = bounds?.top ?? 0;
+        const rootBottom = bounds?.bottom ?? window.innerHeight;
+        const rootHeight = bounds?.height || window.innerHeight;
+        const height = Math.max(0, bottom - top);
+        const visible = bottom > rootTop && top < rootBottom;
+        const distance = rect.bottom >= rootTop - 700 && rect.top <= rootBottom + 700;
+        setNear(distance);
+        setActive(visible && height / Math.max(1, Math.min(rect.height, rootHeight)) >= 0.62);
+      };
+      const scrollTarget: HTMLElement | Window = root || window;
+      measure();
+      scrollTarget.addEventListener("scroll", measure, { passive: true });
+      window.addEventListener("resize", measure);
       return () => {
-        if (videoRef.current) videoRef.current.pause();
+        scrollTarget.removeEventListener("scroll", measure);
+        window.removeEventListener("resize", measure);
+        if (videoRef.current) { videoRef.current.pause(); videoRef.current.removeAttribute("src"); videoRef.current.load(); }
       };
     }
     const activeObserver = new IntersectionObserver(entries => {
@@ -86,7 +114,11 @@ export function UnifiedVideoPlayer({
     return () => {
       activeObserver.disconnect();
       preloadObserver.disconnect();
-      if (videoRef.current) videoRef.current.pause();
+      if (videoRef.current) {
+        videoRef.current.pause();
+        videoRef.current.removeAttribute("src");
+        videoRef.current.load();
+      }
     };
   }, [src, immersive, !!trustedEmbed]);
 
@@ -110,15 +142,16 @@ export function UnifiedVideoPlayer({
     else node.removeAttribute("muted");
     node.setAttribute("playsinline", "");
     node.autoplay = true;
+    const revision = ++playbackRevisionRef.current;
     try {
       const attempt = node.play();
       if (attempt && typeof attempt.catch === "function") {
         void attempt.catch(error => {
-          if (error?.name !== "AbortError") setAutoplayBlocked(true);
+          if (revision === playbackRevisionRef.current && error?.name !== "AbortError") setAutoplayBlocked(true);
         });
       }
     } catch {
-      setAutoplayBlocked(true);
+      if (revision === playbackRevisionRef.current) setAutoplayBlocked(true);
     }
   }, [active, near, pageVisible, failed, muted]);
 
@@ -128,12 +161,18 @@ export function UnifiedVideoPlayer({
     if (active && near && pageVisible && !failed) {
       requestPlayback();
     } else {
+      playbackRevisionRef.current++;
       node.autoplay = false;
       node.pause();
+      if (!near && node.hasAttribute("src")) {
+        node.removeAttribute("src");
+        node.load();
+      }
     }
   }, [active, near, pageVisible, failed, requestPlayback]);
 
   React.useEffect(() => {
+    playbackRevisionRef.current++;
     setFailed(false);
     setAutoplayBlocked(false);
     playedRef.current = false;

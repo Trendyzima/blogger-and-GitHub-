@@ -111,7 +111,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   const sourceLock = JSON.parse(read("api-contracts/contracts/sources.lock.json"));
   assert.equal(sourceLock.repositories["flutter-client"].ref, flutterPin, "Flutter CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["actions-rank"].ref, actionsRankPin, "Actions Rank CI pin must match the central API source lock");
-  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, actionsRankPin, "Main must consume the Actions Rank v114 contract pin");
+  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, actionsRankPin, "Main must consume the Actions Rank v115 contract pin");
   assert.equal(sourceLock.repositories.federation.mainIntegratedRef, federationCommit, "Main's Federation package must match the central API source lock");
   assert.equal(sourceLock.repositories.cdn.ref, cdnPin, "CDN CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["data-centre"].ref, dataCentrePin, "Data Centre CI pin must match the central API source lock");
@@ -274,13 +274,13 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 114, "Main and the pinned Actions Rank contract must share version 114");
+  assert.equal(contract.contract_version, 115, "Main and the pinned Actions Rank contract must share version 115");
   const mainWorker = read("worker/index.ts");
   const missingWorkerContract = (contract.required_runtime_features["worker/index.ts"] || []).filter(token => token !== "creator_rank=1" && !mainWorker.includes(token));
   assert.ok(mainWorker.includes("creator_rank<=4"), "Main Worker must use bounded multi-blog fairness instead of the superseded one-blog-per-creator limit.");
   assert.deepEqual(missingWorkerContract, [], "Main Worker is missing Actions Rank contract wiring: " + missingWorkerContract.join(" | "));
   assert.ok(Number.isSafeInteger(contract.contract_version) && contract.contract_version > 0, "Actions Rank contract version must be a positive integer");
-  assert.equal(contract.contract_version, 114, "Main must pin the current Actions Rank v114 contract");
+  assert.equal(contract.contract_version, 115, "Main must pin the current Actions Rank v115 contract");
   const weeklyIntelligence = read(".github/workflows/weekly-intelligence.yml");
   assert.ok(weeklyIntelligence.includes("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"), "Main weekly intelligence must pin the Node 24 artifact action to an immutable SHA");
   assert.equal(contract.ranking_orchestration.live_ranking_authority, "Trendyzima/blogger-and-GitHub- Worker");
@@ -418,7 +418,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes('page==="moderation"&&<DeferredSectionBoundary><React.Suspense'));
   assert.ok(contract.required_runtime_features["src/main.tsx"].includes('if(route.page==="saved")setView("saved")'));
   assert.ok(contract.required_runtime_features["src/deep-links.ts"].includes("new Set(APP_ROUTES)"));
-  assert.ok(workflow.includes("HTTP-only smoke checks"), "Main CI must use the HTTP-only frontend smoke gate retained by Actions Rank v114");
+  assert.ok(workflow.includes("HTTP-only smoke checks"), "Main CI must use the HTTP-only frontend smoke gate retained by Actions Rank v115");
 
 
   assert.ok(contract.required_runtime_files.includes("src/app-navigation.ts"));
@@ -531,7 +531,7 @@ assert.match(contract.dual_provider_video_policy.youtube_upload, /Disabled/);
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("ORIGIN-HOSTED MEDIA"));
   assert.ok(contract.required_runtime_features["src/federated-feed-card.tsx"].includes("function safeHttpsUrl"));
   const rankWorkflow = read("actions-rank-contract/.github/workflows/integration-contract.yml");
-  assert.match(rankWorkflow, /node --test tool\/test_federation_media\.mjs/, "Actions Rank v114 must execute the active origin-hosted federation media conformance suite, not the retired import UI test");
+  assert.match(rankWorkflow, /node --test tool\/test_federation_media\.mjs/, "Actions Rank v115 must execute the active origin-hosted federation media conformance suite, not the retired import UI test");
   assert.ok(contract.required_runtime_files.includes("tool/test_federation_security.mjs"));
   for (const required of [
     "src/notification-center.tsx", "src/notification-center.css",
@@ -973,14 +973,16 @@ test("active Flutter Main API consumers match the public OpenAPI and Worker rout
   const flutterApi = read("flutter-client/lib/core/main_blogger_api.dart");
   const openapi = read("api-contracts/contracts/openapi/testagram-v1.yaml");
   const inventory = JSON.parse(read("api-contracts/contracts/route-inventory/backend-public-routes.json"));
+  const worker = read("worker/index.ts");
   const consumerOperations = new Set();
 
   for (const match of flutterApi.matchAll(/_request\(\s*'([A-Z]+)'\s*,\s*'([^']+)'/g)) {
     consumerOperations.add(match[1] + " " + match[2].replace(/\$\{Uri\.encodeComponent\(([^)]+)\)\}/g, (_, variable) => variable === "id" ? "{storyId}" : "{" + variable + "}"));
   }
   for (const match of flutterApi.matchAll(/_request\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\?\s*'POST'\s*:\s*'DELETE'\s*,\s*'([^']+)'/g)) {
-    consumerOperations.add("POST " + match[2]);
-    consumerOperations.add("DELETE " + match[2]);
+    const path = match[2].replace(/\$\{Uri\.encodeComponent\(([^)]+)\)\}/g, (_, variable) => variable === "id" ? "{storyId}" : "{" + variable + "}");
+    consumerOperations.add("POST " + path);
+    consumerOperations.add("DELETE " + path);
   }
   assert.ok(flutterApi.includes("baseUri.resolve('/api/media/upload')"));
   consumerOperations.add("POST /api/media/upload");
@@ -1005,7 +1007,21 @@ test("active Flutter Main API consumers match the public OpenAPI and Worker rout
     assert.ok(contracted.has(operation), "Flutter Main API consumer is not contracted: " + operation);
     assert.ok(openapiOperations.has(operation), "Flutter Main API consumer is absent from OpenAPI: " + operation);
   }
-  assert.equal(consumerOperations.size, 35, "The active Flutter Main API surface changed; review and reconcile it explicitly.");
+  assert.equal(consumerOperations.size, 55, "The active Flutter Main API surface changed; review and reconcile it explicitly.");
+assert.ok(
+  worker.includes("NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=f.owner_id) OR (b.blocker_id=f.owner_id AND b.blocked_id=?))"),
+  "Custom-feed discovery must exclude owners blocked in either direction.",
+);
+assert.ok(
+  worker.includes("SELECT 1 FROM user_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?) LIMIT 1"),
+  "Custom-feed follows must reject blocked relationships in either direction.",
+);
+const customFeedBlockCleanup = "DELETE FROM custom_feed_follows WHERE user_id=? AND feed_id IN (SELECT id FROM custom_feeds WHERE owner_id=?)";
+assert.ok(
+  worker.split(customFeedBlockCleanup).length - 1 >= 2,
+  "Blocking a member must remove custom-feed follows in both directions.",
+);
+
 });
 
 test("all current Main web deep links resolve to a visible Flutter Main shell tab", () => {
@@ -1028,7 +1044,7 @@ test("all current Main web deep links resolve to a visible Flutter Main shell ta
   assert.ok(flutterApp.includes("initialDeepLink: _pendingDeepLink"), "Main-authenticated Flutter shell must receive cold-start deep links.");
   assert.ok(flutterShell.includes("mainBloggerTabForDeepLink(TestagramDeepLink.parse(widget.initialDeepLink))"),
     "Main-authenticated Flutter shell must route the initial deep link.");
-  assert.equal(routes.length, 30, "Review Main route changes against the Flutter deep-link map.");
+  assert.equal(routes.length, 31, "Review Main route changes against the Flutter deep-link map.");
 });
 
 test("Flutter Main route errors preserve authorization and safe failure boundaries", () => {
