@@ -74,8 +74,8 @@ test("user-directed instance discovery stays open beyond suggestions and bounded
   assert.match(worker, /redirect: "manual"/);
   assert.doesNotMatch(worker, /CURATED_FEDERATION_INSTANCE_DOMAINS/);
   assert.doesNotMatch(federationUi, /CURATED_INSTANCE_CANDIDATES/);
-  const uiSeedMatch = federationUi.match(/const SEED_INSTANCE_CANDIDATES = (\\[[\\s\\S]*?\\]) as const;/);
-  const backendSeedMatch = worker.match(/export const SEED_FEDERATION_INSTANCE_DOMAINS = (\\[[\\s\\S]*?\\]) as const;/);
+  const uiSeedMatch = federationUi.match(/const SEED_INSTANCE_CANDIDATES = (\[[\s\S]*?\]) as const;/);
+  const backendSeedMatch = worker.match(/export const SEED_FEDERATION_INSTANCE_DOMAINS = (\[[\s\S]*?\]) as const;/);
   assert.ok(uiSeedMatch && backendSeedMatch, "frontend and backend must expose the same suggestion seed list");
   const uiDomains = JSON.parse(uiSeedMatch[1]).map((item) => item.domain);
   const backendDomains = JSON.parse(backendSeedMatch[1]);
