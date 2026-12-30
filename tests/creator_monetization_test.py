@@ -196,10 +196,10 @@ class CreatorMonetizationSchemaTests(unittest.TestCase):
         ]
         for ident, owner_type, owner_id, code, normal in accounts:
             self.db.execute("INSERT INTO creator_ledger_accounts(id,owner_type,owner_id,account_code,currency,normal_balance) VALUES(?,?,?,?,'KES',?)", (ident, owner_type, owner_id, code, normal))
-        for journal_id, tx_id, creator_credit in [('balanced-journal', 'balanced-tx', 19000), ('unbalanced-journal', 'unbalanced-tx', 18000)]:
+        for journal_id, tx_id, creator_credit, clearing_debit in [('balanced-journal', 'balanced-tx', 19000, 19000), ('unbalanced-journal', 'unbalanced-tx', 18000, 20000)]:
             self.db.execute("INSERT INTO creator_journals(id,transaction_id,entry_type,currency,idempotency_key) VALUES(?,?,'payment_confirmed','KES',?)", (journal_id, tx_id, journal_id))
             self.db.executemany("INSERT INTO creator_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,'KES',?,?)", [
-                (journal_id + '-debit', journal_id, 'wallet-clearing', 20000, 0),
+                (journal_id + '-debit', journal_id, 'wallet-clearing', clearing_debit, 0),
                 (journal_id + '-credit', journal_id, 'wallet-creator', 0, creator_credit),
             ])
         wallet = self.db.execute(
