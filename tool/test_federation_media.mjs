@@ -71,6 +71,7 @@ test("the discovery directory contains exactly fifteen candidates and is enforce
   assert.match(worker, /Peer domains are suggestions only/);
   assert.match(worker, /federation-instance-discovery:/);
   assert.match(worker, /rawPeers\.filter\(\(x:any\)=>typeof x==="string"&&isPublicFederationDomain\(x\)\)/);
+  assert.match(worker, /\.slice\(0,15\)/, "server-side peer suggestions must be capped at fifteen");
   assert.match(worker, /healthStatus:"reachable"/);
 });
 
