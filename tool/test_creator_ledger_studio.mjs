@@ -13,6 +13,10 @@ assert.ok(component.includes("||a.id.localeCompare(b.id)"), "Creator transaction
 assert.ok(component.includes("const refreshRevision=React.useRef(0)"), "Creator refreshes must carry a request revision");
 assert.ok(app.includes('accountId={accountUser?.id||""}'), "Creator Studio must be bound to the authenticated account identity");
 assert.ok(component.includes("const accountRevision=React.useRef(0)"), "private creator state needs an account-scoped revision");
+assert.ok(component.includes("const checkoutKeyRef=React.useRef<{intent:string;key:string}|null>(null)"), "creator checkout retries need a stable intent-scoped idempotency key");
+assert.ok(component.includes("existing?.intent===intent?existing.key:createIdempotencyKey()"), "retries for the same offer and phone must reuse their original idempotency key");
+assert.ok(component.includes('"Idempotency-Key":idempotencyKey'), "creator checkout must send the stable key to the idempotent Backend");
+assert.ok(component.includes("checkoutKeyRef.current=null"), "account changes, successful checkout and explicit cancellation must clear the checkout intent key");
 assert.ok(component.includes("accountIdRef.current=accountId"), "account changes must invalidate in-flight creator requests immediately");
 assert.ok(component.includes("setOpenedExclusive(null)"), "private exclusive-content detail must be cleared on account changes");
 assert.ok(component.includes("if(generation!==accountRevision.current||accountIdRef.current!==requestAccountId)return"), "late creator actions and exclusive-content reads must not update another account's workspace");
