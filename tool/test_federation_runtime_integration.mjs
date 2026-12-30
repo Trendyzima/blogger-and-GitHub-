@@ -330,6 +330,16 @@ async function main() {
     const method = String(init.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
     const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
 
+    if (url.startsWith("https://cloudflare-dns.com/dns-query?")) {
+      const recordType = new URL(url).searchParams.get("type");
+      const answer = recordType === "AAAA"
+        ? [{ type: 28, data: "2606:4700:4700::1111", TTL: 30 }]
+        : [{ type: 1, data: "93.184.216.34", TTL: 30 }];
+      return new Response(JSON.stringify({ Status: 0, Answer: answer }), {
+        status: 200, headers: { "content-type": "application/dns-json" }
+      });
+    }
+
     if (url.startsWith("https://www.googleapis.com/blogger/v3/blogs/") && method === "GET") {
       assert.equal(headers.get("authorization"), "Bearer blogger-test-access-token",
         "Blogger API reads must use the authenticated creator's OAuth grant");
