@@ -525,6 +525,8 @@ async function replayD1Journal(e:Env){
      if(!normalized.length||normalized.length>100||normalized.some(blog=>!/^[0-9]{5,30}$/.test(blog.id)||blog.id===platformId||!blog.url||(blog.role!=="ADMIN"&&blog.role!=="AUTHOR"))||new Set(normalized.map(blog=>blog.id)).size!==normalized.length){
       await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","blog_payload_invalid");continue;
      }
+     const foreignOwnership=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE blog_id IN (SELECT value FROM json_each(?)) AND user_id<>?").bind(JSON.stringify(normalized.map(blog=>blog.id)),command.actor_id).first<{count:number}>();
+     if(Number(foreignOwnership?.count||0)>0){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","blog_owned_by_another_user");continue}
      for(let offset=0;offset<normalized.length;offset+=80){
       const batch=normalized.slice(offset,offset+80);
       await e.DB.batch(batch.map(blog=>e.DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?) ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id").bind(blog.id,command.actor_id,blog.name,blog.url!,blog.role)));
