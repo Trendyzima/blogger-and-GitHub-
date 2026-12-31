@@ -375,3 +375,32 @@ test("WebSub subscription discovery runs as bounded background maintenance, neve
   assert.match(worker, /ctx\.waitUntil\(ensureBloggerWebSubSubscriptions\(e,me\.id\)/);
   assert.match(worker, /ctx\.waitUntil\(ensureBloggerWebSubSubscriptions\(e\)\.catch/);
 });
+
+
+test("D1 write exhaustion durably queues owner-scoped Blogger sync references and replays canonical Blogger content", () => {
+  const adapter = read("worker/d1-journal.ts");
+  const queueStart = worker.indexOf("async function queueBloggerSyncContinuityCommand");
+  const queueEnd = worker.indexOf("async function syncPublicCreatorContent", queueStart);
+  assert.ok(queueStart >= 0 && queueEnd > queueStart, "bounded Blogger sync journal adapter must exist");
+  const queue = worker.slice(queueStart, queueEnd);
+  assert.match(queue, /blogger\.blog\.sync\.v1/);
+  assert.match(queue, /blogger_onboarding[\s\S]*google_identity_verified_at/);
+  assert.match(queue, /connected_blogs[\s\S]*upper\(cb\.role\) IN \('ADMIN','AUTHOR'\)/);
+  assert.match(queue, /COALESCE\(pc\.is_private,0\)=0/);
+  assert.match(queue, /blog_id:blogId/);
+  assert.doesNotMatch(queue, /content_html|post_body|refresh_token|access_token/i,
+    "journal stores only owner/blog references, never Blogger content or credentials");
+  assert.match(adapter, /"blogger\.blog\.sync\.v1"/);
+  assert.match(adapter, /command\.blog_id/);
+  assert.match(adapter, /\.\.\.\(command\.blog_id \? \{ blog_id: command\.blog_id \} : \{\}\)/);
+  const replayStart = worker.indexOf('if(command.operation==="blogger.blog.sync.v1")');
+  const replayEnd = worker.indexOf('const applied=await e.DB.prepare("SELECT payload_sha256,notify_like', replayStart);
+  assert.ok(replayStart >= 0 && replayEnd > replayStart, "Main replay path for Blogger sync commands must exist");
+  const replay = worker.slice(replayStart, replayEnd);
+  assert.match(replay, /verified_blogger_grant_unavailable/);
+  assert.match(replay, /connected_blogs/);
+  assert.match(replay, /syncPublicCreatorContent\(e,command\.actor_id,true,command\.blog_id,true,false\)/);
+  assert.match(replay, /blogger_sync_replay_deferred/);
+  assert.match(worker, /isD1WriteCapacityError\(error\)&&await queueBloggerSyncContinuityCommand/);
+  assert.match(worker, /continuityQueued/);
+});
