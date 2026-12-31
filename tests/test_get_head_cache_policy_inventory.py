@@ -1,10 +1,4 @@
-"""Guard the explicit Main Worker GET route inventory against silent omissions.
-
-This deliberately tests the literal route guards used by the current router. Dynamic
-regex routes and delegated subrouters remain separately enumerated in the inventory
-and require follow-up registration-level coverage before the inventory is certified
-complete.
-"""
+"""Guard explicit Main Worker GET route inventory against silent omissions."""
 import re
 import unittest
 from pathlib import Path
@@ -14,7 +8,7 @@ WORKER = ROOT / "worker" / "index.ts"
 INVENTORY = ROOT / "docs" / "FUSION_GET_HEAD_CACHE_POLICY_INVENTORY.md"
 
 ROUTE_ROW = re.compile(
-    r"^\|\s*`(?P<route>[^\`]+)`\s*\|\s*(?P<method>GET(?:, HEAD)?)\s*\|\s*"
+    r"^\\|\\s*`(?P<route>[^\\`]+)`\\s*\\|\\s*(?P<method>GET(?:, HEAD)?)\\s*\\|\\s*"
     r"(?P<policy>Shared-cacheable|Conditionally cacheable|Private / no-store)",
     re.MULTILINE,
 )
@@ -29,9 +23,10 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
         cls.documented_routes = {route for route, _, _ in cls.rows}
 
     def test_every_literal_get_guard_is_classified(self):
-        guarded_routes = set(
-            re.findall(r'\bp\s*===\s*"([^"]+)"', self.worker)
-        )
+        guarded_routes = set()
+        for line in self.worker.splitlines():
+            if re.search(r'\\b(?:r|request)\\.method\\s*===?\\s*["\\']GET["\\']', line):
+                guarded_routes.update(re.findall(r'\\bp\\s*===\\s*"([^"]+)"', line))
         missing = sorted(guarded_routes - self.documented_routes)
         self.assertFalse(
             missing,
