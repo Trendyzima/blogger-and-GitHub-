@@ -1265,7 +1265,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    try{blogs=await listAllBloggerBlogs(me.id,tok.access_token,e,refreshToken)}
    catch(error){
     const reason=safeDiagnosticCode(error);
-    console.warn("Blogger OAuth blog discovery failed",JSON.stringify({requestId:callbackRequestId,stage:"blog_list",diagnosticCode:reason}));
+    console.warn("Blogger OAuth discovery failed",JSON.stringify({requestId:callbackRequestId,stage:"blog_list",diagnosticCode:reason}));
     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'discovery_error',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run().catch(()=>{});
     return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=discovery_error&diagnostic="+encodeURIComponent(reason),"set-cookie":clearCookie}});
    }
