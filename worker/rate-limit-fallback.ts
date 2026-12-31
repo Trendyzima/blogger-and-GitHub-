@@ -25,6 +25,10 @@ export async function oauthD1ReadQuotaFallback(input: {
     (isD1DailyRowReadLimitError(input.error) || isD1DailyRowWriteLimitError(input.error));
   if ((!oauthAdmission && !bloggerDiscoveryAdmission) || !input.limiter) return null;
   const key = await input.digest((oauthAdmission ? "oauth-start:d1-read-quota" : "blogger:refresh:d1-quota") + "|" + input.subject + "|" + Math.floor(input.now / 120));
-  const result = await input.limiter.limit({ key, delta: bloggerDiscoveryAdmission ? 20 : 90 });
+  if (oauthAdmission) {
+    const result = await input.limiter.limit({ key, delta: 90 });
+    return !result.success;
+  }
+  const result = await input.limiter.limit({ key, delta: 20 });
   return !result.success;
 }
