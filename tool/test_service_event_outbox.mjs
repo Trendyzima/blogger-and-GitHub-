@@ -26,6 +26,10 @@ test("key rotation accepts configured prior keys while signing with active key",
 
 test("retry, dead-letter and operational metrics are bounded", () => {
   assert.match(source, /MAX_ATTEMPTS = 12/);
+  assert.match(source, /row\.attempt >= MAX_ATTEMPTS/);
+  assert.match(source, /baseDelay \+ jitter/);
+  assert.match(source, /response\.status === 429 \|\| response\.status >= 500/);
+  assert.match(source, /catch \{ throw new Error\("ack_invalid"\); \}/);
   assert.match(source, /state='dead_letter'/);
   assert.match(source, /serviceEventOutboxMetrics/);
   assert.match(migration, /idx_platform_service_event_delivery_due/);
