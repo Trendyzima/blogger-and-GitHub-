@@ -129,6 +129,13 @@ test("Blogger refresh core persistence failures return a stage-specific retryabl
   assert.ok(refresh.indexOf("persistConnectedBloggerBlogs(e,me.id,discovered)") < refresh.indexOf("persistenceStage=\"onboarding_state_write\""));
 });
 
+test("queued Blogger continuity preserves existing frontend blog state", () => {
+  assert.match(frontend, /"reconciliation_pending"/);
+  assert.match(frontend, /if\(data\.reconciliationQueued\)\{setBloggerOnboarding/);
+  assert.match(frontend, /if\(result\.reconciliationQueued\)\{setBloggerOnboarding/);
+  assert.match(frontend, /Your verified Blogger blogs are safely queued for connection recovery/);
+});
+
 test("non-critical onboarding notice failures cannot turn successful Blogger discovery into HTTP 500", () => {
   const start = worker.indexOf('if(p==="/api/blogs/refresh"&&r.method==="POST")');
   const end = worker.indexOf('if(p==="/api/blogs/sync-status"', start);
