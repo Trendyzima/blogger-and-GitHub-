@@ -188,7 +188,7 @@ test("Blogger native video.g embeds preserve the signed token and use Blogger's 
  assert.ok(main.includes('src={trustedEmbed.url}'));
  assert.ok(main.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
  assert.ok(main.includes('referrerPolicy="strict-origin-when-cross-origin"'));
- assert.ok(videoEmbed.includes('url.searchParams.get("token")'),"only tokenized Blogger native player URLs may be embedded");
+ assert.ok(videoEmbed.includes('url.searchParams.getAll("token")')&&videoEmbed.includes("tokens.length===1"),"only a single tokenized Blogger native player URL may be embedded");
  assert.ok(!videoEmbed.includes('params.set("autoplay","1")')&&!videoEmbed.includes('params.set("mute",')&&!videoEmbed.includes('params.set("playsinline","1")'),"do not apply undocumented YouTube-style playback parameters to Blogger");
  assert.ok(main.includes("setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))"));
  assert.ok(main.includes('aria-label="Play embedded video"'),"reduced-motion users must receive an explicit play action");
