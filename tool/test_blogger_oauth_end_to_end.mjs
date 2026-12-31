@@ -92,6 +92,29 @@ test("blog discovery handles pagination, role metadata and preserves prior conne
   assert.match(worker, /preservedExistingConnections:true/);
 });
 
+test("global API write throttling returns a retryable stage-specific error instead of an unhandled 500", () => {
+  const guard = worker.slice(worker.indexOf('if(p.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method)'), worker.indexOf('const emailAuthResponse=', worker.indexOf('if(p.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method)')));
+  assert.match(guard, /write_rate_limit/);
+  assert.match(guard, /API write rate-limit persistence failed/);
+  assert.match(guard, /Your requested change was not processed; retry shortly/);
+  assert.match(guard, /},503\)/);
+  assert.match(guard, /requestId/);
+});
+
+test("Blogger OAuth callback separates provider discovery from D1 connection persistence and logs the edge request ID", () => {
+  const callback = worker.slice(worker.indexOf('const bloggerCookie=getCookie(r,"flixnet_blogger_oauth")'), worker.indexOf('const state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"";', worker.indexOf('const bloggerCookie=getCookie(r,"flixnet_blogger_oauth")')));
+  assert.match(callback, /callbackRequestId=r\.headers\.get\("cf-ray"\)\|\|crypto\.randomUUID\(\)/);
+  assert.match(callback, /Blogger OAuth discovery failed/);
+  assert.match(callback, /stage:"blog_list"/);
+  assert.match(callback, /Blogger OAuth connection persistence failed/);
+  assert.match(callback, /stage:"blog_persistence"/);
+  assert.doesNotMatch(callback, /blog_list_or_connection_persistence/);
+  const classifier = worker.slice(worker.indexOf("function safeDiagnosticCode"), worker.indexOf("export default"));
+  assert.match(classifier, /isD1WriteCapacityError\(error\)\)return "d1_daily_row_write_limit"/);
+  assert.match(classifier, /isD1ReadCapacityError\(error\)\)return "d1_daily_row_read_limit"/);
+  assert.ok(settings.includes("d1_daily_row_write_limit:"), "settings must explain temporary D1 write allowance recovery");
+});
+
 test("Blogger refresh core persistence failures return a stage-specific retryable response", () => {
   const start = worker.indexOf('if(p==="/api/blogs/refresh"&&r.method==="POST")');
   const end = worker.indexOf('if(p==="/api/blogs/sync-status"', start);
