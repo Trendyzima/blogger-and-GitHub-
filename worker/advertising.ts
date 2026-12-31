@@ -66,44 +66,53 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
   return reply({advertiser,replayed:Number(created.meta?.changes||0)!==1},Number(created.meta?.changes||0)===1?201:200);
  }
  if(path==="/api/advertising/campaigns"){
-  if(method==="GET"){
-   const advertiserId=text(url.searchParams.get("advertiserId"),128);
-   if(!advertiserId)return reply({error:"advertiserId is required"},400);
-   const owned=await db.prepare("SELECT id,currency,status FROM advertiser_accounts WHERE id=? AND owner_id=?").bind(advertiserId,actor.id).first();
-   if(!owned)return reply({error:"Advertiser account not found"},404);
-   const rows=await db.prepare("SELECT id,advertiser_id AS advertiserId,name,objective,billing_model AS billingModel,currency,total_budget_minor AS totalBudgetMinor,daily_budget_minor AS dailyBudgetMinor,status,starts_at AS startsAt,ends_at AS endsAt,targeting_json AS targeting,created_at AS createdAt,updated_at AS updatedAt FROM ad_campaigns WHERE advertiser_id=? ORDER BY created_at DESC LIMIT 100").bind(advertiserId).all();
-   return reply({campaigns:rows.results||[]});
+   if(!await pricingSchemaReady(db))return reply({error:"Campaign pricing schema is not provisioned",code:"campaign_pricing_schema_unavailable"},503);
+   if(method==="GET"){
+    const advertiserId=text(url.searchParams.get("advertiserId"),128);
+    if(!advertiserId)return reply({error:"advertiserId is required"},400);
+    const owned=await db.prepare("SELECT id,currency,status FROM advertiser_accounts WHERE id=? AND owner_id=?").bind(advertiserId,actor.id).first();
+    if(!owned)return reply({error:"Advertiser account not found"},404);
+    const rows=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.name,c.objective,c.billing_model AS billingModel,c.currency,c.total_budget_minor AS totalBudgetMinor,c.daily_budget_minor AS dailyBudgetMinor,p.unit_rate_minor AS unitRateMinor,c.status,c.starts_at AS startsAt,c.ends_at AS endsAt,c.targeting_json AS targeting,c.created_at AS createdAt,c.updated_at AS updatedAt FROM ad_campaigns c LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.advertiser_id=? ORDER BY c.created_at DESC LIMIT 100").bind(advertiserId).all();
+    return reply({campaigns:rows.results||[]});
+   }
+   if(method!=="POST")return reply({error:"Method not allowed"},405);
+   const key=text(request.headers.get("Idempotency-Key"),128);
+   if(key.length<16||key.length>128)return reply({error:"A 16–128 character Idempotency-Key is required"},400);
+   let body:any;try{body=await request.json()}catch{return reply({error:"Invalid JSON body"},400)}
+   const advertiserId=text(body?.advertiserId,128),name=text(body?.name,120);
+   const objective=text(body?.objective,32),billingModel=text(body?.billingModel,8);
+   const total=integer(body?.totalBudgetMinor),daily=integer(body?.dailyBudgetMinor),unitRate=integer(body?.unitRateMinor);
+   const startsAt=text(body?.startsAt,40),endsAt=text(body?.endsAt,40);
+   const targeting=validTargeting(body?.targeting);
+   if(!advertiserId||name.length<2||name.length>120||!["reach","video_views","traffic","engagement"].includes(objective)||!["CPM","CPV","CPC"].includes(billingModel))return reply({error:"Advertiser, campaign name, objective and billing model are required and must be supported"},400);
+   if(!Number.isSafeInteger(total)||!Number.isSafeInteger(daily)||total<=0||daily<=0||daily>total||total>1000000000000)return reply({error:"Budgets must be positive safe integer minor-unit amounts and daily budget cannot exceed total budget"},400);
+   if(!Number.isSafeInteger(unitRate)||unitRate<=0||unitRate>1000000000)return reply({error:"unitRateMinor must be a positive integer minor-unit price no greater than 1,000,000,000"},400);
+   if(!validDate(startsAt)||!validDate(endsAt)||(startsAt&&endsAt&&Date.parse(startsAt)>=Date.parse(endsAt)))return reply({error:"Campaign dates must be valid ISO timestamps with start before end"},400);
+   if(targeting===null)return reply({error:"Targeting must be a JSON object no larger than 4 KB"},400);
+   const advertiser=await db.prepare("SELECT id,currency,status FROM advertiser_accounts WHERE id=? AND owner_id=?").bind(advertiserId,actor.id).first();
+   if(!advertiser)return reply({error:"Advertiser account not found"},404);
+   if(["restricted","suspended","rejected"].includes(String(advertiser.status)))return reply({error:"This advertiser account cannot create campaigns"},403);
+   const id=await stableId("camp_",actor.id,key+"\n"+advertiserId);
+   const existing=await db.prepare("SELECT id,advertiser_id FROM ad_campaigns WHERE id=?").bind(id).first();
+   if(existing){
+    if(existing.advertiser_id!==advertiserId)return reply({error:"Idempotency key conflict"},409);
+    const campaign=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.name,c.objective,c.billing_model AS billingModel,c.currency,c.total_budget_minor AS totalBudgetMinor,c.daily_budget_minor AS dailyBudgetMinor,p.unit_rate_minor AS unitRateMinor,c.status,c.starts_at AS startsAt,c.ends_at AS endsAt,c.targeting_json AS targeting,c.created_at AS createdAt,c.updated_at AS updatedAt FROM ad_campaigns c LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.id=?").bind(id).first();
+    if(!campaign||!Number(campaign.unitRateMinor))return reply({error:"Existing campaign has no valid pricing"},409);
+    return reply({campaign,replayed:true});
+   }
+   let created:any;
+   try{
+    const results=await db.batch([
+     db.prepare("INSERT INTO ad_campaigns(id,advertiser_id,name,objective,billing_model,currency,total_budget_minor,daily_budget_minor,status,starts_at,ends_at,targeting_json) VALUES(?,?,?,?,?,?,?,?,'draft',?,?,?) ON CONFLICT(id) DO NOTHING").bind(id,advertiserId,name,objective,billingModel,advertiser.currency,total,daily,startsAt||null,endsAt||null,targeting),
+     db.prepare("INSERT INTO ad_campaign_pricing(campaign_id,unit_rate_minor) VALUES(?,?) ON CONFLICT(campaign_id) DO NOTHING").bind(id,unitRate)
+    ]);
+    created=results?.[0];
+   }catch{return reply({error:"Campaign and pricing could not be created atomically"},409);}
+   const campaign=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.name,c.objective,c.billing_model AS billingModel,c.currency,c.total_budget_minor AS totalBudgetMinor,c.daily_budget_minor AS dailyBudgetMinor,p.unit_rate_minor AS unitRateMinor,c.status,c.starts_at AS startsAt,c.ends_at AS endsAt,c.targeting_json AS targeting,c.created_at AS createdAt,c.updated_at AS updatedAt FROM ad_campaigns c LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.id=?").bind(id).first();
+   if(!campaign||campaign.advertiserId!==advertiserId||!Number(campaign.unitRateMinor))return reply({error:"Campaign pricing was not persisted"},409);
+   return reply({campaign,replayed:Number(created?.meta?.changes||0)!==1},Number(created?.meta?.changes||0)===1?201:200);
   }
-  if(method!=="POST")return reply({error:"Method not allowed"},405);
-  const key=text(request.headers.get("Idempotency-Key"),128);
-  if(key.length<16||key.length>128)return reply({error:"A 16–128 character Idempotency-Key is required"},400);
-  let body:any;try{body=await request.json()}catch{return reply({error:"Invalid JSON body"},400)}
-  const advertiserId=text(body?.advertiserId,128),name=text(body?.name,120);
-  const objective=text(body?.objective,32),billingModel=text(body?.billingModel,8);
-  const total=integer(body?.totalBudgetMinor),daily=integer(body?.dailyBudgetMinor);
-  const startsAt=text(body?.startsAt,40),endsAt=text(body?.endsAt,40);
-  const targeting=validTargeting(body?.targeting);
-  if(!advertiserId||name.length<2||name.length>120||!["reach","video_views","traffic","engagement"].includes(objective)||!["CPM","CPV","CPC"].includes(billingModel))return reply({error:"Advertiser, campaign name, objective and billing model are required and must be supported"},400);
-  if(!Number.isSafeInteger(total)||!Number.isSafeInteger(daily)||total<=0||daily<=0||daily>total||total>1000000000000)return reply({error:"Budgets must be positive safe integer minor-unit amounts and daily budget cannot exceed total budget"},400);
-  if(!validDate(startsAt)||!validDate(endsAt)||(startsAt&&endsAt&&Date.parse(startsAt)>=Date.parse(endsAt)))return reply({error:"Campaign dates must be valid ISO timestamps with start before end"},400);
-  if(targeting===null)return reply({error:"Targeting must be a JSON object no larger than 4 KB"},400);
-  const advertiser=await db.prepare("SELECT id,currency,status FROM advertiser_accounts WHERE id=? AND owner_id=?").bind(advertiserId,actor.id).first();
-  if(!advertiser)return reply({error:"Advertiser account not found"},404);
-  if(["restricted","suspended","rejected"].includes(String(advertiser.status)))return reply({error:"This advertiser account cannot create campaigns"},403);
-  const id=await stableId("camp_",actor.id,key+"\n"+advertiserId);
-  const existing=await db.prepare("SELECT id,advertiser_id FROM ad_campaigns WHERE id=?").bind(id).first();
-  if(existing){
-   if(existing.advertiser_id!==advertiserId)return reply({error:"Idempotency key conflict"},409);
-   const campaign=await db.prepare("SELECT id,advertiser_id AS advertiserId,name,objective,billing_model AS billingModel,currency,total_budget_minor AS totalBudgetMinor,daily_budget_minor AS dailyBudgetMinor,status,starts_at AS startsAt,ends_at AS endsAt,targeting_json AS targeting,created_at AS createdAt,updated_at AS updatedAt FROM ad_campaigns WHERE id=?").bind(id).first();
-   return reply({campaign,replayed:true});
-  }
-  const created=await db.prepare("INSERT INTO ad_campaigns(id,advertiser_id,name,objective,billing_model,currency,total_budget_minor,daily_budget_minor,status,starts_at,ends_at,targeting_json) VALUES(?,?,?,?,?,?,?,?,'draft',?,?,?) ON CONFLICT(id) DO NOTHING")
-   .bind(id,advertiserId,name,objective,billingModel,advertiser.currency,total,daily,startsAt||null,endsAt||null,targeting).run();
-  const campaign=await db.prepare("SELECT id,advertiser_id AS advertiserId,name,objective,billing_model AS billingModel,currency,total_budget_minor AS totalBudgetMinor,daily_budget_minor AS dailyBudgetMinor,status,starts_at AS startsAt,ends_at AS endsAt,targeting_json AS targeting,created_at AS createdAt,updated_at AS updatedAt FROM ad_campaigns WHERE id=?").bind(id).first();
-  if(!campaign||campaign.advertiserId!==advertiserId)return reply({error:"Idempotency key conflict"},409);
-  return reply({campaign,replayed:Number(created.meta?.changes||0)!==1},Number(created.meta?.changes||0)===1?201:200);
- }
- const creativesMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/creatives$/);
+  const creativesMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/creatives$/);
  if(creativesMatch){
   const campaignId=creativesMatch[1];
   const campaign=await db.prepare("SELECT c.id,c.status,a.id AS advertiserId,a.status AS advertiserStatus FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=? AND a.owner_id=?").bind(campaignId,actor.id).first();
