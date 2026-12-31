@@ -78,5 +78,5 @@ test("Blogger discovery stays rate-limited but does not fail closed on D1 daily 
 test("Blogger refresh quota fallback uses the Blogger edge limiter before any D1 fallback", () => {
   const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
   assert.match(worker, /limiter:scope\.startsWith\("blogger:"\)\?\(e\.BLOGGER_RATE_LIMITER\|\|e\.API_RATE_LIMITER\):e\.API_RATE_LIMITER/);
-  assert.match(worker, /scope==="blogger:refresh"/);
+  assert.match(worker, /rateLimited\(r,e,"blogger:refresh",10,60,me\.id\)/);
 });
