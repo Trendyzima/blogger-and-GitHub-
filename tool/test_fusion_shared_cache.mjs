@@ -44,18 +44,18 @@ test("shared payload contains public aggregates only; personal state is overlaid
   assert.match(route, /myVote/);
 });
 
-test("public feed pages use tiered Workers Cache with global tag invalidation", () => {
+test("mutable public post bodies remain no-store and never fall back to stale VPS snapshots", () => {
   const start = worker.indexOf('if(p==="/api/public/posts"&&r.method==="GET")');
   const end = worker.indexOf('if(p==="/api/public/feed"&&r.method==="GET")', start);
   const route = worker.slice(start, end);
-  assert.match(route, /canonicalPublicPage/);
-  assert.match(route, /cacheablePublicPage/);
-  assert.match(route, /cloudflare-cdn-cache-control/);
-  assert.match(route, /cache-tag.*blueski-public-feed-v1/);
-  assert.match(worker, /cache\.purge\(\{tags:\["blueski-public-feed-v1"\]\}\)/);
+  assert.ok(start >= 0 && end > start);
+  assert.match(route, /"cache-control":"no-store"/);
+  assert.match(route, /"cloudflare-cdn-cache-control":"no-store"/);
+  assert.match(route, /x-testagram-cache-policy":"NO_SHARED_CACHE"/);
+  assert.doesNotMatch(route, /putPublicFeedSnapshot|getPublicFeedSnapshot|VPS_PUBLIC_SNAPSHOT|cache-tag/);
   assert.match(worker, /invalidateBloggerPublicPostsCache\(r,ctx\)/);
-  assert.match(route, /D1 read quota exhausted; serving short-lived public snapshot/);
-  assert.ok(design.includes("private-account transitions, post deletion and moderation"));
+  assert.ok(design.includes("Worker Cache API deletion is local to the executing cache location"));
+  assert.ok(design.includes("mutable unified posts remain no-store"));
 });
 
 test("Worker Cache and Cache API quota accounting are not conflated", () => {
