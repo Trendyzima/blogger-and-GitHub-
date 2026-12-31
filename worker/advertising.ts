@@ -112,6 +112,21 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
    if(!campaign||campaign.advertiserId!==advertiserId||!Number(campaign.unitRateMinor))return reply({error:"Campaign pricing was not persisted"},409);
    return reply({campaign,replayed:Number(created?.meta?.changes||0)!==1},Number(created?.meta?.changes||0)===1?201:200);
   }
+  const campaignPricingMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/pricing$/);
+  if(campaignPricingMatch){
+   if(method!=="PATCH")return reply({error:"Method not allowed"},405);
+   if(!await pricingSchemaReady(db))return reply({error:"Campaign pricing schema is not provisioned"},503);
+   let body:any;try{body=await request.json()}catch{return reply({error:"Invalid JSON body"},400)}
+   const unitRate=integer(body?.unitRateMinor);
+   if(!Number.isSafeInteger(unitRate)||unitRate<=0||unitRate>1000000000)return reply({error:"unitRateMinor must be a positive integer minor-unit price no greater than 1,000,000,000"},400);
+   const campaign=await db.prepare("SELECT id,status FROM ad_campaigns WHERE id=? AND advertiser_id IN (SELECT id FROM advertiser_accounts WHERE owner_id=?)").bind(campaignPricingMatch[1],actor.id).first();
+   if(!campaign)return reply({error:"Campaign not found"},404);
+   if(!["draft","rejected"].includes(String(campaign.status)))return reply({error:"Campaign pricing is locked after submission"},409);
+   try{
+    await db.prepare("INSERT INTO ad_campaign_pricing(campaign_id,unit_rate_minor) VALUES(?,?) ON CONFLICT(campaign_id) DO UPDATE SET unit_rate_minor=excluded.unit_rate_minor,updated_at=CURRENT_TIMESTAMP").bind(campaign.id,unitRate).run();
+   }catch{return reply({error:"Campaign pricing could not be updated"},409);}
+   return reply({campaignId:campaign.id,unitRateMinor:unitRate,pricingLocked:false});
+  }
   const creativesMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/creatives$/);
  if(creativesMatch){
   const campaignId=creativesMatch[1];
