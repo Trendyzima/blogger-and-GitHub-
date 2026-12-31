@@ -266,7 +266,7 @@ async function issueWebSession(env: EmailAuthEnv, userId: string) {
     return `flixnet_session=${raw}.${signature}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`;
   } catch (error) {
     if (!isD1WriteCapacityError(error)) throw error;
-    const fallbackTtl = Math.min(ttl, 12 * 60 * 60);
+    const fallbackTtl = Math.min(ttl, 60 * 60);
     const token = await createStatelessAuthToken(env, { typ: "web", sub: userId, iat: now, exp: now + fallbackTtl });
     return `flixnet_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${fallbackTtl}`;
   }
