@@ -48,17 +48,6 @@ AFTER UPDATE OF display_name,avatar_url ON users
 WHEN OLD.display_name IS NOT NEW.display_name OR OLD.avatar_url IS NOT NEW.avatar_url BEGIN
   UPDATE blogger_public_feed_revision SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
 END;
-CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_native_visibility_update
-AFTER UPDATE OF status,title,content_html,labels_json,published_at,owner_id ON testagram_native_posts
-WHEN OLD.status IS NOT NEW.status OR OLD.title IS NOT NEW.title OR OLD.content_html IS NOT NEW.content_html
- OR OLD.labels_json IS NOT NEW.labels_json OR OLD.published_at IS NOT NEW.published_at OR OLD.owner_id IS NOT NEW.owner_id
-BEGIN
-  UPDATE blogger_public_feed_revision SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
-END;
-CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_native_delete
-AFTER DELETE ON testagram_native_posts WHEN OLD.status='published' BEGIN
-  UPDATE blogger_public_feed_revision SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
-END;
 -- YouTube bulk ingestion and user exclusion use bounded Main-side D1 batches
 -- to advance the generation once per operation, not once per video row.
 CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_branding_insert
@@ -111,16 +100,16 @@ AFTER INSERT ON testagram_native_posts BEGIN
   SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
 END;
 CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_native_update
-AFTER UPDATE OF post_key,title,content_html,labels_json,published_at,status ON testagram_native_posts
+AFTER UPDATE OF post_key,owner_id,title,content_html,labels_json,published_at,status ON testagram_native_posts
 WHEN OLD.post_key IS NOT NEW.post_key OR OLD.title IS NOT NEW.title
  OR OLD.content_html IS NOT NEW.content_html OR OLD.labels_json IS NOT NEW.labels_json
- OR OLD.published_at IS NOT NEW.published_at OR OLD.status IS NOT NEW.status
+ OR OLD.published_at IS NOT NEW.published_at OR OLD.status IS NOT NEW.status OR OLD.owner_id IS NOT NEW.owner_id
 BEGIN
   UPDATE blogger_public_feed_revision
   SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
 END;
 CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_native_delete
-AFTER DELETE ON testagram_native_posts BEGIN
+AFTER DELETE ON testagram_native_posts WHEN OLD.status='published' BEGIN
   UPDATE blogger_public_feed_revision
   SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
 END;
