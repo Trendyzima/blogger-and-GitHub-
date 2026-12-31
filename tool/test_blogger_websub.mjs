@@ -78,6 +78,8 @@ test("Blogger WebSub challenge is bound to the exact topic and derived verificat
   const token = await derive("verify");
   const url = new URL("https://api.blueski.top/api/blogger/websub");
   url.searchParams.set("topic", topic);
+  url.searchParams.set("user", userId);
+  url.searchParams.set("blog", blogId);
   url.searchParams.set("hub.mode", "subscribe");
   url.searchParams.set("hub.topic", topic);
   url.searchParams.set("hub.verify_token", token);
@@ -108,7 +110,7 @@ test("Blogger WebSub accepts only signed active notifications and wakes the exac
   const db = new FakeDb("active");
   const body = "<feed><entry><id>post-1</id></entry></feed>";
   const signature = await sign(body, await derive("signature"));
-  const url = "https://api.blueski.top/api/blogger/websub?topic=" + encodeURIComponent(topic);
+  const url = "https://api.blueski.top/api/blogger/websub?topic=" + encodeURIComponent(topic) + "&user=" + encodeURIComponent(userId) + "&blog=" + encodeURIComponent(blogId);
   const notified = [];
   const response = await handleBloggerWebSubRequest(
     new Request(url, { method: "POST", headers: { "x-hub-signature-256": "sha256=" + signature }, body }),
