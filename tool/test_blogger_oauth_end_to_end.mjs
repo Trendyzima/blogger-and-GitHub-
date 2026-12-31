@@ -92,6 +92,15 @@ test("blog discovery handles pagination, role metadata and preserves prior conne
   assert.match(worker, /preservedExistingConnections:true/);
 });
 
+test("global API write throttling returns a retryable stage-specific error instead of an unhandled 500", () => {
+  const guard = worker.slice(worker.indexOf('if(p.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method)'), worker.indexOf('const emailAuthResponse=', worker.indexOf('if(p.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method)')));
+  assert.match(guard, /write_rate_limit/);
+  assert.match(guard, /API write rate-limit persistence failed/);
+  assert.match(guard, /Your requested change was not processed; retry shortly/);
+  assert.match(guard, /status:503/);
+  assert.match(guard, /requestId/);
+});
+
 test("Blogger OAuth callback separates provider discovery from D1 connection persistence and logs the edge request ID", () => {
   const callback = worker.slice(worker.indexOf('const bloggerCookie=getCookie(r,"flixnet_blogger_oauth")'), worker.indexOf('const state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"";', worker.indexOf('const bloggerCookie=getCookie(r,"flixnet_blogger_oauth")')));
   assert.match(callback, /callbackRequestId=r\.headers\.get\("cf-ray"\)\|\|crypto\.randomUUID\(\)/);
