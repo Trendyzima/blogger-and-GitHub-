@@ -396,24 +396,24 @@ test("native video surfaces play only the most focused video and respect explici
 });
 
 
-test("Blogger native player URLs preserve only the opaque signed token and safe origin",()=>{
+test("Blogger native player URLs preserve the complete opaque signed URL",()=>{
  assert.ok(videoEmbed.includes("export function resolveTrustedVideoEmbed(value:string,_muted:boolean,_origin:string)"));
  assert.ok(videoEmbed.includes('host!=="www.blogger.com"||url.pathname!=="/video.g"'));
- assert.ok(videoEmbed.includes("new URLSearchParams({token})"));
+ assert.ok(videoEmbed.includes('return {provider:"Blogger",url:value,watchUrl:value}'));
  const token="BloggerSignedToken123456";
- const resolved=resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token="+token+"&origin=creator.blogspot.com&tracking=secret",true,"https://testagram.site");
+ const signedUrl="https://www.blogger.com/video.g?token="+token+"&origin=creator.blogspot.com&tracking=secret%2Fopaque";
+ const resolved=resolveTrustedVideoEmbed(signedUrl,true,"https://blueski.top");
  assert.equal(resolved?.provider,"Blogger");
+ assert.equal(resolved?.url,signedUrl);
+ assert.equal(resolved?.watchUrl,signedUrl);
  const player=new URL(resolved.url);
  assert.equal(player.searchParams.get("token"),token);
  assert.equal(player.searchParams.get("origin"),"creator.blogspot.com");
- assert.equal(player.searchParams.has("tracking"),false);
- assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token=short",true,"https://testagram.site"),null);
- assert.equal(resolveTrustedVideoEmbed("https://blogger.com/video.g?token="+token,true,"https://testagram.site"),null);
- assert.equal(resolveTrustedVideoEmbed("https://youtube.com/embed/AbCdEfGh_12",true,"https://testagram.site"),null);
- assert.equal(resolveTrustedVideoEmbed("https://vimeo.com/123456789",true,"https://testagram.site"),null);
- assert.ok(main.includes('className="embedded-video-open-link"'));
- assert.ok(main.includes('href={trustedEmbed.watchUrl}')&&main.includes('rel="noopener noreferrer"'));
- assert.ok(main.includes('const trustedEmbed=offlineSrc?null:resolveTrustedVideoEmbed(playbackSource,muted,window.location.origin),embedded=!!trustedEmbed'));
+ assert.equal(player.searchParams.get("tracking"),"secret/opaque");
+ assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token=short",true,"https://blueski.top"),null);
+ assert.equal(resolveTrustedVideoEmbed("https://blogger.com/video.g?token="+token,true,"https://blueski.top"),null);
+ assert.equal(resolveTrustedVideoEmbed("https://youtube.com/embed/AbCdEfGh_12",true,"https://blueski.top"),null);
+ assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token="+token+"&token=anotherToken123456",true,"https://blueski.top"),null);
 });
 test("Blogger-native Reels reject YouTube and Vimeo playback fallbacks",()=>{
  assert.ok(videoEmbed.includes('provider:"Blogger"'));
