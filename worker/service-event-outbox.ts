@@ -272,12 +272,13 @@ export async function deliverOneServiceEvent(db: D1Database, env: ServiceEventEn
   } finally { clearTimeout(timer); }
 }
 
-export async function serviceEventOutboxMetrics(db: D1Database): Promise<{pending:number;retrying:number;leased:number;dead_letter:number;acknowledged:number;queued:number;oldest_pending_age_seconds:number}> {
-  const rows = await db.prepare("SELECT state,COUNT(*) AS count,MIN(created_at) AS oldest FROM platform_service_event_deliveries GROUP BY state").all<{state:string;count:number;oldest:number|null}>();
-  const result = {pending:0,retrying:0,leased:0,dead_letter:0,acknowledged:0,queued:0,oldest_pending_age_seconds:0};
+export async function serviceEventOutboxMetrics(db: D1Database): Promise<{pending:number;retrying:number;leased:number;dead_letter:number;acknowledged:number;queued:number;acknowledgment_failures:number;oldest_pending_age_seconds:number}> {
+  const rows = await db.prepare("SELECT state,COUNT(*) AS count,MIN(created_at) AS oldest,SUM(CASE WHEN last_error_code='ack_invalid' THEN 1 ELSE 0 END) AS ack_failures FROM platform_service_event_deliveries GROUP BY state").all<{state:string;count:number;oldest:number|null;ack_failures:number}>();
+  const result = {pending:0,retrying:0,leased:0,dead_letter:0,acknowledged:0,queued:0,acknowledgment_failures:0,oldest_pending_age_seconds:0};
   const now = Math.floor(Date.now()/1000);
   for (const row of rows.results || []) {
     const count = Number(row.count||0);
+    result.acknowledgment_failures += Number(row.ack_failures||0);
     if (row.state === "retry") result.retrying = count;
     else if (row.state in result) (result as any)[row.state] = count;
     if (["pending","retry","leased"].includes(row.state)) { result.queued += count; if (row.oldest) result.oldest_pending_age_seconds=Math.max(result.oldest_pending_age_seconds,now-Number(row.oldest)); }
