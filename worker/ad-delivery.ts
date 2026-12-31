@@ -16,7 +16,7 @@ function keyRing(env:Env):KeyRing|null{
  try{
   const keys=JSON.parse(env.AD_DELIVERY_HMAC_KEYS||"{}");
   const active=env.AD_DELIVERY_ACTIVE_KEY_ID||"";
-  if(!keys||typeof keys!=="object"||Array.isArray(keys)||!active||typeof keys[active]!=="string"||keys[active].length<32)return null;
+  if(!keys||typeof keys!=="object"||Array.isArray(keys)||!/^[A-Za-z0-9_-]{1,32}$/.test(active)||typeof keys[active]!=="string"||keys[active].length<32)return null;
   if(Object.values(keys).some(value=>typeof value!=="string"||value.length<32))return null;
   return {active,keys};
  }catch{return null}
