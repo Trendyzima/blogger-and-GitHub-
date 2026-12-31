@@ -159,7 +159,7 @@ The public Blogger feed revision endpoint now supports weak ETags and If-None-Ma
 
 ## Durable public-feed generation implementation
 
-The Main runtime now includes `worker/migrations/20261231_public_feed_generation.sql`. It creates the singleton monotonic `blogger_public_feed_revision`. D1 triggers advance it transactionally for connected-blog ownership/role/name/URL changes, member privacy controls, native-post moderation/deletion, YouTube privacy/exclusion changes, author display/avatar changes and profile presentation lifecycle changes. Content ingestion is designed to advance the generation once per successful bounded batch in Main, rather than incur one additional D1 write for every post row. No event payload, credential, post body or media is copied into a cache invalidation message.
+The Main runtime now includes `worker/migrations/20261231_public_feed_generation.sql`. It creates the singleton monotonic `blogger_public_feed_revision`. D1 triggers advance it transactionally for connected-blog ownership/role/name/URL changes, member privacy controls, native-post moderation/deletion, author display/avatar changes and profile presentation lifecycle changes. Blogger and YouTube content ingestion/exclusion advance the generation inside bounded Main-side D1 batches, rather than incur one additional D1 write for every post or video row. No event payload, credential, post body or media is copied into a cache invalidation message.
 
 The migration is wired into the documented `db:init` chain and exposed separately as `npm run db:migrate:public-feed-generation`. The migration test uses SQLite to exercise ownership/privacy insert/update/delete and no-op update behaviour. The capacity test invokes this regression suite.
 
