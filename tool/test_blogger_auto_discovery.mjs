@@ -42,7 +42,7 @@ test("background Blogger ingestion uses the shared authenticated helper for all 
 });
 
 test("existing Blogger grants are actively synchronized during account bootstrap", () => {
-  const bootstrap = app.slice(app.indexOf('fetch(API_BASE+"/api/me"'), app.indexOf('React.useEffect(()=>{\n  if(!API_BASE||!accountUser'));
+  const bootstrap = app.slice(app.indexOf('fetch(API_BASE+"/api/me"'), app.indexOf('React.useEffect(()=>{\n  if(!API_BASE||(page!=="home"&&page!=="posts"))'));
   assert.match(bootstrap, /initialStatus==="blogger_setup_required"/);
   assert.match(bootstrap, /legacyBloggerGrantNeedsReverification=initialStatus==="authorization_required"/);
   assert.match(bootstrap, /setBloggerOnboarding\(\{status:"discovering"/);
@@ -159,7 +159,7 @@ test("manual Blogger post sync is authenticated, owner-scoped, bounded and resum
   assert.match(route, /ctx\.waitUntil\(syncTask/);
   assert.match(app, /requestBloggerPostSync\(API_BASE\)/, "both discovery paths explicitly start post synchronization");
   assert.match(route, /202/);
-  assert.match(worker, /async function syncPublicCreatorContent\(e:Env,onlyUserId\?:string,forceRefresh=false\)/);
+  assert.match(worker, /async function syncPublicCreatorContent\(e:Env,onlyUserId\?:string,forceRefresh=false,onlyBlogId\?:string,immediateWake=false\)/);
   assert.match(worker, /lease_token/);
   assert.match(worker, /nextPageToken/);
   assert.match(worker, /Reconcile deletions\/unpublishes only after a complete, successful full crawl/);
