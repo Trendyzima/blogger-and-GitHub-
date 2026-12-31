@@ -50,6 +50,7 @@ test("retry, dead-letter and operational metrics are bounded", () => {
 test("Blogger publication and reconciliation stay operational before webhook activation", () => {
   const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
   assert.match(source, /export function hasConfiguredServiceEventConsumer/);
+  assert.match(source, /lifecycle delivery disabled/);
   assert.match(worker, /if\(!hasConfiguredServiceEventConsumer\(e,"data-centre"\)\)\{await e\.DB\.batch\(statements\);return;\}/);
   assert.match(worker, /else await e\.DB\.batch\(replayStatements\)/);
   assert.match(worker, /else await revokeStatement\.run\(\)/);
