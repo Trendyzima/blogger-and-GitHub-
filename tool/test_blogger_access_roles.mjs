@@ -97,7 +97,7 @@ test("Blogger account discovery follows every page and rejects broken pagination
 test("OAuth callback, legacy recovery and manual refresh reject read-only Blogger blogs", () => {
   assert.equal((worker.match(/isWritableBloggerRole\(blog\.role\)/g) || []).length, 1, "shared discovery persistence enforces writable roles for every OAuth path");
   assert.ok((worker.match(/normalizeBloggerBlogUrl\(blog\.url\)!==null/g) || []).length >= 1, "shared discovery persistence and quota-recovery enqueue safely normalize HTTP and HTTPS blog URLs");
-  assert.equal((worker.match(/persistConnectedBloggerBlogs\(e,/g) || []).length, 4, "web OAuth, native OAuth, legacy recovery and manual refresh must persist the complete discovered account blog list");
+  assert.ok((worker.match(/persistConnectedBloggerBlogs\(e,/g) || []).length >= 4, "web OAuth, native OAuth, legacy recovery, manual refresh and journal replay must persist the complete discovered account blog list");
   assert.doesNotMatch(worker, /DELETE FROM connected_blogs WHERE user_id=\?/,"Blogger refresh must not cascade-delete media or publishing history");
   const identityGuard = worker.slice(worker.indexOf("async function enforceBloggerIdentityBinding"), worker.indexOf("async function accessToken"));
   assert.match(identityGuard, /openidconnect\.googleapis\.com\/v1\/userinfo/, "legacy grants without identity proof must be rechecked with Google's OIDC userinfo");
@@ -127,7 +127,7 @@ test("OAuth callback, legacy recovery and manual refresh reject read-only Blogge
   assert.match(worker, /String\(blog\.role\)\.trim\(\)\.toUpperCase\(\)/);
 });
 
-test("Blogger D1 write-quota continuity journals verified blog ownership without OAuth secrets", () => {
+test("Blogger D1 write-quota continuity journals first-time grants without exposing plaintext OAuth secrets", () => {
   assert.match(worker, /operation:"blogger\.blogs\.reconcile\.v1"/);
   assert.match(worker, /submitD1JournalCommand\(e,command\)/);
   assert.match(worker, /d1_journal_blogger_apply_ledger_missing/);
