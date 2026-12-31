@@ -44,7 +44,8 @@ async function parseFeedEntries(entries:BloggerEntry[],apiBase:string,resolveVid
  if(!apiBase||!resolveVideoSources)return posts;
  for(let offset=0;offset<posts.length;offset+=4){
   await Promise.all(posts.slice(offset,offset+4).map(async(post,index)=>{
-  if(isBloggerHostedVideoUrl(post.video))return;
+  // Tokenized video.g URLs still need the owner-authorized resolver: it may prove that the same post has a range-playable direct CDN source.
+  if(isBloggerDirectVideoUrl(post.video))return;
   try{
    const {response,data}=await fetchJsonWithTimeout<{videoUrl?:string;provider?:string;resolved?:boolean;playerMode?:string;rangeVerified?:boolean}>(apiBase.replace(/\/+$/,"")+"/api/public/blogger-video?postKey="+encodeURIComponent(post.url),{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},12000);
    if(!response.ok||data.provider!=="blogger"||data.resolved!==true)return;
