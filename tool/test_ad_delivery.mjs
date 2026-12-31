@@ -134,7 +134,7 @@ test("placement control and delivery routes enforce rate limits",async()=>{
 });
 
 test("qualified clicks are recorded by the signed redirect endpoint",async()=>{
- const issued=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"click"}),dbMock(),viewer,env);
+ const issued=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"click"}),dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}}),viewer,env);
  const token=(await issued.json()).token;
  const db=dbMock({first(sql){
   if(sql.includes("FROM ad_placements p"))return placement();
@@ -148,7 +148,7 @@ test("qualified clicks are recorded by the signed redirect endpoint",async()=>{
 });
 
 test("client event submission cannot fabricate a click",async()=>{
- const issued=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"click"}),dbMock(),viewer,env);
+ const issued=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"click"}),dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}}),viewer,env);
  const token=(await issued.json()).token;
  const db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}});
  const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/events","POST",{token,occurredAt:new Date().toISOString(),viewableMs:0,visibleRatioBp:0}),db,viewer,env);
