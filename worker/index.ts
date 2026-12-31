@@ -14,7 +14,7 @@ import { discoverMyYouTubeVideos, YOUTUBE_READONLY_SCOPE } from "./youtube";
 import { isValidMediaDeviceId, normalizeMediaDevicePublicKey, fingerprintMediaDevicePublicKey } from "./media-device-registry";
 import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
 import { generateGeminiText } from "./gemini";
-import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, extractBloggerNativeVideoEmbedUrl, extractBloggerNativeVideoStreamUrls, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, verifyBloggerNativeVideoEmbed, bloggerMediaSignatureMatches } from "./blogger-media";
+import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, extractBloggerNativeVideoEmbedUrl, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, verifyBloggerNativeVideoEmbed, bloggerMediaSignatureMatches } from "./blogger-media";
 import { discoverBloggerDraftMedia, discoverBloggerUploadCandidates } from "./blogger-media-bridge";
 import { buildMail2BloggerMimeMessage, isMediaUploadReconciliationDue, MAIL2BLOGGER_IMAGE_MAX_BYTES, normalizeMail2BloggerAddress, safeMailAttachmentFilename } from "./blogger-mail2blogger";
 import { isAllowedOrigin, withCorsResponse } from "./cors";
@@ -1746,27 +1746,8 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
     if(player)break;
   }
   if(!player)return json({error:"Blogger did not expose a matching public native video player for this post"},404);
-  // Blogger's native video.g player exposes its playable CDN renditions in
-  // VIDEO_CONFIG.streams[].play_url. Resolve those on the server, then require
-  // a verified Blogger-hosted byte-range response before returning a direct URL.
-  // Never execute player JavaScript or forward the opaque token to the browser
-  // as a rewritten URL; retain the iframe fallback if no rendition verifies.
-  try{
-   const playerResponse=await fetch(player.href,{headers:{accept:"text/html,application/xhtml+xml"},redirect:"manual",signal:AbortSignal.timeout(8000)});
-   const responsePlayer=playerResponse.url?parseBloggerNativeVideoEmbedUrl(playerResponse.url):player;
-   const contentType=(playerResponse.headers.get("content-type")||"").split(";",1)[0].trim().toLowerCase();
-   if(playerResponse.status===200&&responsePlayer?.searchParams.get("token")===player.searchParams.get("token")&&(contentType==="text/html"||contentType==="application/xhtml+xml")){
-    const playerHtml=new TextDecoder().decode(await readBoundedResponseBytes(playerResponse,3*1024*1024));
-    const streamCandidates=extractBloggerNativeVideoStreamUrls(playerHtml);
-    const verifiedStreams=await Promise.all(streamCandidates.slice(0,5).map(async candidate=>{
-     try{return await verifyBloggerMediaReference(candidate,"video","auto",null)}catch{return null}
-    }));
-    const verified=verifiedStreams.find((item):item is NonNullable<typeof item>=>!!item?.rangeVerified);
-    if(verified)return new Response(JSON.stringify({videoUrl:verified.url,provider:"blogger",resolved:true,playerMode:"native",mimeType:verified.mimeType,rangeVerified:true}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-content-type-options":"nosniff"}});
-   }else await playerResponse.body?.cancel();
-  }catch(error){console.warn("Blogger native video stream extraction deferred",error instanceof Error?error.name:"unknown")}
-  // If Blogger withholds direct streams, preserve its exact opaque token player.
-  // This fallback does not claim iframe autoplay is supported by Blogger.
+  // Blogger video.g tokens are opaque playback capabilities, not ordinary feed metadata.
+  // Never cache token-bearing responses in the Worker Cache API or at the CDN edge.
   return new Response(JSON.stringify({videoUrl:player.href,provider:"blogger",resolved:true,playerMode:"blogger_native",mimeType:BLOGGER_NATIVE_VIDEO_MIME,rangeVerified:false}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-content-type-options":"nosniff"}});
 }
 
@@ -5117,7 +5098,7 @@ async function syncPublicCreatorContent(e:Env,onlyUserId?:string,forceRefresh=fa
    const nextToken=String(payload.nextPageToken||"");if(nextToken&&nextToken===pageToken)throw Error("Blogger pagination cursor did not advance");
    if(!incrementalPoll&&!nextToken){
     // Reconcile deletions/unpublishes only after a complete, successful full crawl.
-    await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=? AND (last_seen_at IS NULL OR datetime(last_seen_at)<datetime(?))").bind(blog.user_id,blog.blog_id,crawlStartedAt).run();
+    const reconciledRemoval=await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=? AND (last_seen_at IS NULL OR datetime(last_seen_at)<datetime(?))").bind(blog.user_id,blog.blog_id,crawlStartedAt).run();removedPosts+=Number(reconciledRemoval.meta?.changes||0);
     await e.DB.prepare("DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=? AND NOT EXISTS(SELECT 1 FROM blogger_public_posts p WHERE p.post_key=blogger_post_owners.post_key)").bind(blog.user_id,blog.blog_id).run();
    }
    // Incremental polls intentionally consume only the first page (the most recently
