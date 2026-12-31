@@ -30,6 +30,9 @@ test("eligible feed ad slot discovery returns only active approved funded placem
  assert.ok(query.sql.includes("r.status='reserved'"));
  assert.ok(query.sql.includes("d.decision='qualified'"));
  assert.ok(query.sql.includes("a.owner_id<>?"));
+ assert.ok(query.sql.includes("e.campaign_id=c.id"));
+ assert.ok(query.sql.includes("recent.received_at>=datetime('now','-60 seconds')"));
+ assert.ok(query.sql.includes("ma.owner_id=a.owner_id"));
 });
 test("video ad slot discovery is restricted to playable approved video media",async()=>{
  const db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return null;return null;}});
