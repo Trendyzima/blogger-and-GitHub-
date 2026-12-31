@@ -228,6 +228,7 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
 
     def test_generation_migration_is_idempotent_after_existing_websub_schema(self):
         before = self.revision()
+        self.assertGreaterEqual(before, 1, "the pre-existing WebSub revision row must be upgraded to a valid generation")
         self.db.executescript(MIGRATION.read_text(encoding="utf-8"))
         self.assertEqual(self.revision(), before)
         names = {
