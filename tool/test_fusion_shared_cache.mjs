@@ -60,7 +60,7 @@ test("mutable public post bodies remain no-store and never fall back to stale VP
 
 test("Worker Cache and Cache API quota accounting are not conflated", () => {
   assert.ok(design.includes("A Worker Cache API hit still invokes the Worker and consumes a Worker request."));
-  assert.ok(design.includes("Workers Cache hits bypass Worker execution but still count as Worker requests."));
+  assert.ok(design.includes("Worker Cache API hits reduce D1 work but still invoke the Worker and count as Worker requests."));
   assert.ok(design.includes("Do not certify 100,000 genuine DAU"));
   assert.ok(design.includes("metadata-only repository conformance mechanism"));
 });
