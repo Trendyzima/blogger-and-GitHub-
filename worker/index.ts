@@ -1016,7 +1016,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const u=new URL(r.url),p=u.pathname;
  if(p.startsWith("/api/advertising/")){
   const actor=await current(r,e);if(!actor)return json({error:"Sign in required"},401);
-  const advertisingResponse=await handleAdvertisingRequest(r,e.DB,actor);if(advertisingResponse)return advertisingResponse;
+  const advertisingResponse=await handleAdvertisingRequest(r,e.DB,actor,isModerator(actor,e));if(advertisingResponse)return advertisingResponse;
  }
  if(p==="/api/internal/instabox/wake/pending"){
   if(r.method!=="GET")return json({error:"Method not allowed"},405);
