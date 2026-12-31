@@ -1098,7 +1098,16 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(configDiagnostic)return json({error:"Google sign-in is not configured correctly for this Testagram deployment. Contact support; your account and existing connections have not been changed.",diagnosticCode:safeDiagnosticCode(new Error(configDiagnostic)),failureStage:"google_oauth_configuration"},503);
  }
  if(p==="/auth/google/callback"&&await rateLimited(r,e,"oauth:callback",1,60))return json({error:"Too many authentication callbacks. Please start sign-in again later."},429);
- if(p.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method)&&await rateLimited(r,e,"write:"+p,90,60))return json({error:"Too many requests. Please slow down and try again."},429);
+ if(p.startsWith("/api/")&&["POST","PUT","PATCH","DELETE"].includes(r.method)){
+  let writeLimited=false;
+  try{writeLimited=await rateLimited(r,e,"write:"+p,90,60)}
+  catch(error){
+   const diagnosticCode=safeDiagnosticCode(error),requestId=r.headers.get("cf-ray")||crypto.randomUUID();
+   console.error("API write rate-limit persistence failed",JSON.stringify({requestId,path:p,stage:"write_rate_limit",diagnosticCode}));
+   return json({error:"Testagram could not safely check request limits. Your requested change was not processed; retry shortly.",diagnosticCode,failureStage:"write_rate_limit",requestId,retryable:true},503);
+  }
+  if(writeLimited)return json({error:"Too many requests. Please slow down and try again."},429);
+ }
  const emailAuthResponse=await handleEmailAuthRequest(r,e);if(emailAuthResponse)return emailAuthResponse;
  if(federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimitScoped:(scope,limit,windowSeconds)=>rateLimited(r,e,scope,limit,windowSeconds)});if(federationResponse)return federationResponse;}
  if(p==="/health"){try{await sign("testagram-worker-health-v1",e);await aes(e);await crypto.subtle.importKey("raw",await deriveSecret(e,"dm-message-encryption"),"AES-GCM",false,["encrypt","decrypt"]);return json({ok:true,service:"blueski-api",buildSha:e.TESTAGRAM_BUILD_SHA||WORKER_BUILD_IDENTITY.buildSha||null,sourceFingerprint:e.TESTAGRAM_WORKER_SOURCE_FINGERPRINT||WORKER_BUILD_IDENTITY.sourceFingerprint||null})}catch(error){const diagnosticCode=cryptoConfigurationDiagnostic(e)||safeDiagnosticCode(error);return json({ok:false,service:"blueski-api",error:"cryptographic_configuration_unavailable",diagnosticCode},503)}}
