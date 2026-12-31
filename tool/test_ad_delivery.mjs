@@ -17,6 +17,28 @@ async function issueToken(db=dbMock({first(sql){if(sql.includes("FROM ad_placeme
  return {response,body:await response.json(),db};
 }
 
+test("eligible feed ad slot discovery returns only active approved funded placements",async()=>{
+ const row={placementId:"placement-1",placementKind:"feed",campaignId:"campaign-1",creativeId:"creative-1",format:"text",headline:"Approved ad",bodyText:"A useful product",landingUrl:"https://example.test/offer",mediaUrl:null};
+ const db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return row;return null;}});
+ const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/slot?kind=feed","GET"),db,viewer,env);
+ assert.equal(response.status,200);
+ const body=await response.json();
+ assert.equal(body.ad.placement.id,"placement-1");
+ assert.equal(body.ad.creative.headline,"Approved ad");
+ const query=db.calls.find(x=>x.kind==="first"&&x.sql.includes("FROM ad_placements p"));
+ assert.ok(query.sql.includes("r.status='reserved'"));
+ assert.ok(query.sql.includes("d.decision='qualified'"));
+ assert.ok(query.sql.includes("a.owner_id<>?"));
+});
+test("video ad slot discovery is restricted to playable approved video media",async()=>{
+ const db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return null;return null;}});
+ const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/slot?kind=video","GET"),db,viewer,env);
+ assert.equal(response.status,200);
+ const query=db.calls.find(x=>x.kind==="first"&&x.sql.includes("FROM ad_placements p"));
+ assert.ok(query.sql.includes("cr.format='video'"));
+ assert.ok(query.sql.includes("ma.media_url IS NOT NULL"));
+ assert.equal((await response.json()).ad,null);
+});
 test("delivery tokens remain disabled until the explicit feature flag is enabled",async()=>{
  const db=dbMock();
  const result=await issueToken(db,viewer,{...env,AD_DELIVERY_ENABLED:"false"});
