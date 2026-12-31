@@ -164,7 +164,7 @@ test("campaign approval atomically reserves its full verified budget",async()=>{
 
 test("campaign approval fails closed when verified unreserved funds are insufficient",async()=>{
  const db=mockDb({first(sql){
-  if(sql.includes("SELECT c.id,c.advertiser_id AS advertiserId"))return {id:"camp-1",advertiserId:"adv-1",status:"pending_review",totalBudgetMinor:50000,currency:"KES",advertiserStatus:"active"};
+  if(sql.includes("SELECT c.id,c.advertiser_id AS advertiserId"))return {id:"camp-1",advertiserId:"adv-1",status:"pending_review",totalBudgetMinor:50000,currency:"KES",unitRateMinor:100,advertiserStatus:"active"};
   if(sql.includes("sqlite_master")&&sql.includes("ad_campaign_budget_reservations"))return {name:"ad_campaign_budget_reservations"};
   return null;
  },batch(){throw new Error("advertiser has insufficient unreserved verified funds for this campaign budget");}});
