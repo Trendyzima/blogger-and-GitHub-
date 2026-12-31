@@ -43,6 +43,13 @@ test("signed delivery token is bound to the authenticated viewer and placement",
  assert.ok(result.body.expiresAt);
 });
 
+test("signed delivery tokens cannot be replayed by another authenticated viewer",async()=>{
+ const issued=await issueToken();
+ const db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}});
+ const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/events","POST",{token:issued.body.token,occurredAt:new Date().toISOString(),viewableMs:1200,visibleRatioBp:6000}),db,{id:"different-viewer"},env);
+ assert.equal(response.status,401);
+});
+
 test("tampered signed delivery token is rejected",async()=>{
  const issued=await issueToken();
  const parts=issued.body.token.split(".");
