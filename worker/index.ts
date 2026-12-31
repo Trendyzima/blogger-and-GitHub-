@@ -427,6 +427,14 @@ const revokedCount=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_b
  const revokedCount=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND upper(role)='REVOKED'").bind(userId).first<{count:number}>();
  return {discoveredCount:discovered.length,preservedExistingConnections:false,restoredRevokedConnections:Number(revoked?.count||0),revokedBlogCount:Number(revokedCount?.count||0)};
 }
+const authQuotaFallbackBuckets=new Map<string,{windowStart:number;hits:number}>();
+function localAuthQuotaRateLimit(scope:string,subject:string,limit:number,windowSeconds:number,now:number){
+ const windowStart=Math.floor(now/windowSeconds)*windowSeconds,key=scope+"|"+subject,current=authQuotaFallbackBuckets.get(key);
+ if(!current||current.windowStart!==windowStart)authQuotaFallbackBuckets.set(key,{windowStart,hits:1});
+ else{current.hits++;authQuotaFallbackBuckets.set(key,current)}
+ if(authQuotaFallbackBuckets.size>5000){for(const [k,v] of authQuotaFallbackBuckets)if(v.windowStart+windowSeconds<=now)authQuotaFallbackBuckets.delete(k);while(authQuotaFallbackBuckets.size>5000)authQuotaFallbackBuckets.delete(authQuotaFallbackBuckets.keys().next().value as string)}
+ return (authQuotaFallbackBuckets.get(key)?.hits||0)>limit;
+}
 async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSeconds:number,identity?:string){
  const ip=r.headers.get("CF-Connecting-IP")||"unknown",subject=identity||getCookie(r,"flixnet_session")||ip;
  // Most write and inbox checks use Cloudflare's low-latency edge limiter rather
@@ -438,9 +446,9 @@ async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSecon
   await e.DB.prepare("INSERT INTO rate_limits(bucket_key,window_start,hits) VALUES(?,?,1) ON CONFLICT(bucket_key) DO UPDATE SET window_start=CASE WHEN rate_limits.window_start<? THEN excluded.window_start ELSE rate_limits.window_start END,hits=CASE WHEN rate_limits.window_start<? THEN 1 ELSE rate_limits.hits+1 END").bind(bucket,windowStart,windowStart,windowStart).run();
   const row=await e.DB.prepare("SELECT hits FROM rate_limits WHERE bucket_key=?").bind(bucket).first<{hits:number}>();return Number(row?.hits||0)>limit
  }catch(error){
-  // D1's daily read ceiling must not make Google sign-in unavailable. Degrade
-  // only this endpoint to a stricter one-attempt-per-two-minute-bucket edge guard; all
-  // other D1 failures remain fail-closed and are surfaced to the caller.
+  // Auth availability is preserved only for explicit D1 daily write exhaustion.
+  // The fallback is a bounded isolate-local abuse guard, not a distributed limiter.
+  if(isD1WriteCapacityError(error)&&(scope.startsWith("oauth:")||scope.startsWith("write:/api/auth/")))return localAuthQuotaRateLimit(scope,subject,limit,windowSeconds,now);
   const fallback=await oauthD1ReadQuotaFallback({scope,error,subject,now,limiter:scope.startsWith("blogger:")?(e.BLOGGER_RATE_LIMITER||e.API_RATE_LIMITER):e.API_RATE_LIMITER,digest});
   if(fallback!==null)return fallback;
   throw error;
