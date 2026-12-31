@@ -450,7 +450,7 @@ test("opening Reels loads the dedicated all-member Blogger video inventory and r
 const unifiedPlayer=readFileSync("src/unified-video-player.tsx","utf8");
 test("the actual immersive unified player attaches the source before retrying autoplay",()=>{
  assert.ok(unifiedPlayer.includes('const target: Element | null = trustedEmbed ? frameRef.current : videoRef.current'));
- assert.ok(unifiedPlayer.includes('src={near ? src : undefined}'));
+ assert.ok(unifiedPlayer.includes('src={near ? playbackSrc : undefined}'));
  assert.ok(unifiedPlayer.includes('autoPlay={active && near && !failed}'));
  assert.ok(unifiedPlayer.includes('}, [active, near, pageVisible, failed, requestPlayback])'));
  assert.ok(unifiedPlayer.includes('onCanPlay={requestPlayback}'));
