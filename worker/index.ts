@@ -1879,6 +1879,21 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    return json({error:"Testagram could not complete Blogger discovery. Existing connections and posts were not intentionally changed.",onboardingStatus:"discovery_error",diagnosticCode,failureStage:refreshStage,requestId,retryable:true},503);
   }
  }
+ if(p==="/api/blogs/sync"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  if(await rateLimited(r,e,"blogger:sync",3,60,me.id))return json({error:"Blogger post synchronization is temporarily rate limited. Try again shortly."},429);
+  const owned=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR')").bind(me.id,platformBloggerBlogId(e)).first<{count:number}>();
+  if(Number(owned?.count||0)<1)return json({error:"Connect a writable Blogger blog before synchronizing posts",connectUrl:"/auth/blogger/start"},409);
+  // Force a bounded owner-scoped pass now; the shared five-minute scheduler
+  // resumes remaining blogs/pages using the same lease and cursor state.
+  const syncTask=syncPublicCreatorContent(e,me.id,true);
+  if(ctx){
+   ctx.waitUntil(syncTask.then(result=>{console.log("Manual member Blogger post sync batch",JSON.stringify(result))}).catch(error=>console.warn("Manual member Blogger post sync deferred",error instanceof Error?error.name:"unknown")));
+   return json({ok:true,syncQueued:true,scope:"member-owned-public-posts"},202);
+  }
+  const result=await syncTask;
+  return json({ok:true,...result,syncQueued:result.blogs>0,scope:"member-owned-public-posts"});
+ }
  if(p==="/api/blogs/sync-status"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   if(await rateLimited(r,e,"blogger:sync-status",30,60,me.id))return json({error:"Blogger sync status is temporarily rate limited. Try again shortly."},429);
