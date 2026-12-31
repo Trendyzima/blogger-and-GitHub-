@@ -130,12 +130,12 @@ test("Blogger refresh core persistence failures return a stage-specific retryabl
 });
 
 test("queued Blogger continuity preserves existing frontend blog state", () => {
-  assert.match(frontend, /"reconciliation_pending"/);
-  assert.match(frontend, /if\(data\.reconciliationQueued\)\{setBloggerOnboarding/);
-  assert.match(frontend, /if\(result\.reconciliationQueued\)\{setBloggerOnboarding/);
-  assert.match(frontend, /Your verified Blogger blogs are safely queued for connection recovery/);
-  assert.match(bloggerSettings, /status.status==="reconciliation_pending"/);
-  assert.match(bloggerSettings, /Keep your Google authorization connected/);
+  assert.match(app, /"reconciliation_pending"/);
+  assert.match(app, /if\(data\.reconciliationQueued\)\{setBloggerOnboarding/);
+  assert.match(app, /if\(result\.reconciliationQueued\)\{setBloggerOnboarding/);
+  assert.match(app, /Your verified Blogger blogs are safely queued for connection recovery/);
+  assert.match(settings, /status.status==="reconciliation_pending"/);
+  assert.match(settings, /Keep your Google authorization connected/);
 });
 
 test("non-critical onboarding notice failures cannot turn successful Blogger discovery into HTTP 500", () => {
