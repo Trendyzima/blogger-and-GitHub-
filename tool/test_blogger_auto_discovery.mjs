@@ -334,5 +334,6 @@ test("Blogger WebSub is a fast path, while scheduled reconciliation remains the 
   assert.match(migration, /wake_pending INTEGER NOT NULL DEFAULT 0/);
   assert.match(worker, /ensureBloggerWebSubSubscription\(e\.DB,e\.APP_CRYPTO_SECRET,blog\.user_id,blog\.blog_id\)/);
   assert.match(worker, /syncPublicCreatorContent\(e\)\.then\(result/);
-  assert.match(worker, /crons = \["\*\/5 \* \* \* \*"/);
+  const wrangler = read("wrangler.toml");
+  assert.match(wrangler, /crons = \["\*\/5 \* \* \* \*"/);
 });
