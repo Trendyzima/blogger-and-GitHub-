@@ -56,7 +56,7 @@ export function UnifiedVideoPlayer({
     const controller = new AbortController();
     let live = true;
     const timeout = window.setTimeout(() => controller.abort(), 12000);
-    void fetch(apiBase.replace(/\\/+$/, "") + "/api/public/blogger-video?postKey=" + encodeURIComponent(postKey), {
+    void fetch(apiBase.replace(/\/+$/, "") + "/api/public/blogger-video?postKey=" + encodeURIComponent(postKey), {
       credentials: "omit", headers: { accept: "application/json" }, cache: "no-store", signal: controller.signal,
     }).then(async response => {
       if (!response.ok) return null;
@@ -66,7 +66,7 @@ export function UnifiedVideoPlayer({
       try {
         const url = new URL(data.videoUrl), host = url.hostname.toLowerCase();
         const trustedHost = host === "blogger.googleusercontent.com" || host.endsWith(".blogger.googleusercontent.com") || host === "bp.blogspot.com" || host.endsWith(".bp.blogspot.com");
-        if (url.protocol === "https:" && trustedHost && !url.username && !url.password && !url.port && !url.hash && (/\\.(mp4|m4v|webm|ogg|ogv)$/i.test(url.pathname) || url.pathname.toLowerCase().includes("/video/"))) setResolvedSrc(url.href);
+        if (url.protocol === "https:" && trustedHost && !url.username && !url.password && !url.port && !url.hash && ([".mp4", ".m4v", ".webm", ".ogg", ".ogv"].some(extension => url.pathname.toLowerCase().endsWith(extension)) || url.pathname.toLowerCase().includes("/video/"))) setResolvedSrc(url.href);
       } catch { /* Retain Blogger native iframe on invalid resolution data. */ }
     }).catch(() => { /* Retain Blogger native iframe when direct resolution is unavailable. */ })
       .finally(() => window.clearTimeout(timeout));
