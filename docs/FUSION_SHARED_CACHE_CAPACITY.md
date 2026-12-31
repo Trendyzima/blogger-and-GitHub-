@@ -1,6 +1,6 @@
 # Fusion shared-cache capacity plan
 
-Status: implementation contract and measurement target. This document does not claim production cache activation or measured 100K-user capacity.
+Status: implementation contract and measurement target. The canonical API policy is `Trendyzima/testagram-api/docs/SHARED_EDGE_CACHE_CONTRACT_V1.md`. This document does not claim production cache activation or measured 100K-user capacity.
 
 ## Objective
 
