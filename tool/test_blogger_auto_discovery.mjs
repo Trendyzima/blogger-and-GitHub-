@@ -349,3 +349,13 @@ test("active unified feeds refresh after member-owned Blogger sync status change
   assert.match(app, /window\.setInterval\(\(\)=>void checkBloggerSync\(\),15000\)/);
   assert.match(app, /\[page\]\);/);
 });
+
+test("global Blogger feed revision invalidates every viewer's unified feed after successful indexing", () => {
+  assert.match(worker, /\/api\/public\/blogger-feed-revision/);
+  assert.match(worker, /INSERT INTO blogger_public_feed_revision\(id,revision,updated_at\)/);
+  assert.match(worker, /changedBlogBatches\+\+;/);
+  const migration = read("worker/migrations/20261231_blogger_websub_subscriptions.sql");
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS blogger_public_feed_revision/);
+  assert.match(migration, /INSERT OR IGNORE INTO blogger_public_feed_revision\(id, revision\) VALUES\(1, 0\)/);
+  assert.match(app, /\/api\/public\/blogger-feed-revision/);
+});
