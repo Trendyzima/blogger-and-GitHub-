@@ -21,12 +21,22 @@ function validTargeting(value:unknown){
  * This module deliberately has no funding, moderation approval, placement activation,
  * delivery, billing, settlement, or payout path.
  */
-export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor):Promise<Response|null>{
+export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor,moderator=false):Promise<Response|null>{
  const url=new URL(request.url),path=url.pathname,method=request.method;
  const requiredTables=["advertiser_accounts","ad_campaigns","advertising_moderation_events"];
  const schema=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN (?,?,?)").bind(...requiredTables).all();
  const present=new Set((schema.results||[]).map((row:any)=>String(row.name)));
  if(requiredTables.some(name=>!present.has(name)))return reply({error:"Advertising setup is not provisioned yet",code:"advertising_schema_unavailable"},503);
+ if(path==="/api/advertising/review/queue"){
+  if(method!=="GET")return reply({error:"Method not allowed"},405);
+  if(!moderator)return reply({error:"Moderator access required"},403);
+  const [advertisers,campaigns,creatives]=await Promise.all([
+   db.prepare("SELECT id,legal_name AS legalName,display_name AS displayName,region_code AS regionCode,currency,created_at AS createdAt FROM advertiser_accounts WHERE status='pending_review' ORDER BY created_at ASC LIMIT 50").all(),
+   db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.name,c.objective,c.billing_model AS billingModel,c.currency,c.total_budget_minor AS totalBudgetMinor,c.daily_budget_minor AS dailyBudgetMinor,c.created_at AS createdAt,a.display_name AS advertiserName FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.status='pending_review' ORDER BY c.created_at ASC LIMIT 50").all(),
+   db.prepare("SELECT cr.id,cr.campaign_id AS campaignId,cr.format,cr.headline,cr.body_text AS bodyText,cr.media_source AS mediaSource,cr.media_reference AS mediaReference,cr.created_at AS createdAt,c.name AS campaignName,a.display_name AS advertiserName FROM ad_creatives cr JOIN ad_campaigns c ON c.id=cr.campaign_id JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE cr.status='pending_review' ORDER BY cr.created_at ASC LIMIT 50").all()
+  ]);
+  return reply({advertisers:advertisers.results||[],campaigns:campaigns.results||[],creatives:creatives.results||[]});
+ }
  if(path==="/api/advertising/advertisers"){
   if(method==="GET"){
    const rows=await db.prepare("SELECT id,legal_name AS legalName,display_name AS displayName,region_code AS regionCode,currency,status,verified_at AS verifiedAt,created_at AS createdAt FROM advertiser_accounts WHERE owner_id=? ORDER BY created_at DESC LIMIT 20").bind(actor.id).all();
