@@ -135,7 +135,7 @@ test("Blogger WebSub accepts only signed active notifications and wakes the exac
 
 test("Blogger WebSub rejects notifications after the subscription lease is inactive", async () => {
   const db = new FakeDb("expired");
-  const url = "https://api.blueski.top/api/blogger/websub?topic=" + encodeURIComponent(topic);
+  const url = "https://api.blueski.top/api/blogger/websub?topic=" + encodeURIComponent(topic) + "&user=" + encodeURIComponent(userId) + "&blog=" + encodeURIComponent(blogId);
   const response = await handleBloggerWebSubRequest(
     new Request(url, { method: "POST", body: "untrusted" }),
     db,
