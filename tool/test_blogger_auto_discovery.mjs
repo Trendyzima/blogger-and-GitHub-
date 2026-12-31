@@ -354,6 +354,8 @@ test("global Blogger feed revision invalidates every viewer's unified feed after
   assert.match(worker, /\/api\/public\/blogger-feed-revision/);
   assert.match(worker, /INSERT INTO blogger_public_feed_revision\(id,revision,updated_at\)/);
   assert.match(worker, /changedBlogBatches\+\+;/);
+  assert.match(worker, /const reconciledRemoval=await e\.DB\.prepare\("DELETE FROM blogger_public_posts/);
+  assert.match(worker, /removedPosts\+=Number\(reconciledRemoval\.meta\?\.changes\|\|0\)/);
   const migration = read("worker/migrations/20261231_blogger_websub_subscriptions.sql");
   assert.match(migration, /CREATE TABLE IF NOT EXISTS blogger_public_feed_revision/);
   assert.match(migration, /INSERT OR IGNORE INTO blogger_public_feed_revision\(id, revision\) VALUES\(1, 0\)/);
