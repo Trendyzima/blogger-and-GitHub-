@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { applyBloggerUserInfoRoles, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "../worker/blogger-access.ts";
 
 const worker = readFileSync("worker/index.ts", "utf8");
+const client = readFileSync("worker/d1-journal.ts", "utf8");
 const access = readFileSync("worker/blogger-access.ts", "utf8");
 
 test("only Blogger ADMIN and AUTHOR roles qualify as writable destinations", () => {
