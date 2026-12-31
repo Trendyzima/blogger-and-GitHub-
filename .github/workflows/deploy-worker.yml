@@ -451,7 +451,6 @@ jobs:
           BLUESKI_ACTIONS_WEBHOOK_TOKEN: ${{ secrets.BLUESKI_ACTIONS_WEBHOOK_TOKEN }}
           D1_JOURNAL_ENABLED: ${{ secrets.D1_JOURNAL_ENABLED }}
           D1_JOURNAL_URL: ${{ secrets.D1_JOURNAL_URL }}
-          D1_JOURNAL_HMAC_KEY: ${{ secrets.D1_JOURNAL_HMAC_KEY }}
           D1_JOURNAL_ACCESS_CLIENT_ID: ${{ secrets.D1_JOURNAL_ACCESS_CLIENT_ID }}
           D1_JOURNAL_ACCESS_CLIENT_SECRET: ${{ secrets.D1_JOURNAL_ACCESS_CLIENT_SECRET }}
           VIDEO_INGEST_URL: ${{ secrets.VIDEO_INGEST_URL }}
@@ -1644,7 +1643,7 @@ jobs:
           else
             echo "WARNING: BLUESKI_ACTIONS_WEBHOOK_TOKEN is absent; automatic VPS wake dispatch is not production-enabled."
           fi
-          D1_JOURNAL_NAMES=(D1_JOURNAL_ENABLED D1_JOURNAL_URL D1_JOURNAL_HMAC_KEY D1_JOURNAL_ACCESS_CLIENT_ID D1_JOURNAL_ACCESS_CLIENT_SECRET)
+          D1_JOURNAL_NAMES=(D1_JOURNAL_ENABLED D1_JOURNAL_URL D1_JOURNAL_ACCESS_CLIENT_ID D1_JOURNAL_ACCESS_CLIENT_SECRET)
           D1_JOURNAL_COUNT=0
           for name in "${D1_JOURNAL_NAMES[@]}"; do
             if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null; then
