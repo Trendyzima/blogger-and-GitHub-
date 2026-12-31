@@ -392,7 +392,7 @@ test("Blogger is the canonical home for Testagram post metadata and uploaded med
   assert.ok(publishStart >= 0, "Blogger publishing route exists");
   const publish = worker.slice(publishStart, publishStart + 50000);
   assert.match(publish, /customMetaData:buildTestagramBloggerPostMetadata/);
-  assert.match(helper, /extractBloggerMediaReferences\\(content\\)/);
+  assert.match(helper, /extractBloggerMediaReferences\(content\)/);
   assert.match(publish, /sourceMediaDraft\.post\?\.customMetaData/);
 
   const sessionStart = worker.indexOf('if(p==="/api/media/upload-session"');
