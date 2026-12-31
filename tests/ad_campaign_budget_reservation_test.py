@@ -9,6 +9,7 @@ MIGRATIONS = [
     ROOT / "worker/migrations/20261230_advertising_engine_foundation.sql",
     ROOT / "worker/migrations/20261231_advertiser_funding_requests.sql",
     ROOT / "worker/migrations/20261231_ad_campaign_budget_reservations.sql",
+    ROOT / "worker/migrations/20261231_ad_campaign_pricing.sql",
 ]
 
 
@@ -65,9 +66,14 @@ class CampaignBudgetReservationTests(unittest.TestCase):
     def add_campaign(self, campaign_id, amount):
         self.db.execute(
             "INSERT INTO ad_campaigns(id,advertiser_id,name,objective,billing_model,currency,total_budget_minor,daily_budget_minor,status,policy_version,reviewed_by,reviewed_at) "
-            "VALUES(?, 'adv-1', ?, 'reach','CPM','KES',?, ?, 'approved','ads-policy-v1','moderator',CURRENT_TIMESTAMP)",
+            "VALUES(?, 'adv-1', ?, 'reach','CPM','KES',?, ?, 'draft','ads-policy-v1','moderator',CURRENT_TIMESTAMP)",
             (campaign_id, campaign_id, amount, min(amount, 20000)),
         )
+        self.db.execute(
+            "INSERT INTO ad_campaign_pricing(campaign_id,unit_rate_minor) VALUES(?,100)",
+            (campaign_id,),
+        )
+        self.db.execute("UPDATE ad_campaigns SET status='approved' WHERE id=?", (campaign_id,))
 
     def reserve(self, campaign_id, amount):
         self.db.execute(
@@ -77,15 +83,17 @@ class CampaignBudgetReservationTests(unittest.TestCase):
         )
 
     def test_migration_is_repeatable_and_does_not_reserve_budget(self):
-        self.db.executescript(MIGRATIONS[-1].read_text())
+        self.db.executescript((ROOT / "worker/migrations/20261231_ad_campaign_budget_reservations.sql").read_text())
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM ad_campaign_budget_reservations").fetchone()[0], 0)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM ad_campaigns").fetchone()[0], 0)
 
     def test_reservation_requires_approved_campaign_and_active_advertiser(self):
         self.db.execute(
             "INSERT INTO ad_campaigns(id,advertiser_id,name,objective,billing_model,currency,total_budget_minor,daily_budget_minor,status) "
-            "VALUES('pending','adv-1','Pending campaign','reach','CPM','KES',50000,10000,'pending_review')"
+            "VALUES('pending','adv-1','Pending campaign','reach','CPM','KES',50000,10000,'draft')"
         )
+        self.db.execute("INSERT INTO ad_campaign_pricing(campaign_id,unit_rate_minor) VALUES('pending',100)")
+        self.db.execute("UPDATE ad_campaigns SET status='pending_review' WHERE id='pending'")
         with self.assertRaises(sqlite3.IntegrityError):
             self.reserve("pending", 50000)
 
