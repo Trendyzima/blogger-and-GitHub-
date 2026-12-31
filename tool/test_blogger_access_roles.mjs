@@ -128,14 +128,20 @@ test("OAuth callback, legacy recovery and manual refresh reject read-only Blogge
 });
 
 test("Blogger D1 write-quota continuity journals first-time grants without exposing plaintext OAuth secrets", () => {
-  assert.match(worker, /operation:"blogger\.blogs\.reconcile\.v1"/);
-  assert.match(worker, /submitD1JournalCommand\(e,command\)/);
+  assert.match(worker, /operation:"blogger\\.blogs\\.reconcile\\.v1"/);
+  assert.match(worker, /submitD1JournalCommand\\(e,command\\)/);
   assert.match(worker, /d1_journal_blogger_apply_ledger_missing/);
+  assert.match(worker, /d1_journal_blogger_grant_apply_ledger_missing/);
   assert.match(worker, /blogger_blog_ownership_conflict/);
-  assert.match(worker, /!tok\.refresh_token&&existingBloggerLink\?\.encrypted_refresh_token/);
-  assert.match(worker, /existingBloggerLink\.google_sub===identity\.sub/);
-  assert.match(worker, /onboardingStatus:"reconciliation_pending"/);
-  assert.match(worker, /dispatchVpsWakeSignal\(e,"d1\.rows_written"\)/);
+  assert.match(worker, /encrypted_refresh_token:encryptedRefreshToken/);
+  assert.match(worker, /await encrypt\\(refreshToken,e\\)/);
+  assert.match(worker, /google_sub:identity\\.sub/);
+  assert.match(worker, /blogger=reconciliation_pending/);
+  assert.match(worker, /dispatchVpsWakeSignal\\(e,"d1\\.rows_written"\\)/);
+  const callbackStart=worker.indexOf("const encryptedRefreshToken=await encrypt(refreshToken,e)");
+  const callbackEnd=worker.indexOf('if(status==="connected"||status==="blogger_setup_required")',callbackStart);
+  const callback=worker.slice(callbackStart,callbackEnd);
+  assert.doesNotMatch(callback,/console\\.(log|warn|error)\\([^\\n]*refreshToken|console\\.(log|warn|error)\\([^\\n]*encryptedRefreshToken/);
 });
 
 test("Blogger continuity replay revalidates identity, ownership and durable completion", () => {
