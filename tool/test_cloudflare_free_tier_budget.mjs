@@ -104,7 +104,7 @@ test("Fusion shared-edge cache covers safe public reads and keeps private unifie
   assert.ok(packageJson.scripts["test:public-feed-generation"].includes("tests.test_public_feed_generation_migration"));
   assert.ok(worker.includes("async function bumpPublicFeedGeneration"), "content mutations need an explicit batched generation update");
   assert.ok(worker.includes("batchResults.some(result=>Number(result.meta?.changes||0)>0)"), "unchanged Blogger polls must not advance the feed generation or churn cache keys");
-  assert.ok(feedGenerationMigration.includes("trg_public_feed_gen_native_insert") && feedGenerationMigration.includes("trg_public_feed_gen_youtube_update"), "native and YouTube visibility mutations must advance generation transactionally");
+  assert.ok(feedGenerationMigration.includes("trg_public_feed_gen_native_insert") && feedGenerationMigration.includes("trg_public_feed_gen_youtube_visibility_update"), "native and YouTube visibility mutations must advance generation transactionally");
   assert.ok(worker.includes("UPDATE youtube_public_videos SET excluded_at=CURRENT_TIMESTAMP"), "YouTube exclusion must use the guarded source-row mutation covered by the generation trigger");
   assert.ok(!worker.includes("Native post generation update deferred"), "native generation must not be best-effort after a successful publish");
   assert.ok(deployWorkflow.includes("apply_public_feed_generation_migration") && deployWorkflow.includes("20261231_public_feed_generation.sql"), "production must have an isolated, explicit generation migration gate");
