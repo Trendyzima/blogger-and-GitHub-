@@ -4975,10 +4975,25 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
  }
   if(p==="/api/media/upload-status"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  if(await rateLimited(r,e,"blogger:media-upload-status",60,60,me.id))return json({error:"Upload status checks are temporarily rate limited"},429);
-  const key=u.searchParams.get("key")||"",fingerprint=u.searchParams.get("fingerprint")||"";if(key&&!/^[A-Za-z0-9_-]{16,128}$/.test(key))return json({error:"A valid upload key is required"},400);if(!key&&!/^[A-Za-z0-9_-]{43}$/.test(fingerprint))return json({error:"A valid upload key or content fingerprint is required"},400);
+  try{if(await rateLimited(r,e,"blogger:media-upload-status",60,60,me.id))return json({error:"Upload status checks are temporarily rate limited"},429)}catch(error){if(!isD1WriteCapacityError(error))throw error}
+  const key=u.searchParams.get("key")||"",fingerprint=u.searchParams.get("fingerprint")||"",blogId=u.searchParams.get("blogId")||"";if(key&&!/^[A-Za-z0-9_-]{16,128}$/.test(key))return json({error:"A valid upload key is required"},400);if(!key&&!/^[A-Za-z0-9_-]{43}$/.test(fingerprint))return json({error:"A valid upload key or content fingerprint is required"},400);
   const selectUpload="SELECT j.id,j.blog_id,j.status,j.provider_post_id,j.provider_marker,j.ingestion_method,j.provider_message_id,j.media_kind,j.mime_type,j.filename,j.bytes,j.alt_text,j.error_code,j.updated_at,a.id AS asset_id,a.blog_id AS asset_blog_id,a.media_url,a.filename AS asset_filename,a.mime_type AS asset_mime_type,a.bytes AS asset_bytes,a.alt_text AS asset_alt_text,a.storage_provider AS asset_storage_provider,a.created_at FROM media_upload_jobs j LEFT JOIN media_assets a ON a.id=j.media_asset_id ";
   let row=key?await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.idempotency_key=?").bind(me.id,key).first<any>() :await e.DB.prepare(selectUpload+"WHERE j.owner_id=? AND j.request_fingerprint=? ORDER BY CASE WHEN j.status IN ('uploading','verifying','verified','unknown') THEN 0 ELSE 1 END,j.updated_at DESC LIMIT 1").bind(me.id,fingerprint).first<any>();
+  if(!row&&key&&/^\d{5,30}$/.test(blogId)){
+   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR')").bind(blogId,me.id,platformBloggerBlogId(e)).first();
+   if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
+   const markerSeed=await digest("blogger-upload-v1:"+me.id+":"+blogId+":"+key);
+   const marker="testagram-upload-"+markerSeed.slice(32,56);
+   const token=await accessToken(me.id,e);
+   const discovered=await findBloggerUploadDrafts(e,me.id,token,blogId,marker);
+   if(discovered.posts.length>1)return json({error:"More than one Blogger draft carries this upload marker. Resolve the marked drafts before retrying."},409);
+   if(discovered.posts.length===1){
+    const post=discovered.posts[0],meta=typeof post.customMetaData==="string"?post.customMetaData:"";
+    let manifest:any=null;try{manifest=JSON.parse(meta)?.testagram?.mediaUpload||null}catch{}
+    if(!manifest||manifest.idempotencyKey!==key)return json({error:"The Blogger upload marker does not match this request."},409);
+    return json({uploadId:"mup_"+markerSeed.slice(0,32),uploadStatus:"awaiting_blogger_editor_upload",postId:String(post.id),postTitle:typeof post.title==="string"?post.title:"Blogger media upload",providerMarker:marker,dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId),provider:"blogger",storage:"blogger",indexingStatus:"pending",idempotent:true},202);
+   }
+  }
   if(!row)return json({uploadStatus:"not_found"},404);
   const uploadAge=Date.parse(String(row.updated_at||""));
   if(row.status==="verifying"||(row.status==="unknown"&&isMediaUploadReconciliationDue(row.updated_at))||(row.status==="uploading"&&(!Number.isFinite(uploadAge)||Date.now()-uploadAge>30000))){
