@@ -15,6 +15,7 @@ const cloudflareSetup = readFileSync(new URL("../CLOUDFLARE_SETUP.md", import.me
 const federationRuntime = readFileSync(new URL("../docs/fediverse-hybrid-runtime.md", import.meta.url), "utf8");
 const stagingConfig = readFileSync(new URL("../wrangler.blueski.toml", import.meta.url), "utf8");
 const sharedCacheContract = readFileSync(new URL("../docs/FUSION_SHARED_CACHE_CAPACITY.md", import.meta.url), "utf8");
+const feedGenerationMigration = readFileSync(new URL("../worker/migrations/20261231_public_feed_generation.sql", import.meta.url), "utf8");
 
 test("daily retention sweep runs at midnight UTC", () => {
   assert.equal(isDailyMaintenanceWindow(Date.UTC(2026, 11, 15, 0, 0)), true);
@@ -75,6 +76,9 @@ test("Fusion shared-edge cache covers safe public reads and keeps private unifie
   }
   assert.ok(sharedCacheContract.includes("short-lived workload identity"), "future global invalidation must use workload identity rather than a permanent shared secret");
   assert.ok(sharedCacheContract.includes("Worker Cache API deletion is local"), "local cache deletion must never be misreported as global CDN invalidation");
+  assert.ok(feedGenerationMigration.includes("CREATE TABLE IF NOT EXISTS blogger_public_feed_revision"));
+  for (const trigger of ["trg_public_feed_gen_blogger_insert", "trg_public_feed_gen_blogger_update", "trg_public_feed_gen_blogger_delete", "trg_public_feed_gen_native_update", "trg_public_feed_gen_youtube_update", "trg_public_feed_gen_blog_disconnect", "trg_public_feed_gen_privacy_update"]) assert.ok(feedGenerationMigration.includes(trigger), "missing durable feed generation trigger: " + trigger);
+  assert.ok(packageJson.scripts["test:public-feed-generation"].includes("tests.test_public_feed_generation_migration"));
 });
 
 test("public media binaries stay in member-owned Blogger and production adds no Cloudflare blob store", () => {
