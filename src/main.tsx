@@ -671,7 +671,7 @@ pendingFeedRefreshRef.current=false}catch(e){const message=e instanceof Error?e.
  // response on screen until the member manually refreshes.
  React.useEffect(()=>{if(!API_BASE||(page!=="home"&&page!=="posts")||posts.length>0||total>0||error)return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void refresh()},15000);return()=>window.clearInterval(timer)},[page,posts.length,total,error,refresh]);
  React.useEffect(()=>{
-  if(!API_BASE||!accountUser||(page!=="home"&&page!=="posts")||document.visibilityState!=="visible")return;
+  if(!API_BASE||!accountUser||(page!=="home"&&page!=="posts"))return;
   let active=true,lastMarker="";
   const checkBloggerSync=async()=>{
    if(!active||document.visibilityState!=="visible")return;
@@ -680,7 +680,7 @@ pendingFeedRefreshRef.current=false}catch(e){const message=e instanceof Error?e.
     if(!response.ok)return;
     const status=await response.json() as {lastSyncedAt?:string|null;indexedPosts?:number;pendingBlogs?:number;readyBlogs?:number};
     const marker=[status.lastSyncedAt||"",Number(status.indexedPosts||0),Number(status.pendingBlogs||0),Number(status.readyBlogs||0)].join(":");
-    if(lastMarker&&marker!==lastMarker)setBloggerSyncRevision(value=>value+1);
+    if(!lastMarker||marker!==lastMarker)setBloggerSyncRevision(value=>value+1);
     lastMarker=marker;
    }catch{}
   };
