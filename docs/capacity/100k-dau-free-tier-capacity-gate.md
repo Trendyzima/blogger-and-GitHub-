@@ -63,6 +63,27 @@ That scenario projects 60,000 Worker requests, 40,000 D1 rows written and 2.5 mi
 
 This is not a statement that the current app achieves those request or write rates. Current dynamic authenticated routes still need measurement, and the public snapshot read path remains gated pending privacy/moderation invalidation evidence.
 
+## Isolated staging soak runner
+
+The guarded runner is tool/run_capacity_soak.mjs (npm run capacity:soak). It refuses the production Blueski/Testagram domains and requires an explicit staging-host allowlist, a full build SHA and BLUESKI_CAPACITY_CONFIRM_STAGING=YES.
+
+Default workload: 5,000 active virtual sessions, phase-spread over a five-minute request interval, for 86,400 seconds. This models active session concurrency without creating a 5,000-request startup burst. The report records request outcomes, latency percentiles, cf-cache-status, Worker Cache API hit markers, unique x-blueski-worker-execution-id values and upstream edge reuse. The latter is counted only when a response has cf-cache-status: HIT and reuses a prior Worker execution ID.
+
+Example invocation (replace the host with an isolated, non-production staging Worker):
+
+~~~sh
+BLUESKI_CAPACITY_CONFIRM_STAGING=YES \
+BLUESKI_CAPACITY_BASE_URL=https://<isolated-staging-host> \
+BLUESKI_CAPACITY_ALLOWED_HOSTS=<isolated-staging-host> \
+BLUESKI_CAPACITY_BUILD_SHA=<40-character-commit-sha> \
+BLUESKI_CAPACITY_SESSIONS=5000 \
+BLUESKI_CAPACITY_DURATION_SECONDS=86400 \
+BLUESKI_CAPACITY_EXTERNAL_METRICS_JSON=./staging-metrics.json \
+npm run capacity:soak
+~~~
+
+staging-metrics.json must contain measured d1RowsRead, d1RowsWritten, mediaBytes and bloggerRequests from the isolated staging environment's authoritative analytics. If those counters are absent, the generated report is intentionally incomplete and the evidence validator will reject certification. Never use a production hostname or production D1 database for this workload.
+
 ## 5. Release gates for the 100K target
 
 Do not mark the target achieved until all of the following are evidenced on an isolated preview/staging environment:
