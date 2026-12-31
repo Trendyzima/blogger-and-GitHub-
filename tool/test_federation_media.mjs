@@ -45,6 +45,8 @@ test("federated attachments require explicit consent before remote media loads",
 
 test("all federated videos, including Blogger-hosted attachments and Reels, require explicit consent before autoplay", () => {
   assert.match(feedCard, /if\(kind==="video"&&!loaded\)/);
+  assert.match(feedCard, /function isNativeBloggerVideoUrl/);
+  assert.match(feedCard, /const kind=isNativeBloggerVideoUrl\(item\.url\)\?"video"/);
   assert.match(feedCard, /if\(kind==="video"\)return <UnifiedVideoPlayer src=\{item\.url\}/);
   assert.doesNotMatch(feedCard, /if\(bloggerUrl&&kind==="video"\)return <(?:iframe|video)/);
   assert.match(feedCard, /\{remoteVideoLoaded \? <UnifiedVideoPlayer/);
