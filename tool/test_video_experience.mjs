@@ -14,6 +14,17 @@ const workflow=readFileSync(".github/workflows/test-blogger-media-ingestion.yml"
 const mediaDocs=readFileSync("docs/blogger-media-ingestion-validation.md","utf8");
 const mediaProbe=readFileSync("scripts/test_blogger_media_ingestion.py","utf8");
 
+test("Blogger native embed validation preserves opaque signed URLs byte-for-byte",()=>{
+ const signed="https://www.blogger.com/video.g?token=0123456789abcdef&origin=blog.example&sig=provider-value%2Fwith%2Breserved";
+ const resolved=resolveTrustedVideoEmbed(signed,true,"https://blueski.top");
+ assert.equal(resolved?.url,signed);
+ assert.equal(resolved?.watchUrl,signed);
+ assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token=0123456789abcdef&token=abcdef0123456789",true,""),null);
+ assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token=short",true,""),null);
+ assert.equal(resolveTrustedVideoEmbed("http://www.blogger.com/video.g?token=0123456789abcdef",true,""),null);
+ assert.equal(resolveTrustedVideoEmbed("https://attacker.example/video.g?token=0123456789abcdef",true,""),null);
+});
+
 test("vertical video feed has a real empty state and per-post snap cards",()=>{
  assert.ok(main.includes('page==="videos"?<div className="video-experience-shell"'));
  assert.ok(main.includes('className="short-video-feed" data-testid="short-video-feed"'));
