@@ -46,6 +46,17 @@ CREATE TRIGGER IF NOT EXISTS ad_campaign_budget_reservation_funds_guard_insert
   )
   BEGIN SELECT RAISE(ABORT,'advertiser has insufficient unreserved verified funds for this campaign budget'); END;
 
+CREATE TRIGGER IF NOT EXISTS ad_campaign_budget_reservation_source_guard_update
+  BEFORE UPDATE OF status ON ad_campaign_budget_reservations
+  WHEN NEW.status='reserved' AND NOT EXISTS(
+    SELECT 1 FROM ad_campaigns c
+    JOIN advertiser_accounts a ON a.id=c.advertiser_id
+    WHERE c.id=NEW.campaign_id AND c.advertiser_id=NEW.advertiser_id
+      AND c.status='approved' AND c.total_budget_minor=NEW.amount_minor
+      AND c.currency=NEW.currency AND a.status='active' AND a.currency=NEW.currency
+  )
+  BEGIN SELECT RAISE(ABORT,'campaign budget reservation can only be restored for an approved campaign and active advertiser'); END;
+
 CREATE TRIGGER IF NOT EXISTS ad_campaign_budget_reservation_funds_guard_update
   BEFORE UPDATE OF status ON ad_campaign_budget_reservations
   WHEN OLD.status='released' AND NEW.status='reserved' AND NEW.amount_minor > (
