@@ -23,6 +23,10 @@ function validTargeting(value:unknown){
  */
 export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor):Promise<Response|null>{
  const url=new URL(request.url),path=url.pathname,method=request.method;
+ const requiredTables=["advertiser_accounts","ad_campaigns","advertising_moderation_events"];
+ const schema=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN (?,?,?)").bind(...requiredTables).all();
+ const present=new Set((schema.results||[]).map((row:any)=>String(row.name)));
+ if(requiredTables.some(name=>!present.has(name)))return reply({error:"Advertising setup is not provisioned yet",code:"advertising_schema_unavailable"},503);
  if(path==="/api/advertising/advertisers"){
   if(method==="GET"){
    const rows=await db.prepare("SELECT id,legal_name AS legalName,display_name AS displayName,region_code AS regionCode,currency,status,verified_at AS verifiedAt,created_at AS createdAt FROM advertiser_accounts WHERE owner_id=? ORDER BY created_at DESC LIMIT 20").bind(actor.id).all();
