@@ -41,6 +41,7 @@ test("Blogger reconciliation commands are signed, bounded and idempotency-ready"
       D1_JOURNAL_ACCESS_CLIENT_ID: "ci-client-id",
       D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret"
     };
+    const createdAt = Math.floor(Date.now() / 1000);
     const command = {
       command_id: "blogger_command_123456789",
       operation: "blogger.blogs.reconcile.v1",
@@ -48,8 +49,8 @@ test("Blogger reconciliation commands are signed, bounded and idempotency-ready"
       post_key: "",
       liked: false,
       blogs: [{ id: "123456789012345", name: "Member blog", url: "http://creator.example/blog", role: "AUTHOR" }],
-      created_at: Math.floor(Date.now() / 1000),
-      expires_at: Math.floor(Date.now() / 1000) + 86400
+      created_at: createdAt,
+      expires_at: createdAt + 86400
     };
     const accepted = await submitD1JournalCommand(env, command);
     assert.equal(accepted.command_id, command.command_id);
