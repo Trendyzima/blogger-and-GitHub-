@@ -5636,7 +5636,7 @@ async function processVpsVideoCandidates(e:Env){
   ORDER BY created_at LIMIT 20`).bind(group.user_id,group.blog_id,leaseToken)
   .all<{id:string;post_id:string;post_url:string;content_hash:string}>();
  if(!claimed.results?.length)return {processed:0,indexed:0};
- const outcomes:{id:string;status:"done"|"rejected"|"retry";error?:string;indexed?:number}[]=[];
+ const outcomes:{id:string;status:"done"|"rejected"|"retry";error?:string;indexed?:number;write?:D1PreparedStatement}[]=[];
  let indexed=0;
  try{
   let token=await accessToken(group.user_id,e);
@@ -5683,7 +5683,7 @@ async function processVpsVideoCandidates(e:Env){
      const labels=Array.isArray(post.labels)?post.labels.filter((value:any)=>typeof value==="string").slice(0,50):[];
      const firstImage=Array.isArray(post.images)?post.images[0]:null;
      const thumbnail=typeof firstImage==="string"?firstImage:typeof firstImage?.url==="string"?firstImage.url:null;
-     const saved=await e.DB.prepare(`INSERT INTO blogger_public_posts(
+     const write=e.DB.prepare(`INSERT INTO blogger_public_posts(
        post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,thumbnail_url,has_video,updated_at
       )
       SELECT ?,?,?,?,?,?,?,?,?,?,1,CURRENT_TIMESTAMP
@@ -5702,13 +5702,23 @@ async function processVpsVideoCandidates(e:Env){
       WHERE blogger_public_posts.owner_id=excluded.owner_id AND blogger_public_posts.blog_id=excluded.blog_id`)
       .bind(candidate.post_url,group.user_id,group.blog_id,candidate.post_id,String(post.title||""),String(post.content),
        JSON.stringify(labels),String(post.published),String(post.updated||post.published),thumbnail,
-       candidate.post_url,group.user_id,group.blog_id,candidate.post_id).run();
-     return {id:candidate.id,status:"done" as const,indexed:Number(saved.meta?.changes||0)};
+       candidate.post_url,group.user_id,group.blog_id,candidate.post_id);
+     return {id:candidate.id,status:"done" as const,write};
     }catch(error){
      const raw=error instanceof Error?error.message:"";
      return {id:candidate.id,status:"retry" as const,error:/^vps_ingest_[a-z0-9_]+$/.test(raw)?raw:"vps_ingest_candidate_verify_failed"};
     }
    }));
+   const writeOutcomes=results.filter((result):result is typeof result & {write:D1PreparedStatement}=>Boolean(result.write));
+   if(writeOutcomes.length){
+    const committed=await e.DB.batch([
+     ...writeOutcomes.map(result=>result.write),
+     e.DB.prepare("UPDATE blogger_public_feed_revision SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=1"),
+    ]);
+    for(let index=0;index<writeOutcomes.length;index++){
+     writeOutcomes[index].indexed=Number(committed[index]?.meta?.changes||0);
+    }
+   }
    for(const result of results){
     outcomes.push(result);
     if(result.status==="done")indexed+=Number(result.indexed||0);
@@ -5725,10 +5735,7 @@ async function processVpsVideoCandidates(e:Env){
      .bind(result.error||"vps_ingest_candidate_verify_failed",result.id,leaseToken).run();
    }
   }
-  if(indexed){
-   await bumpPublicFeedGeneration(e.DB).catch(error=>console.warn("Queued Blogger feed generation update deferred",error instanceof Error?error.name:"unknown"));
-   await invalidateBloggerPublicPostsCache(new Request("https://api.blueski.top/")).catch(()=>{});
-  }
+  if(indexed)await invalidateBloggerPublicPostsCache(new Request("https://api.blueski.top/")).catch(()=>{});
   return {processed:outcomes.length,indexed,retried:outcomes.filter(item=>item.status==="retry").length};
  }catch(error){
   const raw=error instanceof Error?error.message:"";
