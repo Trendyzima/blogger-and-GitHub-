@@ -1687,7 +1687,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    if(!claims)return json({error:"Mobile session is invalid. Sign in again."},401);
    const user=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(claims.sub).first<{id:string}>();
    if(!user)return json({error:"Mobile account is unavailable"},401);
-   const refreshTtl=12*60*60;
+   const refreshTtl=60*60;
    const access=await createStatelessAuthToken(e,{typ:"access",sub:claims.sub,iat:now,exp:now+MOBILE_ACCESS_TTL});
    const nextRefresh=await createStatelessAuthToken(e,{typ:"refresh",sub:claims.sub,iat:now,exp:now+refreshTtl});
    return json({ok:true,data:{access_token:access,refresh_token:nextRefresh,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:refreshTtl,token_type:"Bearer",session_mode:"stateless-degraded"}});
