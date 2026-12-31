@@ -548,7 +548,7 @@ async function replayD1Journal(e:Env){
      const scopeResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?access_token="+encodeURIComponent(tokenData.access_token),{redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(8000)});
      if(!scopeResponse.ok){await scopeResponse.body?.cancel();if(scopeResponse.status===400||scopeResponse.status===401){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","google_token_scope_rejected");continue}throw new Error("blogger_grant_scope_check_retryable")}
      const scopeData=await scopeResponse.json() as {scope?:string};
-     if(!String(scopeData.scope||"").split(/\\s+/).includes("https://www.googleapis.com/auth/blogger")){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","blogger_scope_missing");continue}
+     if(!String(scopeData.scope||"").split(/\s+/).includes("https://www.googleapis.com/auth/blogger")){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","blogger_scope_missing");continue}
      const discovered=await listAllBloggerBlogs(command.actor_id,tokenData.access_token,e,refreshToken);
      const encryptedRefreshToken=command.encrypted_refresh_token;
      await e.DB.prepare("INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,updated_at=CURRENT_TIMESTAMP").bind(command.actor_id,encryptedRefreshToken).run();
