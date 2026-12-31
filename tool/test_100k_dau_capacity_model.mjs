@@ -97,6 +97,7 @@ export function evaluateCapacityEvidence(evidence) {
   }
   if (Number.isFinite(m.apiRequests) && Number.isFinite(m.workerInvocations)) {
     if (m.workerInvocations > m.apiRequests) failures.push("worker_invocations_exceed_requests");
+    if (m.workerInvocations > 70_000) failures.push("worker_request_operating_budget_exceeded");
     // Worker Cache API hits are reported separately and never subtracted from invocations.
     if (m.workerCacheApiHits > m.workerInvocations) failures.push("worker_cache_hits_exceed_worker_invocations");
   }
