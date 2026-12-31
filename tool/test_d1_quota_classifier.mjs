@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { classifyD1QuotaFailure, isD1WriteCapacityError } from "../worker/d1-quota.ts";
+import { classifyD1QuotaFailure, isD1ReadCapacityError, isD1WriteCapacityError } from "../worker/d1-quota.ts";
 
 const readLimit = "Your account has exceeded D1's free tier daily row read limit. Upgrade to a paid plan or wait until tomorrow (midnight UTC) to continue.";
 const writeLimit = "Your account has exceeded D1's free tier daily row write limit. Upgrade to a paid plan or wait until tomorrow (midnight UTC) to continue.";
@@ -13,7 +13,9 @@ test("classifies exact daily D1 read and write limits independently", () => {
   assert.equal(classifyD1QuotaFailure("D1_ERROR: " + writeLimit), "rows_written");
 });
 
-test("only write exhaustion can enter the existing reaction journal", () => {
+test("read exhaustion is retryable capacity pressure and never enters the write journal", () => {
+  assert.equal(isD1ReadCapacityError(new Error(readLimit)), true);
+  assert.equal(isD1ReadCapacityError(new Error(writeLimit)), false);
   assert.equal(isD1WriteCapacityError(new Error(readLimit)), false);
   assert.equal(isD1WriteCapacityError(new Error(writeLimit)), true);
   assert.equal(isD1WriteCapacityError(new Error("D1_ERROR: database is busy")), false);
@@ -50,5 +52,6 @@ test("Google OAuth admission is edge-limited and does not consume D1 quota", () 
   assert.ok(limiter.includes('scope.startsWith("oauth:")||scope.startsWith("write:")'), "OAuth limiter capacity is explicitly bounded");
   assert.ok(worker.includes('rateLimited(r,e,"oauth:start",1,60)'), "web and mobile OAuth start use the edge limiter");
   assert.ok(worker.includes('rateLimited(r,e,"oauth:callback",1,60)'), "OAuth callback uses the edge limiter");
+  assert.match(worker,/if\(isD1ReadCapacityError\(error\)\).*status:503/s,"outbox read-quota exhaustion is returned as retryable HTTP 503");
   assert.ok(worker.includes("Google OAuth admission is edge-enforced so D1 quota exhaustion cannot disable sign-in admission"), "the D1 independence is documented");
 });
