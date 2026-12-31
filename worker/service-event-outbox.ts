@@ -221,7 +221,7 @@ export async function deliverOneServiceEvent(db: D1Database, env: ServiceEventEn
       retryAfterSeconds = Number.isFinite(seconds) && seconds > 0
         ? Math.min(86400, Math.ceil(seconds))
         : retryAfter
-          ? Math.max(0, Math.min(86400, Math.ceil((Date.parse(retryAfter) - now * 1000) / 1000)))
+          ? (() => { const dateMs = Date.parse(retryAfter); return Number.isFinite(dateMs) ? Math.max(0, Math.min(86400, Math.ceil((dateMs - now * 1000) / 1000))) : 0; })()
           : 0;
       throw new Error("consumer_retryable_http");
     }
