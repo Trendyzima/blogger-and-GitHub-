@@ -161,6 +161,7 @@ test("capacity soak runner is staging-only and emits auditable measurements", ()
   assert.match(soakRunner, /BLUESKI_CAPACITY_CONFIRM_STAGING/);
   assert.match(soakRunner, /BLUESKI_CAPACITY_ALLOWED_HOSTS/);
   assert.match(soakRunner, /productionHosts\.has\(base\.hostname\)/);
+  assert.match(soakRunner, /Target hostname must visibly identify an isolated staging/);
   assert.match(soakRunner, /positiveInteger\("BLUESKI_CAPACITY_SESSIONS", 5000\)/);
   assert.match(soakRunner, /positiveInteger\("BLUESKI_CAPACITY_DURATION_SECONDS", 86400\)/);
   assert.match(soakRunner, /x-blueski-worker-execution-id/);
