@@ -1,4 +1,6 @@
 import { deriveAppCryptoSecret } from "./app-crypto-secret";
+import { isD1WriteCapacityError } from "./d1-quota";
+import { createStatelessAuthToken } from "./auth-session";
 
 interface EmailAuthEnv {
   DB: D1Database;
@@ -19,6 +21,20 @@ const RESET_TTL = 30 * 60;
 const MOBILE_ACCESS_TTL = 900;
 const MOBILE_REFRESH_TTL = 30 * 24 * 60 * 60;
 const AUTH_BODY_MAX_BYTES = 16 * 1024;
+const authFallbackBuckets = new Map<string, { windowStart: number; hits: number }>();
+
+function localAuthRateLimited(scope: string, subject: string, limit: number, seconds: number, now = Math.floor(Date.now() / 1000)) {
+  const windowStart = Math.floor(now / seconds) * seconds;
+  const key = scope + "|" + subject;
+  const current = authFallbackBuckets.get(key);
+  if (!current || current.windowStart !== windowStart) authFallbackBuckets.set(key, { windowStart, hits: 1 });
+  else { current.hits += 1; authFallbackBuckets.set(key, current); }
+  if (authFallbackBuckets.size > 5000) {
+    for (const [entryKey, value] of authFallbackBuckets) if (value.windowStart + seconds <= now) authFallbackBuckets.delete(entryKey);
+    while (authFallbackBuckets.size > 5000) authFallbackBuckets.delete(authFallbackBuckets.keys().next().value as string);
+  }
+  return (authFallbackBuckets.get(key)?.hits || 0) > limit;
+}
 
 async function authBodyWithinLimit(request: Request) {
   const declaredLength = Number(request.headers.get("content-length") || 0);
@@ -195,11 +211,19 @@ async function rateLimited(env: EmailAuthEnv, scope: string, subject: string, li
   const bucket = await digest(scope + "|" + subject);
   const now = Math.floor(Date.now() / 1000);
   const start = Math.floor(now / seconds) * seconds;
-  await env.DB.prepare(
-    "INSERT INTO rate_limits(bucket_key,window_start,hits) VALUES(?,?,1) ON CONFLICT(bucket_key) DO UPDATE SET window_start=CASE WHEN rate_limits.window_start<? THEN excluded.window_start ELSE rate_limits.window_start END,hits=CASE WHEN rate_limits.window_start<? THEN 1 ELSE rate_limits.hits+1 END",
-  ).bind(bucket, start, start, start).run();
-  const row = await env.DB.prepare("SELECT hits FROM rate_limits WHERE bucket_key=?").bind(bucket).first<{ hits: number }>();
-  return Number(row?.hits || 0) > limit;
+  try {
+    await env.DB.prepare(
+      "INSERT INTO rate_limits(bucket_key,window_start,hits) VALUES(?,?,1) ON CONFLICT(bucket_key) DO UPDATE SET window_start=CASE WHEN rate_limits.window_start<? THEN excluded.window_start ELSE rate_limits.window_start END,hits=CASE WHEN rate_limits.window_start<? THEN 1 ELSE rate_limits.hits+1 END",
+    ).bind(bucket, start, start, start).run();
+    const row = await env.DB.prepare("SELECT hits FROM rate_limits WHERE bucket_key=?").bind(bucket).first<{ hits: number }>();
+    return Number(row?.hits || 0) > limit;
+  } catch (error) {
+    // A daily D1 write ceiling must not prevent an existing member from signing in.
+    // Use a bounded per-isolate guard only for the explicitly classified quota error;
+    // all other database failures remain fail-closed.
+    if (isD1WriteCapacityError(error)) return localAuthRateLimited(scope, subject, limit, seconds, now);
+    throw error;
+  }
 }
 
 async function issueMobileSession(env: EmailAuthEnv, userId: string) {
@@ -207,19 +231,25 @@ async function issueMobileSession(env: EmailAuthEnv, userId: string) {
   const sessionId = "ms_" + randomToken(18);
   const accessToken = randomToken(32);
   const refreshToken = randomToken(48);
-  await env.DB.batch([
-    env.DB.prepare("INSERT INTO mobile_sessions(session_id,user_id,access_token_hash,access_expires_at,created_at,revoked_at) VALUES(?,?,?,?,?,NULL)")
-      .bind(sessionId, userId, await digest(accessToken), now + MOBILE_ACCESS_TTL, now),
-    env.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) VALUES(?,?,?,?,NULL,NULL)")
-      .bind(await digest(refreshToken), sessionId, now + MOBILE_REFRESH_TTL, now),
-  ]);
-  return {
-    access_token: accessToken,
-    refresh_token: refreshToken,
-    expires_in: MOBILE_ACCESS_TTL,
-    refresh_expires_in: MOBILE_REFRESH_TTL,
-    token_type: "Bearer",
-  };
+  try {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO mobile_sessions(session_id,user_id,access_token_hash,access_expires_at,created_at,revoked_at) VALUES(?,?,?,?,?,NULL)")
+        .bind(sessionId, userId, await digest(accessToken), now + MOBILE_ACCESS_TTL, now),
+      env.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) VALUES(?,?,?,?,NULL,NULL)")
+        .bind(await digest(refreshToken), sessionId, now + MOBILE_REFRESH_TTL, now),
+    ]);
+    return { access_token: accessToken, refresh_token: refreshToken, expires_in: MOBILE_ACCESS_TTL,
+      refresh_expires_in: MOBILE_REFRESH_TTL, token_type: "Bearer", session_mode: "durable" };
+  } catch (error) {
+    if (!isD1WriteCapacityError(error)) throw error;
+    // D1 remains the session authority when available. During its daily write
+    // ceiling, issue short-lived signed credentials without creating session rows.
+    const fallbackRefreshTtl = 12 * 60 * 60;
+    const access = await createStatelessAuthToken(env, { typ: "access", sub: userId, iat: now, exp: now + MOBILE_ACCESS_TTL });
+    const refresh = await createStatelessAuthToken(env, { typ: "refresh", sub: userId, iat: now, exp: now + fallbackRefreshTtl });
+    return { access_token: access, refresh_token: refresh, expires_in: MOBILE_ACCESS_TTL,
+      refresh_expires_in: fallbackRefreshTtl, token_type: "Bearer", session_mode: "stateless-degraded" };
+  }
 }
 
 async function issueWebSession(env: EmailAuthEnv, userId: string) {
@@ -230,9 +260,16 @@ async function issueWebSession(env: EmailAuthEnv, userId: string) {
   const key = await deriveAppCryptoSecret(env, "session-signing");
   const cryptoKey = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const signature = b64(new Uint8Array(await crypto.subtle.sign("HMAC", cryptoKey, te.encode(raw))));
-  await env.DB.prepare("INSERT INTO sessions(id_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)")
-    .bind(await digest(raw), userId, now + ttl, now).run();
-  return `flixnet_session=${raw}.${signature}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`;
+  try {
+    await env.DB.prepare("INSERT INTO sessions(id_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)")
+      .bind(await digest(raw), userId, now + ttl, now).run();
+    return `flixnet_session=${raw}.${signature}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`;
+  } catch (error) {
+    if (!isD1WriteCapacityError(error)) throw error;
+    const fallbackTtl = Math.min(ttl, 12 * 60 * 60);
+    const token = await createStatelessAuthToken(env, { typ: "web", sub: userId, iat: now, exp: now + fallbackTtl });
+    return `flixnet_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${fallbackTtl}`;
+  }
 }
 
 async function handleSignup(request: Request, env: EmailAuthEnv) {
@@ -452,15 +489,24 @@ async function handleLogin(request: Request, env: EmailAuthEnv) {
   const candidate = await passwordHash(password, row.password_salt, row.password_iterations);
   if (!constantTimeEqual(candidate, row.password_hash)) {
     const attempts = Number(row.failed_attempts || 0) + 1;
-    await env.DB.prepare("UPDATE email_auth_credentials SET failed_attempts=?,locked_until=?,updated_at=? WHERE user_id=?")
-      .bind(attempts >= 10 ? 0 : attempts, attempts >= 10 ? now + 900 : null, now, row.id).run();
+    try {
+      await env.DB.prepare("UPDATE email_auth_credentials SET failed_attempts=?,locked_until=?,updated_at=? WHERE user_id=?")
+        .bind(attempts >= 10 ? 0 : attempts, attempts >= 10 ? now + 900 : null, now, row.id).run();
+    } catch (error) {
+      if (!isD1WriteCapacityError(error)) throw error;
+      // The in-memory quota fallback rate limiter still throttles repeated attempts.
+    }
     return failure("INVALID_CREDENTIALS", "Email or password is incorrect.", 401);
   }
   if (row.status !== "active" || !row.email_verified) {
     return failure("EMAIL_VERIFICATION_REQUIRED", "Verify your Testagram email address before signing in. You can request a fresh verification email.", 403);
   }
-  await env.DB.prepare("UPDATE email_auth_credentials SET failed_attempts=0,locked_until=NULL,updated_at=? WHERE user_id=?")
-    .bind(now, row.id).run();
+  try {
+    await env.DB.prepare("UPDATE email_auth_credentials SET failed_attempts=0,locked_until=NULL,updated_at=? WHERE user_id=?")
+      .bind(now, row.id).run();
+  } catch (error) {
+    if (!isD1WriteCapacityError(error)) throw error;
+  }
   if (request.headers.get("X-Testagram-Client") === "mobile") {
     const data = await issueMobileSession(env, row.id);
     return json({ ok: true, data });
