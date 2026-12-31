@@ -14,6 +14,7 @@ export function resolveTrustedVideoEmbed(value:string,_muted:boolean,_origin:str
   const token=tokens.length===1?tokens[0]:"";
   if(token.length<8||token.length>4096)return null;
   // Blogger owns this signed/opaque URL. Validate its origin and token, but
+  // Do not rebuild it with new URLSearchParams({token}); that would discard opaque provider fields.
   // pass the exact caller-supplied URL through: rebuilding its query string
   // can silently discard provider-added signature or routing parameters.
   return {provider:"Blogger",url:value,watchUrl:value};
