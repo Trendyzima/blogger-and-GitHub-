@@ -35,6 +35,10 @@ test("federated attachments require explicit consent before remote media loads",
   assert.match(feedCard, /src=\{item\.url\}/);
   assert.match(feedCard, /FederatedRemoteAttachment/);
   assert.match(feedCard, /storage===\"blogger\"/);
+  assert.ok(feedCard.includes('if(kind==="video"&&!loaded)'), "Blogger and non-Blogger federated videos must require explicit consent");
+  assert.ok(feedCard.indexOf('if(kind==="video"&&!loaded)')<feedCard.indexOf('if(bloggerUrl&&kind==="video"'), "consent must precede Blogger player branches");
+  assert.ok(feedCard.includes("remoteVideoLoaded ? <UnifiedVideoPlayer"));
+  assert.ok(!feedCard.includes("bloggerVideoUrl || remoteVideoLoaded"));
   assert.match(feedCard, /does not import, proxy, cache or re-host these bytes/);
   assert.match(feedCard, /referrerPolicy=\"no-referrer\"/);
   assert.doesNotMatch(feedCard, /onImportMedia/);
