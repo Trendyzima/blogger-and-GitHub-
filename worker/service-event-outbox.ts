@@ -33,7 +33,6 @@ const LEASE_SECONDS = 45;
 const MAX_ACK_BYTES = 8192;
 const ID = /^evt_[a-f0-9]{32}$/;
 const CORRELATION = /^[A-Za-z0-9._:-]{1,128}$/;
-const DATA_KEYS = new Set(["resource_ref","resource_url","owner_ref","status","reason_code","count","duration_ms","trace_id","source_revision","visibility","attempt","expires_at","instance_domain_hash","media_kind"]);
 const EVENT_TYPES = new Set([
   "identity.profile.updated","identity.relationship.changed","blogger.post.published","blogger.post.deleted",
   "media.video.indexed","media.origin.verified","federation.activity.accepted","federation.delivery.updated",
@@ -148,7 +147,6 @@ export async function admitServiceEvent(
 ): Promise<{ event_id: string; payload_sha256: string; admitted: boolean }> {
   const eventKeys = Object.keys(event).sort().join(",");
   const createdAt = Date.parse(event.created_at);
-  const dataEntries = event.data && typeof event.data === "object" && !Array.isArray(event.data) ? Object.entries(event.data) : [];
   if (eventKeys !== "correlation_id,created_at,data,id,producer,type,version" ||
       event.version !== 1 || !ID.test(event.id) || event.producer !== "main" ||
       !EVENT_TYPES.has(event.type) || !CORRELATION.test(event.correlation_id) || !Number.isFinite(createdAt) ||
