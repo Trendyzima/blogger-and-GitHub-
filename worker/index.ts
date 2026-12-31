@@ -687,8 +687,7 @@ async function replayD1Journal(e:Env){
      e.DB.prepare("INSERT OR IGNORE INTO d1_journal_applied_commands(command_id,payload_sha256,actor_id,post_key,liked,notify_like,applied_at) SELECT ?,?,?,?,?,CASE WHEN ?=1 AND NOT EXISTS(SELECT 1 FROM reactions WHERE user_id=? AND post_key=? AND reaction='like') THEN 1 ELSE 0 END,?").bind(command.command_id,command.payload_sha256,command.actor_id,command.post_key,command.liked?1:0,command.liked?1:0,command.actor_id,command.post_key,now),
      command.liked
       ?e.DB.prepare("INSERT OR IGNORE INTO reactions(user_id,post_key,reaction) VALUES(?,?,'like')").bind(command.actor_id,command.post_key)
-      :e.DB.prepare("DELETE FROM reactions WHERE user_id=? AND post_key=?").bind(command.actor_id,command.post_key),
-     e.DB.prepare("INSERT INTO feed_engagement_versions(post_key,version) VALUES(?,1) ON CONFLICT(post_key) DO UPDATE SET version=version+1,updated_at=CURRENT_TIMESTAMP").bind(command.post_key)
+      :e.DB.prepare("DELETE FROM reactions WHERE user_id=? AND post_key=?").bind(command.actor_id,command.post_key)
     ]);
     const appliedAfter=await e.DB.prepare("SELECT payload_sha256,notify_like FROM d1_journal_applied_commands WHERE command_id=?").bind(command.command_id).first<{payload_sha256:string;notify_like:number}>();
     if(!appliedAfter||appliedAfter.payload_sha256!==command.payload_sha256)throw new Error("d1_journal_apply_ledger_missing");
@@ -2570,8 +2569,7 @@ if(p==="/api/post-interactions"&&r.method==="GET"){
    await e.DB.batch([
     liked
      ?e.DB.prepare("INSERT OR IGNORE INTO reactions(user_id,post_key,reaction) VALUES(?,?,'like')").bind(me.id,b.postKey)
-     :e.DB.prepare("DELETE FROM reactions WHERE user_id=? AND post_key=?").bind(me.id,b.postKey),
-    e.DB.prepare("INSERT INTO feed_engagement_versions(post_key,version) VALUES(?,1) ON CONFLICT(post_key) DO UPDATE SET version=version+1,updated_at=CURRENT_TIMESTAMP").bind(b.postKey)
+     :e.DB.prepare("DELETE FROM reactions WHERE user_id=? AND post_key=?").bind(me.id,b.postKey)
    ]);
   }catch(err){
    if(!isD1WriteCapacityError(err))throw err;
