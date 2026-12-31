@@ -54,6 +54,14 @@ test("Worker and active-client polling stay on the low-traffic cadence", () => {
 
 
 test("Fusion shared-edge cache covers safe public reads and keeps private unified feeds uncached", () => {
+  const publicPostsStart = worker.indexOf('if(p==="/api/public/posts"&&r.method==="GET")');
+  const publicPostsEnd = worker.indexOf('if(p==="/api/public/feed"&&r.method==="GET")', publicPostsStart);
+  const publicPostsRoute = worker.slice(publicPostsStart, publicPostsEnd);
+  assert.ok(publicPostsRoute.includes('cacheUrl.searchParams.set("generation",String(generation))'), "unified feed Worker cache keys must include the durable D1 generation");
+  assert.ok(publicPostsRoute.includes("caches.default.match(generationCacheKey)"), "same-generation public feed representations should be reused inside a POP");
+  assert.ok(publicPostsRoute.includes('"x-testagram-cache":"GENERATION_HIT"'), "generation-cache hits must be observable separately from CDN edge hits");
+  assert.ok(publicPostsRoute.indexOf("schedulePublicPostsBackfill(r,e,ctx)") > publicPostsRoute.indexOf("if(cached)return new Response"), "cache hits must skip Blogger backfill scheduling and its extra work");
+  assert.ok(publicPostsRoute.includes('"cloudflare-cdn-cache-control":"no-store"'), "generation-keyed Worker reuse must not silently become a stale shared CDN cache");
   const publicReadRoutes = ["/api/public/blogger-feed-revision", "/api/public/videos", "/api/public/topics", "/api/public/blogger-video", "/api/public/posts", "/api/public/feed"];
   for (const path of publicReadRoutes) {
     const start = worker.indexOf('if(p==="' + path + '"');
