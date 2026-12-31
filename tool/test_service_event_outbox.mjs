@@ -19,6 +19,9 @@ test("outbox envelope matches the canonical API webhook v1 shape", () => {
   assert.match(source, /event\.version !== 1/);
   assert.match(source, /CORRELATION\.test\(event\.correlation_id\)/);
   assert.match(source, /event\.created_at/);
+  assert.match(source, /const EVENT_TYPES = new Set/);
+  assert.match(source, /!EVENT_TYPES\.has\(event\.type\)/);
+  assert.match(source, /function validEventData/);
 });
 
 test("delivery binds signatures and acknowledgments to event digest and fenced lease generation", () => {
