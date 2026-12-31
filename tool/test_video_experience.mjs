@@ -452,7 +452,7 @@ test("opening Reels loads the dedicated all-member Blogger video inventory and r
 const unifiedPlayer=readFileSync("src/unified-video-player.tsx","utf8");
 test("the actual immersive unified player attaches the source before retrying autoplay",()=>{
  assert.ok(unifiedPlayer.includes('const target: Element | null = trustedEmbed ? frameRef.current : videoRef.current'));
- assert.ok(unifiedPlayer.includes('data.playerMode !== "native"')===false || unifiedPlayer.includes('data.playerMode !== "native"')===true);
+ assert.ok(unifiedPlayer.includes('data.playerMode !== "native"'),"provider iframe responses must not be promoted to direct media");
  assert.ok(unifiedPlayer.includes('/api/public/blogger-video?postKey=')&&unifiedPlayer.includes('data.rangeVerified !== true'),"immersive Blogger embeds must attempt the same owner-scoped, byte-range-verified direct-media resolution");
  assert.ok(unifiedPlayer.includes('src={near ? playbackSrc : undefined}'));
  assert.ok(unifiedPlayer.includes('autoPlay={active && near && !failed}'));
