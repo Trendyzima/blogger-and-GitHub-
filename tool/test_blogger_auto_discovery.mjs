@@ -355,7 +355,7 @@ test("active unified feeds refresh after member-owned Blogger sync status change
 test("global Blogger feed revision invalidates every viewer's unified feed after successful indexing", () => {
   assert.match(worker, /\/api\/public\/blogger-feed-revision/);
   assert.match(worker, /__testagram_cache\/blogger-feed-revision\/v1/);
-  assert.match(worker, /cache-control":"public, max-age=5, s-maxage=5/);
+  assert.match(worker, /cache-control":"public, max-age=0, s-maxage=5, stale-while-revalidate=5/);
   assert.match(worker, /caches\.default\.delete\(revisionCacheKey\)/);
   assert.match(worker, /INSERT INTO blogger_public_feed_revision\(id,revision,updated_at\)/);
   assert.match(worker, /changedBlogBatches\+\+;/);
