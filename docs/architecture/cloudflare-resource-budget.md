@@ -222,3 +222,12 @@ The cache has a 10-second fresh window and a 60-second stale fallback. Same-isol
 The unified /api/public/posts route remains no-store because public feed membership can change when Blogger sync, account privacy, deletion or moderation changes. Do not turn on public feed response caching or the optional VPS snapshot read path until a verified revocation index and privacy/deletion/moderation invalidation tests are in place. Never cache authenticated or personalized responses, private-community data, private messages, OAuth tokens or tokenized Blogger player URLs.
 
 The CDN compatibility repository remains a conformance/test toolkit, not a production media cache or byte proxy. Direct verified Blogger-hosted media continues to stream from Blogger. The Fusion mesh validates versioned contracts and repository receipts; it is not a live request or invalidation bus.
+
+
+## Tiered Workers Cache for shared public feed pages
+
+The Main Worker already has Workers Cache enabled in Wrangler. The unified /api/public/posts endpoint now opts only canonical public page shapes (12/30/50/100 items, supported offsets and bounded depth) into the Worker-level tiered cache. The response carries the blueski-public-feed-v1 cache tag and a 10-second Cloudflare-only TTL; browser cache lifetime remains zero. Non-canonical pages and D1 read-quota fallback snapshots remain no-store.
+
+The tiered Workers Cache can serve a cache hit without executing Main Worker code and collapses simultaneous requests for the same key. Cache tags are purged after member Blogger WebSub/manual/scheduled synchronization, native publishing, public-source changes and profile privacy updates. If purge is unavailable, the 10-second edge TTL is the maximum fallback freshness window. Private posts, personalized feeds, private communities, messages and viewer-specific state are never shared.
+
+**Quota accounting:** Worker-level cache hits still count as Workers requests, although they bypass Worker execution and CPU. The separate Cache API aggregate cache is local to a data centre and is used to reuse aggregate D1 results inside Main; Cache API hits still require Main Worker execution. Do not confuse the two cache layers or count either as a reduction in the 100,000/day HTTP request allowance.
