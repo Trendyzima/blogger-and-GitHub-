@@ -46,6 +46,7 @@ test("Blogger reconciliation commands are signed, bounded and idempotency-ready"
       command_id: "blogger_command_123456789",
       operation: "blogger.blogs.reconcile.v1",
       actor_id: "user_1234567890",
+      google_sub: "google-subject-123456789",
       post_key: "",
       liked: false,
       blogs: [{ id: "123456789012345", name: "Member blog", url: "http://creator.example/blog", role: "AUTHOR" }],
@@ -57,6 +58,7 @@ test("Blogger reconciliation commands are signed, bounded and idempotency-ready"
     assert.equal(accepted.status, "pending");
     assert.equal(calls.length, 1);
     assert.equal(calls[0].body.operation, "blogger.blogs.reconcile.v1");
+    assert.equal(calls[0].body.google_sub, command.google_sub);
     assert.deepEqual(calls[0].body.blogs, command.blogs);
     assert.equal(calls[0].init.method, "POST");
     assert.equal(calls[0].init.redirect, "manual");
