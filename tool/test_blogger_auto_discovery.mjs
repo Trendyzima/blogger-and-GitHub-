@@ -323,7 +323,8 @@ test("Blogger WebSub notifications wake only the owning blog and preserve missed
   assert.match(worker, /AND ws\.wake_pending=1/);
   assert.match(worker, /wake_pending=0,updated_at=CURRENT_TIMESTAMP WHERE user_id=\? AND blog_id=\?/);
   assert.match(worker, /onlyBlogId\?:string,immediateWake=false/);
-  assert.match(worker, /(?=1 OR \?=1 OR EXISTS/);
+  assert.ok(worker.includes("forceRefresh?1:0,immediateWake?1:0"));
+  assert.ok(worker.includes("OR EXISTS(SELECT 1 FROM blogger_websub_subscriptions"));
 });
 
 test("Blogger WebSub is a fast path, while scheduled reconciliation remains the recovery path", () => {
