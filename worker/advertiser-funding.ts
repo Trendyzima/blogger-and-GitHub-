@@ -166,9 +166,9 @@ export async function handleAdvertiserFundingRequest(request:Request,db:Db,actor
  if(!advertiser)return reply({error:"Advertiser account not found"},404);
  if(advertiser.status!=="active"||advertiser.currency!=="KES")return reply({error:"Only verified active KES advertiser accounts can request M-Pesa funding"},403);
  const storedKey="advertiser-funding:"+await stableId("",actor.id,key+"\n"+advertiserId);
- const existing=await db.prepare("SELECT id,status,checkout_request_id AS checkoutRequestId,amount_minor AS amountMinor FROM advertiser_funding_requests WHERE idempotency_key=?").bind(storedKey).first();
+ const existing=await db.prepare("SELECT id,status,checkout_request_id AS checkoutRequestId,amount_minor AS amountMinor,phone FROM advertiser_funding_requests WHERE idempotency_key=?").bind(storedKey).first();
  if(existing){
-  if(Number(existing.amountMinor)!==amountMinor)return reply({error:"This idempotency key was already used for a different funding amount"},409);
+  if(Number(existing.amountMinor)!==amountMinor||existing.phone!==phone)return reply({error:"This idempotency key was already used for a different amount or phone number"},409);
   return reply({fundingRequestId:existing.id,status:existing.status,checkoutRequestId:existing.checkoutRequestId||null,replayed:true},existing.status==="pending"?202:200);
  }
  const pending=await db.prepare("SELECT id,status FROM advertiser_funding_requests WHERE advertiser_id=? AND status IN ('initiated','pending','reconciliation_hold') ORDER BY created_at DESC LIMIT 1").bind(advertiserId).first();
