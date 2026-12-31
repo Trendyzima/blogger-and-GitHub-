@@ -405,7 +405,7 @@ test("Blogger-native Reels reject YouTube and Vimeo playback fallbacks",()=>{
  assert.ok(nativeFeed.includes("FROM blogger_public_posts"));
  assert.ok(!nativeFeed.includes("youtube_public_videos"));
  assert.ok(!nativeFeed.includes("'youtube' AS provider"));
- assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}')&&main.includes('<AutoplayVideo src={p.video} title={p.title} accountId={accountUser?.id}/>'));
+ assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}')&&main.includes('<AutoplayVideo src={p.video} postKey={p.url} apiBase={API_BASE} title={p.title} accountId={accountUser?.id}/>' ));
 });
  
 test("Blogger-native video feed excludes YouTube as a storage or playback dependency",()=>{
