@@ -5098,7 +5098,7 @@ async function syncPublicCreatorContent(e:Env,onlyUserId?:string,forceRefresh=fa
    const nextToken=String(payload.nextPageToken||"");if(nextToken&&nextToken===pageToken)throw Error("Blogger pagination cursor did not advance");
    if(!incrementalPoll&&!nextToken){
     // Reconcile deletions/unpublishes only after a complete, successful full crawl.
-    await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=? AND (last_seen_at IS NULL OR datetime(last_seen_at)<datetime(?))").bind(blog.user_id,blog.blog_id,crawlStartedAt).run();
+    const reconciledRemoval=await e.DB.prepare("DELETE FROM blogger_public_posts WHERE owner_id=? AND blog_id=? AND (last_seen_at IS NULL OR datetime(last_seen_at)<datetime(?))").bind(blog.user_id,blog.blog_id,crawlStartedAt).run();removedPosts+=Number(reconciledRemoval.meta?.changes||0);
     await e.DB.prepare("DELETE FROM blogger_post_owners WHERE owner_id=? AND blog_id=? AND NOT EXISTS(SELECT 1 FROM blogger_public_posts p WHERE p.post_key=blogger_post_owners.post_key)").bind(blog.user_id,blog.blog_id).run();
    }
    // Incremental polls intentionally consume only the first page (the most recently
