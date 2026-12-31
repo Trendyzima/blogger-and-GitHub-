@@ -50,7 +50,7 @@ export function FederatedRemoteAttachment({attachment}:{attachment:FederatedAtta
   // Blogger-hosted attachments. Require consent before the first media request.
   if(kind==="video"&&!loaded)return <div className="federated-remote-media-consent"><button type="button" className="federated-remote-media-link" onClick={()=>setLoaded(true)}>Load remote video</button><a href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original ↗</a><small>Remote video is not loaded automatically for privacy. Loading requests it directly from the originating server; that host may see your network address. Blueski does not import, proxy, cache or re-host these bytes.</small></div>;
   if(bloggerUrl&&kind==="image")return <a href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" aria-label={item.name||"Open verified Blogger image"}><img src={item.url} alt={item.name||"Verified Blogger-hosted image"} loading="lazy" referrerPolicy="no-referrer"/></a>;
-  if(kind==="video")return <UnifiedVideoPlayer src={item.url} title={item.name||"Federated video"} muted/>;
+  if(kind==="video")return <UnifiedVideoPlayer src={item.url} title={item.name||"Federated video"} muted referrerPolicy="no-referrer"/>;
   if(bloggerUrl&&kind==="audio")return <audio src={item.url} controls preload="none" aria-label={item.name||"Verified Blogger audio"}/>;
   if(!bloggerUrl&&["image","audio"].includes(kind)&&!loaded)return <div className="federated-remote-media-consent"><button type="button" className="federated-remote-media-link" onClick={()=>setLoaded(true)}>Load remote {kind}</button><a href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original ↗</a><small>Remote media is not loaded automatically for privacy. Loading requests it directly from the originating server; that host may see your network address. Blueski does not import, proxy, cache or re-host these bytes.</small></div>;
   if(!bloggerUrl&&kind==="image")return <img src={item.url} alt={item.name||"Remote federated image"} loading="lazy" referrerPolicy="no-referrer"/>;
@@ -159,6 +159,7 @@ export function FederatedShortVideoCard({
           src={mediaUrl}
           title={post.title || "Federated video"}
           muted={muted}
+          referrerPolicy="no-referrer"
           onError={() => { setFailed(true); }}
           onLoadedData={() => setFailed(false)}
           onPlayback={onPlayback}
