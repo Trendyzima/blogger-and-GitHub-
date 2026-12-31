@@ -5052,7 +5052,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
  }
   if(p==="/api/media/draft-sync"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
-  if(await rateLimited(r,e,"blogger:media-draft-sync",12,60,me.id))return json({error:"Blogger draft synchronization is temporarily rate limited"},429);
+  try{if(await rateLimited(r,e,"blogger:media-draft-sync",12,60,me.id))return json({error:"Blogger draft synchronization is temporarily rate limited"},429)}catch(error){if(!isD1WriteCapacityError(error))throw error}
   let body:any;try{const bytes=await readBoundedRequestBody(r,16*1024);body=JSON.parse(new TextDecoder().decode(bytes))}catch{return json({error:"Invalid Blogger draft synchronization request"},400)}
   const blogId=typeof body?.blogId==="string"?body.blogId.trim():"",postId=typeof body?.postId==="string"?body.postId.trim():"";
   const requestedStatus=(body?.status===undefined?"DRAFT":String(body.status).toUpperCase());
