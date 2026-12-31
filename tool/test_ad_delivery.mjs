@@ -137,7 +137,9 @@ test("placement control and delivery routes enforce rate limits",async()=>{
 
 test("qualified clicks are recorded by the signed redirect endpoint",async()=>{
  const issued=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"click"}),dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}}),viewer,env);
- const token=(await issued.json()).token;
+ const issuedBody=await issued.json();
+ const token=issuedBody.token;
+ assert.ok(issuedBody.clickUrl.includes("/api/advertising/delivery/click?token="));
  const db=dbMock({first(sql){
   if(sql.includes("FROM ad_placements p"))return placement();
   if(sql.includes("event_type='impression'"))return {id:"qualified-impression"};
