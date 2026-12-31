@@ -68,6 +68,13 @@ test("Fusion shared-edge cache covers safe public reads and keeps private unifie
   assert.ok(sharedCacheContract.includes("Worker Cache API hits alone do not bypass Worker invocation"));
   assert.ok(sharedCacheContract.includes("Unified public posts"));
   assert.ok(sharedCacheContract.includes("Privacy, delete, disconnect, moderation and ownership revocation tests"));
+  assert.ok(sharedCacheContract.includes("Secret-minimized invalidation and trust"), "cache invalidation must use the secret-minimized Fusion trust model");
+  for (const forbidden of ["CACHE_PURGE_TOKEN", "CACHE_HMAC_KEY", "SHARED_CACHE_SECRET", "CLOUDFLARE_API_TOKEN"]) {
+    assert.ok(!worker.includes(forbidden), "shared caching must not add a long-lived cache credential: " + forbidden);
+    assert.ok(!sharedCacheContract.includes(forbidden), "the cache contract must not require a static cache credential: " + forbidden);
+  }
+  assert.ok(sharedCacheContract.includes("short-lived workload identity"), "future global invalidation must use workload identity rather than a permanent shared secret");
+  assert.ok(sharedCacheContract.includes("Worker Cache API deletion is local"), "local cache deletion must never be misreported as global CDN invalidation");
 });
 
 test("public media binaries stay in member-owned Blogger and production adds no Cloudflare blob store", () => {
