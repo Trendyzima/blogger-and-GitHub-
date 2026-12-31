@@ -36,13 +36,22 @@ export function safeBloggerMediaUrl(value:string):string {
   return safeBloggerMediaOriginUrl(value);
 }
 
+function isNativeBloggerVideoUrl(value:string):boolean {
+  try {
+    const url=new URL(value);
+    return url.protocol==="https:" && url.hostname.toLowerCase()==="www.blogger.com" &&
+      url.pathname==="/video.g" && (url.searchParams.get("token")||"").length>=8;
+  } catch { return false; }
+}
+
 type FederatedAttachment = {type?:string;mediaType?:string;name?:string;url:string;storage?:string};
 export function FederatedRemoteAttachment({attachment}:{attachment:FederatedAttachment}) {
   const [loaded,setLoaded]=React.useState(false);
   const bloggerUrl=attachment.storage==="blogger" ? safeBloggerMediaUrl(attachment.url) : "";
   const item={...attachment,url:bloggerUrl || safeFederatedMediaUrl(attachment.url)};
   const mediaType=String(item.mediaType||"").toLowerCase().split(";",1)[0].trim();
-  const kind=item.type==="Image"||mediaType.startsWith("image/")?"image"
+  const kind=isNativeBloggerVideoUrl(item.url)?"video"
+    :item.type==="Image"||mediaType.startsWith("image/")?"image"
     :mediaType.startsWith("video/")?"video"
     :mediaType.startsWith("audio/")?"audio":"link";
   if(!item.url)return <small>Remote attachment unavailable.</small>;
