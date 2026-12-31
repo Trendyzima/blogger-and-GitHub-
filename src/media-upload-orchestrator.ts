@@ -26,6 +26,7 @@ export type PreparedBloggerMediaUpload = {
   file?: File;
   fileMetadata?: BloggerMediaFileMetadata;
   altText?: string;
+  indexingStatus?: "indexed" | "pending";
 };
 export type PrepareBloggerMediaOptions = {
   apiBase: string;
@@ -37,7 +38,7 @@ export type PrepareBloggerMediaOptions = {
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]);
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/ogg"]);
 const IMAGE_LIMIT = 12 * 1024 * 1024;
-type ApiPayload = { error?: string; errorCode?: string; diagnosticCode?: string; uploadId?: string; uploadStatus?: string; postId?: string | null; dashboardUrl?: string; media?: BloggerMediaAsset | null; retryable?: boolean };
+type ApiPayload = { error?: string; errorCode?: string; diagnosticCode?: string; indexingStatus?: "indexed" | "pending"; uploadId?: string; uploadStatus?: string; postId?: string | null; dashboardUrl?: string; media?: BloggerMediaAsset | null; retryable?: boolean };
 export function validateLocalFile(file: File): "image" | "video" {
   const mediaType = IMAGE_TYPES.has(file.type.toLowerCase()) ? "image" : VIDEO_TYPES.has(file.type.toLowerCase()) ? "video" : null;
   if (!mediaType) throw new TypeError("Choose a JPEG, PNG, GIF, WebP or AVIF photo, or an MP4, WebM or Ogg video.");
@@ -277,6 +278,7 @@ async function prepareBloggerEditorImageUpload(
     file,
     fileMetadata: { name: file.name, size: file.size, lastModified: file.lastModified, type: file.type },
     altText: options.altText || "",
+    indexingStatus: data.indexingStatus === "pending" ? "pending" : "indexed",
   };
 }
 
@@ -360,7 +362,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
   for (let attempt = 0; !postId && attempt < 5; attempt++) {
     options.onProgress?.({ phase: "awaiting_blogger", message: "Blogger is confirming your exact draft. Checking safely without creating a duplicate…" });
     if (attempt > 0) await new Promise(resolve => setTimeout(resolve, Math.min(1500 * attempt, 5000)));
-    const statusResponse = await fetch(base + "/api/media/upload-status?key=" + encodeURIComponent(key), {
+    const statusResponse = await fetch(base + "/api/media/upload-status?key=" + encodeURIComponent(key) + "&blogId=" + encodeURIComponent(options.blogId), {
       credentials: "include", cache: "no-store",
     });
     const status = await readJson(statusResponse);
@@ -375,7 +377,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
     filename: options.file.name, mediaType,
     editUrl: "https://www.blogger.com/blog/post/edit/" + encodeURIComponent(options.blogId) + "/" + encodeURIComponent(postId),
     dashboardUrl: data.dashboardUrl,
-    deliveryMode: "blogger_editor", file: options.file, fileMetadata:{name:options.file.name,size:options.file.size,lastModified:options.file.lastModified,type:options.file.type}, altText: options.altText || "",
+    deliveryMode: "blogger_editor", indexingStatus: data.indexingStatus === "pending" ? "pending" : "indexed", file: options.file, fileMetadata:{name:options.file.name,size:options.file.size,lastModified:options.file.lastModified,type:options.file.type}, altText: options.altText || "",
   };
 }
 /**
