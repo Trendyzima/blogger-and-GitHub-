@@ -688,10 +688,21 @@ async function current(r:Request,e:Env){
  const authorization=r.headers.get("Authorization")||"";
  if(/^Bearer /i.test(authorization)){
   const token=authorization.slice(7).trim();
+  if(token.startsWith("v2.")){
+   const claims=await verifyStatelessAuthToken(e,token,"access");
+   if(!claims)return null;
+   return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=?").bind(claims.sub).first<User>();
+  }
   if(token.length<40||token.length>256)return null;
   return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM mobile_sessions ms JOIN users u ON u.id=ms.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE ms.access_token_hash=? AND ms.access_expires_at>? AND ms.revoked_at IS NULL").bind(await digest(token),Math.floor(Date.now()/1000)).first<User>();
  }
- const raw=getCookie(r,"flixnet_session")||"",[id,sig]=raw.split(".");
+ const raw=getCookie(r,"flixnet_session")||"";
+ if(raw.startsWith("v2.")){
+  const claims=await verifyStatelessAuthToken(e,raw,"web");
+  if(!claims)return null;
+  return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=?").bind(claims.sub).first<User>();
+ }
+ const [id,sig]=raw.split(".");
  if(!id||!sig||await sign(id,e)!==sig)return null;
  return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>();
 }
@@ -700,11 +711,19 @@ const MOBILE_ACCESS_TTL=900;
 const MOBILE_REFRESH_TTL=2592000;
 async function issueMobileSession(e:Env,userId:string){
  const now=Math.floor(Date.now()/1000),sessionId="ms_"+rnd(18),accessToken=rnd(32),refreshToken=rnd(48);
- await e.DB.batch([
-  e.DB.prepare("INSERT INTO mobile_sessions(session_id,user_id,access_token_hash,access_expires_at,created_at,revoked_at) VALUES(?,?,?,?,?,NULL)").bind(sessionId,userId,await digest(accessToken),now+MOBILE_ACCESS_TTL,now),
-  e.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) VALUES(?,?,?,?,NULL,NULL)").bind(await digest(refreshToken),sessionId,now+MOBILE_REFRESH_TTL,now)
- ]);
- return {access_token:accessToken,refresh_token:refreshToken,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:MOBILE_REFRESH_TTL,token_type:"Bearer"};
+ try{
+  await e.DB.batch([
+   e.DB.prepare("INSERT INTO mobile_sessions(session_id,user_id,access_token_hash,access_expires_at,created_at,revoked_at) VALUES(?,?,?,?,?,NULL)").bind(sessionId,userId,await digest(accessToken),now+MOBILE_ACCESS_TTL,now),
+   e.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) VALUES(?,?,?,?,NULL,NULL)").bind(await digest(refreshToken),sessionId,now+MOBILE_REFRESH_TTL,now)
+  ]);
+  return {access_token:accessToken,refresh_token:refreshToken,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:MOBILE_REFRESH_TTL,token_type:"Bearer",session_mode:"durable"};
+ }catch(error){
+  if(!isD1WriteCapacityError(error))throw error;
+  const refreshTtl=12*60*60;
+  const access=await createStatelessAuthToken(e,{typ:"access",sub:userId,iat:now,exp:now+MOBILE_ACCESS_TTL});
+  const refresh=await createStatelessAuthToken(e,{typ:"refresh",sub:userId,iat:now,exp:now+refreshTtl});
+  return {access_token:access,refresh_token:refresh,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:refreshTtl,token_type:"Bearer",session_mode:"stateless-degraded"};
+ }
 }
 const COMMUNITY_PERMISSION_KEYS=["manage_members","manage_settings","moderate_content","review_submissions","review_appeals","pin_posts","feature_answers","view_analytics"] as const;
 type CommunityPermission=typeof COMMUNITY_PERMISSION_KEYS[number];
@@ -1187,22 +1206,13 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   return new Response(null,{status:302,headers});
  }
  if(p==="/auth/google/start"){
-  let stage="state_generation",requestId=r.headers.get("cf-ray")||crypto.randomUUID();
-  try{
-   const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier))),now=Math.floor(Date.now()/1000);
-   // Web OAuth must survive cross-site provider redirects and browsers that partition
-   // or discard third-party cookies. Store only a hash of state and an encrypted,
-   // ten-minute PKCE verifier; consume the transaction exactly once in the callback.
-   // Expired PKCE rows are reclaimed by the scheduled maintenance sweep.
-   // Login must not spend an extra D1 write merely to delete old transactions.
-   stage="oauth_pkce_verifier_encryption";
-   const encryptedVerifier=await encrypt(verifier,e);
-   stage="oauth_transaction_insert";
-   await e.DB.prepare("INSERT INTO google_oauth_transactions(state_hash,encrypted_code_verifier,expires_at,created_at) VALUES(?,?,?,?)").bind(await digest(state),encryptedVerifier,now+600,now).run();
-   stage="oauth_redirect_construction";
-   const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile",access_type:"online",prompt:"select_account",state,code_challenge:challenge,code_challenge_method:"S256"});
-   return new Response(null,{status:302,headers:{location:"https://accounts.google.com/o/oauth2/v2/auth?"+q.toString(),"cache-control":"no-store"}});
-  }catch(error){const diagnosticCode=safeDiagnosticCode(error);console.error("Google OAuth transaction persistence failed",JSON.stringify({requestId,stage,diagnosticCode}));return json({error:"Testagram could not safely create a Google sign-in transaction. No member or Blogger data was changed.",diagnosticCode,failureStage:stage,requestId,retryable:true},500)}
+  const state=rnd(),verifier=rnd(48),challenge=b64(await crypto.subtle.digest("SHA-256",te.encode(verifier)));
+  const q=new URLSearchParams({client_id:oauthClientId(e),redirect_uri:e.GOOGLE_REDIRECT_URI,response_type:"code",scope:"openid email profile",access_type:"online",prompt:"select_account",state,code_challenge:challenge,code_challenge_method:"S256"});
+  // A random state plus an HttpOnly, Secure, SameSite=Lax PKCE cookie makes the
+  // browser OAuth transaction self-contained. Login no longer spends a D1 write.
+  const headers=new Headers({location:"https://accounts.google.com/o/oauth2/v2/auth?"+q.toString(),"cache-control":"no-store"});
+  headers.append("set-cookie",`flixnet_oauth=${state}.${verifier}; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=600`);
+  return new Response(null,{status:302,headers});
  }
  if(p==="/auth/blogger/start"){
   const configDiagnostic=bloggerOAuthConfigDiagnostic(e);
@@ -1384,10 +1394,15 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    if(!state||mobileState!==state||cookieState!==state||!mobileVerifier||!/^[A-Za-z0-9_-]{43,128}$/.test(mobileChallenge||"")||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
    verifier=mobileVerifier;
   }else{
-   const now=Math.floor(Date.now()/1000);
-   const transaction=state?await e.DB.prepare("DELETE FROM google_oauth_transactions WHERE state_hash=? AND expires_at>? RETURNING encrypted_code_verifier").bind(await digest(state),now).first<{encrypted_code_verifier:string}>():null;
-   if(!transaction||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
-   try{verifier=await decrypt(transaction.encrypted_code_verifier,e)}catch{return json({error:"OAuth state transaction could not be verified. Please sign in again."},400)}
+   const [cookieState,cookieVerifier]=(getCookie(r,"flixnet_oauth")||"").split(".");
+   if(state&&cookieState===state&&/^[A-Za-z0-9_-]{43,128}$/.test(cookieVerifier||"")&&code){
+    verifier=cookieVerifier;
+   }else{
+    const now=Math.floor(Date.now()/1000);
+    const transaction=state?await e.DB.prepare("DELETE FROM google_oauth_transactions WHERE state_hash=? AND expires_at>? RETURNING encrypted_code_verifier").bind(await digest(state),now).first<{encrypted_code_verifier:string}>():null;
+    if(!transaction||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
+    try{verifier=await decrypt(transaction.encrypted_code_verifier,e)}catch{return json({error:"OAuth state transaction could not be verified. Please sign in again."},400)}
+   }
   }
   const tr=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,redirect_uri:e.GOOGLE_REDIRECT_URI,grant_type:"authorization_code",code_verifier:verifier})});
   const tok=await tr.json() as {access_token?:string;refresh_token?:string;id_token?:string;error?:string};if(!tok.access_token||!tok.id_token)return json({error:"Google token exchange failed: "+(tok.error||"missing token")},401);
