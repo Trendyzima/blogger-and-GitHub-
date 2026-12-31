@@ -728,7 +728,7 @@ async function issueMobileSession(e:Env,userId:string){
   return {access_token:accessToken,refresh_token:refreshToken,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:MOBILE_REFRESH_TTL,token_type:"Bearer",session_mode:"durable"};
  }catch(error){
   if(!isD1WriteCapacityError(error))throw error;
-  const refreshTtl=12*60*60;
+  const refreshTtl=60*60;
   const access=await createStatelessAuthToken(e,{typ:"access",sub:userId,iat:now,exp:now+MOBILE_ACCESS_TTL});
   const refresh=await createStatelessAuthToken(e,{typ:"refresh",sub:userId,iat:now,exp:now+refreshTtl});
   return {access_token:access,refresh_token:refresh,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:refreshTtl,token_type:"Bearer",session_mode:"stateless-degraded"};
