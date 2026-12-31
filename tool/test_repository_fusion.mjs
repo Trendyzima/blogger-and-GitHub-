@@ -163,8 +163,8 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(server, /X-Testagram-Nonce/);
   assert.match(server, /blogger\.blog\.sync\.v1/);
   assert.match(server, /blogger\.blogs\.reconcile\.v1/);
-  assert.match(server, /maxBodyBytes\s*=\s*8\s*\*\s*1024/);
-  assert.match(server, /maxStateBytes\s*=\s*1\s*<<\s*20/);
+  assert.match(server, /maxBodyBytes\s*=\s*64\s*\*\s*1024/);
+  assert.match(server, /maxStateBytes\s*=\s*16\s*<<\s*20/);
   assert.match(server, /maxCommands\s*=\s*1000/);
   assert.match(server, /maxNonces\s*=\s*2000/);
   assert.match(server, /leaseDuration\s*=\s*2\s*\*\s*time\.Minute/);
@@ -180,7 +180,9 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(readme, /never connects to D1 and never executes SQL/);
   assert.match(readme, /one active lease at a time/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS d1_journal_applied_commands/);
-  assert.doesNotMatch(compose, /d1-journal/, "The journal must not be added to the approved video-worker Compose runtime yet");
+  assert.match(compose, /d1-journal:/, "the bounded journal is an explicit isolated service, not a generic API backend");
+  assert.match(compose, /127\\.0\\.0\\.1:8788:8788/, "the existing tunnel gateway remains loopback-bound");
+  assert.match(compose, /D1_JOURNAL_ACCESS_CLIENT_SECRET_FILE/, "journal credentials must be mounted from protected files");
   assert.doesNotMatch(wrangler, /D1_JOURNAL_ENABLED/, "The Worker feature flag must remain disabled until private ingress and quota gates are verified");
   assert.doesNotMatch(worker, /VIDEO_INGEST_HMAC_KEY|D1_JOURNAL_HMAC_KEY|CLOUDFLARE_TUNNEL_TOKEN/, "Main must not retain retired VPS HMAC or tunnel-token secrets");
 });
