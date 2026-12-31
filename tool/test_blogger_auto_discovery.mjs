@@ -146,6 +146,24 @@ assert.match(worker, /revokedBlogCount:reconciliation\.revokedBlogCount/, "the r
 });
 
 
+test("manual Blogger post sync is authenticated, owner-scoped, bounded and resumes through the shared lease-aware engine", () => {
+  const start = worker.indexOf('if(p==="/api/blogs/sync"&&r.method==="POST")');
+  const end = worker.indexOf('if(p==="/api/blogs/sync-status"&&r.method==="GET")', start);
+  assert.ok(start >= 0 && end > start, "dedicated member Blogger post-sync route must exist");
+  const route = worker.slice(start, end);
+  assert.match(route, /current\(r,e\)/);
+  assert.match(route, /rateLimited\(r,e,"blogger:sync",3,60,me\.id\)/);
+  assert.match(route, /connected_blogs WHERE user_id=\? AND blog_id<>\? AND upper\(role\) IN \('ADMIN','AUTHOR'\)/);
+  assert.match(route, /syncPublicCreatorContent\(e,me\.id,true\)/);
+  assert.match(route, /ctx\.waitUntil\(syncTask/);
+  assert.match(app, /requestBloggerPostSync\(API_BASE\)/, "both discovery paths explicitly start post synchronization");
+  assert.match(route, /202/);
+  assert.match(worker, /async function syncPublicCreatorContent\(e:Env,onlyUserId\?:string,forceRefresh=false\)/);
+  assert.match(worker, /lease_token/);
+  assert.match(worker, /nextPageToken/);
+  assert.match(worker, /Reconcile deletions\/unpublishes only after a complete, successful full crawl/);
+});
+
 test("Blogger discovery errors retry safely and retain the linked Blogger identity", () => {
   assert.match(app, /bloggerOnboarding\.status!==\"discovery_error\"/);
   assert.match(app, /setInterval\(\(\)=>void retryDiscovery\(\),5\*60\*1000\)/);
