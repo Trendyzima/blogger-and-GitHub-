@@ -111,7 +111,7 @@ await assert.rejects(
 );
 await assert.rejects(
   prepareWorkerSecrets([], { ...base, ...relay, ...vps, FEDERATION_RELAY_ACCESS_CLIENT_ID: vps.VIDEO_INGEST_ACCESS_CLIENT_ID }),
-  /distinct from video-ingest and D1-journal credentials/
+  /distinct from video-ingest Access credentials/
 );
 await assert.rejects(
   prepareWorkerSecrets([], { ...base, ...relay, FEDERATION_RELAY_ACCESS_CLIENT_SECRET: "bad secret" }),
