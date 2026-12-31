@@ -7,6 +7,7 @@ const worker = readFileSync("worker/index.ts", "utf8");
 const client = readFileSync("worker/d1-journal.ts", "utf8");
 const access = readFileSync("worker/blogger-access.ts", "utf8");
 const app = readFileSync("src/main.tsx", "utf8");
+const journal = readFileSync("worker/d1-journal.ts", "utf8");
 
 test("only Blogger ADMIN and AUTHOR roles qualify as writable destinations", () => {
   for (const role of ["ADMIN", "AUTHOR", "admin", " author "]) assert.equal(isWritableBloggerRole(role), true, role);
@@ -264,4 +265,11 @@ test("Blogger first-time continuity status survives stale D1 hydration and is ex
   assert.match(app, /Blogger connection queued · waiting for D1 recovery/);
   assert.match(app, /Your verified Blogger authorization is safely queued/);
   assert.match(app, /do not reconnect or create another blog/i);
+});
+
+
+test("Blogger grant and content-sync continuity commands survive the bounded seven-day journal window", () => {
+  assert.match(journal, /expires_at - command.created_at > 7 \* 86400/);
+  assert.match(worker, /operation:"blogger\.blogs\.reconcile\.v1"[\s\S]*expires_at:created\+7\*86400/);
+  assert.match(worker, /operation:"blogger\.blog\.sync\.v1"[\s\S]*expires_at:created\+7\*86400/);
 });
