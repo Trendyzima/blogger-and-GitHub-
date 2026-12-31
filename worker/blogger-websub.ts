@@ -85,7 +85,7 @@ export async function ensureBloggerWebSubSubscription(
   feed.searchParams.set("alt", "atom");
   let response: Response;
   try {
-    response = await fetch(feed.href, { headers: { accept: "application/atom+xml, application/xml, text/xml" }, redirect: "error", signal: AbortSignal.timeout(8000) });
+    response = await fetch(feed.href, { headers: { accept: "application/atom+xml, application/xml, text/xml" }, redirect: "manual", signal: AbortSignal.timeout(8000) });
   } catch { return { supported: false, subscribed: false, reason: "feed_discovery_failed" }; }
   if (!response.ok) return { supported: false, subscribed: false, reason: "feed_discovery_http_" + response.status };
   const xml = await response.text();
@@ -113,7 +113,7 @@ export async function ensureBloggerWebSubSubscription(
     "hub.lease_seconds": "864000",
   });
   try {
-    const hubResponse = await fetch(discovered.hub, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: form, redirect: "error", signal: AbortSignal.timeout(8000) });
+    const hubResponse = await fetch(discovered.hub, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: form, redirect: "manual", signal: AbortSignal.timeout(8000) });
     if (!hubResponse.ok) {
       await db.prepare("UPDATE blogger_websub_subscriptions SET subscription_state='retry',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE topic_url=? AND user_id=?").bind("hub_http_" + hubResponse.status, discovered.topic, userId).run();
       return { supported: true, subscribed: false, reason: "hub_http_" + hubResponse.status };
