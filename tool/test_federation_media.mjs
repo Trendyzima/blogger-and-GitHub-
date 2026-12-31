@@ -51,6 +51,8 @@ test("all federated videos, including Blogger-hosted attachments and Reels, requ
   assert.doesNotMatch(feedCard, /\{bloggerVideoUrl \|\| remoteVideoLoaded \?/);
   assert.match(feedCard, /Load federated video/);
   assert.match(feedCard, /Remote video is not loaded automatically for privacy/);
+  assert.match(feedCard, /referrerPolicy="no-referrer"/);
+  assert.match(feedCard, /referrerPolicy=\{referrerPolicy\}/);
 });
 
 test("federated media import and rehosting endpoints are disabled without deleting metadata", () => {
