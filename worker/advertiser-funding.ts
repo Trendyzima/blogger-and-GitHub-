@@ -178,24 +178,30 @@ export async function handleAdvertiserFundingRequest(request:Request,db:Db,actor
  const funding=await db.prepare("SELECT id,status,amount_minor AS amountMinor FROM advertiser_funding_requests WHERE id=? AND advertiser_id=?").bind(id,advertiserId).first();
  if(!funding)return reply({error:"Funding request idempotency conflict"},409);
  if(Number(created.meta?.changes||0)!==1)return reply({fundingRequestId:id,status:funding.status,replayed:true},202);
+ let providerCallStarted=false,checkoutRequestId="",merchantRequestId="";
  try{
   await db.prepare("INSERT INTO advertiser_funding_events(id,advertiser_id,provider,provider_reference,event_type,amount_minor,currency,idempotency_key,policy_version,occurred_at) VALUES(?,?,'mpesa',?,'funding_intent',?,'KES',?,'advertiser-funding-v1',CURRENT_TIMESTAMP) ON CONFLICT(id) DO NOTHING").bind("afe_intent_"+id,advertiserId,id,amountMinor,"advertiser-funding-intent:"+id).run();
   const {base,token}=await mpesaToken(env),now=new Date();
   const stamp=now.getUTCFullYear()+String(now.getUTCMonth()+1).padStart(2,"0")+String(now.getUTCDate()).padStart(2,"0")+String(now.getUTCHours()).padStart(2,"0")+String(now.getUTCMinutes()).padStart(2,"0")+String(now.getUTCSeconds()).padStart(2,"0");
   const password=btoa(env.MPESA_SHORTCODE!+env.MPESA_PASSKEY!+stamp);
+  providerCallStarted=true;
   const response=await fetch(base+"/mpesa/stkpush/v1/processrequest",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({BusinessShortCode:env.MPESA_SHORTCODE,Password:password,Timestamp:stamp,TransactionType:"CustomerPayBillOnline",Amount:amountMinor/100,PartyA:phone,PartyB:env.MPESA_SHORTCODE,PhoneNumber:phone,CallBackURL:env.ADVERTISER_MPESA_CALLBACK_URL,AccountReference:id.slice(-12),TransactionDesc:"Blueski advertiser funding"})});
   const data:any=await response.json().catch(()=>null);
-  if(!response.ok||!data?.CheckoutRequestID){
-   const description=str(data?.errorMessage||data?.ResponseDescription||"Safaricom rejected advertiser funding request",300);
-   await db.prepare("UPDATE advertiser_funding_requests SET status='failed',result_description=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='initiated'").bind(description,id).run();
-   await db.prepare("INSERT INTO advertiser_funding_events(id,advertiser_id,provider,provider_reference,event_type,amount_minor,currency,idempotency_key,policy_version,occurred_at) VALUES(?,?,'mpesa',?,'funds_rejected',?,'KES',?,'advertiser-funding-v1',CURRENT_TIMESTAMP) ON CONFLICT(id) DO NOTHING").bind("afe_rejected_"+id,advertiserId,id,amountMinor,"advertiser-funding-rejected:"+id).run();
-   return reply({error:"Safaricom could not start the advertiser funding request. No payment was confirmed."},502);
+  checkoutRequestId=str(data?.CheckoutRequestID,160);merchantRequestId=str(data?.MerchantRequestID,160);
+  if(!response.ok||!checkoutRequestId){
+   const definitiveReject=response.status>=400&&response.status<500;
+   const description=str(data?.errorMessage||data?.ResponseDescription||"Safaricom response did not provide a confirmed checkout request",300);
+   const status=definitiveReject?"failed":"reconciliation_hold";
+   await db.prepare("UPDATE advertiser_funding_requests SET status=?,merchant_request_id=?,checkout_request_id=?,result_description=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='initiated'").bind(status,merchantRequestId,checkoutRequestId||null,description,id).run();
+   if(definitiveReject)await db.prepare("INSERT INTO advertiser_funding_events(id,advertiser_id,provider,provider_reference,event_type,amount_minor,currency,idempotency_key,policy_version,occurred_at) VALUES(?,?,'mpesa',?,'funds_rejected',?,'KES',?,'advertiser-funding-v1',CURRENT_TIMESTAMP) ON CONFLICT(id) DO NOTHING").bind("afe_rejected_"+id,advertiserId,id,amountMinor,"advertiser-funding-rejected:"+id).run();
+   return reply({error:definitiveReject?"Safaricom rejected the advertiser funding request. No payment was confirmed.":"The provider response is ambiguous. This request is held for reconciliation; do not retry or create another charge."},definitiveReject?502:202);
   }
-  await db.prepare("UPDATE advertiser_funding_requests SET status='pending',merchant_request_id=?,checkout_request_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='initiated'").bind(str(data.MerchantRequestID,160),str(data.CheckoutRequestID,160),id).run();
-  return reply({fundingRequestId:id,status:"pending",checkoutRequestId:data.CheckoutRequestID,message:"M-Pesa prompt sent. Funding is credited only after Safaricom query reconciliation and a balanced economic journal."},202);
+  await db.prepare("UPDATE advertiser_funding_requests SET status='pending',merchant_request_id=?,checkout_request_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='initiated'").bind(merchantRequestId,checkoutRequestId,id).run();
+  return reply({fundingRequestId:id,status:"pending",checkoutRequestId,message:"M-Pesa prompt sent. Funding is credited only after Safaricom query reconciliation and a balanced economic journal."},202);
  }catch(error){
-  await db.prepare("UPDATE advertiser_funding_requests SET status='failed',result_description=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='initiated'").bind(str(error instanceof Error?error.message:"M-Pesa request failed",300),id).run();
-  await db.prepare("INSERT INTO advertiser_funding_events(id,advertiser_id,provider,provider_reference,event_type,amount_minor,currency,idempotency_key,policy_version,occurred_at) VALUES(?,?,'mpesa',?,'funds_rejected',?,'KES',?,'advertiser-funding-v1',CURRENT_TIMESTAMP) ON CONFLICT(id) DO NOTHING").bind("afe_rejected_"+id,advertiserId,id,amountMinor,"advertiser-funding-rejected:"+id).run();
-  return reply({error:"Advertiser funding could not be started. No payment was confirmed."},503);
+  const status=providerCallStarted?"reconciliation_hold":"failed";
+  await db.prepare("UPDATE advertiser_funding_requests SET status=?,merchant_request_id=?,checkout_request_id=?,result_description=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('initiated','pending')").bind(status,merchantRequestId,checkoutRequestId,str(error instanceof Error?error.message:"M-Pesa request failed",300),id).run();
+  if(!providerCallStarted)await db.prepare("INSERT INTO advertiser_funding_events(id,advertiser_id,provider,provider_reference,event_type,amount_minor,currency,idempotency_key,policy_version,occurred_at) VALUES(?,?,'mpesa',?,'funds_rejected',?,'KES',?,'advertiser-funding-v1',CURRENT_TIMESTAMP) ON CONFLICT(id) DO NOTHING").bind("afe_rejected_"+id,advertiserId,id,amountMinor,"advertiser-funding-rejected:"+id).run();
+  return reply({error:providerCallStarted?"M-Pesa request may have reached Safaricom; funding is held for reconciliation and no duplicate request will be sent.":"Advertiser funding could not be started. No M-Pesa request was sent."},503);
  }
 }
