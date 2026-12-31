@@ -17,7 +17,6 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
         self.db.executescript("""
             CREATE TABLE connected_blogs(blog_id TEXT PRIMARY KEY, user_id TEXT, role TEXT, name TEXT, url TEXT);
             CREATE TABLE member_profile_controls(user_id TEXT PRIMARY KEY, is_private INTEGER);
-            CREATE TABLE testagram_native_posts(post_key TEXT PRIMARY KEY, owner_id TEXT, title TEXT, content_html TEXT, labels_json TEXT, published_at TEXT, status TEXT);
             CREATE TABLE users(id TEXT PRIMARY KEY, display_name TEXT, avatar_url TEXT);
             CREATE TABLE member_profile_branding(user_id TEXT PRIMARY KEY, avatar_url TEXT);
             CREATE TABLE testagram_profiles(user_id TEXT PRIMARY KEY, handle TEXT, bio TEXT);
@@ -116,7 +115,18 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
         self.db.execute("UPDATE testagram_native_posts SET status='deleted' WHERE id='n1'")
         self.assertEqual(self.revision(), start + 3)
         self.db.execute("DELETE FROM testagram_native_posts WHERE id='n1'")
-        self.assertEqual(self.revision(), start + 4)
+        self.assertEqual(self.revision(), start + 3, "deleting an already-revoked post must not churn generation")
+
+    def test_native_published_delete_advances_generation(self):
+        start = self.revision()
+        self.db.execute(
+            "INSERT INTO testagram_native_posts VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            ("n-delete", "https://blueski.top/#/post?key=n-delete", "u1", "Title", "Body", "[]",
+             "2026-12-31T00:00:00Z", "2026-12-31T00:00:00Z", "published", "idem-delete-0000001", "hash-delete"),
+        )
+        self.assertEqual(self.revision(), start + 1)
+        self.db.execute("DELETE FROM testagram_native_posts WHERE id='n-delete'")
+        self.assertEqual(self.revision(), start + 2)
 
     def test_native_post_and_generation_roll_back_together_when_revision_write_fails(self):
         self.db.execute("""
