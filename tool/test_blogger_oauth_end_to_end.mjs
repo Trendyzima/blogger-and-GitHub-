@@ -97,7 +97,7 @@ test("global API write throttling returns a retryable stage-specific error inste
   assert.match(guard, /write_rate_limit/);
   assert.match(guard, /API write rate-limit persistence failed/);
   assert.match(guard, /Your requested change was not processed; retry shortly/);
-  assert.match(guard, /status:503/);
+  assert.match(guard, /},503\)/);
   assert.match(guard, /requestId/);
 });
 
