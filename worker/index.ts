@@ -1317,7 +1317,13 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  }
  if(p==="/api/youtube/uploads"||p.startsWith("/api/youtube/uploads/"))return json({error:"Testagram-authored video uploads use each creator’s connected Blogger blog. YouTube is not a media storage or playback dependency.",storage:"blogger",supported:false},410);
  if(r.method==="OPTIONS")return withCorsResponse(new Response(null,{status:204}),r,e.APP_ORIGIN);
- if(p==="/api/capabilities"&&r.method==="GET")return json({service:"testagram-api",capabilities:{nativeTextPublishing:true,nativeMediaPublishing:true,bloggerImagePublishing:true,bloggerVideoPublishing:true,bloggerVideoDirectUpload:false,bloggerVideoEditorHandoff:true,combinedTextAndMediaPublishing:true,bloggerAccountSelection:true,mediaStorage:"creator-owned-blogger"}});
+ if(p==="/api/capabilities"&&r.method==="GET"){
+  const payload={service:"testagram-api",capabilities:{nativeTextPublishing:true,nativeMediaPublishing:true,bloggerImagePublishing:true,bloggerVideoPublishing:true,bloggerVideoDirectUpload:false,bloggerVideoEditorHandoff:true,combinedTextAndMediaPublishing:true,bloggerAccountSelection:true,mediaStorage:"creator-owned-blogger"}};
+  const etag='W/"capabilities-v1"';
+  const headers={"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=0, s-maxage=300, stale-while-revalidate=600","cloudflare-cdn-cache-control":"public, max-age=300, stale-while-revalidate=600","etag":etag,"x-content-type-options":"nosniff"};
+  if(r.headers.get("If-None-Match")===etag)return new Response(null,{status:304,headers});
+  return new Response(JSON.stringify(payload),{status:200,headers});
+ }
  const federationPath=new URL(r.url).pathname;
  if(!federationPath.startsWith("/api/federation/")){const federationResponse=await handleFederationRequest(r,e,{current:()=>current(r,e),encrypt:(value)=>encrypt(value,e),decrypt:(value)=>decrypt(value,e),accessToken:(userId)=>accessToken(userId,e),notify:(userId,actorId,kind,entityKey)=>notifyUser(e,userId,actorId,kind,entityKey),invalidateFeedEngagementCounts:(postKeys)=>invalidateFeedEngagementCounts(e,postKeys),rateLimit:()=>rateLimited(r,e,"federation-inbox",60,60)});if(federationResponse)return federationResponse;}
  if(["POST","PUT","PATCH","DELETE"].includes(r.method)){const origin=r.headers.get("Origin")||"",bearerRequest=/^Bearer /i.test(r.headers.get("Authorization")||""),mobileEmailAuth=p.startsWith("/api/auth/")&&r.headers.get("X-Testagram-Client")==="mobile";if(p!=="/api/market/payments/callback"&&!p.startsWith("/api/mobile/auth/")&&!mobileEmailAuth&&!bearerRequest&&!isAllowedOrigin(origin,e.APP_ORIGIN))return json({error:"Request origin is not allowed"},403)}
