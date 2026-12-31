@@ -1,0 +1,14 @@
+CREATE TABLE IF NOT EXISTS blogger_websub_subscriptions (
+  user_id TEXT NOT NULL,
+  blog_id TEXT NOT NULL,
+  topic_url TEXT NOT NULL UNIQUE,
+  hub_url TEXT NOT NULL,
+  subscription_state TEXT NOT NULL DEFAULT 'pending' CHECK(subscription_state IN ('pending','active','retry','expired')),
+  lease_expires_at TEXT,
+  last_notification_at TEXT,
+  last_error_code TEXT,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY(user_id, blog_id)
+);
+CREATE INDEX IF NOT EXISTS idx_blogger_websub_due
+  ON blogger_websub_subscriptions(subscription_state, lease_expires_at, updated_at);
