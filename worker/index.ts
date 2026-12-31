@@ -1466,7 +1466,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    h.append("set-cookie","flixnet_mobile_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");
    return new Response(null,{status:302,headers:h});
   }
-  const sessionTtl=12*60*60;
+  const sessionTtl=60*60;
   const sessionToken=await createStatelessAuthToken(e,{typ:"web",sub:id,iat:now,exp:now+sessionTtl});
   const h=new Headers({location:existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":e.APP_ORIGIN+e.APP_BASE_PATH+"?welcome=1"});
   h.append("set-cookie",`flixnet_session=${sessionToken}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${sessionTtl}`);
