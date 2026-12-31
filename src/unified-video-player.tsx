@@ -6,6 +6,7 @@ export type UnifiedVideoPlayerProps = {
   src: string;
   title?: string;
   muted?: boolean;
+  referrerPolicy?: "no-referrer" | "origin" | "strict-origin" | "strict-origin-when-cross-origin" | "no-referrer-when-downgrade" | "origin-when-cross-origin" | "same-origin" | "unsafe-url";
   poster?: string;
   captions?: VideoCaptionTrack[];
   immersive?: boolean;
@@ -27,7 +28,7 @@ export type UnifiedVideoPlayerProps = {
  * request if the browser was not ready on the first attempt.
  */
 export function UnifiedVideoPlayer({
-  src, title = "Community video", muted = true, poster, captions = [],
+  src, title = "Community video", muted = true, referrerPolicy = "strict-origin-when-cross-origin", poster, captions = [],
   immersive = false, onPlayback, onError, onLoadedData, onDoubleClick, className = "", postKey, apiBase,
 }: UnifiedVideoPlayerProps) {
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
@@ -255,7 +256,7 @@ export function UnifiedVideoPlayer({
       <div ref={frameRef} className={["unified-video-embed", immersive ? "is-immersive" : ""].join(" ")}>
         {active && pageVisible && !embedFailed && <iframe key={embedRetry} src={trustedEmbed.url} title={title}
           loading="eager"
-          referrerPolicy="strict-origin-when-cross-origin"
+          referrerPolicy={referrerPolicy}
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen
           onLoad={() => { clearEmbedLoadTimer(); setEmbedLoading(false); setEmbedFailed(false); }}
           onError={() => { clearEmbedLoadTimer(); setEmbedLoading(false); setEmbedFailed(true); }} />}
@@ -278,6 +279,7 @@ export function UnifiedVideoPlayer({
         style={{ width: "100%", height: "100%", objectFit: "cover" }}
         autoPlay={active && near && !failed}
         muted={muted}
+        referrerPolicy={referrerPolicy}
         playsInline
         loop
         controls
