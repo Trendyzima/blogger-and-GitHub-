@@ -29,7 +29,7 @@ Static Pages assets and direct verified Blogger-hosted media continue to be deli
 - Never cache private posts, private-community content, private messages, credentials, OAuth-bearing URLs, or tokenized Blogger player URLs.
 - The shared engagement cache stores aggregates only, never post bodies or media.
 - Poll totals are shared; a viewer's own vote remains a separately authorized overlay. Existing poll visibility rules must be applied after the cache lookup.
-- Public post content and feed membership remain live D1-authorized. The /api/public/posts route is intentionally not cached until a verified revocation/invalidation design covers private-account transitions, post deletion and moderation.
+- Public post content and feed membership are D1-authorized at cache fill. Canonical public feed pages may use the separate Workers Cache layer for 10 seconds, with a global Cache-Tag purge after Blogger sync, native publishing, source removal and profile privacy changes. Non-canonical pagination and D1-quota fallback snapshots remain no-store.
 - Cache misses or cache failures fall back to the authoritative D1 aggregation path. Cache data is disposable and can be evicted without affecting correctness.
 
 ## Write amplification reduction
@@ -63,3 +63,17 @@ Report separately:
 7. Peak concurrent clients and 24-hour sustained load.
 
 Do not certify 100,000 genuine DAU until the full application load test and independent Worker request budget both pass.
+## Tiered Workers Cache for the unified public feed
+
+The Main Wrangler configuration already enables Workers Cache for HTTP fetch invocations. The unified /api/public/posts route now opts only bounded canonical page shapes into that cache:
+
+- Page sizes: 12, 30, 50 and 100.
+- Canonical first-page and supported cursor offsets only, bounded to the first 1,513 results.
+- Cloudflare-only freshness: 10 seconds; browser freshness remains zero.
+- Every cacheable page carries Cache-Tag: blueski-public-feed-v1.
+- Successful Blogger WebSub/manual/scheduled synchronization, native publishing, YouTube source changes and profile privacy changes purge that tag.
+- D1 read-quota fallback snapshots and non-canonical pagination remain no-store.
+
+Workers Cache is tiered across Cloudflare's lower and upper cache tiers and collapses simultaneous misses for the same cache key. A hit bypasses Main Worker code execution, but the HTTP request still counts against the Workers request allowance. Cache tags provide cross-location invalidation. The 10-second TTL is the bounded fallback if an invalidation call is unavailable.
+
+The feed contains only posts the authoritative D1 query considers public. No personalized following feed, private posts, private community data, private messages or viewer-specific engagement state is placed in this shared response. Browser caching is disabled to avoid retaining public feed bodies after privacy changes; shared reuse happens at Cloudflare's edge.
