@@ -229,7 +229,7 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
  if(campaignBudgetMatch&&method==="GET"){
   if(!await pricingSchemaReady(db))return reply({error:"Campaign pricing schema is not provisioned"},503);
   const id=campaignBudgetMatch[1];
-  const campaign=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.total_budget_minor AS totalBudgetMinor,c.currency,c.status FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=? AND a.owner_id=?").bind(id,actor.id).first();
+  const campaign=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.total_budget_minor AS totalBudgetMinor,c.currency,c.status,p.unit_rate_minor AS unitRateMinor FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.id=? AND a.owner_id=?").bind(id,actor.id).first();
   if(!campaign)return reply({error:"Campaign not found"},404);
   const ready=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='ad_campaign_budget_reservations'").first();
   if(!ready)return reply({error:"Campaign budget reservation schema is not provisioned"},503);
@@ -239,7 +239,7 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
    db.prepare("SELECT COALESCE(SUM(amount_minor),0) AS reservedMinor FROM ad_campaign_budget_reservations WHERE advertiser_id=? AND currency=? AND status='reserved'").bind(campaign.advertiserId,campaign.currency).first()
   ]);
   const balanceMinor=Number(funds?.balanceMinor||0),reservedMinor=Number(reserved?.reservedMinor||0);
-  return reply({campaignId:id,currency:campaign.currency,totalBudgetMinor:Number(campaign.totalBudgetMinor),reservationStatus:reservation?.status||"not_reserved",campaignReservedMinor:reservation?.status==="reserved"?Number(reservation.amountMinor):0,verifiedFundsMinor:balanceMinor,allCampaignsReservedMinor:reservedMinor,availableUnreservedMinor:balanceMinor-reservedMinor});
+  return reply({campaignId:id,currency:campaign.currency,totalBudgetMinor:Number(campaign.totalBudgetMinor),unitRateMinor:Number(campaign.unitRateMinor||0),reservationStatus:reservation?.status||"not_reserved",campaignReservedMinor:reservation?.status==="reserved"?Number(reservation.amountMinor):0,verifiedFundsMinor:balanceMinor,allCampaignsReservedMinor:reservedMinor,availableUnreservedMinor:balanceMinor-reservedMinor});
  }
  const campaignControl=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/(pause|resume|end)$/);
  if(campaignControl&&method==="POST"){
