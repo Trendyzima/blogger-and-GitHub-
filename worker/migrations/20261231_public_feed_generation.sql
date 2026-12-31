@@ -96,7 +96,7 @@ END;
 -- churn the generation.
 -- Native inserts advance the generation in the same Main D1 batch as the insert.
 CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_native_insert
-AFTER INSERT ON testagram_native_posts BEGIN
+AFTER INSERT ON testagram_native_posts WHEN NEW.status='published' BEGIN
   UPDATE blogger_public_feed_revision
   SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
 END;
