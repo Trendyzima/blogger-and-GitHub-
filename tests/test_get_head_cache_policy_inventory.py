@@ -65,6 +65,7 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
             "/api/advertising/campaigns/{id}/budget",
             "/api/advertising/campaigns/{id}/billing-preview",
             "/api/advertising/campaigns/{id}/placements",
+            "/v1/relay/jobs/{jobId}/execution",
         }
         self.assertTrue(required.issubset(self.documented_routes),
                         "dynamic delegated routes missing: " + ", ".join(sorted(required - self.documented_routes)))
@@ -143,6 +144,66 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
         self.assertIn('"cloudflare-cdn-cache-control":"no-store"', asset_route)
         self.assertIn('headers.set("cloudflare-cdn-cache-control","no-store")', self.worker)
         self.assertIn('headers.set("x-blueski-worker-execution-id",crypto.randomUUID())', self.worker)
+
+
+    def test_dynamic_get_regex_routes_are_derived_from_delegated_source(self):
+        source_checks = [
+            (
+                "worker/index.ts",
+                r'p.match(/^\/api\/stories\/[A-Za-z0-9_-]{1,128}$/)&&r.method==="GET"',
+                "/api/stories/{id}",
+                'r.method==="GET"',
+            ),
+            (
+                "worker/index.ts",
+                r'p.match(/^\/api\/stories\/[A-Za-z0-9_-]{1,128}\/viewers$/)&&r.method==="GET"',
+                "/api/stories/{id}/viewers",
+                'r.method==="GET"',
+            ),
+            (
+                "worker/federation.ts",
+                r'const actorMatch = /^\/ap\/actors\/([A-Za-z0-9_-]{8,128})(?:\/(inbox|outbox|followers|following))?$/.exec(path);',
+                "/ap/actors/{id}[/{collection}]",
+                'request.method === "GET"',
+            ),
+            (
+                "worker/federation.ts",
+                r'const match = url.pathname.match(/^\/v1\/relay\/jobs\/([A-Za-z0-9_-]{1,128})\/(execution|ack)$/);',
+                "/v1/relay/jobs/{jobId}/execution",
+                'action === "execution" ? "GET" : "POST"',
+            ),
+            (
+                "worker/advertising.ts",
+                r'const creativesMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/creatives$/);',
+                "/api/advertising/campaigns/{id}/creatives",
+                'if(method==="GET")',
+            ),
+            (
+                "worker/advertising.ts",
+                r'const campaignBudgetMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/budget$/);',
+                "/api/advertising/campaigns/{id}/budget",
+                'campaignBudgetMatch&&method==="GET"',
+            ),
+            (
+                "worker/advertising.ts",
+                r'const billingPreviewMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/billing-preview$/);',
+                "/api/advertising/campaigns/{id}/billing-preview",
+                'billingPreviewMatch&&method==="GET"',
+            ),
+            (
+                "worker/ad-delivery.ts",
+                r'const match=new URL(request.url).pathname.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/placements$/);',
+                "/api/advertising/campaigns/{id}/placements",
+                'if(request.method==="GET")',
+            ),
+        ]
+        for relative, source_snippet, route, get_guard in source_checks:
+            source = (ROOT / relative).read_text(encoding="utf-8")
+            with self.subTest(source=relative, route=route):
+                self.assertIn(source_snippet, source, "dynamic route source changed or disappeared")
+                start = source.index(source_snippet)
+                self.assertIn(get_guard, source[start:start + 1800], "GET handler no longer follows this regex route")
+                self.assertIn(route, self.documented_routes, "source-derived dynamic GET route lacks a policy row")
 
 if __name__ == "__main__":
     unittest.main()
