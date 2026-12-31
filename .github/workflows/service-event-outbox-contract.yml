@@ -1,0 +1,28 @@
+name: Service event outbox contract
+on:
+  pull_request:
+    paths:
+      - "worker/service-event-outbox.ts"
+      - "worker/migrations/20261231_platform_service_event_outbox.sql"
+      - "tool/test_service_event_outbox.mjs"
+      - "worker/index.ts"
+      - ".github/workflows/service-event-outbox-contract.yml"
+  push:
+    branches: [main]
+    paths:
+      - "worker/service-event-outbox.ts"
+      - "worker/migrations/20261231_platform_service_event_outbox.sql"
+      - "tool/test_service_event_outbox.mjs"
+      - "worker/index.ts"
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node --test tool/test_service_event_outbox.mjs
+      - run: npm run typecheck
