@@ -138,7 +138,7 @@ Actions Rank does not run on or depend on a VPS. The separately scoped repositor
 
 ## Free-tier 100,000 genuine DAU capacity target
 
-The target is 100,000 distinct authenticated human daily active users, not registrations or automated requests. A DAU is counted only after a meaningful user-initiated action; health checks, passive impressions, duplicate events and background polling do not count.
+The fused ten-minute community feed keeps Blogger and eligible Fediverse items in one relevance-ranked pool. The target is 100,000 distinct authenticated human daily active users, not registrations or automated requests. A DAU is counted only after a meaningful user-initiated action; health checks, passive impressions, duplicate events and background polling do not count.
 
 Capacity work removes continuous background refresh loops from Home feed mixing, Pages, Page posts, engagement counts, notifications, community posts and profile refresh. These surfaces refresh on initial entry, explicit user action, focus or visibility restoration. Only a pending Blogger media handoff retains a bounded 60-second status check; active message threads retain a 15-second refresh, while the idle inbox backs off to five minutes. Blogger sync errors use bounded exponential retry. This reduces idle request amplification, but does not itself prove 100,000 DAU capacity.
 
