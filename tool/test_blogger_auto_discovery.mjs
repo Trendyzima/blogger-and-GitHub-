@@ -159,7 +159,7 @@ test("manual Blogger post sync is authenticated, owner-scoped, bounded and resum
   assert.match(route, /ctx\.waitUntil\(syncTask/);
   assert.match(app, /requestBloggerPostSync\(API_BASE\)/, "both discovery paths explicitly start post synchronization");
   assert.match(route, /202/);
-  assert.match(worker, /async function syncPublicCreatorContent\(e:Env,onlyUserId\?:string,forceRefresh=false,onlyBlogId\?:string,immediateWake=false\)/);
+  assert.match(worker, /async function syncPublicCreatorContent\(e:Env,onlyUserId\?:string,forceRefresh=false,onlyBlogId\?:string,immediateWake=false,allowQuotaJournal=true\)/);
   assert.match(worker, /lease_token/);
   assert.match(worker, /nextPageToken/);
   assert.match(worker, /Reconcile deletions\/unpublishes only after a complete, successful full crawl/);
