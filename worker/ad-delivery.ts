@@ -146,9 +146,11 @@ async function recordEvent(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:
  }
  const nonceHash=await sha(payload.nonce),eventKeyHash=await sha(payload.nonce+":"+payload.eventType+":"+payload.placementId),eventId="ade_"+eventKeyHash.slice(0,40);
  try{
-  await db.prepare("INSERT INTO ad_delivery_events(id,event_key_hash,event_nonce_hash,campaign_id,creative_id,placement_id,creator_id,content_key,event_type,viewable_ms,visible_ratio_bp,viewer_session_hash,signature_key_id,signature_verified_at,occurred_at,policy_version) VALUES(?,?,?,?,?,?,NULL,NULL,?,?,?,?,?,?,?,?)")
-   .bind(eventId,eventKeyHash,nonceHash,placement.campaignId,placement.creativeId,placement.placementId,payload.eventType,viewableMs,visibleRatioBp,payload.viewerSessionHash,payload.kid,new Date().toISOString(),new Date(occurredMs).toISOString(),payload.policyVersion).run();
-  await db.prepare("INSERT INTO ad_delivery_decisions(id,delivery_event_id,decision,reason_code,verifier_version) VALUES(?,?,?,?,?)").bind("add_"+eventKeyHash.slice(0,40),eventId,decision,reason,"ads-verifier-v1").run();
+  await db.batch([
+   db.prepare("INSERT INTO ad_delivery_events(id,event_key_hash,event_nonce_hash,campaign_id,creative_id,placement_id,creator_id,content_key,event_type,viewable_ms,visible_ratio_bp,viewer_session_hash,signature_key_id,signature_verified_at,occurred_at,policy_version) VALUES(?,?,?,?,?,?,NULL,NULL,?,?,?,?,?,?,?,?)")
+    .bind(eventId,eventKeyHash,nonceHash,placement.campaignId,placement.creativeId,placement.placementId,payload.eventType,viewableMs,visibleRatioBp,payload.viewerSessionHash,payload.kid,new Date().toISOString(),new Date(occurredMs).toISOString(),payload.policyVersion),
+   db.prepare("INSERT INTO ad_delivery_decisions(id,delivery_event_id,decision,reason_code,verifier_version) VALUES(?,?,?,?,?)").bind("add_"+eventKeyHash.slice(0,40),eventId,decision,reason,"ads-verifier-v1")
+  ]);
  }catch(error){return reply({error:"Delivery event was already received or failed integrity checks"},409);}
  return reply({eventId,eventType:payload.eventType,decision,reasonCode:reason},201);
 }
