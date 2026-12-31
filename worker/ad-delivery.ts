@@ -45,8 +45,10 @@ async function loadPlacement(db:Db,id:string){
  return await db.prepare("SELECT p.id AS placementId,p.campaign_id AS campaignId,p.creative_id AS creativeId,p.placement_kind AS placementKind,p.status AS placementStatus,c.status AS campaignStatus,c.starts_at AS startsAt,c.ends_at AS endsAt,a.id AS advertiserId,a.owner_id AS advertiserOwnerId,a.status AS advertiserStatus,cr.status AS creativeStatus,cr.format,cr.headline,cr.body_text AS bodyText,cr.landing_url AS landingUrl,cr.media_source AS mediaSource,ma.media_url AS mediaUrl,r.status AS reservationStatus FROM ad_placements p JOIN ad_campaigns c ON c.id=p.campaign_id JOIN advertiser_accounts a ON a.id=c.advertiser_id JOIN ad_creatives cr ON cr.id=p.creative_id LEFT JOIN media_assets ma ON ma.id=cr.media_reference AND cr.media_source='blogger_owned' JOIN ad_campaign_budget_reservations r ON r.campaign_id=c.id AND r.advertiser_id=a.id WHERE p.id=?").bind(id).first();
 }
 function campaignInWindow(row:any,at=Date.now()){
- const start=row?.startsAt?Date.parse(String(row.startsAt)):NaN,end=row?.endsAt?Date.parse(String(row.endsAt)):NaN;
- return (!Number.isFinite(start)||at>=start)&&(!Number.isFinite(end)||at<=end);
+ const hasStart=!!row?.startsAt,hasEnd=!!row?.endsAt;
+ const start=hasStart?Date.parse(String(row.startsAt)):NaN,end=hasEnd?Date.parse(String(row.endsAt)):NaN;
+ if(hasStart&&!Number.isFinite(start)||hasEnd&&!Number.isFinite(end))return false;
+ return (!hasStart||at>=start)&&(!hasEnd||at<=end);
 }
 async function schemaReady(db:Db){
  const rows=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('ad_placements','ad_campaigns','ad_creatives','advertiser_accounts','ad_campaign_budget_reservations','ad_delivery_events','ad_delivery_decisions')").all();
