@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 export function projectCapacity({
   dau = 100_000,
@@ -154,3 +155,15 @@ test("Worker Cache API hits never count as non-Worker bypass", () => {
   assert.ok(result.failures.includes("verified_worker_bypass_below_95_percent"));
 });
 
+
+const soakRunner = readFileSync(new URL("./run_capacity_soak.mjs", import.meta.url), "utf8");
+test("capacity soak runner is staging-only and emits auditable measurements", () => {
+  assert.match(soakRunner, /BLUESKI_CAPACITY_CONFIRM_STAGING/);
+  assert.match(soakRunner, /BLUESKI_CAPACITY_ALLOWED_HOSTS/);
+  assert.match(soakRunner, /productionHosts\.has\(base\.hostname\)/);
+  assert.match(soakRunner, /positiveInteger\("BLUESKI_CAPACITY_SESSIONS", 5000\)/);
+  assert.match(soakRunner, /positiveInteger\("BLUESKI_CAPACITY_DURATION_SECONDS", 86400\)/);
+  assert.match(soakRunner, /x-blueski-worker-execution-id/);
+  assert.match(soakRunner, /BLUESKI_CAPACITY_EXTERNAL_METRICS_JSON/);
+  assert.match(soakRunner, /fs\.writeFileSync\(outputPath/);
+});
