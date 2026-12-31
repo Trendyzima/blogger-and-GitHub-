@@ -4860,7 +4860,16 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   if(identityBefore&&identityBefore.status!=="active")return json({error:"Your Testagram media identity is not active. Contact support before uploading."},403);
   let jobIndexed=false,jobDiagnosticCode:string|undefined;
   try{
+   await e.DB.prepare("INSERT OR IGNORE INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active')").bind("mid_"+me.id,me.id,"testagram:user:"+me.id).run();
+   const identity=await e.DB.prepare("SELECT id,status FROM testagram_media_identities WHERE user_id=?").bind(me.id).first<{id:string;status:string}>();
+   if(!identity||identity.status!=="active")return json({error:"Your Testagram media identity is not active. Contact support before uploading."},403);
    await e.DB.prepare("INSERT OR IGNORE INTO media_upload_jobs(id,owner_id,media_identity_id,blog_id,idempotency_key,request_fingerprint,status,provider_marker,media_kind,mime_type,filename,bytes,alt_text,error_code) VALUES(?,?,?,?,?,?,'uploading',?,?,?,?,?,?,?)").bind(uploadId,me.id,identity.id,blogId,idempotencyKey,fingerprint,marker,mediaKind,mimeType,filename,bytes,altText,"creating_blogger_draft").run();
+   jobIndexed=true;
+  }catch(error){
+   if(!isD1WriteCapacityError(error))throw error;
+   jobDiagnosticCode=safeDiagnosticCode(error);
+   console.warn("Blogger media upload will continue without D1 job indexing",JSON.stringify({actor:me.id,blogId,uploadId,diagnosticCode:jobDiagnosticCode}));
+  }
   const api=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",me.id);api.searchParams.set("isDraft","true");
   const title=("Testagram media upload · "+filename).slice(0,300);
   try{
