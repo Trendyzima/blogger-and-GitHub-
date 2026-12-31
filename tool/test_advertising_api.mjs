@@ -81,6 +81,14 @@ test("campaign drafts inherit advertiser currency and cannot exceed their total 
  assert.match(insert.sql,/'draft'/);
 });
 
+test("campaign creation requires a positive advertiser-selected unit rate",async()=>{
+ const db=mockDb({first(sql){if(sql.includes("SELECT id,currency,status FROM advertiser_accounts"))return {id:"adv-1",currency:"KES",status:"active"};return null;}});
+ const response=await handleAdvertisingRequest(req("/api/advertising/campaigns","POST",{advertiserId:"adv-1",name:"Unpriced campaign",objective:"reach",billingModel:"CPM",totalBudgetMinor:10000,dailyBudgetMinor:1000},{"Idempotency-Key":"campaign-unpriced-000001"}),db,actor);
+ assert.equal(response.status,400);
+ assert.match((await responseBody(response)).error,/unitRateMinor/);
+ assert.equal(db.calls.some(x=>x.kind==="batch"),false);
+});
+
 test("campaign submission does not duplicate review events after a concurrent state change",async()=>{
  const db=mockDb({first(sql){if(sql.includes("SELECT c.id,c.status"))return {id:"camp-1",status:"draft",unitRateMinor:100};return null;},run(){return {meta:{changes:0}};}});
  const response=await handleAdvertisingRequest(req("/api/advertising/campaigns/camp-1/submit"),db,actor);
