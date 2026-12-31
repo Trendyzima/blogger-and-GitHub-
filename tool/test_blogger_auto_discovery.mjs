@@ -159,7 +159,7 @@ test("manual Blogger post sync is authenticated, owner-scoped, bounded and resum
   assert.match(route, /ctx\.waitUntil\(syncTask/);
   assert.match(app, /requestBloggerPostSync\(API_BASE\)/, "both discovery paths explicitly start post synchronization");
   assert.match(route, /202/);
-  assert.match(worker, /async function syncPublicCreatorContent\(e:Env,onlyUserId\?:string,forceRefresh=false,onlyBlogId\?:string,immediateWake=false\)/);
+  assert.match(worker, /async function syncPublicCreatorContent\(e:Env,onlyUserId\?:string,forceRefresh=false,onlyBlogId\?:string,immediateWake=false,allowQuotaJournal=true\)/);
   assert.match(worker, /lease_token/);
   assert.match(worker, /nextPageToken/);
   assert.match(worker, /Reconcile deletions\/unpublishes only after a complete, successful full crawl/);
@@ -374,4 +374,69 @@ test("WebSub subscription discovery runs as bounded background maintenance, neve
   assert.match(worker, /LIMIT 12/);
   assert.match(worker, /ctx\.waitUntil\(ensureBloggerWebSubSubscriptions\(e,me\.id\)/);
   assert.match(worker, /ctx\.waitUntil\(ensureBloggerWebSubSubscriptions\(e\)\.catch/);
+});
+
+
+test("D1 write exhaustion durably queues owner-scoped Blogger sync references and replays canonical Blogger content", () => {
+  const adapter = read("worker/d1-journal.ts");
+  const queueStart = worker.indexOf("async function queueBloggerSyncContinuityCommand");
+  const queueEnd = worker.indexOf("async function syncPublicCreatorContent", queueStart);
+  assert.ok(queueStart >= 0 && queueEnd > queueStart, "bounded Blogger sync journal adapter must exist");
+  const queue = worker.slice(queueStart, queueEnd);
+  assert.match(queue, /blogger\.blog\.sync\.v1/);
+  assert.match(queue, /blogger_onboarding[\s\S]*google_identity_verified_at/);
+  assert.match(queue, /connected_blogs[\s\S]*upper\(cb\.role\) IN \('ADMIN','AUTHOR'\)/);
+  assert.match(queue, /COALESCE\(pc\.is_private,0\)=0/);
+  assert.match(queue, /blog_id:blogId/);
+  assert.doesNotMatch(queue, /content_html|post_body|refresh_token|access_token/i,
+    "journal stores only owner/blog references, never Blogger content or credentials");
+  assert.match(adapter, /"blogger\.blog\.sync\.v1"/);
+  assert.match(adapter, /command\.blog_id/);
+  assert.match(adapter, /\.\.\.\(command\.blog_id \? \{ blog_id: command\.blog_id \} : \{\}\)/);
+  const replayStart = worker.indexOf('if(command.operation==="blogger.blog.sync.v1")');
+  const replayEnd = worker.indexOf('const applied=await e.DB.prepare("SELECT payload_sha256,notify_like', replayStart);
+  assert.ok(replayStart >= 0 && replayEnd > replayStart, "Main replay path for Blogger sync commands must exist");
+  const replay = worker.slice(replayStart, replayEnd);
+  assert.match(replay, /verified_blogger_grant_unavailable/);
+  assert.match(replay, /connected_blogs/);
+  assert.match(replay, /syncPublicCreatorContent\(e,command\.actor_id,true,command\.blog_id,true,false\)/);
+  assert.match(replay, /blogger_sync_replay_deferred/);
+  assert.match(worker, /isD1WriteCapacityError\(error\)&&await queueBloggerSyncContinuityCommand/);
+  assert.match(worker, /continuityQueued/);
+});
+
+
+test("first-time Blogger OAuth grants survive D1 write exhaustion without making the VPS an identity authority", () => {
+  const adapter = read("worker/d1-journal.ts");
+  assert.match(adapter, /encrypted_refresh_token\?: string/);
+  assert.match(adapter, /encrypted_refresh_token !== undefined/);
+  assert.match(adapter, /encrypted_refresh_token: command\.encrypted_refresh_token/);
+
+  const callbackStart = worker.indexOf("const encryptedRefreshToken=await encrypt(refreshToken,e)");
+  const callbackEnd = worker.indexOf('if(status==="connected"||status==="blogger_setup_required")', callbackStart);
+  assert.ok(callbackStart >= 0 && callbackEnd > callbackStart, "Blogger OAuth persistence boundary exists");
+  const callback = worker.slice(callbackStart, callbackEnd);
+  assert.match(callback, /persistConnectedBloggerBlogs/);
+  assert.match(callback, /oauth_credentials/);
+  assert.match(callback, /blogger_onboarding/);
+  assert.match(callback, /isD1WriteCapacityError\(error\)&&isD1JournalConfigured\(e\)/);
+  assert.match(callback, /operation:"blogger\.blogs\.reconcile\.v1"/);
+  assert.match(callback, /encrypted_refresh_token:encryptedRefreshToken/);
+  assert.match(callback, /blogger=reconciliation_pending/);
+
+  const replayStart = worker.indexOf('if(command.operation==="blogger.blogs.reconcile.v1"&&command.encrypted_refresh_token)');
+  const replayEnd = worker.indexOf('if(command.operation==="blogger.blogs.reconcile.v1"){', replayStart + 20);
+  assert.ok(replayStart >= 0 && replayEnd > replayStart, "first-time grant replay is isolated from legacy blog-list reconciliation");
+  const replay = worker.slice(replayStart, replayEnd);
+  assert.match(replay, /await decrypt\(command\.encrypted_refresh_token,e\)/);
+  assert.match(replay, /oauth2\.googleapis\.com\/token/);
+  assert.match(replay, /openidconnect\.googleapis\.com\/v1\/userinfo/);
+  assert.match(replay, /identity\.sub!==command\.google_sub/);
+  assert.match(replay, /listAllBloggerBlogs\(command\.actor_id,tokenData\.access_token,e,refreshToken\)/);
+  assert.match(replay, /INSERT INTO oauth_credentials/);
+  assert.match(replay, /persistConnectedBloggerBlogs\(e,command\.actor_id,discovered\)/);
+  assert.match(replay, /d1_journal_blogger_grant_apply_ledger_missing/);
+  assert.match(replay, /acknowledgeD1JournalCommand\(e,command\.command_id,lease\.lease_id,"applied"\)/);
+  assert.doesNotMatch(replay, /console\.(log|warn|error)\([^\n]*refreshToken|console\.(log|warn|error)\([^\n]*encrypted_refresh_token/,
+    "never log OAuth refresh-token material");
 });
