@@ -122,7 +122,8 @@ test("Blogger refresh core persistence failures return a stage-specific retryabl
   for (const stage of ["blog_persistence", "owned_blog_lookup", "connected_blog_readback", "blog_state_readback", "onboarding_state_write"]) {
     assert.ok(refresh.includes('persistenceStage="' + stage + '"'), "missing persistence failure boundary " + stage);
   }
-  assert.match(refresh, /catch\(error\)\{\s*const diagnosticCode=safeDiagnosticCode\(error\);\s*console\.error\("Blogger refresh core persistence failed"/);
+  assert.match(refresh, /catch\(error\)\{\s*const diagnosticCode=safeDiagnosticCode\(error\);[\s\S]*console\.error\("Blogger refresh core persistence failed"/);
+  assert.match(refresh, /if\(isD1WriteCapacityError\(error\)&&isD1JournalConfigured\(e\)\)/, "D1 write quota failures must first attempt durable VPS reconciliation");
   assert.match(refresh, /diagnosticCode:"blogger_persistence_failed",failureStage:persistenceStage,retryable:true\},503\)/);
   assert.ok(settings.includes('blogger_persistence_failed:"Testagram discovered your Blogger blogs'));
   assert.ok(refresh.indexOf("persistConnectedBloggerBlogs(e,me.id,discovered)") < refresh.indexOf("persistenceStage=\"onboarding_state_write\""));
