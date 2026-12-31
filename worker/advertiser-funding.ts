@@ -145,11 +145,12 @@ export async function handleAdvertiserFundingRequest(request:Request,db:Db,actor
   if(!advertiserId)return reply({error:"advertiserId is required"},400);
   const account=await db.prepare("SELECT id,currency,status FROM advertiser_accounts WHERE id=? AND owner_id=?").bind(advertiserId,actor.id).first();
   if(!account)return reply({error:"Advertiser account not found"},404);
-  const [requests,events]=await Promise.all([
+  const [requests,events,balance]=await Promise.all([
    db.prepare("SELECT id,amount_minor AS amountMinor,currency,phone,status,receipt_number AS receiptNumber,result_description AS resultDescription,created_at AS createdAt,updated_at AS updatedAt FROM advertiser_funding_requests WHERE advertiser_id=? ORDER BY created_at DESC LIMIT 50").bind(advertiserId).all(),
-   db.prepare("SELECT id,provider,event_type AS eventType,amount_minor AS amountMinor,currency,reconciliation_reference AS reconciliationReference,occurred_at AS occurredAt FROM advertiser_funding_events WHERE advertiser_id=? ORDER BY created_at DESC LIMIT 50").bind(advertiserId).all()
+   db.prepare("SELECT id,provider,event_type AS eventType,amount_minor AS amountMinor,currency,reconciliation_reference AS reconciliationReference,occurred_at AS occurredAt FROM advertiser_funding_events WHERE advertiser_id=? ORDER BY created_at DESC LIMIT 50").bind(advertiserId).all(),
+   db.prepare("SELECT COALESCE(SUM(l.credit_minor-l.debit_minor),0) AS balanceMinor FROM creator_economic_accounts a LEFT JOIN creator_economic_journal_lines l ON l.account_id=a.id LEFT JOIN creator_economic_journals j ON j.id=l.journal_id AND j.status='posted' WHERE a.owner_type='advertiser' AND a.owner_id=? AND a.account_code='advertiser_funds_liability' AND a.currency=?").bind(advertiserId,account.currency).first()
   ]);
-  return reply({requests:requests.results||[],events:events.results||[],fundingEnabled:env.ADVERTISER_FUNDING_ENABLED==="true"});
+  return reply({requests:requests.results||[],events:events.results||[],balanceMinor:Number(balance?.balanceMinor||0),currency:account.currency,fundingEnabled:env.ADVERTISER_FUNDING_ENABLED==="true"});
  }
  if(method!=="POST")return reply({error:"Method not allowed"},405);
  if(path!=="/api/advertising/funding/stk")return null;
