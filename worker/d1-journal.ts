@@ -1,7 +1,6 @@
 export type D1JournalEnv = {
   D1_JOURNAL_ENABLED?: string;
   D1_JOURNAL_URL?: string;
-  D1_JOURNAL_HMAC_KEY?: string;
   D1_JOURNAL_ACCESS_CLIENT_ID?: string;
   D1_JOURNAL_ACCESS_CLIENT_SECRET?: string;
   BLUESKI_ACTIONS_WEBHOOK_TOKEN?: string;
@@ -93,8 +92,6 @@ const SHA256 = /^[a-f0-9]{64}$/;
 function journalEndpoint(env: D1JournalEnv, path: string): URL {
   if (env.D1_JOURNAL_ENABLED !== "true" ||
       !env.D1_JOURNAL_URL ||
-      !env.D1_JOURNAL_HMAC_KEY ||
-      new TextEncoder().encode(env.D1_JOURNAL_HMAC_KEY).length < 32 ||
       !env.D1_JOURNAL_ACCESS_CLIENT_ID ||
       !env.D1_JOURNAL_ACCESS_CLIENT_SECRET) {
     throw new Error("d1_journal_not_configured");
@@ -108,33 +105,17 @@ function journalEndpoint(env: D1JournalEnv, path: string): URL {
   return new URL(path, base);
 }
 
-function hex(bytes: ArrayBuffer): string {
-  return Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, "0")).join("");
-}
-
-async function signedHeaders(
-  env: D1JournalEnv,
-  method: string,
-  path: string,
-  body: string,
-  nowMs = Date.now()
-): Promise<Record<string, string>> {
-  const secret = env.D1_JOURNAL_HMAC_KEY || "";
-  if (new TextEncoder().encode(secret).length < 32) throw new Error("d1_journal_hmac_key_invalid");
-  const timestamp = String(Math.floor(nowMs / 1000));
-  const nonce = crypto.randomUUID().replaceAll("-", "");
-  const bodyDigest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
-  const canonical = [method.toUpperCase(), path, timestamp, nonce, bodyDigest].join("\n");
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signature = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical)));
+async function journalAccessHeaders(env: D1JournalEnv): Promise<Record<string, string>> {
+  const clientId = env.D1_JOURNAL_ACCESS_CLIENT_ID || "";
+  const clientSecret = env.D1_JOURNAL_ACCESS_CLIENT_SECRET || "";
+  if (!clientId || !clientSecret) throw new Error("d1_journal_access_token_missing");
   return {
     "Content-Type": "application/json",
     "Cache-Control": "no-store",
-    "X-Testagram-Timestamp": timestamp,
-    "X-Testagram-Nonce": nonce,
-    "X-Testagram-Signature": signature,
-    "CF-Access-Client-Id": env.D1_JOURNAL_ACCESS_CLIENT_ID || "",
-    "CF-Access-Client-Secret": env.D1_JOURNAL_ACCESS_CLIENT_SECRET || ""
+    "X-Testagram-Timestamp": String(Math.floor(Date.now() / 1000)),
+    "X-Testagram-Nonce": crypto.randomUUID().replaceAll("-", ""),
+    "CF-Access-Client-Id": clientId,
+    "CF-Access-Client-Secret": clientSecret
   };
 }
 
@@ -165,7 +146,7 @@ async function readBounded(response: Response, limit = MAX_RESPONSE_BYTES): Prom
 async function journalPost<T>(env: D1JournalEnv, path: string, value: unknown, maxResponseBytes = MAX_RESPONSE_BYTES): Promise<T> {
   const url = journalEndpoint(env, path);
   const body = JSON.stringify(value);
-  const headers = await signedHeaders(env, "POST", path, body);
+  const headers = await journalAccessHeaders(env);
   const response = await fetch(url, {
     method: "POST",
     headers,
