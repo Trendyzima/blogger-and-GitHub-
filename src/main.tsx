@@ -164,13 +164,13 @@ function AutoplayVideo({src,title,muted=true,poster,onPlayback,immersive=false,o
  React.useEffect(()=>{
   if(!trustedEmbed||!near||offlineSrc||resolvedVideoSrc||!postKey||!apiBase)return;
   const key=src+"|"+postKey;if(resolutionAttemptedRef.current===key)return;resolutionAttemptedRef.current=key;
-  const controller=new AbortController();let live=true;const timeout=window.setTimeout(()=>controller.abort(),12000);
+  const controller=new AbortController();let live=true,settled=false;const timeout=window.setTimeout(()=>controller.abort(),12000);
   void fetch(apiBase.replace(/\/+$/,"")+"/api/public/blogger-video?postKey="+encodeURIComponent(postKey),{credentials:"omit",headers:{accept:"application/json"},cache:"no-store",signal:controller.signal})
    .then(async response=>{if(!response.ok)return null;return await response.json() as {videoUrl?:string;provider?:string;resolved?:boolean;playerMode?:string;rangeVerified?:boolean}})
-   .then(data=>{if(!live||!data||data.provider!=="blogger"||data.resolved!==true||data.playerMode!=="native"||data.rangeVerified!==true||typeof data.videoUrl!=="string"||!isVerifiedBloggerDirectVideo(data.videoUrl))return;setResolvedVideoSrc(data.videoUrl)})
-   .catch(()=>{/* Keep the signed Blogger-native iframe as the safe fallback. */})
+   .then(data=>{settled=true;if(!live||!data||data.provider!=="blogger"||data.resolved!==true||data.playerMode!=="native"||data.rangeVerified!==true||typeof data.videoUrl!=="string"||!isVerifiedBloggerDirectVideo(data.videoUrl))return;setResolvedVideoSrc(data.videoUrl)})
+   .catch(()=>{if(live)settled=true;/* Keep the signed Blogger-native iframe as the safe fallback. */})
    .finally(()=>window.clearTimeout(timeout));
-  return()=>{live=false;controller.abort();window.clearTimeout(timeout)};
+  return()=>{live=false;controller.abort();window.clearTimeout(timeout);if(!settled&&resolutionAttemptedRef.current===key)resolutionAttemptedRef.current=""};
  },[embedded,near,offlineSrc,resolvedVideoSrc,postKey,apiBase,src]);
  const clearEmbedLoadTimer=()=>{if(embedLoadTimerRef.current!==undefined){window.clearTimeout(embedLoadTimerRef.current);embedLoadTimerRef.current=undefined}};
  React.useEffect(()=>{
