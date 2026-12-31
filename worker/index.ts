@@ -1,4 +1,5 @@
 import { handleFederationRequest, handleFederationRelayRequest, dispatchFederationJobs, consumeFederationDeliveryQueueBatch, reconcilePrivateFederationAccounts, publishLocalReply, publishLocalActorProfileUpdate, deleteLocalReply, readBoundedRequestBody } from "./federation";
+import { handleAdvertisingRequest } from "./advertising";
 import { deriveAppCryptoSecret } from "./app-crypto-secret";
 import { WORKER_BUILD_IDENTITY } from "./build-identity";
 import { handleEmailAuthRequest } from "./email-auth";
@@ -1013,6 +1014,10 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
 async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const relayResponse=await handleFederationRelayRequest(r,e,(value)=>decrypt(value,e));if(relayResponse)return relayResponse;
  const u=new URL(r.url),p=u.pathname;
+ if(p.startsWith("/api/advertising/")){
+  const actor=await current(r,e);if(!actor)return json({error:"Sign in required"},401);
+  const advertisingResponse=await handleAdvertisingRequest(r,e.DB,actor);if(advertisingResponse)return advertisingResponse;
+ }
  if(p==="/api/internal/instabox/wake/pending"){
   if(r.method!=="GET")return json({error:"Method not allowed"},405);
   const pending=await e.DB.prepare("SELECT window_start FROM rate_limits WHERE bucket_key='vps_video_ingest_wake_dispatch' AND hits=1 LIMIT 1").first<{window_start:number}>();
