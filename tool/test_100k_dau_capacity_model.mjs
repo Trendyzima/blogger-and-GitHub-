@@ -161,6 +161,9 @@ const soakRunner = readFileSync(new URL("./run_capacity_soak.mjs", import.meta.u
 test("capacity soak runner is staging-only and emits auditable measurements", () => {
   assert.match(soakRunner, /BLUESKI_CAPACITY_CONFIRM_STAGING/);
   assert.match(soakRunner, /BLUESKI_CAPACITY_ALLOWED_HOSTS/);
+  assert.match(soakRunner, /BLUESKI_CAPACITY_SESSION_TOKENS_JSON/);
+  assert.match(soakRunner, /unique opaque staging-session tokens/);
+  assert.match(soakRunner, /authenticatedSessions: sessions/);
   assert.match(soakRunner, /productionHosts\.has\(base\.hostname\)/);
   assert.match(soakRunner, /Target hostname must visibly identify an isolated staging/);
   assert.match(soakRunner, /positiveInteger\("BLUESKI_CAPACITY_SESSIONS", 5000\)/);
