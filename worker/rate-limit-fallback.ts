@@ -1,11 +1,15 @@
 import { classifyD1QuotaFailure } from "./d1-quota.ts";
 
 export function isD1DailyRowReadLimitError(error: unknown): boolean {
-  return classifyD1QuotaFailure(error) === "rows_read";
+  const message = String(error instanceof Error ? error.message : error || "");
+  return classifyD1QuotaFailure(error) === "rows_read" || /D1's free tier daily row read limit/i.test(message) ||
+    (/D1_ERROR:\s*7500\b/i.test(message) && /daily.*row.*read|row.*read.*limit/i.test(message));
 }
 
 export function isD1DailyRowWriteLimitError(error: unknown): boolean {
-  return classifyD1QuotaFailure(error) === "rows_written";
+  const message = String(error instanceof Error ? error.message : error || "");
+  return classifyD1QuotaFailure(error) === "rows_written" || /D1's free tier daily row write limit/i.test(message) ||
+    (/D1_ERROR:\s*7500\b/i.test(message) && /daily.*row.*write|row.*write.*limit/i.test(message));
 }
 
 export async function oauthD1ReadQuotaFallback(input: {
@@ -20,7 +24,7 @@ export async function oauthD1ReadQuotaFallback(input: {
   const bloggerDiscoveryAdmission = input.scope === "blogger:refresh" &&
     (isD1DailyRowReadLimitError(input.error) || isD1DailyRowWriteLimitError(input.error));
   if ((!oauthAdmission && !bloggerDiscoveryAdmission) || !input.limiter) return null;
-  const key = await input.digest(input.scope + ":d1-quota|" + input.subject + "|" + Math.floor(input.now / 120));
+  const key = await input.digest((oauthAdmission ? "oauth-start:d1-read-quota" : "blogger:refresh:d1-quota") + "|" + input.subject + "|" + Math.floor(input.now / 120));
   const result = await input.limiter.limit({ key, delta: bloggerDiscoveryAdmission ? 20 : 90 });
   return !result.success;
 }
