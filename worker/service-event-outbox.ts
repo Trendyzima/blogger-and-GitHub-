@@ -173,6 +173,7 @@ export async function deliverOneServiceEvent(db: D1Database, env: ServiceEventEn
       text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     }
     const ack = JSON.parse(text) as {event_id?:string;payload_sha256?:string;lease_generation?:number;timestamp?:number};
+    let retryAfterSeconds = 0;
     const ackKeyId = response.headers.get("X-Testagram-Ack-Key-Id") || "";
     const ackSignature = response.headers.get("X-Testagram-Ack-Signature") || "";
     const ackSecret = config.keys[ackKeyId];
@@ -181,15 +182,15 @@ export async function deliverOneServiceEvent(db: D1Database, env: ServiceEventEn
     const validAck = response.ok && ack.event_id===row.event_id && ack.payload_sha256===event.payload_sha256 &&
       ack.lease_generation===row.lease_generation && Number.isSafeInteger(ackTimestamp) && Math.abs(now-ackTimestamp)<=300 &&
       !!ackSecret && constantTimeEqual(ackSignature,await hmac(ackSecret,ackCanonical));
-    if (!validAck) throw new Error(response.status===429 || response.status>=500 ? "consumer_retryable_http" : "ack_invalid");
+    if (!validAck) { if (response.status===429 || response.status>=500) { const retryAfter=response.headers.get("Retry-After")||""; const seconds=Number(retryAfter); retryAfterSeconds=Number.isFinite(seconds)&&seconds>0?Math.min(86400,Math.ceil(seconds)):retryAfter?Math.max(0,Math.min(86400,Math.ceil((Date.parse(retryAfter)-now*1000)/1000))):0; throw new Error("consumer_retryable_http"); } throw new Error("ack_invalid"); }
     const updated = await db.prepare("UPDATE platform_service_event_deliveries SET state='acknowledged',ack_digest=?,ack_key_id=?,lease_until=NULL,last_error_code=NULL,updated_at=? WHERE event_id=? AND consumer_id=? AND state='leased' AND lease_generation=? AND lease_until>=?")
       .bind(event.payload_sha256,ackKeyId,now,row.event_id,consumerId,row.lease_generation,now).run();
     if (!updated.meta.changes) return "retry";
     return "delivered";
   } catch (error) {
     const permanent = error instanceof Error && error.message === "ack_invalid";
-    const nextState = permanent || row.attempt >= MAX_ATTEMPTS ? "dead_letter" : "retry";
-    const delay = Math.min(3600, 5 * (2 ** Math.min(row.attempt, 9)));
+    const nextState = permanent || row.attempt + 1 >= MAX_ATTEMPTS ? "dead_letter" : "retry";
+    const delay = Math.max(retryAfterSeconds, Math.min(3600, 5 * (2 ** Math.min(row.attempt, 9))));
     await db.prepare("UPDATE platform_service_event_deliveries SET state=?,next_attempt_at=?,lease_until=NULL,last_error_code=?,updated_at=? WHERE event_id=? AND consumer_id=? AND state='leased' AND lease_generation=?")
       .bind(nextState,now+delay,permanent?"ack_invalid":"delivery_retryable",now,row.event_id,consumerId,row.lease_generation).run();
     return nextState;
