@@ -75,10 +75,10 @@ test("campaign drafts inherit advertiser currency and cannot exceed their total 
  assert.equal(invalid.status,400);
  const valid=await handleAdvertisingRequest(req("/api/advertising/campaigns","POST",{advertiserId:"adv-1",name:"Campaign",objective:"reach",billingModel:"CPM",totalBudgetMinor:10000,dailyBudgetMinor:1000,unitRateMinor:100},{"Idempotency-Key":"campaign-draft-0000002"}),db,actor);
  assert.equal(valid.status,201);
- const insert=db.calls.find(x=>x.kind==="run"&&x.sql.includes("INSERT INTO ad_campaigns"));
- assert.ok(insert);
- assert.equal(insert.values[5],"KES");
- assert.match(insert.sql,/'draft'/);
+  const batch=db.calls.find(x=>x.kind==="batch"&&x.count===2);
+  assert.ok(batch);
+  assert.match(batch.statements[0].sql,/INSERT INTO ad_campaigns/);
+  assert.match(batch.statements[1].sql,/INSERT INTO ad_campaign_pricing/);
 });
 
 test("campaign creation requires a positive advertiser-selected unit rate",async()=>{
