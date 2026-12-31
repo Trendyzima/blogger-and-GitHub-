@@ -1313,6 +1313,21 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    try{await persistConnectedBloggerBlogs(e,me.id,blogs)}
    catch(error){
     const reason=safeDiagnosticCode(error);
+    if(isD1WriteCapacityError(error)&&isD1JournalConfigured(e)&&!tok.refresh_token&&existingBloggerLink?.encrypted_refresh_token&&existingBloggerLink.google_identity_verified_at&&existingBloggerLink.google_sub===identity.sub){
+     const journalBlogs=blogs.filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&blog.id!==platformBloggerBlogId(e)&&typeof blog.url==="string"&&normalizeBloggerBlogUrl(blog.url)!==null&&(String(blog.role).toUpperCase()==="ADMIN"||String(blog.role).toUpperCase()==="AUTHOR")).map(blog=>({id:String(blog.id),name:String(blog.name||"My blog").replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,200)||"My blog",url:normalizeBloggerBlogUrl(blog.url)!,role:String(blog.role).toUpperCase() as "ADMIN"|"AUTHOR"}));
+     if(journalBlogs.length>0&&journalBlogs.length<=100){
+      const created=Math.floor(Date.now()/1000),command={command_id:crypto.randomUUID(),operation:"blogger.blogs.reconcile.v1" as const,actor_id:me.id,post_key:"",liked:false,blogs:journalBlogs,created_at:created,expires_at:created+86400};
+      const [wakeResult,signalResult,journalResult]=await Promise.allSettled([dispatchVpsWakeSignal(e,"d1.rows_written"),reportD1QuotaFailure(e,"d1.rows_written"),submitD1JournalCommand(e,command)]);
+      if(wakeResult.status==="rejected")console.error("Blogger OAuth continuity wake failed",wakeResult.reason instanceof Error?wakeResult.reason.message:"unknown");
+      if(signalResult.status==="rejected")console.warn("Blogger OAuth continuity quota signal failed",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
+      if(journalResult.status==="fulfilled"){
+       if(ctx)ctx.waitUntil(replayD1Journal(e));
+       console.warn("Existing Blogger grant reconciliation durably queued",JSON.stringify({requestId:callbackRequestId,blogCount:journalBlogs.length}));
+       return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=reconciliation_pending","set-cookie":clearCookie}});
+      }
+      console.error("Blogger OAuth continuity journal submission failed",journalResult.reason instanceof Error?journalResult.reason.message:"unknown");
+     }
+    }
     console.error("Blogger OAuth connection persistence failed",JSON.stringify({requestId:callbackRequestId,stage:"blog_persistence",diagnosticCode:reason}));
     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'discovery_error',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run().catch(()=>{});
     return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=discovery_error&diagnostic="+encodeURIComponent(reason),"set-cookie":clearCookie}});
