@@ -11,6 +11,7 @@ const workerModules = [
   worker,
   read("worker/federation.ts"),
   read("worker/blogger-media.ts"),
+  read("worker/blogger-websub.ts"),
   read("worker/federated-media-ingestion.ts"),
   read("worker/webpush.ts"),
   read("worker/youtube.ts")
