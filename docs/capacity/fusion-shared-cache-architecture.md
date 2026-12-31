@@ -29,7 +29,7 @@ Static Pages assets and direct verified Blogger-hosted media continue to be deli
 - Never cache private posts, private-community content, private messages, credentials, OAuth-bearing URLs, or tokenized Blogger player URLs.
 - The shared engagement cache stores aggregates only, never post bodies or media.
 - Poll totals are shared; a viewer's own vote remains a separately authorized overlay. Existing poll visibility rules must be applied after the cache lookup.
-- Public post content and feed membership are D1-authorized at cache fill. Canonical public feed pages may use the separate Workers Cache layer for 10 seconds, with a global Cache-Tag purge after Blogger sync, native publishing, source removal and profile privacy changes. Non-canonical pagination and D1-quota fallback snapshots remain no-store.
+- Mutable public post bodies and feed membership remain externally `no-store`. Do not rely on local Worker Cache API deletion, Cache-Tag headers, or an optional purge call as proof of global revocation. Do not serve a VPS snapshot when current D1 privacy/ownership state cannot be revalidated. D1 read-quota exhaustion therefore fails closed for the mutable feed until a generation-validated fallback is available.
 - Cache misses or cache failures fall back to the authoritative D1 aggregation path. Cache data is disposable and can be evicted without affecting correctness.
 
 ## Write amplification reduction
@@ -63,17 +63,10 @@ Report separately:
 7. Peak concurrent clients and 24-hour sustained load.
 
 Do not certify 100,000 genuine DAU until the full application load test and independent Worker request budget both pass.
-## Tiered Workers Cache for the unified public feed
+## Mutable public feed cache remains disabled
 
-The Main Wrangler configuration already enables Workers Cache for HTTP fetch invocations. The unified /api/public/posts route now opts only bounded canonical page shapes into that cache:
+The `/api/public/posts` response contains mutable post bodies and author presentation fields. It remains `Cache-Control: no-store` and `Cloudflare-CDN-Cache-Control: no-store` for every page shape. No Cache-Tag or local Worker Cache API deletion is treated as global revocation proof.
 
-- Page sizes: 12, 30, 50 and 100.
-- Canonical first-page and supported cursor offsets only, bounded to the first 1,513 results.
-- Cloudflare-only freshness: 10 seconds; browser freshness remains zero.
-- Every cacheable page carries Cache-Tag: blueski-public-feed-v1.
-- Successful Blogger WebSub/manual/scheduled synchronization, native publishing, YouTube source changes and profile privacy changes purge that tag.
-- D1 read-quota fallback snapshots and non-canonical pagination remain no-store.
+The VPS public-feed snapshot path is not wired into the Main Worker. If D1 read capacity is exhausted and current privacy, ownership and moderation state cannot be checked, the route returns an explicit unavailable response rather than serving an older snapshot. A future fallback must carry and validate a durable generation or equivalent revocation proof before it can be served.
 
-Workers Cache is tiered across Cloudflare's lower and upper cache tiers and collapses simultaneous misses for the same cache key. A hit bypasses Main Worker code execution, but the HTTP request still counts against the Workers request allowance. Cache tags provide cross-location invalidation. The 10-second TTL is the bounded fallback if an invalidation call is unavailable.
-
-The feed contains only posts the authoritative D1 query considers public. No personalized following feed, private posts, private community data, private messages or viewer-specific engagement state is placed in this shared response. Browser caching is disabled to avoid retaining public feed bodies after privacy changes; shared reuse happens at Cloudflare's edge.
+The only shared cache introduced by this change is the short-lived public engagement aggregate cache. It excludes viewer-specific liked/reposted/voted state, which is read separately under the viewer's session boundary. Worker Cache API hits reduce D1 work but still invoke the Worker and count as Worker requests. No 100K capacity credit is assigned to those hits.
