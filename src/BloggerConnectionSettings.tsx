@@ -21,6 +21,7 @@ const errorCopy:Record<string,string>={
   google_invalid_grant:"Google rejected the saved authorization grant. Reconnect the Google account that owns your existing Blogger blogs.",
   blogger_scope_or_permission_denied:"The selected Google account does not have the required Blogger permission. Confirm the correct account and its blog access, then reconnect.",
   blogger_api_quota_exceeded:"Google temporarily limited Blogger API requests. Wait before retrying; your existing blog connections remain unchanged.",
+  d1_daily_row_write_limit:"Testagram reached its temporary database write allowance while saving the Blogger connection. Your existing blogs and posts remain safe. Retry after the database allowance renews; do not disconnect Google or create another blog.",
   blogger_api_unauthorized:"Google did not accept the Blogger access token. Reconnect the Google account that owns your blogs.",
   blogger_api_forbidden:"Google denied access to the Blogger API. Confirm Blogger API access and the selected account's permissions.",
   provider_timeout:"Google or Blogger did not respond in time. Retry the connection; existing blog data is preserved.",
