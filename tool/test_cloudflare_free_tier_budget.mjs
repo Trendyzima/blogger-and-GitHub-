@@ -77,7 +77,7 @@ test("Fusion shared-edge cache covers safe public reads and keeps private unifie
   assert.ok(sharedCacheContract.includes("short-lived workload identity"), "future global invalidation must use workload identity rather than a permanent shared secret");
   assert.ok(sharedCacheContract.includes("Worker Cache API deletion is local"), "local cache deletion must never be misreported as global CDN invalidation");
   assert.ok(feedGenerationMigration.includes("CREATE TABLE IF NOT EXISTS blogger_public_feed_revision"));
-  for (const trigger of ["trg_public_feed_gen_blogger_insert", "trg_public_feed_gen_blogger_update", "trg_public_feed_gen_blogger_delete", "trg_public_feed_gen_native_update", "trg_public_feed_gen_youtube_update", "trg_public_feed_gen_blog_disconnect", "trg_public_feed_gen_privacy_update"]) assert.ok(feedGenerationMigration.includes(trigger), "missing durable feed generation trigger: " + trigger);
+  for (const trigger of ["trg_public_feed_gen_blog_connect", "trg_public_feed_gen_blog_update", "trg_public_feed_gen_blog_disconnect", "trg_public_feed_gen_privacy_insert", "trg_public_feed_gen_privacy_update", "trg_public_feed_gen_privacy_delete"]) assert.ok(feedGenerationMigration.includes(trigger), "missing durable feed generation trigger: " + trigger);
   assert.ok(packageJson.scripts["test:public-feed-generation"].includes("tests.test_public_feed_generation_migration"));
 });
 
