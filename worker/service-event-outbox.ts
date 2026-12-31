@@ -1,10 +1,11 @@
 export type ServiceEventEnvelope = {
+  version: 1;
   id: string;
-  type: string;
   producer: "main";
-  schema_version: 1;
-  created_at: number;
-  data: Record<string, string | number | boolean | null>;
+  type: string;
+  created_at: string;
+  correlation_id: string;
+  data: Record<string, string | number>;
 };
 
 export type ServiceEventEnv = {
@@ -30,7 +31,9 @@ type ServiceEventRow = {
 const MAX_ATTEMPTS = 12;
 const LEASE_SECONDS = 45;
 const MAX_ACK_BYTES = 8192;
-const ID = /^[A-Za-z0-9_-]{16,96}$/;
+const ID = /^evt_[a-f0-9]{32}$/;
+const CORRELATION = /^[A-Za-z0-9._:-]{1,128}$/;
+const DATA_KEYS = new Set(["resource_ref","resource_url","owner_ref","status","reason_code","count","duration_ms","trace_id","source_revision","visibility","attempt","expires_at","instance_domain_hash","media_kind"]);
 const SHA256 = /^[a-f0-9]{64}$/;
 const SAFE_CONSUMER = /^[a-z][a-z0-9-]{1,47}$/;
 
@@ -96,10 +99,17 @@ export async function admitServiceEvent(
   consumers: string[],
   now = Math.floor(Date.now() / 1000)
 ): Promise<{ event_id: string; payload_sha256: string; admitted: boolean }> {
-  if (!ID.test(event.id) || event.producer !== "main" || event.schema_version !== 1 ||
+  const eventKeys = Object.keys(event).sort().join(",");
+  const createdAt = Date.parse(event.created_at);
+  const dataEntries = event.data && typeof event.data === "object" && !Array.isArray(event.data) ? Object.entries(event.data) : [];
+  if (eventKeys !== "correlation_id,created_at,data,id,producer,type,version" ||
+      event.version !== 1 || !ID.test(event.id) || event.producer !== "main" ||
       !/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+){1,7}$/.test(event.type) ||
-      !Number.isSafeInteger(event.created_at) || Math.abs(now - event.created_at) > 300 ||
-      !event.data || typeof event.data !== "object" || Array.isArray(event.data) ||
+      !CORRELATION.test(event.correlation_id) || !Number.isFinite(createdAt) ||
+      Math.abs(now - Math.floor(createdAt / 1000)) > 300 ||
+      dataEntries.length < 1 || dataEntries.length > 14 ||
+      dataEntries.some(([key,value]) => !DATA_KEYS.has(key) ||
+        !(typeof value === "string" || (typeof value === "number" && Number.isFinite(value)))) ||
       new TextEncoder().encode(stable(event)).length > 16 * 1024) {
     throw new Error("service_event_invalid");
   }
@@ -112,7 +122,7 @@ export async function admitServiceEvent(
   const statements = [
     ...mutationStatements,
     db.prepare("INSERT INTO platform_service_events(event_id,event_type,producer,schema_version,canonical_payload,payload_sha256,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(event_id) DO NOTHING")
-      .bind(event.id, event.type, event.producer, event.schema_version, canonical, digest, now, now + 7 * 86400),
+      .bind(event.id, event.type, event.producer, event.version, canonical, digest, now, now + 7 * 86400),
     ...uniqueConsumers.map(consumer => db.prepare("INSERT INTO platform_service_event_deliveries(event_id,consumer_id,state,next_attempt_at) VALUES(?,?,'pending',?) ON CONFLICT(event_id,consumer_id) DO NOTHING").bind(event.id, consumer, now))
   ];
   await db.batch(statements);
