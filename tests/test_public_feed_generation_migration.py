@@ -12,7 +12,7 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
         self.db.executescript("""
-            CREATE TABLE connected_blogs(blog_id TEXT PRIMARY KEY, user_id TEXT, role TEXT);
+            CREATE TABLE connected_blogs(blog_id TEXT PRIMARY KEY, user_id TEXT, role TEXT, name TEXT, url TEXT);
             CREATE TABLE member_profile_controls(user_id TEXT PRIMARY KEY, is_private INTEGER);
             CREATE TABLE users(id TEXT PRIMARY KEY, display_name TEXT, avatar_url TEXT);
             CREATE TABLE member_profile_branding(user_id TEXT PRIMARY KEY, avatar_url TEXT);
@@ -31,9 +31,9 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
 
     def test_blog_connection_role_and_disconnect_advance_generation(self):
         start = self.revision()
-        self.db.execute("INSERT INTO connected_blogs VALUES('b1','u1','ADMIN')")
+        self.db.execute("INSERT INTO connected_blogs VALUES('b1','u1','ADMIN','Blog','https://example.test')")
         self.assertEqual(self.revision(), start + 1)
-        self.db.execute("UPDATE connected_blogs SET role='READER' WHERE blog_id='b1'")
+        self.db.execute("UPDATE connected_blogs SET role='READER',url='https://example.test/updated' WHERE blog_id='b1'")
         self.assertEqual(self.revision(), start + 2)
         self.db.execute("UPDATE connected_blogs SET role='READER' WHERE blog_id='b1'")
         self.assertEqual(self.revision(), start + 2, "no-op ownership update must not churn generation")
@@ -67,13 +67,19 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
     def test_handle_bio_and_blogger_profile_url_changes_advance_generation(self):
         start = self.revision()
         self.db.execute("INSERT INTO testagram_profiles VALUES('u1','before','bio')")
-        self.db.execute("INSERT INTO social_profiles VALUES('u1','https://example.com/old')")
-        self.db.execute("UPDATE testagram_profiles SET handle='after' WHERE user_id='u1'")
         self.assertEqual(self.revision(), start + 1)
-        self.db.execute("UPDATE testagram_profiles SET bio='new bio' WHERE user_id='u1'")
+        self.db.execute("INSERT INTO social_profiles VALUES('u1','https://example.com/old')")
         self.assertEqual(self.revision(), start + 2)
-        self.db.execute("UPDATE social_profiles SET blogger_profile_url='https://example.com/new' WHERE user_id='u1'")
+        self.db.execute("UPDATE testagram_profiles SET handle='after' WHERE user_id='u1'")
         self.assertEqual(self.revision(), start + 3)
+        self.db.execute("UPDATE testagram_profiles SET bio='new bio' WHERE user_id='u1'")
+        self.assertEqual(self.revision(), start + 4)
+        self.db.execute("UPDATE social_profiles SET blogger_profile_url='https://example.com/new' WHERE user_id='u1'")
+        self.assertEqual(self.revision(), start + 5)
+        self.db.execute("DELETE FROM testagram_profiles WHERE user_id='u1'")
+        self.assertEqual(self.revision(), start + 6)
+        self.db.execute("DELETE FROM social_profiles WHERE user_id='u1'")
+        self.assertEqual(self.revision(), start + 7)
 
     def test_generation_migration_is_idempotent_after_existing_websub_schema(self):
         before = self.revision()
