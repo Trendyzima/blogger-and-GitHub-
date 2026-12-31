@@ -318,13 +318,15 @@ test("Blogger WebSub subscriptions are owner-bound and use verified HTTPS hub ad
 
 test("Blogger WebSub notifications wake only the owning blog and preserve missed wake-ups", () => {
   const websub = read("worker/blogger-websub.ts");
-  assert.match(websub, /wake_pending=1,last_notification_at=CURRENT_TIMESTAMP/);
+  assert.match(websub, /wake_pending=1,wake_sequence=wake_sequence\+1,last_notification_at=CURRENT_TIMESTAMP/);
   assert.match(worker, /syncPublicCreatorContent\(e,userId,false,blogId,true\)/);
   assert.match(worker, /AND ws\.wake_pending=1/);
   assert.match(worker, /wake_pending=0,updated_at=CURRENT_TIMESTAMP WHERE user_id=\? AND blog_id=\?/);
   assert.match(worker, /onlyBlogId\?:string,immediateWake=false/);
   assert.ok(worker.includes("forceRefresh?1:0,immediateWake?1:0"));
   assert.ok(worker.includes("OR EXISTS(SELECT 1 FROM blogger_websub_subscriptions"));
+  assert.match(worker, /wake_sequence=\?/);
+  assert.match(worker, /syncWakeSequence/);
 });
 
 test("Blogger WebSub is a fast path, while scheduled reconciliation remains the recovery path", () => {
@@ -332,6 +334,7 @@ test("Blogger WebSub is a fast path, while scheduled reconciliation remains the 
   assert.match(websub, /verification_pending/);
   const migration = read("worker/migrations/20261231_blogger_websub_subscriptions.sql");
   assert.match(migration, /wake_pending INTEGER NOT NULL DEFAULT 0/);
+  assert.match(migration, /wake_sequence INTEGER NOT NULL DEFAULT 0/);
   assert.match(worker, /ensureBloggerWebSubSubscription\(e\.DB,e\.APP_CRYPTO_SECRET,blog\.user_id,blog\.blog_id\)/);
   assert.match(worker, /syncPublicCreatorContent\(e\)\.then\(result/);
   const wrangler = read("wrangler.toml");
