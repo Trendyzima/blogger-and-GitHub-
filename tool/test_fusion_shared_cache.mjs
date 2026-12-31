@@ -27,7 +27,7 @@ test("cache hits avoid D1 version reads and mutation-time version writes", () =>
   const refresh = worker.slice(refreshStart, refreshEnd);
   assert.match(refresh, /max-age=10/);
   assert.match(refresh, /max-age=60/);
-  assert.match(block, /Promise<CachedFeedEngagementCounts>/);
+  assert.match(block, /Promise<\{data:CachedFeedEngagementCounts/);
   assert.match(block, /feedEngagementRefreshes\.get\(key\)/);
 });
 
