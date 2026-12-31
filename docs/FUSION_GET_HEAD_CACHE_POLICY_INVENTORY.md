@@ -29,8 +29,8 @@ Source: `worker/index.ts` at the branch revision inspected for this inventory. L
 | `/api/public/videos` | GET | Conditionally cacheable | 1860 |
 | `/api/public/topics` | GET | Conditionally cacheable | 1872 |
 | `/api/public/blogger-video` | GET | Conditionally cacheable | 1882 |
-| `/api/public/posts` | GET | Conditionally cacheable | 1939 |
-| `/api/public/feed` | GET | Conditionally cacheable | 1985 |
+| `/api/public/posts` | GET | Private / no-store | 1939 |
+| `/api/public/feed` | GET | Private / no-store | 1985 |
 | `/api/blogs/sync-status` | GET | Private / no-store | 2086 |
 | `/api/posts` | GET | Private / no-store | 2094 |
 | `/api/quotes` | GET | Conditionally cacheable | 2320 |
@@ -167,12 +167,13 @@ These handlers are dispatched from the Main Worker but register their own routes
 | `/api/auth/capabilities` | GET | Conditionally cacheable | email-auth.ts |
 | `/media/{assetId}` | GET, HEAD | Private / no-store | index.ts media handler |
 | `/media/proxy?url=...` | GET, HEAD | Private / no-store | index.ts media proxy |
+| `/v1/relay/jobs/{jobId}/execution` | GET | Private / no-store | federation.ts regex; service-authenticated relay |
 
 ## Important route-specific findings
 
 - `/api/public/blogger-feed-revision`: conditionally cacheable revision metadata. Its current Worker Cache API lookup is **not** a Worker-bypassing CDN HIT. The CDN directive and actual HIT must be verified at the deployed edge.
-- `/api/public/feed`: conditionally cacheable only for verified public Blogger representations. Its cache key must include all representation-shaping query parameters. It must not contain member-private data or authorization-dependent output.
-- `/api/public/posts`: remains **private/no-store**. Durable generation is not enough to guarantee cross-POP privacy revocation or deletion.
+- `/api/public/feed`: browser and CDN responses remain `no-store`. Worker Cache API reuse is internal only and does not bypass Worker execution. It must not be counted as shared-edge bypass.
+- `/api/public/posts`: remains **private/no-store**. Durable generation is not enough to guarantee cross-POP privacy revocation or deletion; no VPS snapshot fallback is served without current generation/privacy validation.
 - `/api/public/topics`: current local Worker Cache API reuse is not a shared-edge bypass. Promote only after measuring and proving global public-only semantics.
 - `/api/public/videos` and `/api/public/blogger-video`: remain no-store until generation invalidation, ownership disconnect, privacy, moderation and media-origin behavior are proven.
 - `/api/market/products/questions` and `/api/market/products/reviews`: response includes viewer-derived data (seller/helpful state) in the current implementation; split public aggregate from viewer flags before any shared caching.
