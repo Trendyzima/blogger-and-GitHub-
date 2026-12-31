@@ -23,10 +23,13 @@ async function stableId(prefix:string,ownerId:string,key:string){
  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(ownerId+"\n"+key));
  return prefix+Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("").slice(0,40);
 }
+function mpesaConfigError(env:Env){
+ if(!env.MPESA_CONSUMER_KEY||!env.MPESA_CONSUMER_SECRET||!env.MPESA_SHORTCODE||!env.MPESA_PASSKEY||!env.ADVERTISER_MPESA_CALLBACK_URL||!env.ADVERTISER_MPESA_CALLBACK_TOKEN)return "Advertiser M-Pesa credentials and a dedicated callback URL/token are not configured.";
+ try{const callback=new URL(env.ADVERTISER_MPESA_CALLBACK_URL);if(callback.protocol!=="https:"||callback.pathname!=="/api/advertising/funding/callback"||callback.searchParams.get("token")!==env.ADVERTISER_MPESA_CALLBACK_TOKEN)return "Advertiser M-Pesa callback URL must be HTTPS and contain the dedicated callback token.";}catch{return "Advertiser M-Pesa callback URL is invalid."}
+ return "";
+}
 async function mpesaToken(env:Env){
- if(!env.MPESA_CONSUMER_KEY||!env.MPESA_CONSUMER_SECRET||!env.MPESA_SHORTCODE||!env.MPESA_PASSKEY||!env.ADVERTISER_MPESA_CALLBACK_URL||!env.ADVERTISER_MPESA_CALLBACK_TOKEN)throw Error("Advertiser M-Pesa credentials and a dedicated callback URL/token are not configured.");
- const callback=new URL(env.ADVERTISER_MPESA_CALLBACK_URL);
- if(callback.protocol!=="https:"||callback.pathname!=="/api/advertising/funding/callback"||callback.searchParams.get("token")!==env.ADVERTISER_MPESA_CALLBACK_TOKEN)throw Error("Advertiser M-Pesa callback URL must be HTTPS and contain the dedicated callback token.");
+ const configError=mpesaConfigError(env);if(configError)throw Error(configError);
  const base=env.MPESA_ENV==="production"?"https://api.safaricom.co.ke":"https://sandbox.safaricom.co.ke";
  const auth=btoa(env.MPESA_CONSUMER_KEY+":"+env.MPESA_CONSUMER_SECRET);
  const response=await fetch(base+"/oauth/v1/generate?grant_type=client_credentials",{headers:{authorization:"Basic "+auth}});
@@ -150,6 +153,7 @@ export async function handleAdvertiserFundingRequest(request:Request,db:Db,actor
  if(method!=="POST")return reply({error:"Method not allowed"},405);
  if(path!=="/api/advertising/funding/stk")return null;
  if(env.ADVERTISER_FUNDING_ENABLED!=="true")return reply({error:"Advertiser funding is not activated. No M-Pesa request was sent."},503);
+ const configError=mpesaConfigError(env);if(configError)return reply({error:configError},503);
  if(rateLimit&&await rateLimit())return reply({error:"Too many advertiser funding attempts. Please wait before retrying."},429);
  const key=request.headers.get("Idempotency-Key")||"";
  if(!/^[A-Za-z0-9_-]{16,128}$/.test(key))return reply({error:"A valid 16–128 character Idempotency-Key is required"},400);
