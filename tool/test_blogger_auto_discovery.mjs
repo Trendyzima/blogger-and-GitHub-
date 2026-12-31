@@ -352,6 +352,9 @@ test("active unified feeds refresh after member-owned Blogger sync status change
 
 test("global Blogger feed revision invalidates every viewer's unified feed after successful indexing", () => {
   assert.match(worker, /\/api\/public\/blogger-feed-revision/);
+  assert.match(worker, /__testagram_cache\/blogger-feed-revision\/v1/);
+  assert.match(worker, /cache-control":"public, max-age=5, s-maxage=5/);
+  assert.match(worker, /caches\.default\.delete\(revisionCacheKey\)/);
   assert.match(worker, /INSERT INTO blogger_public_feed_revision\(id,revision,updated_at\)/);
   assert.match(worker, /changedBlogBatches\+\+;/);
   assert.match(worker, /const reconciledRemoval=await e\.DB\.prepare\("DELETE FROM blogger_public_posts/);
@@ -360,4 +363,15 @@ test("global Blogger feed revision invalidates every viewer's unified feed after
   assert.match(migration, /CREATE TABLE IF NOT EXISTS blogger_public_feed_revision/);
   assert.match(migration, /INSERT OR IGNORE INTO blogger_public_feed_revision\(id, revision\) VALUES\(1, 0\)/);
   assert.match(app, /\/api\/public\/blogger-feed-revision/);
+});
+
+test("WebSub subscription discovery runs as bounded background maintenance, never on the post-sync critical path", () => {
+  const syncStart = worker.indexOf("async function syncPublicCreatorContent");
+  const syncEnd = worker.indexOf("\nasync function ", syncStart + 20);
+  const syncBody = worker.slice(syncStart, syncEnd > syncStart ? syncEnd : worker.length);
+  assert.doesNotMatch(syncBody, /ensureBloggerWebSubSubscription/);
+  assert.match(worker, /async function ensureBloggerWebSubSubscriptions/);
+  assert.match(worker, /LIMIT 12/);
+  assert.match(worker, /ctx\.waitUntil\(ensureBloggerWebSubSubscriptions\(e,me\.id\)/);
+  assert.match(worker, /ctx\.waitUntil\(ensureBloggerWebSubSubscriptions\(e\)\.catch/);
 });
