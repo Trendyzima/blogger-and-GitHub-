@@ -59,16 +59,21 @@ if (!allowedHosts.includes(base.hostname)) {
 const buildSha = required("BLUESKI_CAPACITY_BUILD_SHA");
 if (!/^[0-9a-f]{40}$/i.test(buildSha)) throw new Error("BLUESKI_CAPACITY_BUILD_SHA must be a full immutable commit SHA.");
 
+const authPath = process.env.BLUESKI_CAPACITY_AUTH_PATH || "/api/me";
+if (!authPath.startsWith("/") || authPath.startsWith("//") || authPath.includes("\\") || authPath.includes("#") || /^[a-z]+:/i.test(authPath)) {
+  throw new Error("BLUESKI_CAPACITY_AUTH_PATH must be a same-origin absolute path.");
+}
+if (new URL(authPath, base).origin !== base.origin) throw new Error("Authentication check path escaped the approved staging origin.");
+
 const paths = JSON.parse(process.env.BLUESKI_CAPACITY_PATHS_JSON ||
-  '[{"path":"/api/me","auth":true,"eligibleSharedEdge":false},{"path":"/api/public/blogger-feed-revision","auth":false,"eligibleSharedEdge":true}]');
+  '[{"path":"/api/public/blogger-feed-revision","eligibleSharedEdge":true}]');
 if (!Array.isArray(paths) || paths.length < 1 || paths.some(item =>
   !item || typeof item !== "object" || typeof item.path !== "string" ||
   !item.path.startsWith("/") || item.path.startsWith("//") ||
   item.path.includes("\\") || item.path.includes("#") || item.path.includes("@") ||
-  /^[a-z]+:/i.test(item.path) || typeof item.auth !== "boolean" ||
-  typeof item.eligibleSharedEdge !== "boolean" || (item.auth && item.eligibleSharedEdge)
+  /^[a-z]+:/i.test(item.path) || typeof item.eligibleSharedEdge !== "boolean"
 )) {
-  throw new Error("BLUESKI_CAPACITY_PATHS_JSON must contain {path,auth,eligibleSharedEdge} same-origin GET definitions.");
+  throw new Error("BLUESKI_CAPACITY_PATHS_JSON must contain {path,eligibleSharedEdge} same-origin public GET definitions.");
 }
 for (const item of paths) {
   const target = new URL(item.path, base);
@@ -110,8 +115,7 @@ function recordLatency(ms) {
   latencyHistogram[index < 0 ? 7 : index]++;
 }
 
-async function requestOnce(sessionId, sequence) {
-  const item = paths[(sessionId + sequence) % paths.length];
+async function requestOnce(sessionId, item, sessionToken = null) {
   const startedAt = Date.now();
   inFlight++;
   peakInFlight = Math.max(peakInFlight, inFlight);
@@ -120,7 +124,7 @@ async function requestOnce(sessionId, sequence) {
       accept: "application/json",
       "user-agent": "Blueski-Isolated-Capacity-Soak/1",
     };
-    if (item.auth) headers.cookie = cookieName + "=" + encodeURIComponent(sessionTokens[sessionId]);
+    if (sessionToken) headers.cookie = cookieName + "=" + encodeURIComponent(sessionToken);
     const response = await fetch(new URL(item.path, base), {
       method: "GET",
       redirect: "manual",
@@ -169,17 +173,20 @@ console.log(JSON.stringify({
   authenticatedSessions: sessions,
   durationSeconds,
   intervalMs,
-  paths: paths.map(item => ({ path: item.path, auth: item.auth, eligibleSharedEdge: item.eligibleSharedEdge })),
+  authPath,
+  publicPaths: paths,
 }));
 
 async function runVirtualSession(sessionId) {
-  // Each actor has a distinct staging session token. Phase spreading avoids a
-  // 5,000-request startup burst while keeping all virtual sessions active.
+  // Phase-spread the one-time authenticated check and all later public reads.
+  // Every actor uses a distinct disposable staging session token.
   const phaseMs = Math.floor(intervalMs * sessionId / sessions);
   await sleep(phaseMs);
+  await requestOnce(sessionId, { path: authPath, eligibleSharedEdge: false }, sessionTokens[sessionId]);
   let sequence = 0;
   while (Date.now() < deadline) {
-    await requestOnce(sessionId, sequence++);
+    await requestOnce(sessionId, paths[(sessionId + sequence) % paths.length]);
+    sequence++;
     const remaining = deadline - Date.now();
     if (remaining <= 0) break;
     await sleep(Math.min(intervalMs, remaining));
@@ -217,9 +224,10 @@ const report = {
   durationSeconds: elapsedSeconds,
   peakConcurrentSessions: sessions,
   peakInFlightRequests: peakInFlight,
-  virtualSessionModel: "5,000 distinct authenticated staging sessions; each cycles through configured public/private GETs at the configured interval",
+  virtualSessionModel: "5,000 distinct authenticated staging sessions; one private session validation per actor, then public GETs at the configured interval",
   targetHost: base.hostname,
-  paths: paths.map(item => ({ path: item.path, auth: item.auth, eligibleSharedEdge: item.eligibleSharedEdge })),
+  authPath,
+  paths,
   measurements,
   diagnostics: {
     uniqueWorkerExecutionIds: executionIds.size,
