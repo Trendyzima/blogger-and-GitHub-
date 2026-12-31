@@ -181,3 +181,8 @@ The Main runtime's current public-read inventory is explicitly classified:
 
 A regression test enumerates these six routes and requires both browser and Cloudflare shared-edge cache directives. It separately requires explicit `no-store` on mutable posts, video inventory and Blogger-native video resolution. This establishes policy coverage, not a claim that every route is cacheable or that measured hit rates have already reached the target.
 
+
+## Measuring real shared-edge reuse
+
+The 95% and 99% goals are measured from the CDN layer, not inferred from application cache counters. For eligible route requests, measure Cloudflare's edge `CF-Cache-Status` (HIT/MISS/EXPIRED/REVALIDATED/BYPASS/DYNAMIC) by route and time window. The measured hit ratio is `HIT / (HIT + MISS + EXPIRED + REVALIDATED)`; report bypass/dynamic separately rather than hiding them in the denominator. A response marked `x-testagram-cache: HIT` is a Worker Cache API hit and does **not** count as a shared-edge hit or Worker invocation bypass. Verify that edge HIT volume correlates with lower Worker invocations and D1 reads. Establish the initial 95% target only after cache warm-up over a representative 24-hour production-like traffic window, then test peak periods and multiple POPs.
+
