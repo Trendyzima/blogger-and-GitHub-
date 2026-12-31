@@ -144,7 +144,7 @@ async function recordClickRedirect(request:Request,db:Db,actor:Actor,env:Env,rat
     .bind(eventId,eventKeyHash,nonceHash,placement.campaignId,placement.creativeId,placement.placementId,payload.viewerSessionHash,payload.kid,now,now,payload.policyVersion),
    db.prepare("INSERT INTO ad_delivery_decisions(id,delivery_event_id,decision,reason_code,verifier_version) VALUES(?,?,?,?,?)").bind("add_"+eventKeyHash.slice(0,40),eventId,"qualified","signed_click_redirect","ads-verifier-v1")
   ]);
- }catch{return reply({error:"Ad click was already recorded or failed integrity checks"},409);}
+ }catch(error){const message=String(error);return /unique|constraint/i.test(message)?reply({error:"Ad click was already recorded or failed integrity checks"},409):reply({error:"Ad click could not be durably recorded"},503);}
  return new Response(null,{status:302,headers:{location:String(placement.landingUrl), "cache-control":"no-store","referrer-policy":"no-referrer"}});
 }
 async function recordEvent(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:RateLimit){
@@ -179,7 +179,7 @@ async function recordEvent(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:
     .bind(eventId,eventKeyHash,nonceHash,placement.campaignId,placement.creativeId,placement.placementId,payload.eventType,viewableMs,visibleRatioBp,payload.viewerSessionHash,payload.kid,new Date().toISOString(),new Date(occurredMs).toISOString(),payload.policyVersion),
    db.prepare("INSERT INTO ad_delivery_decisions(id,delivery_event_id,decision,reason_code,verifier_version) VALUES(?,?,?,?,?)").bind("add_"+eventKeyHash.slice(0,40),eventId,decision,reason,"ads-verifier-v1")
   ]);
- }catch(error){return reply({error:"Delivery event was already received or failed integrity checks"},409);}
+ }catch(error){const message=String(error);return /unique|constraint/i.test(message)?reply({error:"Delivery event was already received or failed integrity checks"},409):reply({error:"Delivery event could not be durably recorded"},503);}
  return reply({eventId,eventType:payload.eventType,decision,reasonCode:reason},201);
 }
 export async function handleAdDeliveryRequest(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:RateLimit):Promise<Response|null>{
