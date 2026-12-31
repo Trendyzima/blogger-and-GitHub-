@@ -85,7 +85,7 @@ import "./social-screen-system.css";
 const API_BASE="https://api.blueski.top";
 async function requestBloggerPostSync(apiBase:string):Promise<boolean>{
  try{
-  const response=await fetch(apiBase.replace(/\\/+$/,"")+"/api/blogs/sync",{method:"POST",credentials:"include",cache:"no-store",headers:{accept:"application/json"}});
+  const response=await fetch(apiBase.replace(/\/+$/,"")+"/api/blogs/sync",{method:"POST",credentials:"include",cache:"no-store",headers:{accept:"application/json"}});
   return response.ok||response.status===202;
  }catch{return false}
 }
