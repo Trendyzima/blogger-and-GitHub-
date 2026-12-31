@@ -43,7 +43,7 @@ export function UnifiedVideoPlayer({
   const [pageVisible, setPageVisible] = React.useState(true);
   const [resolvedMedia, setResolvedMedia] = React.useState<{postKey:string;url:string}|null>(null);
   const resolutionAttemptRef = React.useRef("");
-  const playbackSrc = resolvedMedia?.postKey === postKey ? resolvedMedia.url : src;
+  const playbackSrc = resolvedMedia && resolvedMedia.postKey === postKey ? resolvedMedia.url : src;
   const trustedEmbed = resolveTrustedVideoEmbed(playbackSrc, muted, window.location.origin);
 
   React.useEffect(() => {
