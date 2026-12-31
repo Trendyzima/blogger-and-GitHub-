@@ -1226,7 +1226,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    headers.set("x-testagram-cache","HIT");return new Response(cached.body,{status:cached.status,headers});
   }
   const row=await e.DB.prepare("SELECT revision,updated_at FROM blogger_public_feed_revision WHERE id=1").first<{revision:number;updated_at:string}>();
-  const revision=Number(row?.revision||0),etag="W/\\"blogger-feed-revision-"+revision+"\\"";
+  const revision=Number(row?.revision||0),etag='W/"blogger-feed-revision-'+revision+'"';
   const result=new Response(JSON.stringify({revision,updatedAt:row?.updated_at||null}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=0, s-maxage=5, stale-while-revalidate=5","cloudflare-cdn-cache-control":"public, max-age=5, stale-while-revalidate=5","etag":etag,"x-testagram-cache":"MISS","x-content-type-options":"nosniff"}});
   const store=cache.put(cacheKey,result.clone()).catch(()=>{});if(ctx)ctx.waitUntil(store);else await store;
   if(matches(etag))return notModified(etag);
