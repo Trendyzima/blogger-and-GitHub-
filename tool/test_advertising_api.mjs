@@ -202,3 +202,52 @@ test("pausing an approved campaign releases its reservation without enabling del
  assert.equal((await responseBody(response)).budgetReservation,"released");
  assert.equal(db.calls.find(x=>x.kind==="batch").count,3);
 });
+
+
+test("campaign pricing can be updated only while a campaign is draft or rejected",async()=>{
+ const db=mockDb({first(sql){if(sql.includes("SELECT id,status FROM ad_campaigns"))return {id:"camp-1",status:"draft"};return null;}});
+ const response=await handleAdvertisingRequest(req("/api/advertising/campaigns/camp-1/pricing","PATCH",{unitRateMinor:175}),db,actor);
+ assert.equal(response.status,200);
+ assert.equal((await responseBody(response)).unitRateMinor,175);
+ assert.ok(db.calls.some(x=>x.kind==="run"&&x.sql.includes("INSERT INTO ad_campaign_pricing")));
+});
+
+test("campaign pricing is locked after submission",async()=>{
+ const db=mockDb({first(sql){if(sql.includes("SELECT id,status FROM ad_campaigns"))return {id:"camp-1",status:"pending_review"};return null;}});
+ const response=await handleAdvertisingRequest(req("/api/advertising/campaigns/camp-1/pricing","PATCH",{unitRateMinor:175}),db,actor);
+ assert.equal(response.status,409);
+ assert.equal(db.calls.some(x=>x.kind==="run"&&x.sql.includes("ad_campaign_pricing")),false);
+});
+
+test("campaign billing preview computes CPM charges without posting a financial entry",async()=>{
+ const db=mockDb({first(sql){
+  if(sql.includes("SELECT c.id,c.billing_model AS billingModel"))return {id:"camp-1",billingModel:"CPM",currency:"KES",totalBudgetMinor:10000,unitRateMinor:250};
+  if(sql.includes("SELECT SUM(CASE WHEN e.event_type='impression'"))return {impressions:1000,views:50,clicks:20};
+  return null;
+ }});
+ const response=await handleAdvertisingRequest(req("/api/advertising/campaigns/camp-1/billing-preview?from=2026-12-30T00%3A00%3A00.000Z&to=2026-12-31T00%3A00%3A00.000Z","GET"),db,actor);
+ assert.equal(response.status,200);
+ const body=await responseBody(response);
+ assert.equal(body.grossChargeMinor,250);
+ assert.equal(body.billableEventCount,1000);
+ assert.equal(body.estimateOnly,true);
+ assert.equal(body.billable,false);
+ assert.equal(body.creatorRevenueMinor,null);
+ assert.equal(db.calls.some(x=>x.kind==="run"||x.kind==="batch"),false);
+});
+
+test("campaign billing preview uses the selected CPV or CPC unit",async()=>{
+ for(const [billingModel,rate,expected] of [["CPV",5,250],["CPC",10,200]]){
+  const db=mockDb({first(sql){
+   if(sql.includes("SELECT c.id,c.billing_model AS billingModel"))return {id:"camp-1",billingModel,currency:"KES",totalBudgetMinor:10000,unitRateMinor:rate};
+   if(sql.includes("SELECT SUM(CASE WHEN e.event_type='impression'"))return {impressions:1000,views:50,clicks:20};
+   return null;
+  }});
+  const response=await handleAdvertisingRequest(req("/api/advertising/campaigns/camp-1/billing-preview?from=2026-12-30T00%3A00%3A00.000Z&to=2026-12-31T00%3A00%3A00.000Z","GET"),db,actor);
+  assert.equal(response.status,200);
+  const body=await responseBody(response);
+  assert.equal(body.grossChargeMinor,expected);
+  assert.equal(body.billableEventType,billingModel==="CPV"?"view":"click");
+  assert.equal(body.billable,false);
+ }
+});
