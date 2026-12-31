@@ -1051,7 +1051,15 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(await rateLimited(r,e,"github-webhook-outbox-poll",20,60,"global"))return json({error:"Outbox polling is temporarily rate limited"},429);
   const rawLimit=Number(u.searchParams.get("limit")||"20");
   if(!Number.isInteger(rawLimit)||rawLimit<1||rawLimit>25)return json({error:"Limit must be an integer between 1 and 25"},400);
-  const events=await listPendingGitHubWebhookOutbox(e,rawLimit);
+  let events;
+  try {
+   events=await listPendingGitHubWebhookOutbox(e,rawLimit);
+  } catch(error) {
+   // Read-quota exhaustion is temporary capacity pressure, not an empty outbox
+   // or a missing schema. Ask the publisher to retry after the quota window.
+   if(isD1ReadCapacityError(error))return new Response(JSON.stringify({error:"Webhook outbox temporarily unavailable",diagnosticCode:"d1_daily_row_read_limit"}),{status:503,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","retry-after":"60","x-content-type-options":"nosniff"}});
+   throw error;
+  }
   return new Response(JSON.stringify({ok:true,events}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
  }
 
