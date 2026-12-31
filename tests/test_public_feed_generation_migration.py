@@ -304,5 +304,86 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
         self.assertTrue({"trg_public_feed_gen_native_insert", "trg_public_feed_gen_native_update", "trg_public_feed_gen_native_delete", "trg_public_feed_gen_youtube_visibility_update"}.issubset(names))
 
 
+    def test_blogger_content_batch_rolls_back_when_generation_advance_fails(self):
+        self.db.execute("""
+            CREATE TABLE blogger_public_posts(
+                post_key TEXT PRIMARY KEY,
+                owner_id TEXT NOT NULL,
+                blog_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                content_html TEXT NOT NULL
+            )
+        """)
+        self.db.execute("""
+            CREATE TRIGGER reject_generation_update
+            BEFORE UPDATE ON blogger_public_feed_revision
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated D1 write quota exhaustion');
+            END
+        """)
+        start = self.revision()
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.db:
+                self.db.execute(
+                    "INSERT INTO blogger_public_posts VALUES(?,?,?,?,?)",
+                    ("https://member.example/post/1", "member-1", "blog-1", "Post", "Body"),
+                )
+                self.db.execute(
+                    "UPDATE blogger_public_feed_revision SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1"
+                )
+        self.assertIsNone(
+            self.db.execute(
+                "SELECT post_key FROM blogger_public_posts WHERE post_key=?",
+                ("https://member.example/post/1",),
+            ).fetchone(),
+            "the content write must roll back with its failed generation update",
+        )
+        self.assertEqual(self.revision(), start)
+
+    def test_privacy_revocation_rolls_back_when_generation_advance_fails(self):
+        self.db.execute("INSERT INTO member_profile_controls VALUES('u-private',0)")
+        start = self.revision()
+        self.db.execute("""
+            CREATE TRIGGER reject_generation_update
+            BEFORE UPDATE ON blogger_public_feed_revision
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated D1 write quota exhaustion');
+            END
+        """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.db:
+                self.db.execute(
+                    "UPDATE member_profile_controls SET is_private=1 WHERE user_id='u-private'"
+                )
+        privacy = self.db.execute(
+            "SELECT is_private FROM member_profile_controls WHERE user_id='u-private'"
+        ).fetchone()[0]
+        self.assertEqual(privacy, 0, "privacy state and generation must commit or roll back together")
+        self.assertEqual(self.revision(), start)
+
+    def test_blogger_ownership_revocation_rolls_back_when_generation_advance_fails(self):
+        self.db.execute(
+            "INSERT INTO connected_blogs VALUES('blog-1','u1','ADMIN','Member blog','https://example.test')"
+        )
+        start = self.revision()
+        self.db.execute("""
+            CREATE TRIGGER reject_generation_update
+            BEFORE UPDATE ON blogger_public_feed_revision
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated D1 write quota exhaustion');
+            END
+        """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.db:
+                self.db.execute(
+                    "UPDATE connected_blogs SET role='REVOKED' WHERE blog_id='blog-1' AND user_id='u1'"
+                )
+        role = self.db.execute(
+            "SELECT role FROM connected_blogs WHERE blog_id='blog-1' AND user_id='u1'"
+        ).fetchone()[0]
+        self.assertEqual(role, "ADMIN", "ownership revocation and generation must commit or roll back together")
+        self.assertEqual(self.revision(), start)
+
+
 if __name__ == "__main__":
     unittest.main()
