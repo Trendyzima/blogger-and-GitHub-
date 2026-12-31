@@ -188,10 +188,7 @@ test("bounded public snapshot transport is not wired to mutable feed serving", (
     'public_feed_snapshot_too_large',
     '300 * 1024'
   ]) has(client, value);
-  not(worker, "getPublicFeedSnapshot");
-  not(worker, "putPublicFeedSnapshot");
-  not(worker, "VPS_PUBLIC_SNAPSHOT");
-  not(worker, "D1_PUBLIC_SNAPSHOT_READ_ENABLED");
+  assert.doesNotMatch(worker, /getPublicFeedSnapshot|putPublicFeedSnapshot|VPS_PUBLIC_SNAPSHOT|D1_PUBLIC_SNAPSHOT_READ_ENABLED/);
   has(worker, '"cloudflare-cdn-cache-control":"no-store"');
 });
 
