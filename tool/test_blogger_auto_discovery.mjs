@@ -438,10 +438,16 @@ test("Blogger media uploads remain creatable and recoverable when D1 cannot writ
   assert.match(status, /findBloggerUploadDrafts/);
   assert.match(status, /manifest\.idempotencyKey!==key/);
 
+  const draftSyncStart = worker.indexOf('if(p==="/api/media/draft-sync"');
+  const draftSyncEnd = worker.indexOf('if(p==="/api/media/upload-status"', draftSyncStart);
+  const draftSync = worker.slice(draftSyncStart, draftSyncEnd);
+  assert.match(draftSync, /isD1WriteCapacityError\(error\)/);
+  assert.match(draftSync, /blogger:media-draft-sync/);
   const orchestrator = read("src/media-upload-orchestrator.ts");
   assert.match(orchestrator, /upload-status\?key=.*blogId=/);
   assert.match(orchestrator, /const syncMedia = \(syncData as any\)\.media \|\| \{\}/);
   assert.match(orchestrator, /D1 has exhausted today's row writes/);
+  assert.match(read("src/BloggerMediaPicker.tsx"), /D1 upload-job index is waiting for daily write capacity/);
   assert.doesNotMatch(orchestrator, /const statusData = await readJson\(statusResponse\)/,
     "Blogger editor verification must use the verified assets returned by draft-sync, not require a D1 upload-job row");
 });
