@@ -147,7 +147,8 @@ test("replay verifies payload, actor, visibility, idempotency and commits before
   assert.ok(start >= 0 && end > start, "replay function boundaries found");
   const replay = worker.slice(start, end);
   for (const value of ["verifyD1JournalPayloadDigest", "SELECT id FROM users WHERE id=?", "checkSocialPostVisibility", "d1_journal_applied_commands", "SELECT payload_sha256,notify_like FROM d1_journal_applied_commands", "A command whose D1 ledger already committed must finish its notification", "NOT EXISTS(SELECT 1 FROM reactions", "await e.DB.batch([", "notifyPostOwner(e,command.actor_id", 'acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"applied")']) has(replay, value);
-  assert.ok(replay.indexOf("SELECT payload_sha256,notify_like") < replay.indexOf("if(command.expires_at<=now)"));
+  const reactionReplay = replay.slice(replay.indexOf('const applied=await e.DB.prepare("SELECT payload_sha256,notify_like'));
+  assert.ok(reactionReplay.indexOf("SELECT payload_sha256,notify_like") < reactionReplay.indexOf("if(command.expires_at<=now)"), "reaction ledger is checked before expiry and permission checks");
   assert.ok(replay.indexOf("await e.DB.batch([") < replay.indexOf('"applied"'));
 });
 
