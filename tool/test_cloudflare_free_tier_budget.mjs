@@ -81,6 +81,7 @@ test("Fusion shared-edge cache covers safe public reads and keeps private unifie
   assert.ok(publicPostsRoute.includes('"cache-control":"no-store"') && publicPostsRoute.includes('"cloudflare-cdn-cache-control":"no-store"'));
   assert.ok(sharedCacheContract.includes("100% of eligible public, non-personalized GET/HEAD routes"));
   assert.ok(sharedCacheContract.includes("Worker Cache API hits alone do not bypass Worker invocation"));
+  assert.ok(sharedCacheContract.includes("CF-Cache-Status") && sharedCacheContract.includes("HIT / (HIT + MISS + EXPIRED + REVALIDATED)"), "95% and 99% targets must be measured at the shared edge, not inferred from Worker cache hits");
   assert.ok(sharedCacheContract.includes("Unified public posts"));
   assert.ok(sharedCacheContract.includes("Privacy, delete, disconnect, moderation and ownership revocation tests"));
   assert.ok(sharedCacheContract.includes("Secret-minimized invalidation and trust"), "cache invalidation must use the secret-minimized Fusion trust model");
