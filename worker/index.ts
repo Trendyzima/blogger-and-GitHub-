@@ -1237,7 +1237,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const store=cache.put(cacheKey,result.clone()).catch(()=>{});if(ctx)ctx.waitUntil(store);else await store;
   return result;
  }
- if(p==="/api/blogger/websub")return handleBloggerWebSubRequest(r,e.DB,e.APP_CRYPTO_SECRET,async(userId,blogId)=>{const task=syncPublicCreatorContent(e,userId,false,blogId,true);if(ctx)ctx.waitUntil(task.then(result=>{console.log("Blogger WebSub immediate sync",JSON.stringify({userId,blogId,...result}))}).catch(error=>console.warn("Blogger WebSub sync deferred",error instanceof Error?error.name:"unknown")));else await task;});
+ if(p==="/api/blogger/websub")return handleBloggerWebSubRequest(r,e.DB,e.APP_CRYPTO_SECRET,async(userId,blogId)=>{const task=syncPublicCreatorContent(e,userId,false,blogId,true);if(ctx)ctx.waitUntil(task.then(async result=>{await purgeSharedPublicFeedCache(ctx);console.log("Blogger WebSub immediate sync",JSON.stringify({userId,blogId,...result}))}).catch(error=>console.warn("Blogger WebSub sync deferred",error instanceof Error?error.name:"unknown")));else{await task;await purgeSharedPublicFeedCache(ctx)}});
  if(p==="/api/advertising/funding/callback"){
   const fundingCallbackResponse=await handleAdvertiserFundingRequest(r,e.DB,null,e);if(fundingCallbackResponse)return fundingCallbackResponse;
  }
@@ -1413,7 +1413,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
      await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,google_sub,google_email,google_identity_verified_at,last_error_code,updated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,google_sub=excluded.google_sub,google_email=excluded.google_email,google_identity_verified_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(pending.user_id,connected?"connected":"blogger_setup_required",identity.sub,identity.email.toLowerCase()).run();
      const onboardingStatus=connected?"connected":"blogger_setup_required";
      await resolveBloggerOnboardingNotices(e,pending.user_id,onboardingStatus);
-     if(connected&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,pending.user_id).catch(error=>console.warn("Mobile Blogger sync deferred",error instanceof Error?error.name:"unknown")));
+     if(connected&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,pending.user_id).then(async result=>{await purgeSharedPublicFeedCache(ctx);return result}).catch(error=>console.warn("Mobile Blogger sync deferred",error instanceof Error?error.name:"unknown")));
      if(!connected)await notifyBloggerOnboarding(e,pending.user_id,"blogger_setup_required");
      return finish(connected?"connected":"blogger_setup_required");
     }catch(error){
@@ -1529,7 +1529,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    if(status==="connected"||status==="blogger_setup_required")await resolveBloggerOnboardingNotices(e,me.id,status);
    if(status==="blogger_setup_required")await notifyBloggerOnboarding(e,me.id,"blogger_setup_required");
    try{const {response:sr}=await fetchBloggerApiForUser(bloggerApiUrl("users/self",me.id),me.id,e,tok.access_token);if(sr.ok){const self=await sr.json() as {userId?:string;url?:string;about?:string};const profileUrl=self.url||(self.userId?"https://www.blogger.com/profile/"+self.userId:"");if(profileUrl.startsWith("https://"))await e.DB.prepare("INSERT INTO social_profiles(user_id,blogger_profile_url,username,bio) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET blogger_profile_url=excluded.blogger_profile_url,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,profileUrl,(me.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,16)||"member")+"-"+rnd(3).toLowerCase(),String(self.about||"").slice(0,280)).run()}}catch(error){console.warn("Blogger profile discovery deferred",error instanceof Error?error.message:"unknown")}
-   if(owned&&ctx){ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Post-authorization Blogger synchronization failed",error instanceof Error?error.name:"unknown")));ctx.waitUntil(ensureBloggerWebSubSubscriptions(e,me.id).catch(error=>console.warn("Post-authorization Blogger WebSub registration deferred",error instanceof Error?error.name:"unknown")));}
+   if(owned&&ctx){ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(async result=>{await purgeSharedPublicFeedCache(ctx);console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Post-authorization Blogger synchronization failed",error instanceof Error?error.name:"unknown")));ctx.waitUntil(ensureBloggerWebSubSubscriptions(e,me.id).catch(error=>console.warn("Post-authorization Blogger WebSub registration deferred",error instanceof Error?error.name:"unknown")));}
    return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger="+status,"set-cookie":clearCookie}});
   }
   const state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"";
@@ -1856,7 +1856,7 @@ if(p==="/api/videos/sync"&&r.method==="POST"){
  if(!owned)return json({error:"Connect a Blogger account first",connectUrl:"/auth/blogger/start"},409);
  // Manual refresh and the five-minute scheduler share one lease-aware ingestion engine.
  // This prevents the UI-triggered path from racing the scheduled page cursor.
- const result=await syncPublicCreatorContent(e,me.id,true);
+ const result=await syncPublicCreatorContent(e,me.id,true);await purgeSharedPublicFeedCache(ctx);
  return json({ok:true,...result,syncQueued:result.blogs>0});
 }
 if(p==="/api/public/videos"&&r.method==="GET"){
@@ -2065,7 +2065,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   if(status==="blogger_setup_required"){
    refreshStage="setup_notification";try{await notifyBloggerOnboarding(e,me.id,"blogger_setup_required")}catch(error){console.warn("Blogger refresh setup notification failed",JSON.stringify({stage:"setup_notification",diagnosticCode:safeDiagnosticCode(error)}))}
   }
-  refreshStage="sync_queue";if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(result=>{console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Immediate member Blogger synchronization failed",error instanceof Error?error.name:"unknown")));if(owned&&ctx)ctx.waitUntil(ensureBloggerWebSubSubscriptions(e,me.id).catch(error=>console.warn("Blogger WebSub registration deferred",error instanceof Error?error.name:"unknown")));
+  refreshStage="sync_queue";if(owned&&ctx)ctx.waitUntil(syncPublicCreatorContent(e,me.id).then(async result=>{await purgeSharedPublicFeedCache(ctx);console.log("Immediate member Blogger sync batch",JSON.stringify(result))}).catch(error=>console.warn("Immediate member Blogger synchronization failed",error instanceof Error?error.name:"unknown")));if(owned&&ctx)ctx.waitUntil(ensureBloggerWebSubSubscriptions(e,me.id).catch(error=>console.warn("Blogger WebSub registration deferred",error instanceof Error?error.name:"unknown")));
   return json({blogs:ownedBlogs.results||[],onboardingStatus:status,syncQueued:!!owned,discoveredBlogCount:reconciliation.discoveredCount,connectedBlogCount:(ownedBlogs.results||[]).length,knownBlogCount:Number(knownBlogState?.total||0),revokedBlogCount:reconciliation.revokedBlogCount,preservedExistingConnections:reconciliation.preservedExistingConnections,restoredRevokedConnections:reconciliation.restoredRevokedConnections,discoveryWarning:reconciliation.preservedExistingConnections?"empty_discovery_preserved_existing_connections":null});
   }catch(error){
    const diagnosticCode=safeDiagnosticCode(error),requestId=r.headers.get("cf-ray")||crypto.randomUUID();
@@ -2082,11 +2082,11 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   // resumes remaining blogs/pages using the same lease and cursor state.
   const syncTask=syncPublicCreatorContent(e,me.id,true);
   if(ctx){
-   ctx.waitUntil(syncTask.then(result=>{console.log("Manual member Blogger post sync batch",JSON.stringify(result))}).catch(error=>console.warn("Manual member Blogger post sync deferred",error instanceof Error?error.name:"unknown")));
+   ctx.waitUntil(syncTask.then(async result=>{await purgeSharedPublicFeedCache(ctx);console.log("Manual member Blogger post sync batch",JSON.stringify(result))}).catch(error=>console.warn("Manual member Blogger post sync deferred",error instanceof Error?error.name:"unknown")));
    ctx.waitUntil(ensureBloggerWebSubSubscriptions(e,me.id).catch(error=>console.warn("Manual Blogger WebSub registration deferred",error instanceof Error?error.name:"unknown")));
    return json({ok:true,syncQueued:true,scope:"member-owned-public-posts"},202);
   }
-  const result=await syncTask;
+  const result=await syncTask;await purgeSharedPublicFeedCache(ctx);
   return json({ok:true,...result,syncQueued:result.blogs>0,scope:"member-owned-public-posts"});
  }
  if(p==="/api/blogs/sync-status"&&r.method==="GET"){
