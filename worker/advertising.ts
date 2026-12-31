@@ -33,9 +33,10 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
  if(path==="/api/advertising/review/queue"){
   if(method!=="GET")return reply({error:"Method not allowed"},405);
   if(!moderator)return reply({error:"Moderator access required"},403);
+   if(!await pricingSchemaReady(db))return reply({error:"Campaign pricing schema is not provisioned"},503);
   const [advertisers,campaigns,creatives]=await Promise.all([
    db.prepare("SELECT id,legal_name AS legalName,display_name AS displayName,region_code AS regionCode,currency,created_at AS createdAt FROM advertiser_accounts WHERE status='pending_review' ORDER BY created_at ASC LIMIT 50").all(),
-   db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.name,c.objective,c.billing_model AS billingModel,c.currency,c.total_budget_minor AS totalBudgetMinor,c.daily_budget_minor AS dailyBudgetMinor,c.created_at AS createdAt,a.display_name AS advertiserName FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.status='pending_review' ORDER BY c.created_at ASC LIMIT 50").all(),
+   db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.name,c.objective,c.billing_model AS billingModel,c.currency,c.total_budget_minor AS totalBudgetMinor,c.daily_budget_minor AS dailyBudgetMinor,p.unit_rate_minor AS unitRateMinor,c.created_at AS createdAt,a.display_name AS advertiserName FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.status='pending_review' ORDER BY c.created_at ASC LIMIT 50").all(),
    db.prepare("SELECT cr.id,cr.campaign_id AS campaignId,cr.format,cr.headline,cr.body_text AS bodyText,cr.media_source AS mediaSource,cr.media_reference AS mediaReference,cr.created_at AS createdAt,c.name AS campaignName,a.display_name AS advertiserName FROM ad_creatives cr JOIN ad_campaigns c ON c.id=cr.campaign_id JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE cr.status='pending_review' ORDER BY cr.created_at ASC LIMIT 50").all()
   ]);
   return reply({advertisers:advertisers.results||[],campaigns:campaigns.results||[],creatives:creatives.results||[]});
@@ -189,6 +190,7 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
    return reply({reviewed:true,status});
   }
   if(targetType==="campaigns"){
+   if(!await pricingSchemaReady(db))return reply({error:"Campaign pricing schema is not provisioned"},503);
    const row=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.status,c.total_budget_minor AS totalBudgetMinor,c.currency,p.unit_rate_minor AS unitRateMinor,a.status AS advertiserStatus FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.id=?").bind(id).first();
    if(!row)return reply({error:"Campaign not found"},404);
    if(row.status!=="pending_review")return reply({error:"Campaign is not awaiting review"},409);
@@ -225,6 +227,7 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
  }
  const campaignBudgetMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/budget$/);
  if(campaignBudgetMatch&&method==="GET"){
+  if(!await pricingSchemaReady(db))return reply({error:"Campaign pricing schema is not provisioned"},503);
   const id=campaignBudgetMatch[1];
   const campaign=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.total_budget_minor AS totalBudgetMinor,c.currency,c.status FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=? AND a.owner_id=?").bind(id,actor.id).first();
   if(!campaign)return reply({error:"Campaign not found"},404);
@@ -277,6 +280,7 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
  }
  const campaignMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/submit$/);
  if(campaignMatch&&method==="POST"){
+  if(!await pricingSchemaReady(db))return reply({error:"Campaign pricing schema is not provisioned"},503);
   const id=campaignMatch[1];
   const owned=await db.prepare("SELECT c.id,c.status,p.unit_rate_minor AS unitRateMinor FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.id=? AND a.owner_id=?").bind(id,actor.id).first();
   if(!owned)return reply({error:"Campaign not found"},404);
