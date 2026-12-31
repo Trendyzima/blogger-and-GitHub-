@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { createStatelessAuthToken, verifyStatelessAuthToken } from "../worker/auth-session.ts";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
 
@@ -79,4 +80,27 @@ test("web and mobile logout always clear local credentials when D1 revocation wr
   assert.doesNotMatch(web, /status:503/);
   assert.match(mobile, /return new Response\(null,\{status:204/);
   assert.match(mobile, /Mobile logout local credentials cleared/);
+});
+
+test("stateless credentials enforce cryptographic purpose and hard expiry bounds at runtime", async () => {
+  const env = { APP_CRYPTO_SECRET: "test-only-root-secret-for-stateless-auth-contracts" };
+  const now = 1_800_000_000;
+  const web = await createStatelessAuthToken(env, {
+    typ: "web", sub: "usr_existing_test", iat: now, exp: now + 3600,
+  });
+  assert.equal((await verifyStatelessAuthToken(env, web, "web", now))?.sub, "usr_existing_test");
+  assert.equal(await verifyStatelessAuthToken(env, web, "access", now), null);
+  assert.equal(await verifyStatelessAuthToken(env, web, "web", now + 3600), null);
+
+  const overlong = await createStatelessAuthToken(env, {
+    typ: "web", sub: "usr_existing_test", iat: now, exp: now + 3601,
+  });
+  assert.equal(await verifyStatelessAuthToken(env, overlong, "web", now), null);
+
+  const mobileCode = await createStatelessAuthToken(env, {
+    typ: "mobile_code", sub: "usr_existing_test", iat: now, exp: now + 90,
+    challenge: "a".repeat(43), redirect_uri: "testagram://oauth/callback",
+  });
+  assert.equal((await verifyStatelessAuthToken(env, mobileCode, "mobile_code", now))?.typ, "mobile_code");
+  assert.equal(await verifyStatelessAuthToken(env, mobileCode, "mobile_code", now + 90), null);
 });
