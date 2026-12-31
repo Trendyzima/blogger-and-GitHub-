@@ -460,7 +460,7 @@ test("the actual immersive unified player attaches the source before retrying au
  assert.ok(unifiedPlayer.includes('src={near ? playbackSrc : undefined}'));
  assert.ok(unifiedPlayer.includes('autoPlay={active && near && !failed}'));
  assert.ok(unifiedPlayer.includes('}, [active, near, pageVisible, failed, requestPlayback])'));
- assert.ok(unifiedPlayer.includes('onCanPlay={requestPlayback}'));
+ assert.ok(unifiedPlayer.includes('onCanPlay={() => { setLoading(false); requestPlayback(); }}'));
  assert.ok(unifiedPlayer.includes('node.defaultMuted = muted'));
  assert.ok(unifiedPlayer.includes('node.playsInline = true'));
  assert.ok(unifiedPlayer.includes('node.setAttribute("playsinline", "")'));
@@ -492,7 +492,7 @@ test("unified autoplay rejection is visible and has a user-gesture recovery",()=
  assert.ok(unifiedPlayer.includes("if (revision === playbackRevisionRef.current) setAutoplayBlocked(true)"), "late failed recovery must not poison a newer clip");
 });
 test("Blogger native iframe remains provider-controlled and is mounted only for the active visible card",()=>{
- assert.ok(unifiedPlayer.includes('{active && pageVisible && <iframe src={trustedEmbed.url}'));
+ assert.ok(unifiedPlayer.includes('{active && pageVisible && !embedFailed && <iframe key={embedRetry} src={trustedEmbed.url}'));
  assert.ok(unifiedPlayer.includes('loading="eager"'));
  assert.ok(unifiedPlayer.includes('setPageVisible(document.visibilityState === "visible")'));
  assert.ok(unifiedPlayer.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
