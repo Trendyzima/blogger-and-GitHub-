@@ -165,3 +165,19 @@ The migration is wired into the documented `db:init` chain and exposed separatel
 
 **Important safety boundary:** a durable generation is necessary but not sufficient to cache mutable unified posts at a global CDN. The current unified posts endpoint remains `no-store`. The revision endpoint's short cache window is a discovery optimization only; it must not be treated as immediate privacy revocation. Global shared caching of post bodies remains blocked until cross-POP invalidation or a rigorously safe revocation design is proven, and until actual CDN HITs are measured.
 
+
+## Main public-read route policy inventory
+
+The Main runtime's current public-read inventory is explicitly classified:
+
+| Route | Policy | Reason |
+|---|---|---|
+| `/api/public/feed` | Shared edge + Worker cache with bounded freshness and stale fallback | Public, identity-independent Blogger discovery response |
+| `/api/public/topics` | Shared edge + Worker cache, five-minute freshness | Public aggregate topic discovery |
+| `/api/public/blogger-feed-revision` | Shared edge, five-second freshness, ETag | Small generation-discovery representation |
+| `/api/public/posts` | `no-store` | Mutable unified content and privacy-sensitive eligibility |
+| `/api/public/videos` | `no-store` | Mutable inventory must reflect newly indexed video content |
+| `/api/public/blogger-video` | `no-store` | Re-resolves current public ownership and opaque Blogger-native player state |
+
+A regression test enumerates these six routes and requires both browser and Cloudflare shared-edge cache directives. It separately requires explicit `no-store` on mutable posts, video inventory and Blogger-native video resolution. This establishes policy coverage, not a claim that every route is cacheable or that measured hit rates have already reached the target.
+
