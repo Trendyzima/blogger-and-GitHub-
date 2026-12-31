@@ -132,7 +132,7 @@ export async function handleAdvertiserFundingRequest(request:Request,db:Db,actor
  if(path==="/api/advertising/funding/callback")return callback(request,db,env);
  if(path!=="/api/advertising/funding"&&path!=="/api/advertising/funding/stk")return null;
  if(!actor)return reply({error:"Sign in required"},401);
- const schema=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('advertiser_funding_requests','advertiser_funding_events','creator_economic_accounts','creator_economic_journals','creator_economic_journal_lines','creator_economic_journal_balances')").all();
+ const schema=await db.prepare("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name IN ('advertiser_funding_requests','advertiser_funding_events','creator_economic_accounts','creator_economic_journals','creator_economic_journal_lines','creator_economic_journal_balances')").all();
  const present=new Set((schema.results||[]).map((row:any)=>String(row.name)));
  const required=["advertiser_funding_requests","advertiser_funding_events","creator_economic_accounts","creator_economic_journals","creator_economic_journal_lines","creator_economic_journal_balances"];
  if(required.some(name=>!present.has(name)))return reply({error:"Advertiser funding schema is not provisioned yet",code:"advertiser_funding_schema_unavailable"},503);
