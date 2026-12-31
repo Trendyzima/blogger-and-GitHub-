@@ -166,7 +166,7 @@ test("federated remote video autoplay requires consent and delegates visibility 
  assert.ok(fed.includes('if(kind==="video")return <UnifiedVideoPlayer src={item.url}'),"consented federated attachments must use the shared visibility-aware player");
  assert.ok(fed.includes('{remoteVideoLoaded ? <UnifiedVideoPlayer'),"federated Shorts must wait for the explicit load action even for Blogger-hosted media");
  assert.ok(!fed.includes('{bloggerVideoUrl || remoteVideoLoaded ? <UnifiedVideoPlayer'),"Blogger-hosted federation must not bypass consent");
- assert.ok(unifiedPlayer.includes("new IntersectionObserver")&&unifiedPlayer.includes("entry.intersectionRatio >= 0.5"),"shared player must gate autoplay on visibility");
+ assert.ok(unifiedPlayer.includes("new IntersectionObserver")&&unifiedPlayer.includes("entry.intersectionRatio >= 0.62"),"shared player must gate autoplay on visibility");
  assert.ok(unifiedPlayer.includes("node.muted = muted")&&unifiedPlayer.includes("void node.play()")&&unifiedPlayer.includes("node.pause()"),"shared player must autoplay muted and pause offscreen");
  assert.ok(unifiedPlayer.includes('document.visibilityState === "visible"'),"shared player must pause while the page is hidden");
  assert.ok(fed.includes('referrerPolicy="no-referrer"')&&unifiedPlayer.includes("referrerPolicy={referrerPolicy}"),"consented remote media must not disclose the embedding page as a referrer");
