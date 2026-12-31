@@ -52,7 +52,7 @@ export function FederatedRemoteAttachment({attachment}:{attachment:FederatedAtta
   const mediaType=String(item.mediaType||"").toLowerCase().split(";",1)[0].trim();
   const kind=isNativeBloggerVideoUrl(item.url)?"video"
     :item.type==="Image"||mediaType.startsWith("image/")?"image"
-    :mediaType.startsWith("video/")?"video"
+    :item.type==="Video"||mediaType.startsWith("video/")?"video"
     :mediaType.startsWith("audio/")?"audio":"link";
   if(!item.url)return <small>Remote attachment unavailable.</small>;
   // Every federated video is remote from the viewer's perspective, including
