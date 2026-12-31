@@ -440,7 +440,7 @@ test("Blogger media uploads remain creatable and recoverable when D1 cannot writ
 
   const orchestrator = read("src/media-upload-orchestrator.ts");
   assert.match(orchestrator, /upload-status\?key=.*blogId=/);
-  assert.match(orchestrator, /const syncMedia = syncData\.media \|\| \{\}/);
+  assert.match(orchestrator, /const syncMedia = \(syncData as any\)\.media \|\| \{\}/);
   assert.match(orchestrator, /D1 has exhausted today's row writes/);
   assert.doesNotMatch(orchestrator, /const statusData = await readJson\(statusResponse\)/,
     "Blogger editor verification must use the verified assets returned by draft-sync, not require a D1 upload-job row");
