@@ -1419,7 +1419,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
     const reason=safeDiagnosticCode(error);
     if(isD1WriteCapacityError(error)&&isD1JournalConfigured(e)){
      const created=Math.floor(Date.now()/1000);
-     const command={command_id:"bloggrant_"+rnd(20),operation:"blogger.blogs.reconcile.v1" as const,actor_id:me.id,google_sub:identity.sub,encrypted_refresh_token:encryptedRefreshToken,post_key:"",liked:false,created_at:created,expires_at:created+86400};
+     const command={command_id:"bloggrant_"+rnd(20),operation:"blogger.blogs.reconcile.v1" as const,actor_id:me.id,google_sub:identity.sub,encrypted_refresh_token:encryptedRefreshToken,post_key:"",liked:false,created_at:created,expires_at:created+7*86400};
      const [wakeResult,signalResult,journalResult]=await Promise.allSettled([
       dispatchVpsWakeSignal(e,"d1.rows_written"),
       reportD1QuotaFailure(e,"d1.rows_written"),
@@ -1924,7 +1924,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
     try{const verifiedIdentity=await e.DB.prepare("SELECT google_sub FROM blogger_onboarding WHERE user_id=? AND google_sub IS NOT NULL AND google_identity_verified_at IS NOT NULL").bind(me.id).first<{google_sub:string}>();verifiedGoogleSub=String(verifiedIdentity?.google_sub||"")}catch{}
     if(journalBlogs.length>0&&journalBlogs.length<=100&&verifiedGoogleSub){
      const created=Math.floor(Date.now()/1000);
-     const command={command_id:crypto.randomUUID(),operation:"blogger.blogs.reconcile.v1" as const,actor_id:me.id,google_sub:verifiedGoogleSub,post_key:"",liked:false,blogs:journalBlogs,created_at:created,expires_at:created+86400};
+     const command={command_id:crypto.randomUUID(),operation:"blogger.blogs.reconcile.v1" as const,actor_id:me.id,google_sub:verifiedGoogleSub,post_key:"",liked:false,blogs:journalBlogs,created_at:created,expires_at:created+7*86400};
      const [wakeResult,signalResult,journalResult]=await Promise.allSettled([
       dispatchVpsWakeSignal(e,"d1.rows_written"),
       reportD1QuotaFailure(e,"d1.rows_written"),
@@ -2482,7 +2482,7 @@ if(p==="/api/post-interactions"&&r.method==="GET"){
     return json({error:"Like updates are temporarily unavailable",code:"D1_WRITE_UNAVAILABLE",continuity:wakeRequested?"vps_wake_requested":"vps_wake_dispatch_failed"},503);
    }
    const created=Math.floor(Date.now()/1000);
-   const command={command_id:crypto.randomUUID(),operation:"reaction.set.v1" as const,actor_id:me.id,post_key:b.postKey,liked,created_at:created,expires_at:created+86400};
+   const command={command_id:crypto.randomUUID(),operation:"reaction.set.v1" as const,actor_id:me.id,post_key:b.postKey,liked,created_at:created,expires_at:created+7*86400};
    const [wakeResult,signalResult,journalResult]=await Promise.allSettled([
     dispatchVpsWakeSignal(e,"d1.rows_written"),
     reportD1QuotaFailure(e,"d1.rows_written"),
@@ -5194,7 +5194,7 @@ async function queueBloggerSyncContinuityCommand(e:Env,userId:string,blogId:stri
  if(!linked?.google_sub)return false;
  const now=Math.floor(Date.now()/1000),created=Math.floor(now/60)*60;
  const commandId="blogsync_"+(await digest("blogger-sync:"+userId+":"+blogId+":"+created)).slice(0,48);
- const command={command_id:commandId,operation:"blogger.blog.sync.v1" as const,actor_id:userId,google_sub:linked.google_sub,blog_id:blogId,post_key:"",liked:false,created_at:created,expires_at:created+86400};
+ const command={command_id:commandId,operation:"blogger.blog.sync.v1" as const,actor_id:userId,google_sub:linked.google_sub,blog_id:blogId,post_key:"",liked:false,created_at:created,expires_at:created+7*86400};
  const [wakeResult,signalResult,journalResult]=await Promise.allSettled([
   dispatchVpsWakeSignal(e,"d1.rows_written"),
   reportD1QuotaFailure(e,"d1.rows_written"),
