@@ -77,6 +77,8 @@ export async function ensureBloggerWebSubSubscription(
   blogId: string,
 ): Promise<{ supported: boolean; subscribed: boolean; reason?: string }> {
   if (!appCryptoSecret) return { supported: false, subscribed: false, reason: "crypto_unavailable" };
+  const prior = await db.prepare("SELECT user_id,blog_id,topic_url,hub_url,lease_expires_at,subscription_state FROM blogger_websub_subscriptions WHERE user_id=? AND blog_id=?").bind(userId, blogId).first<WebSubSubscription>();
+  if (prior?.subscription_state === "active" && prior.lease_expires_at && Date.parse(prior.lease_expires_at) > Date.now() + 172800000) return { supported: true, subscribed: true };
   const feed = new URL("https://www.blogger.com/feeds/" + encodeURIComponent(blogId) + "/posts/default");
   feed.searchParams.set("alt", "atom");
   let response: Response;
@@ -89,7 +91,7 @@ export async function ensureBloggerWebSubSubscription(
   const discovered = atomLinks(xml);
   if (!discovered) return { supported: false, subscribed: false, reason: "websub_not_advertised" };
 
-  const existing = await db.prepare("SELECT user_id,blog_id,topic_url,hub_url,lease_expires_at,subscription_state FROM blogger_websub_subscriptions WHERE topic_url=?").bind(discovered.topic).first<WebSubSubscription>();
+  const existing = prior || await db.prepare("SELECT user_id,blog_id,topic_url,hub_url,lease_expires_at,subscription_state FROM blogger_websub_subscriptions WHERE topic_url=?").bind(discovered.topic).first<WebSubSubscription>();
   if (existing && (existing.user_id !== userId || existing.blog_id !== blogId)) return { supported: true, subscribed: false, reason: "topic_owner_conflict" };
   if (existing?.subscription_state === "active" && existing.lease_expires_at && Date.parse(existing.lease_expires_at) > Date.now() + 172800000 && existing.hub_url === discovered.hub) return { supported: true, subscribed: true };
 
