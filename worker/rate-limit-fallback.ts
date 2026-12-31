@@ -1,4 +1,4 @@
-import { classifyD1QuotaFailure } from "./d1-quota";
+import { classifyD1QuotaFailure } from "./d1-quota.ts";
 
 export function isD1DailyRowReadLimitError(error: unknown): boolean {
   return classifyD1QuotaFailure(error) === "rows_read";
