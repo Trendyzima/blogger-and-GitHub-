@@ -1427,45 +1427,42 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(passwordUser&&!googleUser){
    const existingIdentity=await e.DB.prepare("SELECT google_sub FROM users WHERE id=?").bind(id).first<{google_sub:string}>();
    if(!String(existingIdentity?.google_sub||"").startsWith("local:"))return json({error:"This Testagram account is already linked to another Google identity. Sign in with the original Google account or contact support."},409);
-   const linked=await e.DB.prepare("UPDATE users SET google_sub=?,email=?,email_verified=1,display_name=?,avatar_url=?,locale=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND google_sub LIKE 'local:%'").bind(info.sub,info.email,info.name||info.email,info.picture||null,info.locale||null,id).run();
-   if(Number(linked.meta?.changes||0)!==1)return json({error:"This Testagram account could not be linked safely. Sign in with the original account or contact support."},409);
-   await e.DB.prepare("UPDATE email_auth_credentials SET status='active',failed_attempts=0,locked_until=NULL,updated_at=? WHERE user_id=?").bind(now,id).run();
-   await e.DB.prepare("UPDATE email_auth_tokens SET consumed_at=? WHERE user_id=? AND purpose='verify_email' AND consumed_at IS NULL").bind(now,id).run();
-  }else{
-   await e.DB.prepare("INSERT INTO users(id,google_sub,email,email_verified,display_name,avatar_url,locale) VALUES(?,?,?,?,?,?,?) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,email_verified=excluded.email_verified,display_name=excluded.display_name,avatar_url=excluded.avatar_url,locale=excluded.locale,updated_at=CURRENT_TIMESTAMP").bind(id,info.sub,info.email,info.email_verified===true?1:0,info.name||info.email,info.picture||null,info.locale||null).run();
+   // A verified Google email matching an existing local account is sufficient
+   // for this sign-in. Persisting the optional Google-subject link is deferred
+   // until D1 can accept writes; login itself must remain read-only.
   }
-  await e.DB.batch([
-   e.DB.prepare("UPDATE testagram_email_identities SET is_primary=0,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(id),
-   e.DB.prepare("INSERT INTO testagram_email_identities(id,user_id,email,is_primary,verified_at,source) VALUES(?,?,?,1,CURRENT_TIMESTAMP,'google_oidc') ON CONFLICT(email) DO UPDATE SET is_primary=1,verified_at=CURRENT_TIMESTAMP,source='google_oidc',updated_at=CURRENT_TIMESTAMP WHERE user_id=excluded.user_id").bind("eid_"+await digest(info.email.toLowerCase()),id,info.email),
-   e.DB.prepare("INSERT INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active') ON CONFLICT(user_id) DO NOTHING").bind("mid_"+id,id,"testagram:user:"+id)
-  ]);
-  await ensureTestagramProfile(e,id);
-  const session=rnd(),configuredTtl=Number(e.SESSION_TTL_SECONDS||604800),ttl=Math.max(300,Math.min(Number.isFinite(configuredTtl)?configuredTtl:604800,2592000));await e.DB.prepare("INSERT INTO sessions(id_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await digest(session),id,now+ttl,now).run();
-  await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status) VALUES(?,'authorization_required') ON CONFLICT(user_id) DO NOTHING").bind(id).run();
-  if(!existingUser)await notifyBloggerOnboarding(e,id,"blogger_onboarding");
-  const existingGrant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(id).first();
-  if(existingGrant){try{
-    const legacyToken=await accessToken(id,e),discovered=await listAllBloggerBlogs(id,legacyToken,e);await persistConnectedBloggerBlogs(e,id,discovered);
-    const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(id,platformBloggerBlogId(e)).first();await e.DB.prepare("UPDATE blogger_onboarding SET status=?,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(owned?"connected":"blogger_setup_required",id).run();
-  }catch(error){await e.DB.prepare("UPDATE blogger_onboarding SET status='authorization_required',last_error_code=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind((error instanceof Error?error.message:"legacy_grant_unavailable").slice(0,80),id).run()}}
+  if(!existingUser){
+   // A genuinely new account still requires an authoritative durable account
+   // record. Never create a temporary VPS-owned identity when D1 is exhausted.
+   await e.DB.prepare("INSERT INTO users(id,google_sub,email,email_verified,display_name,avatar_url,locale) VALUES(?,?,?,?,?,?,?)").bind(id,info.sub,info.email,info.email_verified===true?1:0,info.name||info.email,info.picture||null,info.locale||null).run();
+   await e.DB.batch([
+    e.DB.prepare("INSERT INTO testagram_email_identities(id,user_id,email,is_primary,verified_at,source) VALUES(?,?,?,1,CURRENT_TIMESTAMP,'google_oidc') ON CONFLICT(email) DO UPDATE SET is_primary=1,verified_at=CURRENT_TIMESTAMP,source='google_oidc',updated_at=CURRENT_TIMESTAMP WHERE user_id=excluded.user_id").bind("eid_"+await digest(info.email.toLowerCase()),id,info.email),
+    e.DB.prepare("INSERT INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active') ON CONFLICT(user_id) DO NOTHING").bind("mid_"+id,id,"testagram:user:"+id)
+   ]);
+   await ensureTestagramProfile(e,id);
+   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status) VALUES(?,'authorization_required') ON CONFLICT(user_id) DO NOTHING").bind(id).run();
+   await notifyBloggerOnboarding(e,id,"blogger_onboarding");
+  }
 
+  const now=Math.floor(Date.now()/1000);
   if(mobileCookie){
    const [mobileState,codeChallenge]=mobileCookie.split(".");
    if(mobileState!==state||!/^[A-Za-z0-9_-]{43,128}$/.test(codeChallenge||"")){
-    await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await digest(session)).run();
     return json({error:"Mobile OAuth state validation failed. Start sign-in again."},400);
    }
-   if(!existingUser)await notifyBloggerOnboarding(e,id,"blogger_onboarding");
-   const mobileCode=rnd(32),redirectUri=MOBILE_REDIRECT_URI,now=Math.floor(Date.now()/1000);
-   await e.DB.prepare("INSERT INTO mobile_auth_codes(code_hash,user_id,code_challenge,redirect_uri,expires_at,created_at) VALUES(?,?,?,?,?,?)").bind(await digest(mobileCode),id,codeChallenge,redirectUri,now+90,now).run();
-   await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await digest(session)).run();
-   const callback=new URL(redirectUri);callback.searchParams.set("code",mobileCode);callback.searchParams.set("state",mobileState);
+   const mobileCode=await createStatelessAuthToken(e,{typ:"mobile_code",sub:id,iat:now,exp:now+90,challenge:codeChallenge,redirect_uri:MOBILE_REDIRECT_URI});
+   const callback=new URL(MOBILE_REDIRECT_URI);callback.searchParams.set("code",mobileCode);callback.searchParams.set("state",mobileState);
    const h=new Headers({location:callback.toString()});
    h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");
    h.append("set-cookie","flixnet_mobile_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");
    return new Response(null,{status:302,headers:h});
   }
-  const h=new Headers({location:existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":e.APP_ORIGIN+e.APP_BASE_PATH+"?welcome=1"});h.append("set-cookie",`flixnet_session=${session}.${await sign(session,e)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`);return new Response(null,{status:302,headers:h});
+  const sessionTtl=12*60*60;
+  const sessionToken=await createStatelessAuthToken(e,{typ:"web",sub:id,iat:now,exp:now+sessionTtl});
+  const h=new Headers({location:existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":e.APP_ORIGIN+e.APP_BASE_PATH+"?welcome=1"});
+  h.append("set-cookie",`flixnet_session=${sessionToken}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${sessionTtl}`);
+  h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");
+  return new Response(null,{status:302,headers:h});
  }
  if(p==="/auth/youtube/start"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?youtube=sign_in_required"}});
