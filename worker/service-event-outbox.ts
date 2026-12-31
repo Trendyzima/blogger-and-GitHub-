@@ -171,7 +171,7 @@ export async function deliverOneServiceEvent(db: D1Database, env: ServiceEventEn
       const bytes = new Uint8Array(size);
       let offset = 0;
       for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
     }
     const ack = JSON.parse(text) as {event_id?:string;payload_sha256?:string;lease_generation?:number;timestamp?:number};
     const ackKeyId = response.headers.get("X-Testagram-Ack-Key-Id") || "";
