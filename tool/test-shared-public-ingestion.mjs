@@ -76,13 +76,22 @@ const publicBackfill=worker.slice(worker.indexOf("const publicPostsBackfills=new
 assert.ok(publicBackfill.includes("publicPostsBackfills=new Map")&&publicBackfill.includes("ctx.waitUntil(task)")&&publicBackfill.includes("accessToken(row.owner_id,e)")&&publicBackfill.includes("undefined,8000"),"legacy per-member Blogger backfill remains bounded, coalesced and scheduled as background work");
 assert.ok(publicPostsRoute.includes("schedulePublicPostsBackfill(r,e,ctx)")&&!publicPostsRoute.includes("await accessToken(")&&!publicPostsRoute.includes("AbortSignal.timeout(8000)")&&!publicPostsRoute.includes("for(let offset="),"cold public timeline requests must not wait for OAuth refreshes or per-post Blogger API backfill");
 
-// The unified D1 feed is mutable independently of a page request. Its cache key
-// includes caller-selected pagination, so the bounded invalidator cannot safely
-// evict every variant. Both Worker and browser must therefore bypass stale caches.
-assert.doesNotMatch(publicPostsRoute,/cache\.match\(|cache\.put\(/,"The shared D1 feed route must not serve or persist stale cached pages.");
+// The mutable feed may use an internal generation-keyed Worker cache only
+// after reading the durable D1 generation. The external response must always
+// remain no-store; an internal Cache API hit is not a Worker-request bypass.
+const generationRead=publicPostsRoute.indexOf("SELECT revision FROM blogger_public_feed_revision WHERE id=1");
+const generationLookup=publicPostsRoute.indexOf("caches.default.match(generationCacheKey)");
+assert.ok(generationRead>=0&&generationLookup>generationRead,"D1 generation must be read before any internal cache lookup.");
+assert.match(publicPostsRoute,/cacheUrl\.searchParams\.set\("generation",String\(generation\)\)/,"Internal feed cache keys must be generation-scoped.");
+assert.match(publicPostsRoute,/cacheUrl\.searchParams\.set\("maxResults",String\(maxResults\)\)/,"Feed page size must be part of the internal cache key.");
+assert.match(publicPostsRoute,/cacheUrl\.searchParams\.set\("startIndex",String\(startIndex\)\)/,"Feed pagination must be part of the internal cache key.");
 assert.match(publicPostsRoute,/"cache-control":"no-store"/,"The Worker must prohibit browser/proxy caching of mutable feed pages.");
-assert.match(publicPostsRoute,/"cloudflare-cdn-cache-control":"no-store"/,"The CDN must not retain stale empty feed pages.");
-assert.match(publicPostsRoute,/"x-testagram-cache":"BYPASS"/,"Feed responses must expose cache-bypass diagnostics.");
+assert.match(publicPostsRoute,/"cloudflare-cdn-cache-control":"no-store"/,"The CDN must not retain mutable feed pages.");
+assert.match(publicPostsRoute,/x-testagram-cache":"GENERATION_HIT"/,"Internal cache hits must be visible as diagnostics, not misreported as CDN bypass.");
+assert.match(publicPostsRoute,/x-testagram-cache":cacheState/,"Miss and bypass outcomes must be reported separately.");
+assert.match(publicPostsRoute,/cacheState="GENERATION_MISS"/,"A populated internal generation cache must report a miss accurately.");
+assert.match(publicPostsRoute,/GENERATION_BYPASS_OVERSIZE/,"Oversized pages must bypass internal cache storage.");
+assert.doesNotMatch(publicPostsRoute,/cloudflare-cdn-cache-control":"public/,"Mutable post bodies must never be externally shared-cached.");
 assert.match(client,/\/api\/public\/posts\?maxResults=.*cache:"no-store"/,"The web client must bypass its browser HTTP cache when reading the shared feed.");
 assert.match(app,/page!=="home"&&page!=="posts"\)\|\|posts\.length>0\|\|total>0\|\|error/,"Automatic empty-feed recovery must be limited to empty Home/Posts views.");
 assert.ok(app.includes("let active=true,delay=30000,timer:number|undefined;")&&app.includes("timer=window.setTimeout(poll,delay)")&&app.includes("Math.min(delay*2,300000)"),"empty Home/Posts recovery must use bounded exponential backoff instead of a fixed high-frequency Worker poll.");
