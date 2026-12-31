@@ -116,9 +116,6 @@ class AdDeliveryReservationGuardTests(unittest.TestCase):
         self.assertEqual(count, 6)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_campaign_status_change_pauses_active_placements(self):
         self.db.execute(
             "INSERT INTO ad_placements(id,campaign_id,creative_id,placement_kind,status) "
@@ -151,3 +148,7 @@ if __name__ == "__main__":
             self.db.execute("SELECT status FROM ad_placements WHERE id='placement-advertiser'").fetchone()[0],
             "paused",
         )
+
+
+if __name__ == "__main__":
+    unittest.main()
