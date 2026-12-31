@@ -6,6 +6,7 @@ import { applyBloggerUserInfoRoles, isWritableBloggerRole, normalizeBloggerBlogL
 const worker = readFileSync("worker/index.ts", "utf8");
 const client = readFileSync("worker/d1-journal.ts", "utf8");
 const access = readFileSync("worker/blogger-access.ts", "utf8");
+const app = readFileSync("src/main.tsx", "utf8");
 
 test("only Blogger ADMIN and AUTHOR roles qualify as writable destinations", () => {
   for (const role of ["ADMIN", "AUTHOR", "admin", " author "]) assert.equal(isWritableBloggerRole(role), true, role);
@@ -254,4 +255,13 @@ test("Blogger upstream HTTP 5xx failures retain a stable provider diagnostic and
   assert.match(discovery, /requestId/);
   assert.match(discovery, /retryable:true/);
   assert.match(discovery, /existing connections were preserved/);
+});
+
+
+test("Blogger first-time continuity status survives stale D1 hydration and is explained in the account panel", () => {
+  assert.match(app, /testagram:blogger-reconciliation-pending/);
+  assert.match(app, /continuityPending&&diagnostic==="d1_daily_row_write_limit"/);
+  assert.match(app, /Blogger connection queued · waiting for D1 recovery/);
+  assert.match(app, /Your verified Blogger authorization is safely queued/);
+  assert.match(app, /Do not reconnect or create another blog/);
 });
