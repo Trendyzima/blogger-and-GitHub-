@@ -23,6 +23,7 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
             CREATE TABLE testagram_profiles(user_id TEXT PRIMARY KEY, handle TEXT, bio TEXT);
             CREATE TABLE social_profiles(user_id TEXT PRIMARY KEY, blogger_profile_url TEXT);
             CREATE TABLE testagram_native_posts(id TEXT PRIMARY KEY, post_key TEXT UNIQUE, owner_id TEXT, title TEXT, content_html TEXT, labels_json TEXT, published_at TEXT, updated_at TEXT, status TEXT, idempotency_key TEXT, payload_hash TEXT, UNIQUE(owner_id,idempotency_key));
+            CREATE TABLE youtube_public_videos(video_id TEXT PRIMARY KEY,owner_id TEXT,channel_id TEXT,canonical_url TEXT,title TEXT,description TEXT,channel_title TEXT,published_at TEXT,thumbnail_url TEXT,privacy_status TEXT,embeddable INTEGER,made_for_kids INTEGER,is_testagram_upload INTEGER,excluded_at TEXT,metadata_refreshed_at TEXT);
         """)
         # The WebSub migration already creates the singleton revision row.
         # Generation triggers must safely extend that existing schema.
@@ -201,6 +202,20 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
             self.assertIn(trigger, migration)
         self.assertNotIn("Native post generation update deferred", worker)
 
+    def test_youtube_public_representation_changes_advance_generation(self):
+        start = self.revision()
+        values = ("v1", "u1", "channel1", "https://youtube.com/watch?v=v1", "Title", "Description",
+                  "Channel", "2026-12-31T00:00:00Z", "https://img.example/v1.jpg", "public", 1, 0, 0, None,
+                  "2026-12-31T00:00:00Z")
+        self.db.execute("INSERT INTO youtube_public_videos VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", values)
+        self.assertEqual(self.revision(), start + 1)
+        self.db.execute("UPDATE youtube_public_videos SET metadata_refreshed_at='2027-01-01T00:00:00Z' WHERE video_id='v1'")
+        self.assertEqual(self.revision(), start + 1, "metadata-only refresh must not churn generation")
+        self.db.execute("UPDATE youtube_public_videos SET excluded_at=CURRENT_TIMESTAMP WHERE video_id='v1'")
+        self.assertEqual(self.revision(), start + 2)
+        self.db.execute("DELETE FROM youtube_public_videos WHERE video_id='v1'")
+        self.assertEqual(self.revision(), start + 3)
+
     def test_generation_migration_is_idempotent_after_existing_websub_schema(self):
         before = self.revision()
         self.db.executescript(MIGRATION.read_text(encoding="utf-8"))
@@ -211,7 +226,8 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
                 "SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_public_feed_gen_%'"
             )
         }
-        self.assertGreaterEqual(len(names), 13)
+        self.assertGreaterEqual(len(names), 16)
+        self.assertTrue({"trg_public_feed_gen_youtube_insert", "trg_public_feed_gen_youtube_update", "trg_public_feed_gen_youtube_delete"}.issubset(names))
         self.assertTrue({"trg_public_feed_gen_native_insert", "trg_public_feed_gen_native_update", "trg_public_feed_gen_native_delete"}.issubset(names))
 
 
