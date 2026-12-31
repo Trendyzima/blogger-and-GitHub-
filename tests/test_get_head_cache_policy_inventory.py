@@ -101,10 +101,12 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
             for index, line in enumerate(lines):
                 if not re.search(r"\b(?:GET|HEAD)\b", line):
                     continue
-                window = " ".join(lines[max(0, index - 2):min(len(lines), index + 3)])
+                # Keep discovery on the same guard expression. A wide
+                # context window can incorrectly associate a neighbouring POST
+                # route with an unrelated GET branch.
                 discovered.update(re.findall(
                     r"""\b(?:p|path|pathname)\s*===?\s*["']([^"']+)["']""",
-                    window,
+                    line,
                 ))
         missing = sorted(discovered - self.documented_routes)
         self.assertFalse(
