@@ -516,3 +516,11 @@ test("Blogger native iframe remains provider-controlled and is mounted only for 
  assert.ok(videoEmbed.includes('return {provider:"Blogger",url:value,watchUrl:value}'));
  assert.doesNotMatch(videoEmbed,/params\.set\(["'](?:autoplay|mute|playsinline)["']/);
 });
+
+test("only tokenized Blogger native player URLs may be embedded",()=>{
+ const valid="https://www.blogger.com/video.g?token=0123456789abcdef&origin=creator.blogspot.com&sig=opaque";
+ assert.equal(resolveTrustedVideoEmbed(valid,true,"https://blueski.top")?.url,valid);
+ assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?origin=creator.blogspot.com",true,"https://blueski.top"),null);
+ assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token=0123456789abcdef&token=abcdef0123456789",true,"https://blueski.top"),null);
+ assert.equal(resolveTrustedVideoEmbed("https://attacker.example/video.g?token=0123456789abcdef",true,"https://blueski.top"),null);
+});
