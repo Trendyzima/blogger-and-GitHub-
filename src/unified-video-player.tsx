@@ -14,6 +14,8 @@ export type UnifiedVideoPlayerProps = {
   onLoadedData?: () => void;
   onDoubleClick?: () => void;
   className?: string;
+  postKey?: string;
+  apiBase?: string;
 };
 
 /**
@@ -27,6 +29,7 @@ export type UnifiedVideoPlayerProps = {
 export function UnifiedVideoPlayer({
   src, title = "Community video", muted = true, poster, captions = [],
   immersive = false, onPlayback, onError, onLoadedData, onDoubleClick, className = "",
+  postKey, apiBase,
 }: UnifiedVideoPlayerProps) {
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const frameRef = React.useRef<HTMLDivElement | null>(null);
@@ -38,7 +41,44 @@ export function UnifiedVideoPlayer({
   const [failed, setFailed] = React.useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = React.useState(false);
   const [pageVisible, setPageVisible] = React.useState(true);
-  const trustedEmbed = resolveTrustedVideoEmbed(src, muted, window.location.origin);
+  const [resolvedMedia, setResolvedMedia] = React.useState<{postKey:string;url:string}|null>(null);
+  const resolutionAttemptRef = React.useRef("");
+  const playbackSrc = resolvedMedia?.postKey === postKey ? resolvedMedia.url : src;
+  const trustedEmbed = resolveTrustedVideoEmbed(playbackSrc, muted, window.location.origin);
+
+  React.useEffect(() => {
+    setResolvedMedia(null);
+    resolutionAttemptRef.current = "";
+  }, [src, postKey]);
+
+  // Reels use this component directly, so resolve their tokenized Blogger
+  // player here once its own visibility observer marks the card active.
+  React.useEffect(() => {
+    if (!trustedEmbed || !active || !postKey || !apiBase || resolutionAttemptRef.current === postKey) return;
+    let live = true;
+    const controller = new AbortController();
+    void fetch(apiBase.replace(/\\/+$/, "") + "/api/public/blogger-video?postKey=" + encodeURIComponent(postKey), {
+      credentials: "omit", headers: { accept: "application/json" }, cache: "no-store", signal: controller.signal,
+    }).then(async response => response.ok ? await response.json() as {
+      provider?:string; resolved?:boolean; playerMode?:string; rangeVerified?:boolean; videoUrl?:string;
+    } : null).then(data => {
+      if (!live || data?.provider !== "blogger" || data.resolved !== true) return;
+      resolutionAttemptRef.current = postKey;
+      if (data.playerMode !== "native" || data.rangeVerified !== true || typeof data.videoUrl !== "string") return;
+      try {
+        const url = new URL(data.videoUrl), host = url.hostname.toLowerCase();
+        const bloggerHost = host === "blogger.googleusercontent.com" || host.endsWith(".blogger.googleusercontent.com") ||
+          host === "bp.blogspot.com" || host.endsWith(".bp.blogspot.com");
+        const directPath = /\\.(mp4|m4v|webm|ogg|ogv)$/i.test(url.pathname) || url.pathname.toLowerCase().includes("/video/");
+        if (url.protocol === "https:" && bloggerHost && !url.username && !url.password && !url.port && !url.hash && directPath) {
+          setResolvedMedia({ postKey, url: url.href });
+        }
+      } catch { /* Invalid provider URLs never replace the trusted native iframe. */ }
+    }).catch(error => {
+      if ((error as Error)?.name !== "AbortError") console.warn("Lazy Reels Blogger video resolution deferred", error instanceof Error ? error.name : "unknown");
+    });
+    return () => { live = false; controller.abort(); };
+  }, [trustedEmbed, active, postKey, apiBase]);
 
   const handlePlay = () => {
     setAutoplayBlocked(false);
@@ -204,7 +244,7 @@ export function UnifiedVideoPlayer({
       <video
         ref={videoRef}
         className={["unified-video-player", immersive ? "is-immersive" : "", className].filter(Boolean).join(" ")}
-        src={near ? src : undefined}
+        src={near ? playbackSrc : undefined}
         poster={poster}
         title={title}
         aria-label={title}
