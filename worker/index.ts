@@ -27,7 +27,7 @@ import { classifyD1QuotaFailure, isD1ReadCapacityError, isD1WriteCapacityError }
 import { verifyGoogleIdToken } from "./google-identity";
 import { handleGitHubWebhook } from "./github-webhook";
 import { listPendingGitHubWebhookOutbox, processGitHubWebhookOutbox } from "./github-webhook-outbox";
-import { admitServiceEvent, dispatchServiceEventOutbox } from "./service-event-outbox";
+import { admitServiceEvent, dispatchServiceEventOutbox, hasConfiguredServiceEventConsumer } from "./service-event-outbox";
 interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET:string;
  APP_ORIGIN:string; APP_BASE_PATH:string; EMAIL_AUTH_ENABLED?:string; AUTH_EMAIL_API_KEY?:string; AUTH_EMAIL_FROM?:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
@@ -398,6 +398,7 @@ async function listAllBloggerBlogs(userId:string,token:string,e:Env,refreshToken
 }
 
 async function admitBloggerPublicationEvent(e:Env,statements:D1PreparedStatement[],ownerId:string,blogId:string,postKey:string){
+ if(!hasConfiguredServiceEventConsumer(e,"data-centre")){await e.DB.batch(statements);return;}
  const now=Math.floor(Date.now()/1000),resourceRef=await digest("blogger-publication:"+ownerId+":"+blogId+":"+postKey);
  const eventId="evt_"+crypto.randomUUID().replace(/-/g,"");return admitServiceEvent(e.DB,statements,{version:1,id:eventId,producer:"main",type:"blogger.post.published",created_at:new Date(now*1000).toISOString(),correlation_id:"blogger-publish:"+eventId,data:{resource_ref:resourceRef,reason_code:"blogger_publication_verified",count:1}},["data-centre"],now);
 }
