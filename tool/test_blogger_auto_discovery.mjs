@@ -344,8 +344,8 @@ test("Blogger WebSub is a fast path, while scheduled reconciliation remains the 
 
 test("active unified feeds refresh after member-owned Blogger sync status changes", () => {
   assert.match(app, /checkBloggerSync=async\(\)/);
-  assert.match(app, /fetch\(API_BASE\+"\/api\/blogs\/sync-status"/);
+  assert.match(app, /fetch\(API_BASE\+"\/api\/public\/blogger-feed-revision"/);
   assert.match(app, /setBloggerSyncRevision\(value=>value\+1\)/);
   assert.match(app, /window\.setInterval\(\(\)=>void checkBloggerSync\(\),15000\)/);
-  assert.match(app, /\[page,accountUser\?\.id,validConnectedBlogs\.length\]/);
+  assert.match(app, /\[page\]\);/);
 });
