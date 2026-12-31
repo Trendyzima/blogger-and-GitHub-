@@ -38,12 +38,24 @@ export function UnifiedVideoPlayer({
   const [near, setNear] = React.useState(false);
   const [active, setActive] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
+  const [loading, setLoading] = React.useState(false);
+  const [embedLoading, setEmbedLoading] = React.useState(false);
+  const [embedFailed, setEmbedFailed] = React.useState(false);
+  const [embedRetry, setEmbedRetry] = React.useState(0);
+  const embedLoadTimerRef = React.useRef<number | undefined>(undefined);
   const [autoplayBlocked, setAutoplayBlocked] = React.useState(false);
   const [pageVisible, setPageVisible] = React.useState(true);
   const [resolvedSrc, setResolvedSrc] = React.useState<string | undefined>(undefined);
   const resolutionAttemptedRef = React.useRef("");
   const playbackSrc = resolvedSrc || src;
   const trustedEmbed = resolveTrustedVideoEmbed(playbackSrc, muted, window.location.origin);
+  const embedded = !!trustedEmbed;
+  const clearEmbedLoadTimer = () => {
+    if (embedLoadTimerRef.current !== undefined) {
+      window.clearTimeout(embedLoadTimerRef.current);
+      embedLoadTimerRef.current = undefined;
+    }
+  };
   React.useEffect(() => {
     setResolvedSrc(undefined);
     resolutionAttemptedRef.current = "";
@@ -156,6 +168,23 @@ export function UnifiedVideoPlayer({
   }, [playbackSrc, immersive, !!trustedEmbed]);
 
   React.useEffect(() => {
+    if (!embedded || !active || !pageVisible) {
+      clearEmbedLoadTimer();
+      setEmbedLoading(false);
+      return;
+    }
+    clearEmbedLoadTimer();
+    setEmbedFailed(false);
+    setEmbedLoading(true);
+    embedLoadTimerRef.current = window.setTimeout(() => {
+      embedLoadTimerRef.current = undefined;
+      setEmbedLoading(false);
+      setEmbedFailed(true);
+    }, 15000);
+    return clearEmbedLoadTimer;
+  }, [embedded, active, pageVisible, playbackSrc, embedRetry]);
+
+  React.useEffect(() => {
     const updateVisibility = () => setPageVisible(document.visibilityState === "visible");
     updateVisibility();
     document.addEventListener("visibilitychange", updateVisibility);
@@ -223,10 +252,14 @@ export function UnifiedVideoPlayer({
   if (trustedEmbed) {
     return (
       <div ref={frameRef} className={["unified-video-embed", immersive ? "is-immersive" : ""].join(" ")}>
-        {active && pageVisible && <iframe src={trustedEmbed.url} title={title}
+        {active && pageVisible && !embedFailed && <iframe key={embedRetry} src={trustedEmbed.url} title={title}
           loading="eager"
           referrerPolicy="strict-origin-when-cross-origin"
-          allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />}
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen
+          onLoad={() => { clearEmbedLoadTimer(); setEmbedLoading(false); setEmbedFailed(false); }}
+          onError={() => { clearEmbedLoadTimer(); setEmbedLoading(false); setEmbedFailed(true); }} />}
+        {embedLoading && active && pageVisible && !embedFailed && <div className="video-player-loading" role="status" aria-live="polite">Loading Blogger video…</div>}
+        {embedFailed && <div className="video-player-status" role="alert"><span>Blogger native video is temporarily unavailable.</span><button type="button" onClick={() => { setEmbedFailed(false); setEmbedRetry(value => value + 1); }}>Retry video</button></div>}
         <a href={trustedEmbed.watchUrl} target="_blank" rel="noopener noreferrer">Open original Blogger video ↗</a>
       </div>
     );
@@ -249,9 +282,13 @@ export function UnifiedVideoPlayer({
         controls
         preload={active ? "auto" : near ? "metadata" : "none"}
         disablePictureInPicture={false}
-        onError={() => { setFailed(true); setAutoplayBlocked(false); onError?.(); }}
-        onLoadedData={() => { setFailed(false); onLoadedData?.(); }}
-        onCanPlay={requestPlayback}
+        onLoadStart={() => setLoading(true)}
+        onWaiting={() => setLoading(true)}
+        onStalled={() => setLoading(true)}
+        onPlaying={() => setLoading(false)}
+        onError={() => { setLoading(false); setFailed(true); setAutoplayBlocked(false); onError?.(); }}
+        onLoadedData={() => { setLoading(false); setFailed(false); onLoadedData?.(); }}
+        onCanPlay={() => { setLoading(false); requestPlayback(); }}
         onPlay={handlePlay}
         onPointerUp={handlePointerUp}
         onDoubleClick={event => { event.preventDefault(); onDoubleClick?.(); }}
@@ -261,6 +298,8 @@ export function UnifiedVideoPlayer({
             srcLang={track.srclang} label={track.label} default={!!track.default} />
         ))}
       </video>
+      {loading && active && near && !failed && <div className="video-player-loading" role="status" aria-live="polite">Loading video…</div>}
+      {failed && <div className="video-player-status" role="alert"><span>This video could not be loaded.</span><button type="button" onClick={() => { const node = videoRef.current; if (!node) return; setFailed(false); setLoading(true); node.load(); node.muted = true; node.defaultMuted = true; void node.play().catch(() => setAutoplayBlocked(true)); }}>Try again</button></div>}
       {autoplayBlocked && active && !failed && (
         <button
           type="button"
