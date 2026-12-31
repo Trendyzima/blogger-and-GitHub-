@@ -24,9 +24,9 @@ const decode = (value: string) => {
 };
 const randomId = () => encode(crypto.getRandomValues(new Uint8Array(18)));
 
-async function signingKey(env: AuthSigningEnv, usage: KeyUsage[]) {
+async function signingKey(env: AuthSigningEnv) {
   const raw = await deriveAppCryptoSecret(env, "session-signing");
-  return crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, usage);
+  return crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
 }
 
 export async function createStatelessAuthToken(
@@ -40,7 +40,7 @@ export async function createStatelessAuthToken(
   const complete: StatelessAuthClaims = { ...claims, v: 2, jti: claims.jti || randomId() };
   const payload = encode(encoder.encode(JSON.stringify(complete)));
   const message = "v2." + payload;
-  const signature = encode(new Uint8Array(await crypto.subtle.sign("HMAC", await signingKey(env, ["sign"]), encoder.encode(message))));
+  const signature = encode(new Uint8Array(await crypto.subtle.sign("HMAC", await signingKey(env), encoder.encode(message))));
   return message + "." + signature;
 }
 
