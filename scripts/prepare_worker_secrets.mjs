@@ -116,7 +116,7 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
     const journalValues = Object.fromEntries(journalNames.map((name) => [name, clean(source[name])]));
     const suppliedJournalCount = journalNames.filter((name) => journalValues[name]).length;
     if (suppliedJournalCount !== 0 && suppliedJournalCount !== journalNames.length) {
-      throw new Error("The D1 journal source secret set is incomplete; provide all three values or none.");
+      throw new Error("The D1 journal source secret set is incomplete; provide all four values or none.");
     }
     if (suppliedJournalCount === journalNames.length) {
       if (journalValues.D1_JOURNAL_ENABLED !== "true" ||
@@ -146,7 +146,7 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
     const vpsValues = Object.fromEntries(vpsNames.map((name) => [name, clean(source[name])]));
     const suppliedVpsCount = vpsNames.filter((name) => vpsValues[name]).length;
     if (suppliedVpsCount !== 0 && suppliedVpsCount !== vpsNames.length) {
-      throw new Error("The VPS ingestion source secret set is incomplete; provide all four values or none.");
+      throw new Error("The VPS ingestion source secret set is incomplete; provide all three values or none.");
     }
     if (suppliedVpsCount === vpsNames.length) {
       if (vpsValues.VIDEO_INGEST_URL !== "https://ingest.blueski.top") {
