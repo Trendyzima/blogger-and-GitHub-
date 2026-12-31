@@ -510,6 +510,36 @@ async function replayD1Journal(e:Env){
     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","payload_digest_mismatch");
     continue;
    }
+   if(command.operation==="blogger.blogs.reconcile.v1"){
+    const applied=await e.DB.prepare("SELECT payload_sha256 FROM d1_journal_applied_commands WHERE command_id=?").bind(command.command_id).first<{payload_sha256:string}>();
+    if(applied&&applied.payload_sha256!==command.payload_sha256){
+     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","applied_digest_conflict");
+     continue;
+    }
+    if(!applied){
+     if(command.expires_at<=now){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","command_expired");continue}
+     const actor=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(command.actor_id).first<{id:string}>();
+     if(!actor){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","actor_unavailable");continue}
+     const platformId=platformBloggerBlogId(e),blogs=command.blogs||[];
+     const normalized=blogs.map(blog=>({id:String(blog.id||""),name:String(blog.name||"My blog").slice(0,200),url:normalizeBloggerBlogUrl(String(blog.url||"")),role:String(blog.role||"").trim().toUpperCase()}));
+     if(!normalized.length||normalized.length>100||normalized.some(blog=>!/^[0-9]{5,30}$/.test(blog.id)||blog.id===platformId||!blog.url||(blog.role!=="ADMIN"&&blog.role!=="AUTHOR"))||new Set(normalized.map(blog=>blog.id)).size!==normalized.length){
+      await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","blog_payload_invalid");continue;
+     }
+     for(let offset=0;offset<normalized.length;offset+=80){
+      const batch=normalized.slice(offset,offset+80);
+      await e.DB.batch(batch.map(blog=>e.DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?) ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id").bind(blog.id,command.actor_id,blog.name,blog.url!,blog.role)));
+     }
+     await e.DB.batch([
+      e.DB.prepare("UPDATE connected_blogs SET role='REVOKED' WHERE user_id=? AND blog_id<>? AND blog_id NOT IN (SELECT value FROM json_each(?))").bind(command.actor_id,platformId,JSON.stringify(normalized.map(blog=>blog.id))),
+      e.DB.prepare("INSERT INTO d1_journal_applied_commands(command_id,payload_sha256,actor_id,post_key,liked,notify_like,applied_at) VALUES(?,?,?,'blogger:connected_blogs',0,0,?)").bind(command.command_id,command.payload_sha256,command.actor_id,now),
+      e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,CASE WHEN EXISTS(SELECT 1 FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR')) THEN 'connected' ELSE 'blogger_setup_required' END,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(command.actor_id,command.actor_id,platformId)
+     ]);
+    }
+    const appliedAfter=await e.DB.prepare("SELECT payload_sha256 FROM d1_journal_applied_commands WHERE command_id=?").bind(command.command_id).first<{payload_sha256:string}>();
+    if(!appliedAfter||appliedAfter.payload_sha256!==command.payload_sha256)throw new Error("d1_journal_blogger_apply_ledger_missing");
+    await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"applied");
+    continue;
+   }
    const applied=await e.DB.prepare("SELECT payload_sha256,notify_like FROM d1_journal_applied_commands WHERE command_id=?").bind(command.command_id).first<{payload_sha256:string;notify_like:number}>();
    if(applied&&applied.payload_sha256!==command.payload_sha256){
     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","applied_digest_conflict");
