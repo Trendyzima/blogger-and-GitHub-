@@ -2,7 +2,7 @@ type Actor={id:string};
 type Db=any;
 
 function reply(body:unknown,status=200){return new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}})}
-function text(value:unknown,max:number){return typeof value==="string"?value.trim().slice(0,max):""}
+function text(value:unknown,_max:number){return typeof value==="string"?value.trim():""}
 function integer(value:unknown){return typeof value==="number"&&Number.isSafeInteger(value)?value:NaN}
 async function stableId(prefix:string,ownerId:string,key:string){
  const bytes=new TextEncoder().encode(ownerId+"\n"+key);
@@ -34,12 +34,12 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
   }
   if(method!=="POST")return reply({error:"Method not allowed"},405);
   const key=text(request.headers.get("Idempotency-Key"),128);
-  if(key.length<16)return reply({error:"A 16–128 character Idempotency-Key is required"},400);
+  if(key.length<16||key.length>128)return reply({error:"A 16–128 character Idempotency-Key is required"},400);
   let body:any;try{body=await request.json()}catch{return reply({error:"Invalid JSON body"},400)}
   const legalName=text(body?.legalName,180),displayName=text(body?.displayName,80);
   const regionCode=text(body?.regionCode||"KE",2).toUpperCase(),currency=text(body?.currency||"KES",3).toUpperCase();
-  if(legalName.length<2||displayName.length<2)return reply({error:"Legal name and display name must contain at least two characters"},400);
-  if(!/^[A-Z]{2}$/.test(regionCode)||!["KES","USD"].includes(currency))return reply({error:"Supported regions require a two-letter code and currency must be KES or USD"},400);
+  if(legalName.length<2||legalName.length>180||displayName.length<2||displayName.length>80)return reply({error:"Legal name must be 2–180 characters and display name 2–80 characters"},400);
+  if(regionCode.length!==2||currency.length!==3||!/^[A-Z]{2}$/.test(regionCode)||!["KES","USD"].includes(currency))return reply({error:"Supported regions require a two-letter code and currency must be KES or USD"},400);
   const id=await stableId("adv_",actor.id,key);
   const existing=await db.prepare("SELECT id,owner_id,legal_name,display_name,region_code,currency,status,verified_at FROM advertiser_accounts WHERE id=?").bind(id).first();
   if(existing){
@@ -61,14 +61,14 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
   }
   if(method!=="POST")return reply({error:"Method not allowed"},405);
   const key=text(request.headers.get("Idempotency-Key"),128);
-  if(key.length<16)return reply({error:"A 16–128 character Idempotency-Key is required"},400);
+  if(key.length<16||key.length>128)return reply({error:"A 16–128 character Idempotency-Key is required"},400);
   let body:any;try{body=await request.json()}catch{return reply({error:"Invalid JSON body"},400)}
   const advertiserId=text(body?.advertiserId,128),name=text(body?.name,120);
   const objective=text(body?.objective,32),billingModel=text(body?.billingModel,8);
   const total=integer(body?.totalBudgetMinor),daily=integer(body?.dailyBudgetMinor);
   const startsAt=text(body?.startsAt,40),endsAt=text(body?.endsAt,40);
   const targeting=validTargeting(body?.targeting);
-  if(!advertiserId||name.length<2||!["reach","video_views","traffic","engagement"].includes(objective)||!["CPM","CPV","CPC"].includes(billingModel))return reply({error:"Advertiser, campaign name, objective and billing model are required and must be supported"},400);
+  if(!advertiserId||name.length<2||name.length>120||!["reach","video_views","traffic","engagement"].includes(objective)||!["CPM","CPV","CPC"].includes(billingModel))return reply({error:"Advertiser, campaign name, objective and billing model are required and must be supported"},400);
   if(!Number.isSafeInteger(total)||!Number.isSafeInteger(daily)||total<=0||daily<=0||daily>total||total>1000000000000)return reply({error:"Budgets must be positive safe integer minor-unit amounts and daily budget cannot exceed total budget"},400);
   if(!validDate(startsAt)||!validDate(endsAt)||(startsAt&&endsAt&&Date.parse(startsAt)>=Date.parse(endsAt)))return reply({error:"Campaign dates must be valid ISO timestamps with start before end"},400);
   if(targeting===null)return reply({error:"Targeting must be a JSON object no larger than 4 KB"},400);
