@@ -78,7 +78,12 @@ async function createPlacement(request:Request,db:Db,actor:Actor){
  const key=request.headers.get("Idempotency-Key")||"";
  if(!/^[A-Za-z0-9_-]{16,128}$/.test(key))return reply({error:"A valid Idempotency-Key is required"},400);
  const id="adp_"+await sha(actor.id+"\n"+key+"\n"+campaignId+"\n"+creativeId+"\n"+kind);
- await db.prepare("INSERT INTO ad_placements(id,campaign_id,creative_id,placement_kind,status) VALUES(?,?,?,?,'paused') ON CONFLICT(id) DO NOTHING").bind(id,campaignId,creativeId,kind).run();
+ try{await db.prepare("INSERT INTO ad_placements(id,campaign_id,creative_id,placement_kind,status) VALUES(?,?,?,?,'paused') ON CONFLICT(id) DO NOTHING").bind(id,campaignId,creativeId,kind).run();}
+ catch(error){
+  const duplicate=await db.prepare("SELECT id,status FROM ad_placements WHERE campaign_id=? AND creative_id=? AND placement_kind=?").bind(campaignId,creativeId,kind).first();
+  if(duplicate)return reply({placement:duplicate,replayed:true});
+  return reply({error:"Placement could not be created"},/unique|constraint/i.test(String(error))?409:503);
+ }
  const placement=await db.prepare("SELECT id,campaign_id AS campaignId,creative_id AS creativeId,placement_kind AS placementKind,status FROM ad_placements WHERE id=?").bind(id).first();
  return reply({placement,replayed:false},201);
 }
