@@ -94,11 +94,7 @@ END;
 -- coupled to generation advancement in the same SQLite/D1 statement transaction.
 -- INSERT OR IGNORE replays do not fire this trigger, so idempotent retries do not
 -- churn the generation.
-CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_native_insert
-AFTER INSERT ON testagram_native_posts BEGIN
-  UPDATE blogger_public_feed_revision
-  SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
-END;
+-- Native inserts advance the generation in the same Main D1 batch as the insert.
 CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_native_update
 AFTER UPDATE OF post_key,owner_id,title,content_html,labels_json,published_at,status ON testagram_native_posts
 WHEN OLD.post_key IS NOT NEW.post_key OR OLD.title IS NOT NEW.title
