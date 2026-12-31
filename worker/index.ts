@@ -521,7 +521,7 @@ async function replayD1Journal(e:Env){
      const actor=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(command.actor_id).first<{id:string}>();
      if(!actor){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","actor_unavailable");continue}
      const platformId=platformBloggerBlogId(e),blogs=command.blogs||[];
-     const normalized=blogs.map(blog=>({id:String(blog.id||""),name:String(blog.name||"My blog").replace(/[\\u0000-\\u001f\\u007f]/g," ").trim().slice(0,200)||"My blog",url:normalizeBloggerBlogUrl(String(blog.url||"")),role:String(blog.role||"").trim().toUpperCase()}));
+     const normalized=blogs.map(blog=>({id:String(blog.id||""),name:String(blog.name||"My blog").replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,200)||"My blog",url:normalizeBloggerBlogUrl(String(blog.url||"")),role:String(blog.role||"").trim().toUpperCase()}));
      if(!normalized.length||normalized.length>100||normalized.some(blog=>!/^[0-9]{5,30}$/.test(blog.id)||blog.id===platformId||!blog.url||(blog.role!=="ADMIN"&&blog.role!=="AUTHOR"))||new Set(normalized.map(blog=>blog.id)).size!==normalized.length){
       await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","blog_payload_invalid");continue;
      }
