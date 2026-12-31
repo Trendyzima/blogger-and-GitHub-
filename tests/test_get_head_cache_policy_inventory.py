@@ -92,6 +92,36 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
         )
 
 
+
+    def test_source_scan_covers_compound_get_head_guards_across_worker_modules(self):
+        source_files = sorted((ROOT / "worker").glob("*.ts"))
+        discovered = set()
+        for source_path in source_files:
+            lines = source_path.read_text(encoding="utf-8").splitlines()
+            for index, line in enumerate(lines):
+                if not re.search(r"\b(?:GET|HEAD)\b", line):
+                    continue
+                window = " ".join(lines[max(0, index - 2):min(len(lines), index + 3)])
+                discovered.update(re.findall(
+                    r"""\b(?:p|path|pathname)\s*===?\s*["']([^"']+)["']""",
+                    window,
+                ))
+        missing = sorted(discovered - self.documented_routes)
+        self.assertFalse(
+            missing,
+            "compound/delegated GET/HEAD guards missing from inventory: " + ", ".join(missing),
+        )
+
+    def test_effective_json_default_is_private_and_never_public_by_inheritance(self):
+        match = re.search(
+            r"""const\s+json\s*=\s*\(x:unknown,status=200\)=>new Response\(JSON\.stringify\(x\),\{status,headers:\{([^}]+)\}\}\)""",
+            self.worker,
+        )
+        self.assertIsNotNone(match, "JSON response helper must remain discoverable")
+        headers = match.group(1)
+        self.assertRegex(headers, r"""["']cache-control["']\s*:\s*["']no-store["']""")
+        self.assertNotRegex(headers, r"public|max-age\s*=")
+
 if __name__ == "__main__":
     unittest.main()
 
