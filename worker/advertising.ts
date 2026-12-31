@@ -100,6 +100,49 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
   if(!campaign||campaign.advertiserId!==advertiserId)return reply({error:"Idempotency key conflict"},409);
   return reply({campaign,replayed:Number(created.meta?.changes||0)!==1},Number(created.meta?.changes||0)===1?201:200);
  }
+ const creativesMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/creatives$/);
+ if(creativesMatch){
+  const campaignId=creativesMatch[1];
+  const campaign=await db.prepare("SELECT c.id,c.status,a.id AS advertiserId,a.status AS advertiserStatus FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=? AND a.owner_id=?").bind(campaignId,actor.id).first();
+  if(!campaign)return reply({error:"Campaign not found"},404);
+  if(method==="GET"){
+   const rows=await db.prepare("SELECT id,campaign_id AS campaignId,format,headline,body_text AS bodyText,media_source AS mediaSource,media_reference AS mediaReference,landing_url AS landingUrl,status,created_at AS createdAt FROM ad_creatives WHERE campaign_id=? ORDER BY created_at DESC LIMIT 100").bind(campaignId).all();
+   return reply({creatives:rows.results||[]});
+  }
+  if(method!=="POST")return reply({error:"Method not allowed"},405);
+  if(["rejected","ended"].includes(String(campaign.status)))return reply({error:"This campaign cannot accept new creatives"},409);
+  if(["restricted","suspended","rejected"].includes(String(campaign.advertiserStatus)))return reply({error:"This advertiser account cannot submit creatives"},403);
+  const key=text(request.headers.get("Idempotency-Key"),128);
+  if(key.length<16||key.length>128)return reply({error:"A 16–128 character Idempotency-Key is required"},400);
+  let body:any;try{body=await request.json()}catch{return reply({error:"Invalid JSON body"},400)}
+  const format=text(body?.format,16),headline=text(body?.headline,120),bodyText=text(body?.bodyText,5000);
+  const assetId=text(body?.mediaAssetId,128),landingUrl=text(body?.landingUrl,2048);
+  if(!["text","image","video"].includes(format)||headline.length<2||headline.length>120||bodyText.length>5000)return reply({error:"Creative format, headline or body text is invalid"},400);
+  if(format==="text"&&!bodyText)return reply({error:"Text creatives require body text"},400);
+  let mediaSource="advertiser_upload",mediaReference="";
+  if(format==="image"||format==="video"){
+   if(!assetId)return reply({error:"Image and video creatives require a verified Blogger media asset"},400);
+   const asset=await db.prepare("SELECT ma.id,ma.mime_type FROM media_assets ma JOIN connected_blogs cb ON cb.blog_id=ma.blog_id AND cb.user_id=ma.owner_id JOIN blogger_media_sources bms ON bms.owner_id=ma.owner_id AND bms.blog_id=ma.blog_id AND bms.media_asset_id=ma.id AND bms.source_status='active' JOIN blogger_public_posts bp ON bp.owner_id=bms.owner_id AND bp.blog_id=bms.blog_id AND bp.blogger_post_id=bms.blogger_post_id LEFT JOIN member_profile_controls pc ON pc.user_id=ma.owner_id WHERE ma.id=? AND ma.owner_id=? AND upper(cb.role) IN ('ADMIN','AUTHOR') AND COALESCE(pc.is_private,0)=0 LIMIT 1").bind(assetId,actor.id).first();
+   const mime=String(asset?.mime_type||"").toLowerCase();
+   if(!asset||(format==="image"&&!mime.startsWith("image/"))||(format==="video"&&!mime.startsWith("video/")))return reply({error:"Creative media must be a public, verified asset owned by your connected Blogger account and match the selected format"},403);
+   mediaSource="blogger_owned";mediaReference=assetId;
+  }
+  if(landingUrl){
+   try{const parsed=new URL(landingUrl);if(parsed.protocol!=="https:"||parsed.username||parsed.password||!parsed.hostname.includes("."))throw Error();}catch{return reply({error:"Landing URL must be a valid HTTPS URL"},400)}
+  }
+  const id=await stableId("creative_",actor.id,key+"\n"+campaignId);
+  const existing=await db.prepare("SELECT id,campaign_id FROM ad_creatives WHERE id=?").bind(id).first();
+  if(existing){
+   if(existing.campaign_id!==campaignId)return reply({error:"Idempotency key conflict"},409);
+   const creative=await db.prepare("SELECT id,campaign_id AS campaignId,format,headline,body_text AS bodyText,media_source AS mediaSource,media_reference AS mediaReference,landing_url AS landingUrl,status,created_at AS createdAt FROM ad_creatives WHERE id=?").bind(id).first();
+   return reply({creative,replayed:true});
+  }
+  const created=await db.prepare("INSERT INTO ad_creatives(id,campaign_id,format,headline,body_text,media_source,media_reference,landing_url,status) VALUES(?,?,?,?,?,?,?,?,'pending_review') ON CONFLICT(id) DO NOTHING").bind(id,campaignId,format,headline,bodyText,mediaSource,mediaReference,landingUrl||null).run();
+  const creative=await db.prepare("SELECT id,campaign_id AS campaignId,format,headline,body_text AS bodyText,media_source AS mediaSource,media_reference AS mediaReference,landing_url AS landingUrl,status,created_at AS createdAt FROM ad_creatives WHERE id=? AND campaign_id=?").bind(id,campaignId).first();
+  if(!creative)return reply({error:"Idempotency key conflict"},409);
+  if(Number(created.meta?.changes||0)===1)await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING").bind("mod_"+id,"creative",id,actor.id,"submitted","advertiser_creative_submitted","ads-policy-v1").run();
+  return reply({creative,replayed:Number(created.meta?.changes||0)!==1},Number(created.meta?.changes||0)===1?201:200);
+ }
  const reviewMatch=path.match(/^\/api\/advertising\/(advertisers|campaigns|creatives)\/([A-Za-z0-9_-]+)\/review$/);
  if(reviewMatch&&method==="POST"){
   if(!moderator)return reply({error:"Moderator access required"},403);
