@@ -23,8 +23,8 @@ function validTargeting(value:unknown){
  */
 export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor,moderator=false):Promise<Response|null>{
  const url=new URL(request.url),path=url.pathname,method=request.method;
- const requiredTables=["advertiser_accounts","ad_campaigns","advertising_moderation_events"];
- const schema=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN (?,?,?)").bind(...requiredTables).all();
+ const requiredTables=["advertiser_accounts","ad_campaigns","ad_creatives","advertising_moderation_events"];
+ const schema=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN (?,?,?,?)").bind(...requiredTables).all();
  const present=new Set((schema.results||[]).map((row:any)=>String(row.name)));
  if(requiredTables.some(name=>!present.has(name)))return reply({error:"Advertising setup is not provisioned yet",code:"advertising_schema_unavailable"},503);
  if(path==="/api/advertising/review/queue"){
@@ -162,14 +162,27 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
    return reply({reviewed:true,status});
   }
   if(targetType==="campaigns"){
-   const row=await db.prepare("SELECT c.id,c.status,a.status AS advertiserStatus FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=?").bind(id).first();
+   const row=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.status,c.total_budget_minor AS totalBudgetMinor,c.currency,a.status AS advertiserStatus FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=?").bind(id).first();
    if(!row)return reply({error:"Campaign not found"},404);
    if(row.status!=="pending_review")return reply({error:"Campaign is not awaiting review"},409);
    if(action==="approve"&&row.advertiserStatus!=="active")return reply({error:"Advertiser verification must complete before campaign approval"},409);
    const status=action==="approve"?"approved":"rejected";
-   const changed=await db.prepare("UPDATE ad_campaigns SET status=?,reviewed_by=?,reviewed_at=?,policy_version=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'").bind(status,actor.id,new Date().toISOString(),policyVersion||"ads-review-v1",id).run();
+   const eventId="mod_"+crypto.randomUUID();
+   if(action==="approve"){
+    const budgetSchema=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='ad_campaign_budget_reservations'").first();
+    if(!budgetSchema)return reply({error:"Campaign budget reservation schema is not provisioned",code:"campaign_budget_schema_unavailable"},503);
+    try{
+     await db.batch([
+      db.prepare("UPDATE ad_campaigns SET status='approved',reviewed_by=?,reviewed_at=?,policy_version=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'").bind(actor.id,new Date().toISOString(),policyVersion||"ads-review-v1",id),
+      db.prepare("INSERT INTO ad_campaign_budget_reservations(id,campaign_id,advertiser_id,amount_minor,currency,idempotency_key) VALUES(?,?,?,?,?,?)").bind("budget_"+id,id,row.advertiserId,Number(row.totalBudgetMinor),row.currency,"campaign-budget-reservation:"+id),
+      db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version,evidence_reference) VALUES(?,?,?,?,?,?,?,?)").bind(eventId,"campaign",id,actor.id,"approved",reasonCode,policyVersion||"ads-review-v1",evidenceReference)
+     ]);
+    }catch{return reply({error:"Campaign approval could not reserve its full budget from verified, unreserved advertiser funds",code:"campaign_budget_reservation_failed"},409);}
+    return reply({reviewed:true,status,budgetReservedMinor:Number(row.totalBudgetMinor),currency:row.currency});
+   }
+   const changed=await db.prepare("UPDATE ad_campaigns SET status='rejected',reviewed_by=?,reviewed_at=?,policy_version=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'").bind(actor.id,new Date().toISOString(),policyVersion||"ads-review-v1",id).run();
    if(Number(changed.meta?.changes||0)!==1)return reply({error:"Campaign review changed concurrently"},409);
-   await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version,evidence_reference) VALUES(?,?,?,?,?,?,?,?)").bind("mod_"+crypto.randomUUID(),"campaign",id,actor.id,action==="approve"?"approved":"rejected",reasonCode,policyVersion||"ads-review-v1",evidenceReference).run();
+   await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version,evidence_reference) VALUES(?,?,?,?,?,?,?,?)").bind(eventId,"campaign",id,actor.id,"rejected",reasonCode,policyVersion||"ads-review-v1",evidenceReference).run();
    return reply({reviewed:true,status});
   }
   const row=await db.prepare("SELECT cr.id,cr.status,c.status AS campaignStatus,a.status AS advertiserStatus FROM ad_creatives cr JOIN ad_campaigns c ON c.id=cr.campaign_id JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE cr.id=?").bind(id).first();
@@ -181,6 +194,58 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
   if(Number(changed.meta?.changes||0)!==1)return reply({error:"Creative review changed concurrently"},409);
   await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version,evidence_reference) VALUES(?,?,?,?,?,?,?,?)").bind("mod_"+crypto.randomUUID(),"creative",id,actor.id,action==="approve"?"approved":"rejected",reasonCode,policyVersion||"ads-review-v1",evidenceReference).run();
   return reply({reviewed:true,status});
+ }
+ const campaignBudgetMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/budget$/);
+ if(campaignBudgetMatch&&method==="GET"){
+  const id=campaignBudgetMatch[1];
+  const campaign=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.total_budget_minor AS totalBudgetMinor,c.currency,c.status FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=? AND a.owner_id=?").bind(id,actor.id).first();
+  if(!campaign)return reply({error:"Campaign not found"},404);
+  const ready=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='ad_campaign_budget_reservations'").first();
+  if(!ready)return reply({error:"Campaign budget reservation schema is not provisioned"},503);
+  const [reservation,funds,reserved]=await Promise.all([
+   db.prepare("SELECT id,status,amount_minor AS amountMinor,currency,release_reason AS releaseReason,released_at AS releasedAt FROM ad_campaign_budget_reservations WHERE campaign_id=?").bind(id).first(),
+   db.prepare("SELECT COALESCE(SUM(CASE WHEN j.status='posted' THEN l.credit_minor-l.debit_minor ELSE 0 END),0) AS balanceMinor FROM creator_economic_accounts a LEFT JOIN creator_economic_journal_lines l ON l.account_id=a.id LEFT JOIN creator_economic_journals j ON j.id=l.journal_id WHERE a.owner_type='advertiser' AND a.owner_id=? AND a.account_code='advertiser_funds_liability' AND a.currency=?").bind(campaign.advertiserId,campaign.currency).first(),
+   db.prepare("SELECT COALESCE(SUM(amount_minor),0) AS reservedMinor FROM ad_campaign_budget_reservations WHERE advertiser_id=? AND currency=? AND status='reserved'").bind(campaign.advertiserId,campaign.currency).first()
+  ]);
+  const balanceMinor=Number(funds?.balanceMinor||0),reservedMinor=Number(reserved?.reservedMinor||0);
+  return reply({campaignId:id,currency:campaign.currency,totalBudgetMinor:Number(campaign.totalBudgetMinor),reservationStatus:reservation?.status||"not_reserved",campaignReservedMinor:reservation?.status==="reserved"?Number(reservation.amountMinor):0,verifiedFundsMinor:balanceMinor,allCampaignsReservedMinor:reservedMinor,availableUnreservedMinor:balanceMinor-reservedMinor});
+ }
+ const campaignControl=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/(pause|resume|end)$/);
+ if(campaignControl&&method==="POST"){
+  const id=campaignControl[1],action=campaignControl[2];
+  const campaign=await db.prepare("SELECT c.id,c.status,c.advertiser_id AS advertiserId FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=? AND a.owner_id=?").bind(id,actor.id).first();
+  if(!campaign)return reply({error:"Campaign not found"},404);
+  const ready=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='ad_campaign_budget_reservations'").first();
+  if(!ready)return reply({error:"Campaign budget reservation schema is not provisioned"},503);
+  const reservation=await db.prepare("SELECT id,status FROM ad_campaign_budget_reservations WHERE campaign_id=? AND advertiser_id=?").bind(id,campaign.advertiserId).first();
+  if(!reservation)return reply({error:"Campaign has no verified-funds budget reservation"},409);
+  const now=new Date().toISOString();
+  if(action==="pause"){
+   if(campaign.status!=="approved"||reservation.status!=="reserved")return reply({error:"Only an approved, funded campaign can be paused"},409);
+   await db.batch([
+    db.prepare("UPDATE ad_campaigns SET status='paused',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='approved'").bind(id),
+    db.prepare("UPDATE ad_campaign_budget_reservations SET status='released',release_reason='campaign_paused',released_at=?,updated_at=CURRENT_TIMESTAMP WHERE campaign_id=? AND status='reserved'").bind(now,id),
+    db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version) VALUES(?, 'campaign', ?, ?, 'paused', 'owner_paused_campaign', 'ads-owner-controls-v1')").bind("mod_"+crypto.randomUUID(),id,actor.id)
+   ]);
+   return reply({campaignId:id,status:"paused",budgetReservation:"released"});
+  }
+  if(action==="resume"){
+   if(campaign.status!=="paused"||reservation.status!=="released")return reply({error:"Only a paused campaign with a released reservation can be resumed"},409);
+   try{
+    await db.batch([
+     db.prepare("UPDATE ad_campaigns SET status='approved',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='paused'").bind(id),
+     db.prepare("UPDATE ad_campaign_budget_reservations SET status='reserved',release_reason='',released_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE campaign_id=? AND status='released'").bind(id),
+     db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version) VALUES(?, 'campaign', ?, ?, 'resumed', 'owner_resumed_campaign', 'ads-owner-controls-v1')").bind("mod_"+crypto.randomUUID(),id,actor.id)
+    ]);
+   }catch{return reply({error:"Campaign cannot resume because its full budget is no longer available"},409);}
+   return reply({campaignId:id,status:"approved",budgetReservation:"reserved"});
+  }
+  if(!["approved","paused"].includes(String(campaign.status)))return reply({error:"Only approved or paused campaigns can be ended"},409);
+  const statements=[db.prepare("UPDATE ad_campaigns SET status='ended',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('approved','paused')").bind(id)];
+  if(reservation.status==="reserved")statements.push(db.prepare("UPDATE ad_campaign_budget_reservations SET status='released',release_reason='campaign_ended',released_at=?,updated_at=CURRENT_TIMESTAMP WHERE campaign_id=? AND status='reserved'").bind(now,id));
+  statements.push(db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version) VALUES(?, 'campaign', ?, ?, 'removed', 'owner_ended_campaign', 'ads-owner-controls-v1')").bind("mod_"+crypto.randomUUID(),id,actor.id));
+  await db.batch(statements);
+  return reply({campaignId:id,status:"ended",budgetReservation:"released"});
  }
  const campaignMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/submit$/);
  if(campaignMatch&&method==="POST"){

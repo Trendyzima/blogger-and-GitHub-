@@ -8,13 +8,18 @@ function mockDb(overrides={}){
  const calls=[];
  return {
   calls,
+  async batch(statements){
+   calls.push({kind:"batch",count:statements.length});
+   if(overrides.batch)return overrides.batch(statements);
+   return statements.map(()=>({meta:{changes:1}}));
+  },
   prepare(sql){
    let values=[];
    const statement={
     bind(...args){values=args;return statement;},
     async all(){
      calls.push({kind:"all",sql,values});
-     if(sql.includes("sqlite_master"))return {results:["advertiser_accounts","ad_campaigns","advertising_moderation_events"].map(name=>({name}))};
+     if(sql.includes("sqlite_master"))return {results:["advertiser_accounts","ad_campaigns","ad_creatives","advertising_moderation_events"].map(name=>({name}))};
      return {results:[]};
     },
     async first(){
@@ -105,7 +110,7 @@ test("advertiser approval requires evidence and records verified status",async()
 });
 
 test("campaign approval is blocked until advertiser verification is complete",async()=>{
- const db=mockDb({first(sql){if(sql.includes("SELECT c.id,c.status,a.status AS advertiserStatus"))return {id:"camp-1",status:"pending_review",advertiserStatus:"pending_review"};return null;}});
+ const db=mockDb({first(sql){if(sql.includes("SELECT c.id,c.advertiser_id AS advertiserId,c.status"))return {id:"camp-1",status:"pending_review",advertiserStatus:"pending_review"};return null;}});
  const response=await handleAdvertisingRequest(req("/api/advertising/campaigns/camp-1/review","POST",{action:"approve",reasonCode:"campaign_policy_pass",evidenceReference:"review-case-1",policyVersion:"ads-policy-v1"}),db,actor,true);
  assert.equal(response.status,409);
  assert.equal(db.calls.filter(x=>x.kind==="run").length,0);
@@ -139,4 +144,56 @@ test("creative approval is blocked until its campaign and advertiser are approve
  const response=await handleAdvertisingRequest(req("/api/advertising/creatives/creative-1/review","POST",{action:"approve",reasonCode:"creative_policy_pass",evidenceReference:"creative-review-1",policyVersion:"ads-policy-v1"}),db,actor,true);
  assert.equal(response.status,409);
  assert.equal(db.calls.filter(x=>x.kind==="run").length,0);
+});
+
+test("campaign approval atomically reserves its full verified budget",async()=>{
+ const db=mockDb({first(sql){
+  if(sql.includes("SELECT c.id,c.advertiser_id AS advertiserId"))return {id:"camp-1",advertiserId:"adv-1",status:"pending_review",totalBudgetMinor:50000,currency:"KES",advertiserStatus:"active"};
+  if(sql.includes("sqlite_master")&&sql.includes("ad_campaign_budget_reservations"))return {name:"ad_campaign_budget_reservations"};
+  return null;
+ }});
+ const response=await handleAdvertisingRequest(req("/api/advertising/campaigns/camp-1/review","POST",{action:"approve",reasonCode:"campaign_policy_pass",evidenceReference:"review-case-1",policyVersion:"ads-policy-v1"}),db,actor,true);
+ assert.equal(response.status,200);
+ assert.equal((await responseBody(response)).budgetReservedMinor,50000);
+ assert.equal(db.calls.find(x=>x.kind==="batch").count,3);
+});
+
+test("campaign approval fails closed when verified unreserved funds are insufficient",async()=>{
+ const db=mockDb({first(sql){
+  if(sql.includes("SELECT c.id,c.advertiser_id AS advertiserId"))return {id:"camp-1",advertiserId:"adv-1",status:"pending_review",totalBudgetMinor:50000,currency:"KES",advertiserStatus:"active"};
+  if(sql.includes("sqlite_master")&&sql.includes("ad_campaign_budget_reservations"))return {name:"ad_campaign_budget_reservations"};
+  return null;
+ },batch(){throw new Error("advertiser has insufficient unreserved verified funds for this campaign budget");}});
+ const response=await handleAdvertisingRequest(req("/api/advertising/campaigns/camp-1/review","POST",{action:"approve",reasonCode:"campaign_policy_pass",evidenceReference:"review-case-1",policyVersion:"ads-policy-v1"}),db,actor,true);
+ assert.equal(response.status,409);
+ assert.equal((await responseBody(response)).code,"campaign_budget_reservation_failed");
+});
+
+test("campaign budget view derives reserved and available funds from posted journals",async()=>{
+ const db=mockDb({first(sql){
+  if(sql.includes("SELECT c.id,c.advertiser_id AS advertiserId,c.total_budget_minor"))return {id:"camp-1",advertiserId:"adv-1",totalBudgetMinor:50000,currency:"KES",status:"approved"};
+  if(sql.includes("sqlite_master")&&sql.includes("ad_campaign_budget_reservations"))return {name:"ad_campaign_budget_reservations"};
+  if(sql.includes("FROM ad_campaign_budget_reservations WHERE campaign_id"))return {id:"budget-camp-1",status:"reserved",amountMinor:50000};
+  if(sql.includes("balanceMinor FROM creator_economic_accounts"))return {balanceMinor:100000};
+  if(sql.includes("reservedMinor FROM ad_campaign_budget_reservations"))return {reservedMinor:50000};
+  return null;
+ }});
+ const response=await handleAdvertisingRequest(req("/api/advertising/campaigns/camp-1/budget","GET"),db,actor);
+ assert.equal(response.status,200);
+ const body=await responseBody(response);
+ assert.equal(body.campaignReservedMinor,50000);
+ assert.equal(body.availableUnreservedMinor,50000);
+});
+
+test("pausing an approved campaign releases its reservation without enabling delivery",async()=>{
+ const db=mockDb({first(sql){
+  if(sql.includes("SELECT c.id,c.status,c.advertiser_id AS advertiserId"))return {id:"camp-1",status:"approved",advertiserId:"adv-1"};
+  if(sql.includes("sqlite_master")&&sql.includes("ad_campaign_budget_reservations"))return {name:"ad_campaign_budget_reservations"};
+  if(sql.includes("SELECT id,status FROM ad_campaign_budget_reservations"))return {id:"budget-camp-1",status:"reserved"};
+  return null;
+ }});
+ const response=await handleAdvertisingRequest(req("/api/advertising/campaigns/camp-1/pause","POST",{}),db,actor);
+ assert.equal(response.status,200);
+ assert.equal((await responseBody(response)).budgetReservation,"released");
+ assert.equal(db.calls.find(x=>x.kind==="batch").count,3);
 });
