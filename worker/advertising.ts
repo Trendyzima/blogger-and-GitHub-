@@ -161,7 +161,7 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
    await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version,evidence_reference) VALUES(?,?,?,?,?,?,?,?)").bind("mod_"+crypto.randomUUID(),"advertiser",id,actor.id,action==="approve"?"approved":"rejected",reasonCode,policyVersion||"ads-review-v1",evidenceReference).run();
    return reply({reviewed:true,status});
   }
-  if(targetType==="campaign"){
+  if(targetType==="campaigns"){
    const row=await db.prepare("SELECT c.id,c.status,a.status AS advertiserStatus FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=?").bind(id).first();
    if(!row)return reply({error:"Campaign not found"},404);
    if(row.status!=="pending_review")return reply({error:"Campaign is not awaiting review"},409);
