@@ -1068,7 +1068,15 @@ async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:str
 async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const relayResponse=await handleFederationRelayRequest(r,e,(value)=>decrypt(value,e));if(relayResponse)return relayResponse;
  const u=new URL(r.url),p=u.pathname;
- if(p==="/api/public/blogger-feed-revision"&&r.method==="GET"){const row=await e.DB.prepare("SELECT revision,updated_at FROM blogger_public_feed_revision WHERE id=1").first<{revision:number;updated_at:string}>();return new Response(JSON.stringify({revision:Number(row?.revision||0),updatedAt:row?.updated_at||null}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}})}
+ if(p==="/api/public/blogger-feed-revision"&&r.method==="GET"){
+  const cache=caches.default,cacheKey=new Request(new URL("/__testagram_cache/blogger-feed-revision/v1",e.APP_ORIGIN).toString(),{method:"GET"});
+  let cached:Response|null=null;try{cached=await cache.match(cacheKey)||null}catch{}
+  if(cached){const headers=new Headers(cached.headers);headers.set("x-testagram-cache","HIT");return new Response(cached.body,{status:cached.status,headers})}
+  const row=await e.DB.prepare("SELECT revision,updated_at FROM blogger_public_feed_revision WHERE id=1").first<{revision:number;updated_at:string}>();
+  const result=new Response(JSON.stringify({revision:Number(row?.revision||0),updatedAt:row?.updated_at||null}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=5, s-maxage=5","x-testagram-cache":"MISS"}});
+  const store=cache.put(cacheKey,result.clone()).catch(()=>{});if(ctx)ctx.waitUntil(store);else await store;
+  return result;
+ }
  if(p==="/api/blogger/websub")return handleBloggerWebSubRequest(r,e.DB,e.APP_CRYPTO_SECRET,async(userId,blogId)=>{const task=syncPublicCreatorContent(e,userId,false,blogId,true);if(ctx)ctx.waitUntil(task.then(result=>{console.log("Blogger WebSub immediate sync",JSON.stringify({userId,blogId,...result}))}).catch(error=>console.warn("Blogger WebSub sync deferred",error instanceof Error?error.name:"unknown")));else await task;});
  if(p==="/api/advertising/funding/callback"){
   const fundingCallbackResponse=await handleAdvertiserFundingRequest(r,e.DB,null,e);if(fundingCallbackResponse)return fundingCallbackResponse;
@@ -5126,7 +5134,7 @@ async function syncPublicCreatorContent(e:Env,onlyUserId?:string,forceRefresh=fa
    const saved=await e.DB.prepare("UPDATE blogger_video_sync_state SET page_token=?,completed=?,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=?,lease_token=NULL,lease_expires_at=NULL,retry_after=NULL,failure_count=0,last_error_code=NULL WHERE user_id=? AND blog_id=? AND lease_token=?").bind(continueFullCrawl?nextToken:null,continueFullCrawl?0:1,storedFullCrawlAt,blog.user_id,blog.blog_id,leaseToken).run();if(Number(saved.meta?.changes||0)!==1)throw Error("blogger_sync_lease_lost");if(blogScanned>0)changedBlogBatches++;if(syncWakeSequence!==null)await e.DB.prepare("UPDATE blogger_websub_subscriptions SET wake_pending=0,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND blog_id=? AND wake_sequence=?").bind(blog.user_id,blog.blog_id,syncWakeSequence).run().catch(()=>{});
   }catch(error){failed++;const errorText=error instanceof Error?error.message:"";const status=errorText.match(/HTTP (\d{3})/);const errorCode=status?"blogger_http_"+status[1]:errorText.includes("pagination cursor")?"pagination_cursor":"sync_failed";await e.DB.prepare("UPDATE blogger_video_sync_state SET failure_count=MIN(failure_count+1,10),retry_after=datetime('now','+'||MIN(900,15*(1 << MIN(failure_count,6)))||' seconds'),last_error_code=?,last_synced_at=CURRENT_TIMESTAMP,lease_token=NULL,lease_expires_at=NULL WHERE user_id=? AND blog_id=? AND lease_token=?").bind(errorCode,blog.user_id,blog.blog_id,leaseToken).run().catch(()=>{});console.warn("Scheduled shared public ingestion failed",error instanceof Error?error.name:"unknown");}
  }
- if(changedBlogBatches||removedPosts)await e.DB.prepare("INSERT INTO blogger_public_feed_revision(id,revision,updated_at) VALUES(1,1,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET revision=revision+1,updated_at=CURRENT_TIMESTAMP").run().catch(error=>console.warn("Blogger public feed revision update deferred",error instanceof Error?error.name:"unknown"));
+ if(changedBlogBatches||removedPosts){await e.DB.prepare("INSERT INTO blogger_public_feed_revision(id,revision,updated_at) VALUES(1,1,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET revision=revision+1,updated_at=CURRENT_TIMESTAMP").run().catch(error=>console.warn("Blogger public feed revision update deferred",error instanceof Error?error.name:"unknown"));const revisionCacheKey=new Request(new URL("/__testagram_cache/blogger-feed-revision/v1",e.APP_ORIGIN).toString(),{method:"GET"});await caches.default.delete(revisionCacheKey).catch(()=>{});}
  if(postsIndexed||removedPosts){
   await invalidateBloggerPublicPostsCache(new Request("https://api.blueski.top/")).catch(error=>console.warn("Scheduled public-post cache invalidation failed",error instanceof Error?error.name:"unknown"));
  }
