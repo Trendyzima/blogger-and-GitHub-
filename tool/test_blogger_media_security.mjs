@@ -191,3 +191,18 @@ test("Blogger native player VIDEO_CONFIG streams are parsed without executing Ja
   assert.deepEqual(extractBloggerNativeVideoStreamUrls("window.location='https://evil.example';"),[]);
   assert.deepEqual(extractBloggerNativeVideoStreamUrls("x".repeat(3*1024*1024+1)),[]);
 });
+
+test("public Blogger video resolver extracts and range-verifies native player renditions before iframe fallback",()=>{
+  const worker=readFileSync("worker/index.ts","utf8");
+  const start=worker.indexOf('if(p==="/api/public/blogger-video"&&r.method==="GET"){');
+  const end=worker.indexOf('if(p==="/api/public/posts"&&r.method==="GET"){',start);
+  const route=worker.slice(start,end);
+  assert.ok(start>=0&&end>start);
+  assert.ok(route.includes('fetch(player.href'));
+  assert.ok(route.includes('extractBloggerNativeVideoStreamUrls(playerHtml)'));
+  assert.ok(route.includes('verifyBloggerMediaReference(candidate,"video","auto",null)'));
+  assert.ok(route.includes('item?.rangeVerified'));
+  assert.ok(route.includes('playerMode:"native"')&&route.includes('rangeVerified:true'));
+  assert.ok(route.includes('playerMode:"blogger_native"')&&route.includes('rangeVerified:false'));
+  assert.ok(route.includes('"cache-control":"no-store"'));
+});
