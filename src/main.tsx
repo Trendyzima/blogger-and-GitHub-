@@ -171,7 +171,7 @@ function AutoplayVideo({src,title,muted=true,poster,onPlayback,immersive=false,o
    .catch(()=>{/* Keep the signed Blogger-native iframe as the safe fallback. */})
    .finally(()=>window.clearTimeout(timeout));
   return()=>{live=false;controller.abort();window.clearTimeout(timeout)};
- },[trustedEmbed,near,offlineSrc,resolvedVideoSrc,postKey,apiBase,src]);
+ },[embedded,near,offlineSrc,resolvedVideoSrc,postKey,apiBase,src]);
  const clearEmbedLoadTimer=()=>{if(embedLoadTimerRef.current!==undefined){window.clearTimeout(embedLoadTimerRef.current);embedLoadTimerRef.current=undefined}};
  React.useEffect(()=>{
   if(!embedded||!mounted)return;
