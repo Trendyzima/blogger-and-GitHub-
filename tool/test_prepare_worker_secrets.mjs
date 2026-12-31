@@ -32,6 +32,8 @@ const relay = {
   assert.equal(secrets.VIDEO_INGEST_URL, "https://ingest.blueski.top");
   assert.equal(secrets.VIDEO_INGEST_ACCESS_CLIENT_ID, vps.VIDEO_INGEST_ACCESS_CLIENT_ID);
   assert.equal(secrets.VIDEO_INGEST_ACCESS_CLIENT_SECRET, vps.VIDEO_INGEST_ACCESS_CLIENT_SECRET);
+  assert.equal(Object.hasOwn(secrets, "VIDEO_INGEST_HMAC_KEY"), false);
+  assert.equal(Object.hasOwn(secrets, "D1_JOURNAL_HMAC_KEY"), false);
   assert.equal(Object.hasOwn(secrets, "ACTIONS_RANK_DISPATCH_TOKEN"), false);
   assert.equal(Object.hasOwn(secrets, "BLUESKI_ACTIONS_WEBHOOK_TOKEN"), false);
 }
@@ -108,9 +110,8 @@ await assert.rejects(
   /at least 32 UTF-8 bytes/
 );
 await assert.rejects(
-  await assert.rejects(
   prepareWorkerSecrets([], { ...base, ...relay, ...vps, FEDERATION_RELAY_ACCESS_CLIENT_ID: vps.VIDEO_INGEST_ACCESS_CLIENT_ID }),
-  /distinct from video-ingest Access credentials/
+  /distinct from video-ingest and D1-journal credentials/
 );
 await assert.rejects(
   prepareWorkerSecrets([], { ...base, ...relay, FEDERATION_RELAY_ACCESS_CLIENT_SECRET: "bad secret" }),
