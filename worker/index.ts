@@ -1938,11 +1938,10 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
 if(p==="/api/public/posts"&&r.method==="GET"){
  const maxResults=Math.max(1,Math.min(500,Number(u.searchParams.get("maxResults")||500)||500));
  const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
- // The unified feed is backed by mutable D1 indexes. Do not cache this response
- // in the Worker Cache API or browser/CDN caches: Blogger synchronization and
- // publishing can update D1 independently of this request, and cache-key
- // invalidation cannot enumerate every maxResults/startIndex combination.
- // A stale empty page here masks successfully indexed posts from every client.
+ // Reuse only a generation-keyed Worker Cache API representation. Every request
+ // first reads the durable D1 generation; browser/CDN caching remains no-store.
+ // All content/visibility mutations must advance this generation transactionally.
+ // Pagination and provider flags are part of the cache key to prevent collisions.
  let rows:any,count:{total:number}|null,generation=0,generationCacheKey:Request|null=null;
  const readQuotaUnavailable=async()=>{
   const [wakeResult,signalResult]=await Promise.allSettled([
