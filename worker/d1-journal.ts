@@ -346,6 +346,7 @@ export async function verifyD1JournalPayloadDigest(command: D1JournalLeasedComma
     actor_id: command.actor_id,
     post_key: command.post_key,
     liked: command.liked,
+    ...(command.blogs ? { blogs: command.blogs } : {}),
     created_at: command.created_at,
     expires_at: command.expires_at
   });
