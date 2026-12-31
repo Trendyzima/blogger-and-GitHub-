@@ -23,8 +23,8 @@ function validTargeting(value:unknown){
  */
 export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor,moderator=false):Promise<Response|null>{
  const url=new URL(request.url),path=url.pathname,method=request.method;
- const requiredTables=["advertiser_accounts","ad_campaigns","advertising_moderation_events"];
- const schema=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN (?,?,?)").bind(...requiredTables).all();
+ const requiredTables=["advertiser_accounts","ad_campaigns","ad_creatives","advertising_moderation_events"];
+ const schema=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN (?,?,?,?)").bind(...requiredTables).all();
  const present=new Set((schema.results||[]).map((row:any)=>String(row.name)));
  if(requiredTables.some(name=>!present.has(name)))return reply({error:"Advertising setup is not provisioned yet",code:"advertising_schema_unavailable"},503);
  if(path==="/api/advertising/review/queue"){
