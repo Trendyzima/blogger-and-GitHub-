@@ -218,13 +218,13 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
                   "Channel", "2026-12-31T00:00:00Z", "https://img.example/v1.jpg", "public", 1, 0, 0, None,
                   "2026-12-31T00:00:00Z")
         self.db.execute("INSERT INTO youtube_public_videos VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", values)
-        self.assertEqual(self.revision(), start + 1)
+        self.assertEqual(self.revision(), start, "bulk insert generation is advanced by the Main batch")
         self.db.execute("UPDATE youtube_public_videos SET metadata_refreshed_at='2027-01-01T00:00:00Z' WHERE video_id='v1'")
         self.assertEqual(self.revision(), start + 1, "metadata-only refresh must not churn generation")
         self.db.execute("UPDATE youtube_public_videos SET excluded_at=CURRENT_TIMESTAMP WHERE video_id='v1'")
         self.assertEqual(self.revision(), start + 2)
         self.db.execute("DELETE FROM youtube_public_videos WHERE video_id='v1'")
-        self.assertEqual(self.revision(), start + 3)
+        self.assertEqual(self.revision(), start + 2, "bulk delete generation is advanced by the Main batch")
 
     def test_generation_migration_is_idempotent_after_existing_websub_schema(self):
         before = self.revision()
@@ -237,9 +237,9 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
                 "SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_public_feed_gen_%'"
             )
         }
-        self.assertGreaterEqual(len(names), 16)
+        self.assertGreaterEqual(len(names), 20)
         self.assertTrue({"trg_public_feed_gen_youtube_insert", "trg_public_feed_gen_youtube_update", "trg_public_feed_gen_youtube_delete"}.issubset(names))
-        self.assertTrue({"trg_public_feed_gen_native_insert", "trg_public_feed_gen_native_update", "trg_public_feed_gen_native_delete"}.issubset(names))
+        self.assertTrue({"trg_public_feed_gen_native_insert", "trg_public_feed_gen_native_update", "trg_public_feed_gen_native_delete", "trg_public_feed_gen_youtube_visibility_update"}.issubset(names))
 
 
 if __name__ == "__main__":
