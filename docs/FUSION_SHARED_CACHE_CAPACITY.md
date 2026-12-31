@@ -1,0 +1,142 @@
+# Fusion shared-cache capacity plan
+
+Status: implementation contract and measurement target. This document does not claim production cache activation or measured 100K-user capacity.
+
+## Objective
+
+Make shared edge caching the default delivery path for every response that is safe to share. The objective is to make repeated public reads reuse a common edge representation instead of repeating Worker, D1, Blogger, or VPS work.
+
+"100% cache use" means:
+- 100% of eligible public, non-personalized GET/HEAD routes are assigned an explicit shared-cache policy.
+- 100% of immutable, content-addressed static assets are cache-first and long-lived.
+- Every ineligible route is explicitly marked private/no-store, rather than accidentally uncached.
+- Cold misses, revalidation, eviction, and regional cache misses remain possible. A 100% cache-hit ratio is not technically honest or guaranteed.
+
+## Fusion ownership
+
+| Organ | Cache responsibility |
+|---|---|
+| Main | Sole runtime authority; classifies public vs private data, creates cache keys, emits response directives, owns mutation invalidation and privacy decisions |
+| API | Canonical cacheability, representation, key and invalidation contracts |
+| CDN compatibility | Tests cache semantics, validators, range behavior and privacy isolation; it is not a deployed proxy or media origin |
+| Flutter | Reuses local public immutable content and conditional requests; never shares account-scoped cache entries |
+| Actions Rank | Verifies cross-repository cache contract and measures regressions |
+| Federation | Only public objects eligible after Main's visibility checks; remote/private content never enters shared cache |
+| Algorithm | Produces deterministic public ranking inputs; personalized ranking output is not shared |
+| Community Notes | Public attribution/context only when moderation and visibility permit |
+| Backend/VPS | No general-purpose cache, no D1 mirror and no media-byte cache; retains only bounded temporary video metadata/staging |
+| Data Centre | Retention, deletion and privacy conformance; verifies that cache invalidation cannot resurrect deleted/private data |
+
+## Cache classes
+
+### A. Immutable public assets
+- Fingerprinted build files only: JS, CSS, fonts, WASM and images with content hashes.
+- Browser and CDN: long-lived immutable caching.
+- Cache key: exact canonical fingerprinted URL.
+- No query-string stripping unless the asset build contract proves the query is irrelevant.
+- Deployments publish new fingerprints; old versions expire naturally.
+
+### B. Public shared discovery
+Eligible only when the complete response is independent of cookies, Authorization, user identity, follows, blocks, private groups, moderation state and per-user ranking.
+- Examples: public topic aggregates and verified public Blogger feed pages.
+- Use canonical normalized query keys, bounded page sizes, response validators and explicit short freshness.
+- Use stale-while-revalidate only where stale data cannot expose newly private/deleted content.
+- Keep empty/error responses out of long-lived caches.
+- Coalesce same-isolate cold misses; do not mistake this for global single-flight.
+
+### C. Unified public posts
+The current `/api/public/posts` route deliberately returns no-store because it combines mutable D1 rows with account privacy and connected-blog ownership. Its current invalidator only deletes known Worker Cache API keys; that does not prove global CDN eviction. Do not turn on shared CDN caching for this route until all of the following are true:
+1. Every publish, edit, delete, unpublish, blog disconnect/revocation, privacy change, moderation change and ownership change advances a durable public-feed generation.
+2. The generation update is atomic with the authoritative mutation, or a durable outbox makes invalidation retryable.
+3. Every cache key includes that generation and normalized pagination/feature flags.
+4. The CDN's serving layer can never return an older generation after the client has observed the new generation.
+5. A negative/empty response cannot mask a new post after indexing.
+6. Tests prove a private/delete transition cannot be served from an old public cache entry.
+
+Until these gates pass, keep this endpoint no-store. This is an intentional security and correctness boundary, not an oversight.
+
+### D. Personalized and private data
+Always private/no-store:
+- login, logout, token refresh, account state and Blogger OAuth;
+- Following/home feeds with personalized ranking or relationship filters;
+- likes, reposts, poll votes, bookmarks, comments, messages, notifications and inbox;
+- follower-only/private communities, stories, profile controls and private media;
+- payment, commerce, moderation and administrative state;
+- signed/token-bearing media/player URLs.
+
+Public aggregate counts may be cached only after separating them from viewer-specific flags (liked, reposted, voted, blocked, followed) and proving their invalidation semantics.
+
+### E. Media
+- Immutable public static assets may use CDN caching.
+- Blogger-hosted media remains on its canonical member-owned Blogger origin.
+- Do not cache signed player URLs, private media, token-bearing URLs or authorization responses.
+- Do not create a VPS/R2/Redis/other binary cache or permanent media origin as a shortcut.
+
+## Cache-key contract
+
+A shared key must contain:
+- canonical host and route;
+- schema/representation version;
+- normalized and bounded pagination;
+- all response-shaping public feature flags;
+- public-feed generation where generation-based caching is enabled.
+
+It must not contain or depend on:
+- Cookie, Authorization, session IDs, user IDs, email, follower graph, private group membership or per-user ranking state.
+
+Never remove parameters from a cache key until tests prove they do not change the representation. Never cache a response that varies by identity.
+
+## Request-path target
+
+For a warm, popular, eligible public representation:
+1. Browser requests canonical public URL.
+2. Cloudflare edge cache serves the shared representation before Main executes, where the deployed route/cache configuration supports this.
+3. On a miss, Main performs one bounded read and emits a validated cacheable response.
+4. Concurrent same-isolate misses coalesce.
+5. Cache freshness expires or is invalidated by a verified mutation.
+6. Clients use ETag/If-None-Match where the endpoint supports validators.
+7. Main records HIT/MISS/STALE/BYPASS and the origin-work avoided.
+
+Worker Cache API hits alone do not bypass Worker invocation. Do not count them as CDN bypasses in capacity calculations. Browser/service-worker hits are per-device and must be reported separately from shared edge hits.
+
+## VPS cost boundary
+
+The Instabox VPS is not the global cache. It remains a bounded, operation-specific continuity and temporary video metadata staging lane. It must not become:
+- a generic cache for all API responses;
+- an unrestricted D1 mirror;
+- an origin for private/personalized data;
+- a permanent Blogger media origin;
+- a write-through cache that accepts unbounded traffic.
+
+Any temporary metadata journal must be idempotent, owner-scoped, quota-bounded, expiring, and replayed into D1 only after Main revalidates the operation.
+
+## Capacity model
+
+For each resource, measure separately:
+- edge requests and shared-cache HIT/MISS/STALE/BYPASS;
+- Worker invocations and CPU time;
+- D1 rows read/written and query latency;
+- Blogger upstream requests and provider quota;
+- bytes served from edge, Worker, Blogger and VPS;
+- active users, concurrent sessions and request distribution.
+
+For a public route:
+`origin_requests = edge_requests × (1 - verified_edge_hit_ratio) + revalidations + cold_misses`
+
+For Worker capacity, count only requests that actually execute Main. A Worker Cache API HIT is still a Worker invocation. Do not subtract it from Worker requests.
+
+Set a measured target of at least 95% shared-edge HIT for warm, cacheable public traffic, then raise it toward 99% after invalidation and privacy gates pass. This is a target, not a promise. Keep an operating reserve of at least 30% for bursts, cache churn, regional misses and background work.
+
+The 100K DAU target must pass a 24-hour workload model and a peak-concurrency test using observed request mix. The free-tier arithmetic is a design constraint, not proof that free plans can sustain 100K DAU. If measured quotas or bandwidth are insufficient, degrade optional work safely or obtain more capacity; never silently break authentication or Blogger sync.
+
+## Acceptance gates
+
+- Every API GET/HEAD route appears in a cache inventory and has an explicit cache class.
+- 100% of public cacheable route responses carry tested cache directives and normalized keys.
+- 100% of private/personalized routes return private/no-store and never enter shared cache.
+- Cache HIT does not execute D1 or Blogger origin work.
+- Cold-miss concurrency is bounded; no unbounded origin stampede.
+- Privacy, delete, disconnect, moderation and ownership revocation tests cannot serve stale public data after the documented revocation boundary.
+- CDN, Worker, browser and service-worker hit ratios are reported separately.
+- 24-hour 100K-DAU simulation remains within the declared operating reserve for Worker, D1 and Blogger quotas.
+- No production claim until the deployed configuration and real response headers/metrics verify it.
