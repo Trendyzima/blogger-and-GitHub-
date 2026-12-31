@@ -101,7 +101,8 @@ export function evaluateCapacityEvidence(evidence) {
     if (m.workerCacheApiHits > m.workerInvocations) failures.push("worker_cache_hits_exceed_worker_invocations");
   }
   const sharedTotal = Number(m.eligiblePublicEdgeHits) + Number(m.eligiblePublicEdgeMisses);
-  if (sharedTotal > 0 && m.eligiblePublicEdgeHits / sharedTotal < 0.95) failures.push("shared_edge_hit_ratio_below_95_percent");
+  if (sharedTotal <= 0) failures.push("eligible_public_edge_traffic_missing");
+  else if (m.eligiblePublicEdgeHits / sharedTotal < 0.95) failures.push("shared_edge_hit_ratio_below_95_percent");
   if (m.d1RowsWritten > 70_000) failures.push("d1_write_operating_budget_exceeded");
   if (m.d1RowsRead > 3_500_000) failures.push("d1_read_operating_budget_exceeded");
   if (m.p95LatencyMs > 1_000 || m.p99LatencyMs > 2_500) failures.push("latency_acceptance_exceeded");
