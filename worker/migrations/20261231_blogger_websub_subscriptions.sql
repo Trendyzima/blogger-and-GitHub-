@@ -15,3 +15,10 @@ CREATE TABLE IF NOT EXISTS blogger_websub_subscriptions (
 CREATE INDEX IF NOT EXISTS idx_blogger_websub_topic ON blogger_websub_subscriptions(topic_url, user_id, blog_id);
 CREATE INDEX IF NOT EXISTS idx_blogger_websub_due
   ON blogger_websub_subscriptions(subscription_state, lease_expires_at, updated_at);
+
+CREATE TABLE IF NOT EXISTS blogger_public_feed_revision (
+  id INTEGER PRIMARY KEY CHECK(id = 1),
+  revision INTEGER NOT NULL DEFAULT 0 CHECK(revision >= 0),
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+INSERT OR IGNORE INTO blogger_public_feed_revision(id, revision) VALUES(1, 0);
