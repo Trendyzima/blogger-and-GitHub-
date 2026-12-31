@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS blogger_websub_subscriptions (
   lease_expires_at TEXT,
   last_notification_at TEXT,
   wake_pending INTEGER NOT NULL DEFAULT 0 CHECK(wake_pending IN (0,1)),
+  wake_sequence INTEGER NOT NULL DEFAULT 0 CHECK(wake_sequence >= 0),
   last_error_code TEXT,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY(user_id, blog_id)
