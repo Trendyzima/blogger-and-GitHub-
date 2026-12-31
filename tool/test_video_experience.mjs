@@ -458,7 +458,7 @@ test("opening Reels loads the dedicated all-member Blogger video inventory and r
 });
 
 
-const unifiedPlayer=readFileSync("src/unified-video-player.tsx","utf8");
+
 test("the actual immersive unified player attaches the source before retrying autoplay",()=>{
  assert.ok(unifiedPlayer.includes('const target: Element | null = trustedEmbed ? frameRef.current : videoRef.current'));
  assert.ok(unifiedPlayer.includes('data.playerMode !== "native"'),"provider iframe responses must not be promoted to direct media");
