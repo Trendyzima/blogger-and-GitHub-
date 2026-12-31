@@ -1246,7 +1246,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const body=await r.text();
   if(body.length>1024)return json({error:"Wake acknowledgment body is too large"},413);
   const valid=verifyVpsIngestAccessToken(e,r.headers);
-  if(!valid)return json({error:"Invalid wake acknowledgment signature"},401);
+  if(!valid)return json({error:"Invalid wake acknowledgment credentials"},401);
   let payload:any;try{payload=JSON.parse(body);}catch{return json({error:"Invalid wake acknowledgment body"},400);}
   const match=typeof payload?.request_id==="string"?/^wake_(\d{10})$/.exec(payload.request_id):null;
   if(!match||typeof payload?.requested_at!=="string")return json({error:"Invalid wake acknowledgment identity"},400);
