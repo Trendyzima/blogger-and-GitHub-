@@ -22,3 +22,28 @@ CREATE TRIGGER IF NOT EXISTS ad_campaign_budget_release_pauses_placements
     UPDATE ad_placements SET status='paused',updated_at=CURRENT_TIMESTAMP
     WHERE campaign_id=NEW.campaign_id AND status='active';
   END;
+
+CREATE TRIGGER IF NOT EXISTS ad_campaign_status_change_pauses_placements
+  AFTER UPDATE OF status ON ad_campaigns
+  WHEN NEW.status<>'approved' AND OLD.status='approved'
+  BEGIN
+    UPDATE ad_placements SET status='paused',updated_at=CURRENT_TIMESTAMP
+    WHERE campaign_id=NEW.id AND status='active';
+  END;
+
+CREATE TRIGGER IF NOT EXISTS ad_creative_status_change_pauses_placements
+  AFTER UPDATE OF status ON ad_creatives
+  WHEN NEW.status<>'approved' AND OLD.status='approved'
+  BEGIN
+    UPDATE ad_placements SET status='paused',updated_at=CURRENT_TIMESTAMP
+    WHERE creative_id=NEW.id AND status='active';
+  END;
+
+CREATE TRIGGER IF NOT EXISTS advertiser_status_change_pauses_placements
+  AFTER UPDATE OF status ON advertiser_accounts
+  WHEN NEW.status<>'active' AND OLD.status='active'
+  BEGIN
+    UPDATE ad_placements SET status='paused',updated_at=CURRENT_TIMESTAMP
+    WHERE campaign_id IN (SELECT id FROM ad_campaigns WHERE advertiser_id=NEW.id)
+      AND status='active';
+  END;
