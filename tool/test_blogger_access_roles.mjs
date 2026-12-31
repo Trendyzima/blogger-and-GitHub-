@@ -141,7 +141,7 @@ test("Blogger D1 write-quota continuity journals first-time grants without expos
   const callbackStart=worker.indexOf("const encryptedRefreshToken=await encrypt(refreshToken,e)");
   const callbackEnd=worker.indexOf('if(status==="connected"||status==="blogger_setup_required")',callbackStart);
   const callback=worker.slice(callbackStart,callbackEnd);
-  assert.doesNotMatch(callback,/console\\.(log|warn|error)\\([^\\n]*refreshToken|console\\.(log|warn|error)\\([^\\n]*encryptedRefreshToken/);
+  assert.doesNotMatch(callback,/console\.(log|warn|error)\([^)]*(refreshToken|encryptedRefreshToken)/);
 });
 
 test("Blogger continuity replay revalidates identity, ownership and durable completion", () => {
