@@ -191,3 +191,15 @@ export async function serviceEventOutboxMetrics(db: D1Database): Promise<{pendin
   }
   return result;
 }
+
+
+/** Bounded scheduled dispatcher. D1 remains the durable source. */
+export async function dispatchServiceEventOutbox(db: D1Database, env: ServiceEventEnv): Promise<void> {
+  const consumers = Object.keys(parseConsumers(env)).sort();
+  for (const consumer of consumers) {
+    for (let batch = 0; batch < 5; batch++) {
+      const result = await deliverOneServiceEvent(db, env, consumer);
+      if (result === "idle") break;
+    }
+  }
+}
