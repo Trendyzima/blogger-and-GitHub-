@@ -148,6 +148,7 @@ async function bumpPublicFeedGeneration(db:Env["DB"]){
 
 
 const publicPostsBackfills=new Map<string,Promise<void>>();
+const publicPostsGenerationLoads=new Map<string,Promise<void>>();
 function schedulePublicPostsBackfill(request:Request,e:Env,ctx:ExecutionContext|undefined){
  const key=new URL(request.url).origin;
  const existing=publicPostsBackfills.get(key);
@@ -1982,7 +1983,23 @@ if(p==="/api/public/posts"&&r.method==="GET"){
  }
  // A generation-cache hit skips all feed backfill work as well as the expensive feed queries.
  schedulePublicPostsBackfill(r,e,ctx);
+ let releaseGenerationLoad:(()=>void)|null=null;
  try{
+  if(generationCacheKey){
+   const cacheId=generationCacheKey.url,pending=publicPostsGenerationLoads.get(cacheId);
+   if(pending){
+    await pending;
+    try{
+     const coalesced=await caches.default.match(generationCacheKey);
+     if(coalesced)return new Response(coalesced.body,{status:coalesced.status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-testagram-cache":"GENERATION_COALESCED","x-testagram-feed-generation":String(generation),"x-content-type-options":"nosniff"}});
+    }catch(error){console.warn("Public feed coalesced cache lookup deferred",error instanceof Error?error.name:"unknown")}
+   }
+   let release!:()=>void;
+   const gate=new Promise<void>(resolve=>{release=resolve});
+   publicPostsGenerationLoads.set(cacheId,gate);
+   releaseGenerationLoad=()=>{if(publicPostsGenerationLoads.get(cacheId)===gate)publicPostsGenerationLoads.delete(cacheId);release()};
+  }
+  try{
   [rows,count]=await Promise.all([
   e.DB.prepare("WITH candidates AS (SELECT post_key,title,content_html,labels_json,published_at,source_updated_at,owner_id,blog_id,NULL AS youtube_video_id,NULL AS youtube_thumbnail_url,'blogger' AS provider FROM blogger_public_posts UNION ALL SELECT post_key,title,content_html,labels_json,published_at,updated_at AS source_updated_at,owner_id,NULL AS blog_id,NULL AS youtube_video_id,NULL AS youtube_thumbnail_url,'testagram' AS provider FROM testagram_native_posts WHERE status='published' UNION ALL SELECT canonical_url AS post_key,title,'' AS content_html,'[]' AS labels_json,published_at,metadata_refreshed_at AS source_updated_at,owner_id,NULL AS blog_id,video_id AS youtube_video_id,thumbnail_url AS youtube_thumbnail_url,'youtube' AS provider FROM youtube_public_videos WHERE excluded_at IS NULL AND privacy_status='public' AND embeddable=1 AND metadata_refreshed_at>=datetime('now','-30 days') AND (?='true' OR is_testagram_upload=1)), eligible AS (SELECT p.*,u.display_name,COALESCE(NULLIF(pb.avatar_url,''),u.avatar_url) AS avatar_url,sp.blogger_profile_url FROM candidates p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND (p.provider<>'blogger' OR EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR')))), ranked AS (SELECT eligible.*,ROW_NUMBER() OVER(PARTITION BY post_key ORDER BY CASE provider WHEN 'blogger' THEN 0 WHEN 'testagram' THEN 1 ELSE 2 END,published_at DESC,post_key DESC) AS feed_rank FROM eligible) SELECT post_key,title,content_html,labels_json,published_at,source_updated_at,owner_id,blog_id,youtube_video_id,youtube_thumbnail_url,provider,display_name,avatar_url,blogger_profile_url FROM ranked WHERE feed_rank=1 ORDER BY published_at DESC,post_key DESC LIMIT ? OFFSET ?").bind(e.YOUTUBE_PUBLIC_FEED_ENABLED==="true"?"true":"false",maxResults,startIndex-1).all<any>(),
   e.DB.prepare("WITH candidates AS (SELECT post_key,owner_id,blog_id,'blogger' AS provider FROM blogger_public_posts UNION ALL SELECT post_key,owner_id,NULL AS blog_id,'testagram' AS provider FROM testagram_native_posts WHERE status='published' UNION ALL SELECT canonical_url AS post_key,owner_id,NULL AS blog_id,'youtube' AS provider FROM youtube_public_videos WHERE excluded_at IS NULL AND privacy_status='public' AND embeddable=1 AND metadata_refreshed_at>=datetime('now','-30 days') AND (?='true' OR is_testagram_upload=1)) SELECT COUNT(DISTINCT p.post_key) AS total FROM candidates p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND (p.provider<>'blogger' OR EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR')))").bind(e.YOUTUBE_PUBLIC_FEED_ENABLED==="true"?"true":"false").first<{total:number}>()
@@ -2003,11 +2020,10 @@ if(p==="/api/public/posts"&&r.method==="GET"){
  let cacheState="GENERATION_BYPASS_OVERSIZE";
  if(generationCacheKey&&serialized.length<=750000){
   const cachedRepresentation=new Response(serialized,{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=60"}});
-  const store=caches.default.put(generationCacheKey,cachedRepresentation).catch(error=>console.warn("Public feed generation cache write deferred",error instanceof Error?error.name:"unknown"));
-  if(ctx)ctx.waitUntil(store);else await store;
+  await caches.default.put(generationCacheKey,cachedRepresentation).catch(error=>console.warn("Public feed generation cache write deferred",error instanceof Error?error.name:"unknown"));
   cacheState="GENERATION_MISS";
  }
- return new Response(serialized,{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-testagram-cache":cacheState,"x-testagram-feed-generation":String(generation),"x-content-type-options":"nosniff"}});
+ return new Response(serialized,{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-testagram-cache":cacheState,"x-testagram-feed-generation":String(generation),"x-content-type-options":"nosniff"}});}finally{releaseGenerationLoad?.();}
 }
 
 if(p==="/api/public/feed"&&r.method==="GET"){
