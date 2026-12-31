@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS advertiser_funding_requests (
   provider TEXT NOT NULL DEFAULT 'mpesa' CHECK(provider='mpesa'),
   amount_minor INTEGER NOT NULL CHECK(amount_minor>=100 AND amount_minor%100=0),
   currency TEXT NOT NULL DEFAULT 'KES' CHECK(currency='KES'),
-  phone TEXT NOT NULL CHECK(length(phone)=12 AND phone GLOB '254[17]?????????'),
+  phone TEXT NOT NULL CHECK(length(phone)=12 AND phone GLOB '254[17]????????' AND phone NOT GLOB '*[^0-9]*'),
   idempotency_key TEXT NOT NULL UNIQUE CHECK(length(idempotency_key) BETWEEN 16 AND 128),
   status TEXT NOT NULL DEFAULT 'initiated'
     CHECK(status IN ('initiated','pending','reconciliation_hold','confirmed','failed')),
