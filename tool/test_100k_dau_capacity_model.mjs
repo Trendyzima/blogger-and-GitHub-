@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 export function projectCapacity({
   dau = 100_000,
   apiRequestsPerDau = 12,
-  workerRoutedFraction = 0.05,
+  workerRoutedFraction = 1.0,
   d1WritesPerDau = 0.4,
   d1RowsReadPerDau = 25,
   backgroundWorkerRequests = 0,
@@ -39,13 +39,20 @@ export function projectCapacity({
   };
 }
 
-test("100K planning scenario stays below 70% operating budgets only with measured edge bypass", () => {
-  const result = projectCapacity();
+test("hypothetical 95% verified non-Worker bypass fits the planning arithmetic", () => {
+  const result = projectCapacity({ workerRoutedFraction: 0.05 });
   assert.equal(result.usage.workerRequests, 60_000);
   assert.equal(result.usage.d1RowsWritten, 40_000);
   assert.equal(result.usage.d1RowsRead, 2_500_000);
   assert.equal(result.withinOperatingBudget, true);
   assert.ok(result.requiredWorkerBypassFraction > 0.94);
+});
+
+test("current API routing exceeds the Free request budget at 100K DAU and 12 requests per person", () => {
+  const result = projectCapacity();
+  assert.equal(result.usage.workerRequests, 1_200_000);
+  assert.equal(result.requiredWorkerBypassFraction, 0.9416666666666667);
+  assert.equal(result.withinOperatingBudget, false);
 });
 
 test("Worker Cache hits remain Worker requests and cannot be counted as a free bypass", () => {
