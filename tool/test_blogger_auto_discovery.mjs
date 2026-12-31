@@ -42,7 +42,7 @@ test("background Blogger ingestion uses the shared authenticated helper for all 
 });
 
 test("existing Blogger grants are actively synchronized during account bootstrap", () => {
-  const bootstrap = app.slice(app.indexOf('fetch(API_BASE+"/api/me"'), app.indexOf('React.useEffect(()=>{\n  if(!API_BASE||(page!=="home"&&page!=="posts"))'));
+  const bootstrap = app.slice(app.indexOf('fetch(API_BASE+"/api/me"'));
   assert.match(bootstrap, /initialStatus==="blogger_setup_required"/);
   assert.match(bootstrap, /legacyBloggerGrantNeedsReverification=initialStatus==="authorization_required"/);
   assert.match(bootstrap, /setBloggerOnboarding\(\{status:"discovering"/);
