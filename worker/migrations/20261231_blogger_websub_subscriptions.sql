@@ -1,9 +1,9 @@
 CREATE TABLE IF NOT EXISTS blogger_websub_subscriptions (
   user_id TEXT NOT NULL,
   blog_id TEXT NOT NULL,
-  topic_url TEXT NOT NULL UNIQUE,
-  hub_url TEXT NOT NULL,
-  subscription_state TEXT NOT NULL DEFAULT 'pending' CHECK(subscription_state IN ('pending','active','retry','expired')),
+  topic_url TEXT UNIQUE,
+  hub_url TEXT,
+  subscription_state TEXT NOT NULL DEFAULT 'pending' CHECK(subscription_state IN ('pending','active','retry','expired','unsupported')),
   lease_expires_at TEXT,
   last_notification_at TEXT,
   wake_pending INTEGER NOT NULL DEFAULT 0 CHECK(wake_pending IN (0,1)),
