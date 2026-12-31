@@ -12,7 +12,7 @@ function dbMock(overrides={}){
  return {calls,async batch(statements){calls.push({kind:"batch",count:statements.length});if(overrides.batch)return overrides.batch(statements);return statements.map(()=>({meta:{changes:1}}));},prepare(sql){let values=[];const statement={bind(...args){values=args;return statement;},async all(){calls.push({kind:"all",sql,values});return overrides.all?overrides.all(sql,values):{results:schema.map(name=>({name}))};},async first(){calls.push({kind:"first",sql,values});return overrides.first?overrides.first(sql,values):null;},async run(){calls.push({kind:"run",sql,values});return overrides.run?overrides.run(sql,values):{meta:{changes:1}};}};return statement;}};
 }
 function req(path,method="POST",body={},headers={}){return new Request("https://api.blueski.top"+path,{method,headers:{"content-type":"application/json",...headers},body:method==="GET"?undefined:JSON.stringify(body)});}
-async function issueToken(db= dbMock(),actor=viewer,envValue=env){
+async function issueToken(db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}}),actor=viewer,envValue=env){
  const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"impression"}),db,actor,envValue);
  return {response,body:await response.json(),db};
 }
@@ -73,13 +73,13 @@ test("low-viewability impressions are recorded as rejected and never qualified",
 });
 
 test("views and clicks without a qualified impression are rejected",async()=>{
- const issuedView=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"view"}),dbMock(),viewer,env);
+ const issuedView=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"view"}),dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}}),viewer,env);
  const viewToken=(await issuedView.json()).token;
  const viewDb=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}});
  const viewResponse=await handleAdDeliveryRequest(req("/api/advertising/delivery/events","POST",{token:viewToken,occurredAt:new Date().toISOString(),viewableMs:2500,visibleRatioBp:7000}),viewDb,viewer,env);
  assert.equal(viewResponse.status,201);
  assert.equal((await viewResponse.json()).decision,"rejected");
- const issuedClick=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"click"}),dbMock(),viewer,env);
+ const issuedClick=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"click"}),dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}}),viewer,env);
  const clickToken=(await issuedClick.json()).token;
  const clickDb=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}});
  const clickResponse=await handleAdDeliveryRequest(req("/api/advertising/delivery/click?token="+clickToken,"GET"),clickDb,viewer,env);
