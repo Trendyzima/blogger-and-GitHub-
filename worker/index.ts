@@ -879,7 +879,7 @@ async function findBloggerUploadDrafts(e:Env,userId:string,token:string,blogId:s
  if(!result.response.ok){const status=result.response.status;await result.response.body?.cancel();throw new Error("blogger_upload_marker_lookup_http_"+status)}
  const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(result.response,512*1024));
  const payload=JSON.parse(raw);
- const posts=Array.isArray(payload?.items)?payload.items.filter((post:any)=>String(post?.blog?.id||"")===blogId&&String(post?.id||"").match(/^[0-9]{5,30}$/)&&Array.isArray(post?.labels)&&post.labels.includes(marker)): [];
+ const posts=Array.isArray(payload?.items)?payload.items.filter((post:any)=>String(post?.blog?.id||blogId)===blogId&&String(post?.id||"").match(/^[0-9]{5,30}$/)&&Array.isArray(post?.labels)&&post.labels.includes(marker)): [];
  return {posts,token:result.token};
 }
 function isUnpublishedBloggerDraft(post:any){const status=String(post?.status||"").toUpperCase();return status==="DRAFT"||(!status&&(post?.published===undefined||post?.published===null));}
