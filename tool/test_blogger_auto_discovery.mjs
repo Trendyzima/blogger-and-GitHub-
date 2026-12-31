@@ -346,7 +346,9 @@ test("active unified feeds refresh after member-owned Blogger sync status change
   assert.match(app, /checkBloggerSync=async\(\)/);
   assert.match(app, /fetch\(API_BASE\+"\/api\/public\/blogger-feed-revision"/);
   assert.match(app, /setBloggerSyncRevision\(value=>value\+1\)/);
-  assert.match(app, /window\.setInterval\(\(\)=>void checkBloggerSync\(\),15000\)/);
+  assert.match(app, /const schedule=\(wait:number\)=>\{if\(timer!==undefined\)window\.clearTimeout\(timer\);timer=window\.setTimeout\(\(\)=>void checkBloggerSync\(\),wait\)\}/);
+  assert.match(app, /delayMs=changed\?15000:Math\.min\(delayMs\*2,300000\)/);
+  assert.match(app, /window\.addEventListener\("focus",wake\)/);
   assert.match(app, /\[page\]\);/);
 });
 
