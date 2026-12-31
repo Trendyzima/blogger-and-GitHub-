@@ -39,7 +39,9 @@ async function derive(secret: string, label: string, userId: string, blogId: str
 function safeHub(value: string): string | null {
   try {
     const url = new URL(value);
-    if (url.protocol !== "https:" || !HUB_HOSTS.has(url.hostname.toLowerCase()) || url.username || url.password) return null;
+    if (!HUB_HOSTS.has(url.hostname.toLowerCase()) || url.username || url.password) return null;
+    if (url.protocol === "http:") url.protocol = "https:";
+    if (url.protocol !== "https:") return null;
     return url.href;
   } catch { return null; }
 }
@@ -57,7 +59,8 @@ function atomLinks(xml: string): { topic: string; hub: string } | null {
   if (!safe) return null;
   try {
     const topic = new URL(self);
-    if (topic.protocol !== "https:" || topic.hostname !== "www.blogger.com") return null;
+    if (topic.hostname !== "www.blogger.com" || !["http:", "https:"].includes(topic.protocol)) return null;
+    if (topic.protocol === "http:") topic.protocol = "https:";
     return { topic: topic.href, hub: safe };
   } catch { return null; }
 }
