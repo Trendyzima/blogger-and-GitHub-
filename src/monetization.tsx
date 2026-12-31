@@ -203,7 +203,7 @@ export function Monetization({apiBase,signedIn,accountId,onSignIn,onCreateConten
    <article><small>Pending</small><b>{wallet?money(wallet.pendingMinor/100):"—"}</b></article>
    <article><small>Lifetime earned</small><b>{wallet?money(wallet.lifetimeEarnedMinor/100):"—"}</b></article>
   </div>
-  <p className="monetization-disclaimer">Advertising earnings: {wallet?.sources.advertising==="not_yet_live"?"not live yet":"status unavailable"}. Withdrawals: {wallet?.payoutsEnabled?"enabled":"not enabled"} · lifetime withdrawn: {wallet?money(wallet.lifetimePaidMinor/100):"—"}.</p>
+  <p className="monetization-disclaimer">Advertising earnings: {wallet?.sources.advertising==="posted_balanced_ledger"?"posted and reconciled earnings recorded":wallet?.sources.advertising==="no_posted_ad_earnings"?"no posted ad earnings yet":"status unavailable"}. Ad delivery: not active. Withdrawals: {wallet?.payoutsEnabled?"enabled":"not enabled"} · lifetime withdrawn: {wallet?money(wallet.lifetimePaidMinor/100):"—"}.</p>
  </section>
  <section className="monetization-card blueski-catalogue-card">
   <div className="monetization-section-head"><div><h3>Articles and videos eligible for monetization</h3><p>Owned public Blogger posts, native articles and eligible public videos are catalogued automatically. Items remain pending until policy and rights checks pass.</p></div><span>{catalogue.length}</span></div>
