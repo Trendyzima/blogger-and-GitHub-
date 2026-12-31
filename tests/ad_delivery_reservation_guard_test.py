@@ -111,10 +111,43 @@ class AdDeliveryReservationGuardTests(unittest.TestCase):
     def test_budget_guard_migration_is_repeatable(self):
         self.db.executescript(MIGRATIONS[-1].read_text())
         count = self.db.execute(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('ad_placement_active_requires_reserved_budget','ad_placement_update_active_requires_reserved_budget','ad_campaign_budget_release_pauses_placements')"
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('ad_placement_active_requires_reserved_budget','ad_placement_update_active_requires_reserved_budget','ad_campaign_budget_release_pauses_placements','ad_campaign_status_change_pauses_placements','ad_creative_status_change_pauses_placements','advertiser_status_change_pauses_placements')"
         ).fetchone()[0]
-        self.assertEqual(count, 3)
+        self.assertEqual(count, 6)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_campaign_status_change_pauses_active_placements(self):
+        self.db.execute(
+            "INSERT INTO ad_placements(id,campaign_id,creative_id,placement_kind,status) "
+            "VALUES('placement-campaign','camp-1','creative-1','feed','active')"
+        )
+        self.db.execute("UPDATE ad_campaigns SET status='paused' WHERE id='camp-1'")
+        self.assertEqual(
+            self.db.execute("SELECT status FROM ad_placements WHERE id='placement-campaign'").fetchone()[0],
+            "paused",
+        )
+
+    def test_creative_status_change_pauses_active_placements(self):
+        self.db.execute(
+            "INSERT INTO ad_placements(id,campaign_id,creative_id,placement_kind,status) "
+            "VALUES('placement-creative','camp-1','creative-1','feed','active')"
+        )
+        self.db.execute("UPDATE ad_creatives SET status='paused' WHERE id='creative-1'")
+        self.assertEqual(
+            self.db.execute("SELECT status FROM ad_placements WHERE id='placement-creative'").fetchone()[0],
+            "paused",
+        )
+
+    def test_advertiser_status_change_pauses_active_placements(self):
+        self.db.execute(
+            "INSERT INTO ad_placements(id,campaign_id,creative_id,placement_kind,status) "
+            "VALUES('placement-advertiser','camp-1','creative-1','feed','active')"
+        )
+        self.db.execute("UPDATE advertiser_accounts SET status='suspended' WHERE id='adv-1'")
+        self.assertEqual(
+            self.db.execute("SELECT status FROM ad_placements WHERE id='placement-advertiser'").fetchone()[0],
+            "paused",
+        )
