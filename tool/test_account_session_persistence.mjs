@@ -24,11 +24,11 @@ test("account bootstrap is read-only and remains available when D1 writes are ex
     "member_profile_read",
     "account_response",
   ]) assert.ok(route.includes('accountStage="'+stage+'"'), "missing read stage " + stage);
-  assert.doesNotMatch(route, /\\.run\\s*\\(|\\.batch\\s*\\(/, "GET /api/me must not issue D1 writes");
+  assert.doesNotMatch(route, /\.run\s*\(|\.batch\s*\(/, "GET /api/me must not issue D1 writes");
   assert.doesNotMatch(route, /ensureTestagramProfile|enforceBloggerIdentityBinding/, "bootstrap must not provision or reverify by writing");
   assert.match(route, /failureStage:accountStage/);
   assert.match(route, /Account session persistence failed/);
-  assert.doesNotMatch(route, /console\\.error\\([^;]*userId/);
+  assert.doesNotMatch(route, /console\.error\([^;]*userId/);
 });
 
 test("production D1 audit checks schema only and does not select member records", () => {
