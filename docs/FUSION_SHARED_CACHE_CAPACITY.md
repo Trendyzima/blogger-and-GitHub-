@@ -12,6 +12,8 @@ Make shared edge caching the default delivery path for every response that is sa
 - Every ineligible route is explicitly marked private/no-store, rather than accidentally uncached.
 - Cold misses, revalidation, eviction, and regional cache misses remain possible. A 100% cache-hit ratio is not technically honest or guaranteed.
 
+The Main Worker response wrapper supplies both browser `Cache-Control: no-store` and `Cloudflare-CDN-Cache-Control: no-store` by default. Safe public routes must deliberately override both headers; private, personalized, authentication and mutation responses cannot accidentally become shared-cacheable.
+
 ## Fusion ownership
 
 | Organ | Cache responsibility |
