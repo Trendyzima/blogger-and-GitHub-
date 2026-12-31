@@ -8,6 +8,7 @@ const videoEmbed=readFileSync("src/video-embed.ts","utf8");
 const css=readFileSync("src/video-experience.css","utf8");
 const worker=readFileSync("worker/index.ts","utf8");
 const blogger=readFileSync("src/blogger.ts","utf8");
+const fed=readFileSync("src/federated-feed-card.tsx","utf8");
 const workflow=readFileSync(".github/workflows/test-blogger-media-ingestion.yml","utf8");
 const mediaDocs=readFileSync("docs/blogger-media-ingestion-validation.md","utf8");
 const mediaProbe=readFileSync("scripts/test_blogger_media_ingestion.py","utf8");
