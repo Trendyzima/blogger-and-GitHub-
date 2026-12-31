@@ -178,6 +178,7 @@ export async function handleAdvertiserFundingRequest(request:Request,db:Db,actor
  const funding=await db.prepare("SELECT id,status,amount_minor AS amountMinor FROM advertiser_funding_requests WHERE id=? AND advertiser_id=?").bind(id,advertiserId).first();
  if(!funding)return reply({error:"Funding request idempotency conflict"},409);
  if(Number(created.meta?.changes||0)!==1)return reply({fundingRequestId:id,status:funding.status,replayed:true},202);
+ await db.prepare("INSERT INTO advertiser_funding_events(id,advertiser_id,provider,provider_reference,event_type,amount_minor,currency,idempotency_key,policy_version,occurred_at) VALUES(?,?,'mpesa',?,'funding_intent',?,'KES',?,'advertiser-funding-v1',CURRENT_TIMESTAMP) ON CONFLICT(id) DO NOTHING").bind("afe_intent_"+id,advertiserId,id,amountMinor,"advertiser-funding-intent:"+id).run();
  try{
   const {base,token}=await mpesaToken(env),now=new Date();
   const stamp=now.getUTCFullYear()+String(now.getUTCMonth()+1).padStart(2,"0")+String(now.getUTCDate()).padStart(2,"0")+String(now.getUTCHours()).padStart(2,"0")+String(now.getUTCMinutes()).padStart(2,"0")+String(now.getUTCSeconds()).padStart(2,"0");
