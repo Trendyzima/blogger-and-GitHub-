@@ -164,7 +164,9 @@ test("replay verifies payload, actor, visibility, idempotency and commits before
   for (const value of ["verifyD1JournalPayloadDigest", "SELECT id FROM users WHERE id=?", "checkSocialPostVisibility", "d1_journal_applied_commands", "SELECT payload_sha256,notify_like FROM d1_journal_applied_commands", "A command whose D1 ledger already committed must finish its notification", "NOT EXISTS(SELECT 1 FROM reactions", "await e.DB.batch([", "notifyPostOwner(e,command.actor_id", 'acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"applied")']) has(replay, value);
   const reactionReplay = replay.slice(replay.indexOf('const applied=await e.DB.prepare("SELECT payload_sha256,notify_like'));
   assert.ok(reactionReplay.indexOf("SELECT payload_sha256,notify_like") < reactionReplay.indexOf("if(command.expires_at<=now)"), "reaction ledger is checked before expiry and permission checks");
-  assert.ok(replay.indexOf("await e.DB.batch([") < replay.indexOf('"applied"'));
+  const bloggerReplay = replay.slice(replay.indexOf('if(command.operation==="blogger.blogs.reconcile.v1")'), replay.indexOf('const applied=await e.DB.prepare("SELECT payload_sha256,notify_like'));
+  assert.ok(bloggerReplay.indexOf("await admitServiceEvent") < bloggerReplay.indexOf('acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"applied")'), "Blogger event and D1 mutation commit before journal acknowledgment");
+  assert.ok(reactionReplay.indexOf("await e.DB.batch([") < reactionReplay.indexOf("notifyPostOwner(e,command.actor_id"), "reaction mutation commits before notification and acknowledgment");
 });
 
 test("Blogger journal replay requires the same user's previously verified Google grant", () => {
