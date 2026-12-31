@@ -71,7 +71,7 @@ export function UnifiedVideoPlayer({
     }).catch(() => { /* Retain Blogger native iframe when direct resolution is unavailable. */ })
       .finally(() => window.clearTimeout(timeout));
     return () => { live = false; controller.abort(); window.clearTimeout(timeout); };
-  }, [trustedEmbed, near, postKey, apiBase, src, resolvedSrc]);
+  }, [!!trustedEmbed, near, postKey, apiBase, src, resolvedSrc]);
 
   const handlePlay = () => {
     setAutoplayBlocked(false);
