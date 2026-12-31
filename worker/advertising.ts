@@ -241,6 +241,28 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
   const balanceMinor=Number(funds?.balanceMinor||0),reservedMinor=Number(reserved?.reservedMinor||0);
   return reply({campaignId:id,currency:campaign.currency,totalBudgetMinor:Number(campaign.totalBudgetMinor),unitRateMinor:Number(campaign.unitRateMinor||0),reservationStatus:reservation?.status||"not_reserved",campaignReservedMinor:reservation?.status==="reserved"?Number(reservation.amountMinor):0,verifiedFundsMinor:balanceMinor,allCampaignsReservedMinor:reservedMinor,availableUnreservedMinor:balanceMinor-reservedMinor});
  }
+ const billingPreviewMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/billing-preview$/);
+ if(billingPreviewMatch&&method==="GET"){
+  if(!await pricingSchemaReady(db))return reply({error:"Campaign pricing schema is not provisioned"},503);
+  const id=billingPreviewMatch[1],from=text(url.searchParams.get("from"),40),to=text(url.searchParams.get("to"),40);
+  if(!from||!to||!validDate(from)||!validDate(to))return reply({error:"Valid ISO from and to timestamps are required"},400);
+  const fromMs=Date.parse(from),toMs=Date.parse(to),now=Date.now();
+  if(!Number.isFinite(fromMs)||!Number.isFinite(toMs)||fromMs>=toMs||toMs>now||toMs-fromMs>31*24*60*60*1000)return reply({error:"Billing preview period must be past, ordered and no longer than 31 days"},400);
+  const campaign=await db.prepare("SELECT c.id,c.billing_model AS billingModel,c.currency,c.total_budget_minor AS totalBudgetMinor,p.unit_rate_minor AS unitRateMinor FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.id=? AND a.owner_id=?").bind(id,actor.id).first();
+  if(!campaign)return reply({error:"Campaign not found"},404);
+  if(!Number.isSafeInteger(Number(campaign.unitRateMinor))||Number(campaign.unitRateMinor)<=0)return reply({error:"Campaign pricing is not configured"},409);
+  const deliveryTables=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('ad_delivery_events','ad_delivery_decisions')").all();
+  const present=new Set((deliveryTables.results||[]).map((x:any)=>String(x.name)));
+  if(!present.has("ad_delivery_events")||!present.has("ad_delivery_decisions"))return reply({error:"Verified delivery measurement schema is not provisioned"},503);
+  const counts=await db.prepare("SELECT SUM(CASE WHEN e.event_type='impression' THEN 1 ELSE 0 END) AS impressions,SUM(CASE WHEN e.event_type='view' THEN 1 ELSE 0 END) AS views,SUM(CASE WHEN e.event_type='click' THEN 1 ELSE 0 END) AS clicks FROM ad_delivery_events e JOIN ad_delivery_decisions d ON d.delivery_event_id=e.id WHERE e.campaign_id=? AND d.decision='qualified' AND e.occurred_at>=? AND e.occurred_at<?").bind(id,new Date(fromMs).toISOString(),new Date(toMs).toISOString()).first();
+  const impressions=Number(counts?.impressions||0),views=Number(counts?.views||0),clicks=Number(counts?.clicks||0),rate=Number(campaign.unitRateMinor);
+  if(![impressions,views,clicks].every(Number.isSafeInteger))return reply({error:"Qualified event counts exceed safe billing limits"},409);
+  const model=String(campaign.billingModel),billableType=model==="CPM"?"impression":model==="CPV"?"view":"click",billableCount=model==="CPM"?impressions:model==="CPV"?views:clicks;
+  const chargeBig=model==="CPM"?(BigInt(impressions)*BigInt(rate))/1000n:BigInt(billableCount)*BigInt(rate);
+  if(chargeBig>BigInt(Number.MAX_SAFE_INTEGER))return reply({error:"Estimated charge exceeds safe integer limits"},409);
+  const grossChargeMinor=Number(chargeBig),budgetMinor=Number(campaign.totalBudgetMinor);
+  return reply({campaignId:id,currency:campaign.currency,billingModel:model,unitRateMinor:rate,period:{from:new Date(fromMs).toISOString(),to:new Date(toMs).toISOString()},qualifiedEvents:{impressions,views,clicks},billableEventType:billableType,billableEventCount:billableCount,grossChargeMinor,budgetMinor,estimatedBudgetOverrun:grossChargeMinor>budgetMinor,estimateOnly:true,billable:false,statementCreated:false,reconciliationStatus:"estimate_only",creatorRevenueMinor:null});
+ }
  const campaignControl=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/(pause|resume|end)$/);
  if(campaignControl&&method==="POST"){
   const id=campaignControl[1],action=campaignControl[2];
