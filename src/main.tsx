@@ -684,7 +684,21 @@ pendingFeedRefreshRef.current=false}catch(e){const message=e instanceof Error?e.
  // background. If the public index is still empty, keep the visible Home/Posts
  // timeline subscribed to that progress instead of leaving the initial empty
  // response on screen until the member manually refreshes.
- React.useEffect(()=>{if(!API_BASE||(page!=="home"&&page!=="posts")||posts.length>0||total>0||error)return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void refresh()},15000);return()=>window.clearInterval(timer)},[page,posts.length,total,error,refresh]);
+ React.useEffect(()=>{
+  if(!API_BASE||(page!=="home"&&page!=="posts")||posts.length>0||total>0||error)return;
+  let active=true,delay=30000,timer:number|undefined;
+  const poll=()=>{
+   if(!active)return;
+   if(document.visibilityState==="visible")void refresh();
+   delay=Math.min(delay*2,300000);
+   timer=window.setTimeout(poll,delay);
+  };
+  const wake=()=>{if(document.visibilityState==="visible"){if(timer!==undefined)window.clearTimeout(timer);void refresh();timer=window.setTimeout(poll,delay)}};
+  timer=window.setTimeout(poll,delay);
+  window.addEventListener("focus",wake);
+  document.addEventListener("visibilitychange",wake);
+  return()=>{active=false;if(timer!==undefined)window.clearTimeout(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake)};
+ },[page,posts.length,total,error,refresh]);
  React.useEffect(()=>{
   // Blogger is optional. Members without a connected Blogger blog must not
   // spend Worker requests polling for a provider feed they do not own.
