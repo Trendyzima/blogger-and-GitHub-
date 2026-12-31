@@ -124,7 +124,7 @@ async function issueToken(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:R
  const now=Date.now(),day=new Date(now).toISOString().slice(0,10),nonce=b64url(crypto.getRandomValues(new Uint8Array(24)));
  const payload={v:1,kid:ring.active,nonce,placementId,campaignId:placement.campaignId,creativeId:placement.creativeId,eventType,viewerDay:day,viewerSessionHash:await viewerHash(ring.keys[ring.active],actor.id,day),issuedAt:now,expiresAt:now+120000,policyVersion:"ads-delivery-v1"};
  const token=await makeToken(payload,ring.keys[ring.active]);
- return reply({token,expiresAt:new Date(payload.expiresAt).toISOString(),eventType,placement:{id:placement.placementId,kind:placement.placementKind},creative:{format:placement.format,headline:placement.headline,bodyText:placement.bodyText,mediaUrl:placement.mediaUrl||null,landingUrl:placement.landingUrl||null}});
+ return reply({token,expiresAt:new Date(payload.expiresAt).toISOString(),eventType,clickUrl:eventType==="click"?new URL(request.url).origin+"/api/advertising/delivery/click?token="+encodeURIComponent(token):null,placement:{id:placement.placementId,kind:placement.placementKind},creative:{format:placement.format,headline:placement.headline,bodyText:placement.bodyText,mediaUrl:placement.mediaUrl||null,landingUrl:placement.landingUrl||null}});
 }
 async function recordClickRedirect(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:RateLimit){
  if(request.method!=="GET")return reply({error:"Method not allowed"},405);
