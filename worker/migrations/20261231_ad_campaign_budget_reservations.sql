@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS ad_campaign_budget_reservations (
   release_reason TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  released_at TEXT
+  released_at TEXT,
+  CHECK((status='reserved' AND release_reason='' AND released_at IS NULL) OR (status='released' AND length(trim(release_reason))>0 AND released_at IS NOT NULL))
 );
 CREATE INDEX IF NOT EXISTS idx_ad_campaign_budget_reservations_advertiser
   ON ad_campaign_budget_reservations(advertiser_id,status,created_at DESC);
