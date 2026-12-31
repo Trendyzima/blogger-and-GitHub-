@@ -61,6 +61,8 @@ test("Fusion shared-edge cache covers safe public reads and keeps private unifie
   const publicPostsRoute = worker.slice(publicPostsStart, publicPostsEnd);
   assert.ok(revisionRoute.includes('"cloudflare-cdn-cache-control":"public, max-age=5, stale-while-revalidate=5"'));
   assert.ok(revisionRoute.includes('etag'));
+  assert.ok(revisionRoute.includes('if-none-match') && revisionRoute.includes('status:304'), "public revision supports conditional requests without returning a body");
+  assert.ok(revisionRoute.includes('cache.put(cacheKey,result.clone())'), "the shared revision representation is stored independently of conditional responses");
   assert.ok(publicPostsRoute.includes('"cache-control":"no-store"') && publicPostsRoute.includes('"cloudflare-cdn-cache-control":"no-store"'));
   assert.ok(sharedCacheContract.includes("100% of eligible public, non-personalized GET/HEAD routes"));
   assert.ok(sharedCacheContract.includes("Worker Cache API hits alone do not bypass Worker invocation"));
