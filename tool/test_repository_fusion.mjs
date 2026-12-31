@@ -150,12 +150,19 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(client, /D1_JOURNAL_ENABLED !== "true"/);
   assert.match(client, /const JOURNAL_HOST = "ingest\.blueski\.top"/);
   assert.match(client, /operation: "reaction\.set\.v1"/);
-  assert.match(client, /crypto\.subtle\.sign\("HMAC"/);
+  assert.match(client, /CF-Access-Client-Id/);
+  assert.match(client, /CF-Access-Client-Secret/);
+  assert.match(client, /X-Testagram-Nonce/);
+  assert.doesNotMatch(client, /D1_JOURNAL_HMAC_KEY|crypto\.subtle\.sign\("HMAC"/, "journal requests must not require a static HMAC secret");
   assert.match(client, /leaseD1JournalCommands/);
   assert.match(client, /acknowledgeD1JournalCommand/);
   assert.match(worker, /replayD1Journal/);
 
-  assert.match(server, /command\.Operation != "reaction\.set\.v1"/);
+  assert.match(server, /CF-Access-Client-Id/);
+  assert.match(server, /CF-Access-Client-Secret/);
+  assert.match(server, /X-Testagram-Nonce/);
+  assert.match(server, /blogger\.blog\.sync\.v1/);
+  assert.match(server, /blogger\.blogs\.reconcile\.v1/);
   assert.match(server, /maxBodyBytes\s*=\s*8\s*\*\s*1024/);
   assert.match(server, /maxStateBytes\s*=\s*1\s*<<\s*20/);
   assert.match(server, /maxCommands\s*=\s*1000/);
@@ -166,12 +173,16 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(server, /loopbackAddress\(addr\)/);
   assert.match(server, /addr\s*=\s*"127\.0\.0\.1:8791"/);
   assert.doesNotMatch(server, /database\/sql|sql\.Open|postgres/i);
-  assert.match(readme, /one allowlisted operation: `reaction\.set\.v1`/);
+  assert.match(readme, /allowlisted operations/);
+  assert.match(readme, /`reaction\.set\.v1`/);
+  assert.match(readme, /`blogger\.blogs\.reconcile\.v1`/);
+  assert.match(readme, /`blogger\.blog\.sync\.v1`/);
   assert.match(readme, /never connects to D1 and never executes SQL/);
   assert.match(readme, /one active lease at a time/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS d1_journal_applied_commands/);
   assert.doesNotMatch(compose, /d1-journal/, "The journal must not be added to the approved video-worker Compose runtime yet");
   assert.doesNotMatch(wrangler, /D1_JOURNAL_ENABLED/, "The Worker feature flag must remain disabled until private ingress and quota gates are verified");
+  assert.doesNotMatch(worker, /VIDEO_INGEST_HMAC_KEY|D1_JOURNAL_HMAC_KEY|CLOUDFLARE_TUNNEL_TOKEN/, "Main must not retain retired VPS HMAC or tunnel-token secrets");
 });
 
 test("production Worker deployment and D1 migrations require explicit manual dispatch", () => {
@@ -276,13 +287,13 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 117, "Main and the pinned Actions Rank candidate contract must share version 117");
+  assert.equal(contract.contract_version, 121, "Main and the pinned Actions Rank candidate contract must share version 121");
   const mainWorker = read("worker/index.ts");
   const missingWorkerContract = (contract.required_runtime_features["worker/index.ts"] || []).filter(token => token !== "creator_rank=1" && !mainWorker.includes(token));
   assert.ok(mainWorker.includes("creator_rank<=4"), "Main Worker must use bounded multi-blog fairness instead of the superseded one-blog-per-creator limit.");
   assert.deepEqual(missingWorkerContract, [], "Main Worker is missing Actions Rank contract wiring: " + missingWorkerContract.join(" | "));
   assert.ok(Number.isSafeInteger(contract.contract_version) && contract.contract_version > 0, "Actions Rank contract version must be a positive integer");
-  assert.equal(contract.contract_version, 117, "Main must pin the candidate Actions Rank v117 contract");
+  assert.equal(contract.contract_version, 121, "Main must pin the candidate Actions Rank v121 contract");
   const weeklyIntelligence = read(".github/workflows/weekly-intelligence.yml");
   assert.ok(weeklyIntelligence.includes("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"), "Main weekly intelligence must pin the Node 24 artifact action to an immutable SHA");
   assert.equal(contract.ranking_orchestration.live_ranking_authority, "Trendyzima/blogger-and-GitHub- Worker");
@@ -946,8 +957,8 @@ test("ten-repository written contracts stay aligned with implemented ownership a
   assert.match(mainReadme, /D1 stores owner-scoped media metadata only/i);
   assert.doesNotMatch(mainReadme, /Blogger multipart draft|single-request transfer \(currently 15 MB images/);
   const actionsReadme = read("actions-rank-contract/README.md");
-  assert.match(actionsReadme, /two-minute community feed mixer/i);
-  assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
+  assert.match(actionsReadme, /ten-minute community feed mixer/i);
+  assert.doesNotMatch(actionsReadme, /two-minute community feed mixer/i);
   assert.ok(actionsReadme.toLowerCase().includes("machine-readable integration contract is version " + actionsContract.contract_version));
   assert.match(actionsReadme, /Testagram-authored video publishing is Blogger-only.*YouTube\/Vimeo uploads, embeds and playback fallbacks are disabled/i);
   assert.match(actionsReadme, /both Blogger-native playback modes/i);
