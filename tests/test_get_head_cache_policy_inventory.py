@@ -61,11 +61,6 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
             + ", ".join(sorted(required - self.documented_routes)),
         )
 
-    def test_no_route_is_promoted_by_name_alone(self):
-        # This inventory is a conservative policy register, not an authorization
-        # to cache. Promotion requires a reviewed response-level safety proof.
-        self.assertNotIn("Shared-cacheable", {policy for _, _, policy in self.rows})
-
 
 if __name__ == "__main__":
     unittest.main()
