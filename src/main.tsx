@@ -671,7 +671,7 @@ pendingFeedRefreshRef.current=false}catch(e){const message=e instanceof Error?e.
  // response on screen until the member manually refreshes.
  React.useEffect(()=>{if(!API_BASE||(page!=="home"&&page!=="posts")||posts.length>0||total>0||error)return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void refresh()},15000);return()=>window.clearInterval(timer)},[page,posts.length,total,error,refresh]);
  React.useEffect(()=>{
-  if(!API_BASE||!accountUser||(page!=="home"&&page!=="posts"))return;
+  if(!API_BASE||!accountUser||!validConnectedBlogs.length||(page!=="home"&&page!=="posts"))return;
   let active=true,lastMarker="";
   const checkBloggerSync=async()=>{
    if(!active||document.visibilityState!=="visible")return;
@@ -687,7 +687,7 @@ pendingFeedRefreshRef.current=false}catch(e){const message=e instanceof Error?e.
   void checkBloggerSync();
   const timer=window.setInterval(()=>void checkBloggerSync(),15000);
   return()=>{active=false;window.clearInterval(timer)};
- },[page,accountUser?.id]);
+ },[page,accountUser?.id,validConnectedBlogs.length]);
  React.useEffect(()=>{if(page!=="videos")return;let active=true;const applyBatch=(batch:Awaited<ReturnType<typeof loadBloggerVideoFeedBatch>>,replace:boolean)=>{setPosts(current=>replace?batch.posts:[...batch.posts.filter(post=>!current.some(item=>item.url===post.url)),...current]);setTotal(batch.total);if(replace)setVideoFeedCursor(batch.nextStartIndex);setFeedHasMore(batch.hasMore);setFeedLoadError(false)};const loadVideos=async()=>{try{const batch=await loadBloggerVideoFeedBatch(30,1,API_BASE);if(!active)return;applyBatch(batch,true)}catch(error){if(active){setPosts([]);setVideoFeedCursor(1);setFeedHasMore(false);setFeedLoadError(true);setNotice(error instanceof Error?error.message:"Could not load community videos.")}}if(!API_BASE||!accountUser)return;try{const response=await fetch(API_BASE+"/api/videos/sync",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:"{}"});if(!response.ok)return;const refreshed=await loadBloggerVideoFeedBatch(30,1,API_BASE);if(active)applyBatch(refreshed,false)}catch{}};void loadVideos();return()=>{active=false}},[page,accountUser?.id]);
  
  
