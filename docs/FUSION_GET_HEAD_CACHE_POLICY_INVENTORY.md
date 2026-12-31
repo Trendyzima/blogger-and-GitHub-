@@ -135,6 +135,39 @@ Source: `worker/index.ts` at the branch revision inspected for this inventory. L
 | `/media/{assetId}` | GET, HEAD | Private / no-store pending per-asset public proof | media route |
 | `/media/proxy?url=...` | GET, HEAD | Private / no-store redirect; origin media owns caching | media proxy |
 
+
+## Delegated GET/HEAD route families
+
+These handlers are dispatched from the Main Worker but register their own routes in separate modules. They are included here so a scan of `worker/index.ts` alone cannot be mistaken for full route coverage. All are conservative: private/no-store unless explicitly marked conditional. Authorization and error responses must remain no-store.
+
+| Route | Method | Policy class | Source |
+|---|---|---|---|
+| `/api/federation/instances` | GET | Conditionally cacheable | federation.ts |
+| `/api/federation/resolve` | GET | Conditionally cacheable | federation.ts |
+| `/.well-known/nodeinfo` | GET | Conditionally cacheable | federation.ts |
+| `/nodeinfo/2.0` | GET | Conditionally cacheable | federation.ts |
+| `/.well-known/webfinger` | GET | Conditionally cacheable | federation.ts |
+| `/ap/actors/{id}[/{collection}]` | GET | Conditionally cacheable | federation.ts regex |
+| `/api/federation/settings` | GET | Private / no-store | federation.ts |
+| `/api/federation/media/import-status` | GET | Private / no-store | federation.ts |
+| `/api/federation/discovery` | GET | Conditionally cacheable | federation.ts |
+| `/api/federation/follow-requests` | GET | Private / no-store | federation.ts |
+| `/api/federation/published` | GET | Private / no-store | federation.ts |
+| `/api/federation/feed` | GET | Private / no-store | federation.ts |
+| `/api/advertising/review/queue` | GET | Private / no-store | advertising.ts |
+| `/api/advertising/advertisers` | GET | Private / no-store | advertising.ts |
+| `/api/advertising/campaigns` | GET | Private / no-store | advertising.ts |
+| `/api/advertising/campaigns/{id}/creatives` | GET | Private / no-store | advertising.ts regex |
+| `/api/advertising/campaigns/{id}/budget` | GET | Private / no-store | advertising.ts regex |
+| `/api/advertising/campaigns/{id}/billing-preview` | GET | Private / no-store | advertising.ts regex |
+| `/api/advertising/funding` | GET | Private / no-store | advertiser-funding.ts |
+| `/api/advertising/campaigns/{id}/placements` | GET | Private / no-store | ad-delivery.ts regex |
+| `/api/advertising/delivery/slot` | GET | Private / no-store | ad-delivery.ts |
+| `/api/advertising/delivery/click` | GET | Private / no-store | ad-delivery.ts signed token |
+| `/api/auth/capabilities` | GET | Conditionally cacheable | email-auth.ts |
+| `/media/{assetId}` | GET, HEAD | Private / no-store | index.ts media handler |
+| `/media/proxy?url=...` | GET, HEAD | Private / no-store | index.ts media proxy |
+
 ## Important route-specific findings
 
 - `/api/public/blogger-feed-revision`: conditionally cacheable revision metadata. Its current Worker Cache API lookup is **not** a Worker-bypassing CDN HIT. The CDN directive and actual HIT must be verified at the deployed edge.
