@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { dispatchVpsWakeSignal, putPublicFeedSnapshot, getPublicFeedSnapshot } from "../worker/d1-journal.ts";
+import { dispatchVpsWakeSignal, putPublicFeedSnapshot, getPublicFeedSnapshot, submitD1JournalCommand } from "../worker/d1-journal.ts";
 
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const client = readFileSync(new URL("../worker/d1-journal.ts", import.meta.url), "utf8");
@@ -22,6 +22,53 @@ test("D1 write exhaustion is reported to the VPS independently of durable comman
   for (const value of ['"/v1/continuity/quota-signal"', 'resource, window: "daily"', "observed_at: Math.floor(Date.now() / 1000)", 'result.state !== "takeover"']) has(client, value);
   has(worker, 'reportD1QuotaFailure(e,"d1.rows_written")');
   has(worker, "Promise.allSettled([");
+});
+
+test("Blogger reconciliation commands are signed, bounded and idempotency-ready", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init, body: JSON.parse(init.body) });
+    return new Response(JSON.stringify({ command_id: calls[0].body.command_id, status: "pending", duplicate: false }), {
+      status: 202, headers: { "content-type": "application/json" }
+    });
+  };
+  try {
+    const env = {
+      D1_JOURNAL_ENABLED: "true",
+      D1_JOURNAL_URL: "https://ingest.blueski.top",
+      D1_JOURNAL_HMAC_KEY: "0123456789abcdef0123456789abcdef",
+      D1_JOURNAL_ACCESS_CLIENT_ID: "ci-client-id",
+      D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret"
+    };
+    const command = {
+      command_id: "blogger_command_123456789",
+      operation: "blogger.blogs.reconcile.v1",
+      actor_id: "user_1234567890",
+      post_key: "",
+      liked: false,
+      blogs: [{ id: "123456789012345", name: "Member blog", url: "http://creator.example/blog", role: "AUTHOR" }],
+      created_at: Math.floor(Date.now() / 1000),
+      expires_at: Math.floor(Date.now() / 1000) + 86400
+    };
+    const accepted = await submitD1JournalCommand(env, command);
+    assert.equal(accepted.command_id, command.command_id);
+    assert.equal(accepted.status, "pending");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].body.operation, "blogger.blogs.reconcile.v1");
+    assert.deepEqual(calls[0].body.blogs, command.blogs);
+    assert.equal(calls[0].init.method, "POST");
+    assert.equal(calls[0].init.redirect, "manual");
+    assert.ok(calls[0].init.headers["X-Testagram-Signature"]);
+    await assert.rejects(() => submitD1JournalCommand(env, {
+      ...command,
+      command_id: "blogger_command_987654321",
+      blogs: [{ ...command.blogs[0], role: "READER" }]
+    }), /d1_journal_command_invalid/);
+    assert.equal(calls.length, 1, "invalid ownership claims must be rejected before reaching the VPS");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("public feed reports exact D1 read exhaustion to the VPS without weakening feed privacy", () => {
