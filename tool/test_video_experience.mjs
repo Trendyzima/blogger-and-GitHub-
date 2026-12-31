@@ -157,6 +157,8 @@ test("tokenized Blogger videos resolve lazily to verified direct media only when
  assert.ok(main.includes('data.playerMode!=="native"||data.rangeVerified!==true'),"only range-verified direct Blogger media may replace the opaque native iframe");
  assert.ok(main.includes('setResolvedVideoSrc(url.href)'),"verified direct media must transition to the HTML5 player");
  assert.ok(main.includes('postKey={p.url}'),"both Reels and ordinary member-owned posts must provide the canonical post key");
+ assert.ok(main.includes('apiBase={API_BASE}'),"the immersive Reels player must receive the canonical API resolver");
+ assert.ok(readFileSync("src/unified-video-player.tsx","utf8").includes("resolutionAttemptRef.current === postKey"),"the actual immersive player must lazily resolve tokenized Blogger sources after becoming active");
 });
 test("Blogger native video.g embeds preserve the signed token and use Blogger's documented native controls",()=>{
  assert.ok(videoEmbed.includes('host!=="www.blogger.com"'));
