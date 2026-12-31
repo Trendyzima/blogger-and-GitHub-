@@ -64,7 +64,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/the-algorithm
-          ref: 6d09ca6fc6c212bcc854d57b384edcdf824bab84
+          ref: 1ab9e4fb417f6d5ba4a1f15203c6b0fe988b5376
           path: algorithm
           persist-credentials: false
       - name: Checkout pinned Community Notes research source
