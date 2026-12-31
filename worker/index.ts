@@ -777,6 +777,10 @@ function response(r:Response,q:Request,e:Env){
  const headers=new Headers(r.headers);
  if(!headers.has("cache-control"))headers.set("cache-control","no-store");
  if(!headers.has("cloudflare-cdn-cache-control"))headers.set("cloudflare-cdn-cache-control","no-store");
+ // Unique per Worker execution. Repeated IDs across independent requests are
+ // evidence that an upstream edge cache reused a response before Worker entry.
+ // Worker Cache API hits still pass through this wrapper and receive new IDs.
+ headers.set("x-blueski-worker-execution-id",crypto.randomUUID());
  return withCorsResponse(new Response(r.body,{status:r.status,headers}),q,e.APP_ORIGIN);
 }
 async function ensureTestagramProfile(e:Env,userId:string){
