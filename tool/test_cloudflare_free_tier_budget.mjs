@@ -63,7 +63,14 @@ test("Fusion shared-edge cache covers safe public reads and keeps private unifie
   assert.ok(publicPostsRoute.includes('"x-testagram-cache":"GENERATION_HIT"'), "generation-cache hits must be observable separately from CDN edge hits");
   assert.ok(publicPostsRoute.indexOf("schedulePublicPostsBackfill(r,e,ctx)") > publicPostsRoute.indexOf("if(cached)return new Response"), "cache hits must skip Blogger backfill scheduling and its extra work");
   assert.ok(publicPostsRoute.includes('"cloudflare-cdn-cache-control":"no-store"'), "generation-keyed Worker reuse must not silently become a stale shared CDN cache");
-  const publicReadRoutes = ["/api/public/blogger-feed-revision", "/api/public/videos", "/api/public/topics", "/api/public/blogger-video", "/api/public/posts", "/api/public/feed"];
+  const publicReadRoutes = ["/api/public/blogger-feed-revision", "/api/public/videos", "/api/public/topics", "/api/public/blogger-video", "/api/public/posts", "/api/public/feed", "/api/capabilities"];
+  const responseWrapperStart = worker.indexOf("function response(r:Response");
+  const responseWrapperEnd = worker.indexOf("async function ensureTestagramProfile", responseWrapperStart);
+  const responseWrapper = worker.slice(responseWrapperStart, responseWrapperEnd);
+  assert.ok(responseWrapper.includes('if(!headers.has("cache-control"))headers.set("cache-control","no-store")') && responseWrapper.includes('if(!headers.has("cloudflare-cdn-cache-control"))headers.set("cloudflare-cdn-cache-control","no-store")'), "all API responses receive an explicit default browser and shared-edge policy");
+  const getRouteCount = [...worker.matchAll(/if\\(p===["\\'][^"\\']+["\\']\\s*&&\\s*r\\.method===["\\']GET["\\']/g)].length;
+  assert.ok(getRouteCount >= 90, "route policy coverage inventory must include the full GET surface, not only /api/public routes");
+  assert.ok(worker.includes('if((p==="/api/legal-documents/privacy"') && worker.includes('"cloudflare-cdn-cache-control":"public, max-age=300, stale-while-revalidate=3600"'), "published legal documents use an explicit shared-edge policy");
   for (const path of publicReadRoutes) {
     const start = worker.indexOf('if(p==="' + path + '"');
     assert.ok(start >= 0, "public route is registered: " + path);
