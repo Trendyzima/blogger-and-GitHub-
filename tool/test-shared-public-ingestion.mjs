@@ -91,6 +91,7 @@ assert.ok(app.includes("messageRecipient?15000:60000"),"message inbox polling mu
 assert.ok(app.includes("Math.floor(Date.now()/600000)")&&app.includes("setInterval(syncVisibleMixWindow,300000)"),"feed remixing must not trigger a full feed request every two minutes.");
 assert.ok(app.includes("refreshNotifications()},300000)")&&app.includes("refreshPagePosts(),300000)")&&app.includes("refreshFromServer(),300000)"),"notifications, page posts and account refresh must use five-minute background polling with focus/visibility refresh.");
 assert.ok(memberPages.includes("window.setInterval(()=>void refresh(),120000)")&&memberPages.includes("timer=window.setInterval(refresh,300000)"),"member profile surfaces must use bounded background polling rather than 30-second refresh loops.");
+assert.ok(app.includes("window.setInterval(()=>void refresh(),120000);const onVisible=()=>{if(document.visibilityState===\"visible\")void refresh()};window.addEventListener(\"focus\",onVisible)"),"community feeds must use a two-minute background interval and refresh immediately on focus.");
 
 assert.match(app,/The public feed index contains <b>\{total\.toLocaleString\(\)\}<\/b> posts/,"An empty rendered feed with a nonzero API total must disclose that entries were filtered after indexing.");
 assert.match(app,/No public posts are currently available in this feed\. Testagram is checking again/,"A zero eligible-feed result must not falsely claim the underlying public index is empty.");
