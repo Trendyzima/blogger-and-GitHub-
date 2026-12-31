@@ -413,7 +413,11 @@ const revokedCount=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_b
  // a previously working account.
  const revoked=discovered.length?await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND upper(role)='REVOKED' AND blog_id IN (SELECT value FROM json_each(?))").bind(userId,JSON.stringify(discovered.map(blog=>blog.id))).first<{count:number}>():null;
  for(let offset=0;offset<discovered.length;offset+=80){const batch=discovered.slice(offset,offset+80);await e.DB.batch(batch.map(blog=>e.DB.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?) ON CONFLICT(blog_id) DO UPDATE SET name=excluded.name,url=excluded.url,role=excluded.role WHERE connected_blogs.user_id=excluded.user_id").bind(blog.id,userId,String(blog.name||"My blog").slice(0,200),normalizeBloggerBlogUrl(blog.url)!,String(blog.role).trim().toUpperCase().slice(0,40))))}
- await e.DB.prepare("UPDATE connected_blogs SET role='REVOKED' WHERE user_id=? AND blog_id NOT IN (SELECT value FROM json_each(?))").bind(userId,JSON.stringify(discovered.map(blog=>blog.id))).run();
+ const ownershipReadback=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND blog_id IN (SELECT value FROM json_each(?)) AND upper(role) IN ('ADMIN','AUTHOR')").bind(userId,JSON.stringify(discovered.map(blog=>blog.id))).first<{count:number}>();
+ if(Number(ownershipReadback?.count||0)!==discovered.length)throw new Error("blogger_blog_ownership_readback_failed");
+ const revokeStatement=e.DB.prepare("UPDATE connected_blogs SET role='REVOKED' WHERE user_id=? AND blog_id NOT IN (SELECT value FROM json_each(?))").bind(userId,JSON.stringify(discovered.map(blog=>blog.id)));
+ const eventNow=Math.floor(Date.now()/1000),resourceRef=await digest("blogger-owner:"+userId);
+ await admitServiceEvent(e.DB,[revokeStatement],{id:crypto.randomUUID(),type:"blogger.blogs.reconcile.applied",producer:"main",schema_version:1,created_at:eventNow,data:{resource_ref:resourceRef,reason_code:"verified_owner_reconciliation",count:discovered.length}},["data-centre"],eventNow);
  const revokedCount=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND upper(role)='REVOKED'").bind(userId).first<{count:number}>();
  return {discoveredCount:discovered.length,preservedExistingConnections:false,restoredRevokedConnections:Number(revoked?.count||0),revokedBlogCount:Number(revokedCount?.count||0)};
 }
