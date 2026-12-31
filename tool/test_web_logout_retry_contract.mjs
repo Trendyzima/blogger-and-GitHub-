@@ -8,15 +8,16 @@ const routeStart = worker.indexOf('if(p==="/auth/logout"&&r.method==="POST"){');
 const routeEnd = worker.indexOf('if(p==="/api/me")', routeStart);
 const route = worker.slice(routeStart, routeEnd);
 
-test("web logout preserves the signed cookie when database revocation fails", () => {
+test("web logout always clears the browser cookie when D1 revocation writes are exhausted", () => {
   assert.ok(routeStart >= 0 && routeEnd > routeStart);
   const revoke = route.indexOf('DELETE FROM sessions WHERE id_hash=?');
   const clearCookie = route.indexOf('flixnet_session=;');
-  const failure = route.indexOf('status:503');
-  assert.ok(revoke >= 0 && clearCookie > revoke && failure > revoke);
-  assert.ok(route.indexOf('return new Response(JSON.stringify({error:') < clearCookie,
-    "the 503 path must return before expiring the cookie so the member can retry");
-  assert.match(route, /Keep the signed cookie when revocation fails/);
+  assert.ok(revoke >= 0 && clearCookie > revoke);
+  assert.match(route, /x-session-revocation/);
+  assert.match(route, /Max-Age=0/);
+  assert.doesNotMatch(route, /status:503/);
+  assert.match(route, /Always clear this browser's credential/);
+  assert.match(route, /return new Response\(null,\{status:204/);
 });
 
 test("web logout exposes a retry action after local private state is cleared", () => {
@@ -26,4 +27,6 @@ test("web logout exposes a retry action after local private state is cleared", (
   assert.match(app, /logoutPending&&!accountUser/);
   assert.match(app, /Retry secure sign-out/);
   assert.match(app, /credentials:"include",cache:"no-store"/);
+  assert.match(app, /revocationDeferred/);
+  assert.match(app, /legacy server credential may remain valid until its stored expiry/);
 });
