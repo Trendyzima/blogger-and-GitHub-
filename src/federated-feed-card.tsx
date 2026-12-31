@@ -54,10 +54,11 @@ export function FederatedRemoteAttachment({attachment}:{attachment:FederatedAtta
     :mediaType.startsWith("video/")?"video"
     :mediaType.startsWith("audio/")?"audio":"link";
   if(bloggerUrl&&kind==="image")return <a href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" aria-label={item.name||"Open verified Blogger image"}><img src={item.url} alt={item.name||"Verified Blogger-hosted image"} loading="lazy" referrerPolicy="no-referrer"/></a>;
+  if(kind==="video"&&!loaded)return <div className="federated-remote-media-consent"><button type="button" className="federated-remote-media-link" onClick={()=>setLoaded(true)}>Load remote video</button><a href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original ↗</a><small>Remote video is not loaded automatically for privacy. Loading requests it directly from the originating server; that host may see your network address. Blueski does not import, proxy, cache or re-host these bytes.</small></div>;
   if(bloggerUrl&&kind==="video"&&isNativeBloggerVideoUrl(item.url))return <iframe src={item.url} title={item.name||"Verified Blogger video"} loading="lazy" referrerPolicy="no-referrer" allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen/>;
-  if(bloggerUrl&&kind==="video")return <video src={item.url} controls playsInline preload="metadata" aria-label={item.name||"Verified Blogger video"}/>;
+  if(bloggerUrl&&kind==="video")return <video src={item.url} controls playsInline preload="metadata" ref={node=>{if(node)node.setAttribute("referrerpolicy","no-referrer")}} aria-label={item.name||"Verified Blogger video"}/>;
   if(bloggerUrl&&kind==="audio")return <audio src={item.url} controls preload="none" aria-label={item.name||"Verified Blogger audio"}/>;
-  if(!bloggerUrl&&["image","video","audio"].includes(kind)&&!loaded)return <div className="federated-remote-media-consent"><button type="button" className="federated-remote-media-link" onClick={()=>setLoaded(true)}>Load remote {kind}</button><a href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original ↗</a><small>Remote media is not loaded automatically for privacy. Loading requests it directly from the originating server; that host may see your network address. Blueski does not import, proxy, cache or re-host these bytes.</small></div>;
+  if(!bloggerUrl&&["image","audio"].includes(kind)&&!loaded)return <div className="federated-remote-media-consent"><button type="button" className="federated-remote-media-link" onClick={()=>setLoaded(true)}>Load remote {kind}</button><a href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original ↗</a><small>Remote media is not loaded automatically for privacy. Loading requests it directly from the originating server; that host may see your network address. Blueski does not import, proxy, cache or re-host these bytes.</small></div>;
   if(!bloggerUrl&&kind==="image")return <img src={item.url} alt={item.name||"Remote federated image"} loading="lazy" referrerPolicy="no-referrer"/>;
   if(!bloggerUrl&&kind==="video")return <video src={item.url} controls playsInline preload="metadata" ref={node=>{if(node)node.setAttribute("referrerpolicy","no-referrer")}} aria-label={item.name||"Remote federated video"}/>;
   if(!bloggerUrl&&kind==="audio")return <audio src={item.url} controls preload="none" ref={node=>{if(node)node.setAttribute("referrerpolicy","no-referrer")}} aria-label={item.name||"Remote federated audio"}/>;
@@ -160,7 +161,7 @@ export function FederatedShortVideoCard({
   return (
     <article className="short-video-card federated-short-video-card" data-testagram-source="federation" data-video-card={post.objectId || post.url}>
       <div className="short-video-media">
-        {bloggerVideoUrl || remoteVideoLoaded ? <UnifiedVideoPlayer
+        {remoteVideoLoaded ? <UnifiedVideoPlayer
           immersive
           src={mediaUrl}
           title={post.title || "Federated video"}
