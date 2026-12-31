@@ -256,13 +256,22 @@ function schedulePublicVideoIndexRepair(request:Request,e:Env,ctx:ExecutionConte
 }
 
 type CachedPollCounts={id:string;postKey:string;question:string;endsAt:number;ended:boolean;options:Array<{id:string;text:string;votes:number;position:number}>;totalVotes:number};
-type CachedFeedEngagementCounts={reactions:Record<string,number>;reposts:Record<string,number>;comments:Record<string,number>;bookmarks:Record<string,number>;quotes:Record<string,number>;community:Record<string,{uniqueParticipants:number;recentReplies:number}>;polls:Record<string,CachedPollCounts>};
+type CachedFeedEngagementCounts={reactions:Record<string,number>;reposts:Record<string,number>;comments:Record<string,number>;bookmarks:Record<string,number>;quotes:Record<string,number>;views:Record<string,number>;community:Record<string,{uniqueParticipants:number;recentReplies:number}>;polls:Record<string,CachedPollCounts>};
 const feedEngagementRefreshes=new Map<string,Promise<CachedFeedEngagementCounts>>();
+async function feedEngagementCacheKeys(requestUrl:string,keys:string[]):Promise<{fresh:Request;stale:Request}>{
+ const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(keys)));
+ const fingerprint=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+ const url=new URL(requestUrl);url.pathname="/__testagram_cache/feed-engagement-v2";url.search="";
+ url.searchParams.set("keys",fingerprint);
+ const fresh=new URL(url);fresh.searchParams.set("fresh","1");
+ const stale=new URL(url);stale.searchParams.set("stale","1");
+ return {fresh:new Request(fresh.toString()),stale:new Request(stale.toString())};
+}
 async function refreshFeedEngagementCounts(e:Env,cache:Cache,freshKey:Request,staleKey:Request,keys:string[]):Promise<CachedFeedEngagementCounts>{
  const key=freshKey.url,existing=feedEngagementRefreshes.get(key);if(existing)return existing;
  const task=(async()=>{
   const keyJson=JSON.stringify(keys);
-  const [likes,reposts,federatedLikes,federatedAnnounces,pollRows,localComments,localReplies,federatedReplies,bloggerComments,bookmarks,quotes,communityActivity]=await Promise.all([
+  const [likes,reposts,federatedLikes,federatedAnnounces,pollRows,localComments,localReplies,federatedReplies,bloggerComments,bookmarks,quotes,communityActivity,viewRows]=await Promise.all([
    e.DB.prepare("SELECT post_key,COUNT(*) AS count FROM reactions WHERE reaction='like' AND post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(keyJson).all<{post_key:string;count:number}>(),
    e.DB.prepare("SELECT post_key,COUNT(*) AS count FROM reposts WHERE post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(keyJson).all<{post_key:string;count:number}>(),
    e.DB.prepare("SELECT local.post_key,COUNT(*) AS count FROM federation_remote_likes l JOIN federation_local_objects local ON local.object_id=l.object_id WHERE local.post_key IN (SELECT value FROM json_each(?)) AND NOT EXISTS(SELECT 1 FROM federation_remote_blocks b WHERE b.local_user_id=local.user_id AND b.actor_url=l.actor_url) GROUP BY local.post_key").bind(keyJson).all<{post_key:string;count:number}>(),
@@ -274,38 +283,39 @@ async function refreshFeedEngagementCounts(e:Env,cache:Cache,freshKey:Request,st
    e.DB.prepare("SELECT post_key,COUNT(*) AS count FROM blogger_native_comments WHERE source_status='published' AND post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(keyJson).all<{post_key:string;count:number}>(),
    e.DB.prepare("SELECT post_key,COUNT(*) AS count FROM saved_posts WHERE post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(keyJson).all<{post_key:string;count:number}>(),
    e.DB.prepare("SELECT q.original_post_key AS post_key,COUNT(*) AS count FROM quote_posts q JOIN users u ON u.id=q.quoted_by LEFT JOIN member_profile_controls pc ON pc.user_id=u.id WHERE COALESCE(pc.is_private,0)=0 AND q.original_post_key IN (SELECT value FROM json_each(?)) GROUP BY q.original_post_key").bind(keyJson).all<{post_key:string;count:number}>(),
-   e.DB.prepare("WITH activity(post_key,participant_key,created_at,is_reply) AS (SELECT c.post_key,c.user_id,c.created_at,1 FROM social_comments c WHERE c.status='visible' AND c.post_key IN (SELECT value FROM json_each(?)) UNION ALL SELECT c.post_key,r.user_id,r.created_at,1 FROM social_comment_replies r JOIN social_comments c ON c.id=r.parent_comment_id WHERE c.status='visible' AND r.status='visible' AND c.post_key IN (SELECT value FROM json_each(?)) UNION ALL SELECT root.post_key,'remote:'||o.actor_url,o.published_at,1 FROM federation_objects o JOIN federation_local_objects root ON (o.in_reply_to=root.object_id OR o.in_reply_to=root.canonical_url) WHERE root.post_key IN (SELECT value FROM json_each(?)) AND o.deleted=0 AND o.visibility='public' AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden') UNION ALL SELECT requested.value,'remote:'||root.actor_url,root.published_at,0 FROM federation_objects root JOIN json_each(?) requested ON requested.value=root.object_id OR requested.value=root.canonical_url WHERE root.deleted=0 AND root.visibility='public' AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=root.object_id AND m.action='hidden') UNION ALL SELECT requested.value,'remote:'||reply.actor_url,reply.published_at,1 FROM federation_objects root JOIN federation_objects reply ON (reply.in_reply_to=root.object_id OR reply.in_reply_to=root.canonical_url) JOIN json_each(?) requested ON requested.value=root.object_id OR requested.value=root.canonical_url WHERE root.deleted=0 AND root.visibility='public' AND reply.deleted=0 AND reply.visibility='public' AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=reply.object_id AND m.action='hidden')) SELECT post_key,COUNT(DISTINCT participant_key) AS unique_participants,SUM(CASE WHEN is_reply=1 AND datetime(created_at)>=datetime('now','-24 hours') THEN 1 ELSE 0 END) AS recent_replies FROM activity GROUP BY post_key").bind(keyJson,keyJson,keyJson,keyJson,keyJson).all<{post_key:string;unique_participants:number;recent_replies:number}>()
+   e.DB.prepare("WITH activity(post_key,participant_key,created_at,is_reply) AS (SELECT c.post_key,c.user_id,c.created_at,1 FROM social_comments c WHERE c.status='visible' AND c.post_key IN (SELECT value FROM json_each(?)) UNION ALL SELECT c.post_key,r.user_id,r.created_at,1 FROM social_comment_replies r JOIN social_comments c ON c.id=r.parent_comment_id WHERE c.status='visible' AND r.status='visible' AND r.post_key IN (SELECT value FROM json_each(?)) UNION ALL SELECT root.post_key,'remote:'||o.actor_url,o.published_at,1 FROM federation_objects o JOIN federation_local_objects root ON (o.in_reply_to=root.object_id OR o.in_reply_to=root.canonical_url) WHERE root.post_key IN (SELECT value FROM json_each(?)) AND o.deleted=0 AND o.visibility='public' AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=o.object_id AND m.action='hidden') UNION ALL SELECT requested.value,'remote:'||root.actor_url,root.published_at,0 FROM federation_objects root JOIN json_each(?) requested ON requested.value=root.object_id OR requested.value=root.canonical_url WHERE root.deleted=0 AND root.visibility='public' AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=root.object_id AND m.action='hidden') UNION ALL SELECT requested.value,'remote:'||reply.actor_url,reply.published_at,1 FROM federation_objects root JOIN federation_objects reply ON (reply.in_reply_to=root.object_id OR reply.in_reply_to=root.canonical_url) JOIN json_each(?) requested ON requested.value=root.object_id OR requested.value=root.canonical_url WHERE root.deleted=0 AND root.visibility='public' AND reply.deleted=0 AND reply.visibility='public' AND NOT EXISTS(SELECT 1 FROM federation_moderation m WHERE m.object_id=reply.object_id AND m.action='hidden')) SELECT post_key,COUNT(DISTINCT participant_key) AS unique_participants,SUM(CASE WHEN is_reply=1 AND datetime(created_at)>=datetime('now','-24 hours') THEN 1 ELSE 0 END) AS recent_replies FROM activity GROUP BY post_key").bind(keyJson,keyJson,keyJson,keyJson,keyJson).all<{post_key:string;unique_participants:number;recent_replies:number}>(),
+   e.DB.prepare("SELECT post_key,SUM(views) AS count FROM post_view_daily_counts WHERE post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(keyJson).all<{post_key:string;count:number}>()
   ]);
-  const reactionCounts:Record<string,number>={},repostCounts:Record<string,number>={},commentCounts:Record<string,number>={},bookmarkCounts:Record<string,number>={},quoteCounts:Record<string,number>={},community:Record<string,{uniqueParticipants:number;recentReplies:number}>={},polls:Record<string,CachedPollCounts>={};
+  const reactionCounts:Record<string,number>={},repostCounts:Record<string,number>={},commentCounts:Record<string,number>={},bookmarkCounts:Record<string,number>={},quoteCounts:Record<string,number>={},views:Record<string,number>={},community:Record<string,{uniqueParticipants:number;recentReplies:number}>={},polls:Record<string,CachedPollCounts>={};
   for(const rows of [likes.results||[],federatedLikes.results||[]])for(const row of rows)reactionCounts[row.post_key]=(reactionCounts[row.post_key]||0)+Number(row.count||0);
   for(const rows of [reposts.results||[],federatedAnnounces.results||[]])for(const row of rows)repostCounts[row.post_key]=(repostCounts[row.post_key]||0)+Number(row.count||0);
   for(const rows of [localComments.results||[],localReplies.results||[],federatedReplies.results||[],bloggerComments.results||[]])for(const row of rows)commentCounts[row.post_key]=(commentCounts[row.post_key]||0)+Number(row.count||0);
   for(const row of bookmarks.results||[])bookmarkCounts[row.post_key]=Number(row.count||0);
   for(const row of quotes.results||[])quoteCounts[row.post_key]=Number(row.count||0);
+  for(const row of viewRows.results||[])views[row.post_key]=Number(row.count||0);
   for(const row of pollRows.results||[]){
    const poll=polls[row.post_key]||(polls[row.post_key]={id:row.id,postKey:row.post_key,question:row.question,endsAt:Number(row.ends_at),ended:Number(row.ends_at)<=Math.floor(Date.now()/1000),options:[],totalVotes:0});
    const votes=Number(row.votes||0);poll.options.push({id:row.option_id,text:row.option_text,votes,position:Number(row.position)});poll.totalVotes+=votes;
   }
   for(const row of communityActivity.results||[])community[row.post_key]={uniqueParticipants:Number(row.unique_participants||0),recentReplies:Number(row.recent_replies||0)};
-  const payload={reactions:reactionCounts,reposts:repostCounts,comments:commentCounts,bookmarks:bookmarkCounts,quotes:quoteCounts,community,polls};
-  const fresh=new Response(JSON.stringify(payload),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=10"}});
-  const stale=new Response(JSON.stringify(payload),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=60"}});
-  await Promise.all([cache.put(freshKey,fresh),cache.put(staleKey,stale)]);
+  const payload={reactions:reactionCounts,reposts:repostCounts,comments:commentCounts,bookmarks:bookmarkCounts,quotes:quoteCounts,views,community,polls};
+  await Promise.all([
+   cache.put(freshKey,new Response(JSON.stringify(payload),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=10"}})),
+   cache.put(staleKey,new Response(JSON.stringify(payload),{headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=60"}}))
+  ]);
   return payload;
  })();
  feedEngagementRefreshes.set(key,task);
  try{return await task}finally{if(feedEngagementRefreshes.get(key)===task)feedEngagementRefreshes.delete(key)}
 }
 async function getCachedFeedEngagementCounts(e:Env,requestUrl:string,keys:string[],ctx?:ExecutionContext):Promise<{data:CachedFeedEngagementCounts;status:"hit"|"stale"|"miss"}>{
- const versions=await e.DB.prepare("SELECT post_key,version FROM feed_engagement_versions WHERE post_key IN (SELECT value FROM json_each(?))").bind(JSON.stringify(keys)).all<{post_key:string;version:number}>(),versionMap=new Map((versions.results||[]).map(row=>[row.post_key,Number(row.version||0)]));
- const cache=caches.default,cacheUrl=new URL(requestUrl);cacheUrl.pathname="/__testagram_cache/feed-engagement";cacheUrl.search="";cacheUrl.searchParams.set("keys",JSON.stringify(keys));cacheUrl.searchParams.set("versions",JSON.stringify(keys.map(key=>[key,versionMap.get(key)||0])));
- const freshKey=new Request(cacheUrl.toString()),staleUrl=new URL(cacheUrl);staleUrl.searchParams.set("stale","1");const staleKey=new Request(staleUrl.toString());
- const fresh=await cache.match(freshKey);if(fresh)return {data:await fresh.json() as CachedFeedEngagementCounts,status:"hit"};
- const stale=await cache.match(staleKey);
- if(stale){if(ctx)ctx.waitUntil(refreshFeedEngagementCounts(e,cache,freshKey,staleKey,keys).catch(error=>console.warn("Feed engagement background refresh failed",error instanceof Error?error.message:"unknown")));return {data:await stale.json() as CachedFeedEngagementCounts,status:"stale"}}
- return {data:await refreshFeedEngagementCounts(e,cache,freshKey,staleKey,keys),status:"miss"};
+ const cache=caches.default,cacheKeys=await feedEngagementCacheKeys(requestUrl,keys);
+ const fresh=await cache.match(cacheKeys.fresh);if(fresh)return {data:await fresh.json() as CachedFeedEngagementCounts,status:"hit"};
+ const stale=await cache.match(cacheKeys.stale);
+ if(stale){if(ctx)ctx.waitUntil(refreshFeedEngagementCounts(e,cache,cacheKeys.fresh,cacheKeys.stale,keys).catch(error=>console.warn("Feed engagement background refresh failed",error instanceof Error?error.message:"unknown")));return {data:await stale.json() as CachedFeedEngagementCounts,status:"stale"}}
+ return {data:await refreshFeedEngagementCounts(e,cache,cacheKeys.fresh,cacheKeys.stale,keys),status:"miss"};
 }
-async function invalidateFeedEngagementCounts(e:Env,keys:string[]){const normalized=Array.from(new Set(keys.filter(Boolean))).sort();if(!normalized.length)return;await e.DB.batch(normalized.map(key=>e.DB.prepare("INSERT INTO feed_engagement_versions(post_key,version) VALUES(?,1) ON CONFLICT(post_key) DO UPDATE SET version=version+1,updated_at=CURRENT_TIMESTAMP").bind(key)))}
+async function invalidateFeedEngagementCounts(_e:Env,_keys:string[]){/* Public aggregate counters are deliberately eventual-consistent for at most 10 seconds. TTL expiry replaces per-mutation D1 version writes and avoids a write per like, repost, reply or vote. */}
 const te=new TextEncoder();
 // Normalize accidental copy/paste whitespace in the public OAuth client ID.
 // The deployment workflow also normalizes the OAuth secret before installation.
