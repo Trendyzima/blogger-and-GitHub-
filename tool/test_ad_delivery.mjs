@@ -9,7 +9,7 @@ const schema=["ad_placements","ad_campaigns","ad_creatives","advertiser_accounts
 function placement(overrides={}){return {placementId:"placement-1",campaignId:"campaign-1",creativeId:"creative-1",placementKind:"feed",placementStatus:"active",campaignStatus:"approved",startsAt:null,endsAt:null,advertiserId:"adv-1",advertiserOwnerId:"advertiser-owner",advertiserStatus:"active",creativeStatus:"approved",format:"text",headline:"Approved ad",bodyText:"A useful product",landingUrl:"https://example.test/offer",mediaUrl:null,reservationStatus:"reserved",...overrides};}
 function dbMock(overrides={}){
  const calls=[];
- return {calls,async batch(statements){calls.push({kind:"batch",count:statements.length});if(overrides.batch)return overrides.batch(statements);return statements.map(()=>({meta:{changes:1}}));},prepare(sql){let values=[];const statement={bind(...args){values=args;return statement;},async all(){calls.push({kind:"all",sql,values});return overrides.all?overrides.all(sql,values):{results:schema.map(name=>({name}))};},async first(){calls.push({kind:"first",sql,values});return overrides.first?overrides.first(sql,values):null;},async run(){calls.push({kind:"run",sql,values});return overrides.run?overrides.run(sql,values):{meta:{changes:1}};}};return statement;}};
+ return {calls,async batch(statements){calls.push({kind:"batch",count:statements.length,statements:statements.map(x=>({sql:x.sql,values:x.values}))});if(overrides.batch)return overrides.batch(statements);return statements.map(()=>({meta:{changes:1}}));},prepare(sql){let values=[];const statement={sql,get values(){return values;},bind(...args){values=args;return statement;},async all(){calls.push({kind:"all",sql,values});return overrides.all?overrides.all(sql,values):{results:schema.map(name=>({name}))};},async first(){calls.push({kind:"first",sql,values});return overrides.first?overrides.first(sql,values):null;},async run(){calls.push({kind:"run",sql,values});return overrides.run?overrides.run(sql,values):{meta:{changes:1}};}};return statement;}};
 }
 function req(path,method="POST",body={},headers={}){return new Request("https://api.blueski.top"+path,{method,headers:{"content-type":"application/json",...headers},body:method==="GET"?undefined:JSON.stringify(body)});}
 async function issueToken(db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}}),actor=viewer,envValue=env){
@@ -83,7 +83,9 @@ test("views and clicks without a qualified impression are rejected",async()=>{
  const clickToken=(await issuedClick.json()).token;
  const clickDb=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}});
  const clickResponse=await handleAdDeliveryRequest(req("/api/advertising/delivery/click?token="+clickToken,"GET"),clickDb,viewer,env);
- assert.equal(clickResponse.status,403);
+ assert.equal(clickResponse.status,302);
+ assert.equal(clickResponse.headers.get("location"),"https://example.test/offer");
+ assert.equal(clickDb.calls.find(x=>x.kind==="batch").statements[1].values[2],"rejected");
 });
 
 test("advertiser self-traffic cannot receive delivery tokens",async()=>{
@@ -144,7 +146,7 @@ test("qualified clicks are recorded by the signed redirect endpoint",async()=>{
  const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/click?token="+token,"GET"),db,viewer,env);
  assert.equal(response.status,302);
  assert.equal(response.headers.get("location"),"https://example.test/offer");
- assert.ok(db.calls.some(x=>x.kind==="batch"&&x.count===2));
+ assert.equal(db.calls.find(x=>x.kind==="batch").statements[1].values[2],"qualified");
 });
 
 test("client event submission cannot fabricate a click",async()=>{
