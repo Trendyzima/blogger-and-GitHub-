@@ -4851,10 +4851,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    return json({uploadId:existing.id,uploadStatus:existing.status==="verified"?"verified":existing.status==="failed"?"failed":existing.provider_post_id?"awaiting_blogger_editor_upload":"reconciling",postId:existing.provider_post_id||null,providerMarker:existing.provider_marker||null,errorCode:existing.error_code||null,dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId),idempotent:true,retryable:existing.status==="failed"},existing.status==="failed"?409:202);
   }
   let token:string;try{token=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization failed"},502)}
-   await e.DB.prepare("INSERT OR IGNORE INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active')").bind("mid_"+me.id,me.id,"testagram:user:"+me.id).run();
-   const identity=await e.DB.prepare("SELECT id,status FROM testagram_media_identities WHERE user_id=?").bind(me.id).first<{id:string;status:string}>();
-   if(!identity||identity.status!=="active")return json({error:"Your Testagram media identity is not active. Contact support before uploading."},403);
-  const markerSeed=await digest("blogger-upload-v1:"+me.id+":"+blogId+":"+idempotencyKey);
+   const markerSeed=await digest("blogger-upload-v1:"+me.id+":"+blogId+":"+idempotencyKey);
   const uploadId="mup_"+markerSeed.slice(0,32),marker="testagram-upload-"+markerSeed.slice(32,56);
   const identityBefore=await e.DB.prepare("SELECT id,status FROM testagram_media_identities WHERE user_id=?").bind(me.id).first<{id:string;status:string}>();
   if(identityBefore&&identityBefore.status!=="active")return json({error:"Your Testagram media identity is not active. Contact support before uploading."},403);
