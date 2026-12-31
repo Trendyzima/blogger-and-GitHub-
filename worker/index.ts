@@ -1399,36 +1399,41 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'discovery_error',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run().catch(()=>{});
     return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=discovery_error&diagnostic="+encodeURIComponent(reason),"set-cookie":clearCookie}});
    }
-   try{await persistConnectedBloggerBlogs(e,me.id,blogs)}
-   catch(error){
+   let owned:{blog_id:string}|null=null;
+   let status="authorization_required";
+   const encryptedRefreshToken=await encrypt(refreshToken,e);
+   try{
+    await persistConnectedBloggerBlogs(e,me.id,blogs);
+    await e.DB.prepare("INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,updated_at=CURRENT_TIMESTAMP").bind(me.id,encryptedRefreshToken).run();
+    bloggerTokenCache.delete(me.id);
+    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,google_sub,google_email,google_identity_verified_at,last_error_code,updated_at) VALUES(?,'authorization_required',?,?,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET google_sub=excluded.google_sub,google_email=excluded.google_email,google_identity_verified_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,identity.sub,identity.email.toLowerCase()).run();
+    owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,platformBloggerBlogId(e)).first<{blog_id:string}>();
+    const grant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
+    status=grant?(owned?"connected":"blogger_setup_required"):"authorization_required";
+    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,?,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
+   }catch(error){
     const reason=safeDiagnosticCode(error);
-    if(isD1WriteCapacityError(error)&&isD1JournalConfigured(e)&&!tok.refresh_token&&existingBloggerLink?.encrypted_refresh_token&&existingBloggerLink.google_identity_verified_at&&existingBloggerLink.google_sub===identity.sub){
-     const journalBlogs=blogs.filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&blog.id!==platformBloggerBlogId(e)&&typeof blog.url==="string"&&normalizeBloggerBlogUrl(blog.url)!==null&&(String(blog.role).toUpperCase()==="ADMIN"||String(blog.role).toUpperCase()==="AUTHOR")).map(blog=>({id:String(blog.id),name:String(blog.name||"My blog").replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,200)||"My blog",url:normalizeBloggerBlogUrl(blog.url)!,role:String(blog.role).toUpperCase() as "ADMIN"|"AUTHOR"}));
-     if(journalBlogs.length>0&&journalBlogs.length<=100){
-      const created=Math.floor(Date.now()/1000),command={command_id:crypto.randomUUID(),operation:"blogger.blogs.reconcile.v1" as const,actor_id:me.id,google_sub:identity.sub,post_key:"",liked:false,blogs:journalBlogs,created_at:created,expires_at:created+86400};
-      const [wakeResult,signalResult,journalResult]=await Promise.allSettled([dispatchVpsWakeSignal(e,"d1.rows_written"),reportD1QuotaFailure(e,"d1.rows_written"),submitD1JournalCommand(e,command)]);
-      if(wakeResult.status==="rejected")console.error("Blogger OAuth continuity wake failed",wakeResult.reason instanceof Error?wakeResult.reason.message:"unknown");
-      if(signalResult.status==="rejected")console.warn("Blogger OAuth continuity quota signal failed",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
-      if(journalResult.status==="fulfilled"){
-       if(ctx)ctx.waitUntil(replayD1Journal(e));
-       console.warn("Existing Blogger grant reconciliation durably queued",JSON.stringify({requestId:callbackRequestId,blogCount:journalBlogs.length}));
-       return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=reconciliation_pending","set-cookie":clearCookie}});
-      }
-      console.error("Blogger OAuth continuity journal submission failed",journalResult.reason instanceof Error?journalResult.reason.message:"unknown");
+    if(isD1WriteCapacityError(error)&&isD1JournalConfigured(e)){
+     const created=Math.floor(Date.now()/1000);
+     const command={command_id:"bloggrant_"+rnd(20),operation:"blogger.blogs.reconcile.v1" as const,actor_id:me.id,google_sub:identity.sub,encrypted_refresh_token:encryptedRefreshToken,post_key:"",liked:false,created_at:created,expires_at:created+86400};
+     const [wakeResult,signalResult,journalResult]=await Promise.allSettled([
+      dispatchVpsWakeSignal(e,"d1.rows_written"),
+      reportD1QuotaFailure(e,"d1.rows_written"),
+      submitD1JournalCommand(e,command)
+     ]);
+     if(wakeResult.status==="rejected")console.warn("Blogger first-grant continuity wake failed",wakeResult.reason instanceof Error?wakeResult.reason.message:"unknown");
+     if(signalResult.status==="rejected")console.warn("Blogger first-grant quota signal failed",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
+     if(journalResult.status==="fulfilled"){
+      if(ctx)ctx.waitUntil(replayD1Journal(e));
+      console.warn("First-time Blogger grant durably queued",JSON.stringify({requestId:callbackRequestId,actor:me.id,commandId:command.command_id}));
+      return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=reconciliation_pending","set-cookie":clearCookie}});
      }
+     console.error("Blogger first-grant journal submission failed",journalResult.reason instanceof Error?journalResult.reason.message:"unknown");
     }
     console.error("Blogger OAuth connection persistence failed",JSON.stringify({requestId:callbackRequestId,stage:"blog_persistence",diagnosticCode:reason}));
     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'discovery_error',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run().catch(()=>{});
     return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=discovery_error&diagnostic="+encodeURIComponent(reason),"set-cookie":clearCookie}});
    }
-   await e.DB.prepare("INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,updated_at=CURRENT_TIMESTAMP").bind(me.id,await encrypt(refreshToken,e)).run();
-   // Never let a newly linked Blogger account inherit the previous account's cached access token.
-   bloggerTokenCache.delete(me.id);
-   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,google_sub,google_email,google_identity_verified_at,last_error_code,updated_at) VALUES(?,'authorization_required',?,?,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET google_sub=excluded.google_sub,google_email=excluded.google_email,google_identity_verified_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,identity.sub,identity.email.toLowerCase()).run();
-   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,platformBloggerBlogId(e)).first();
-   const grant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
-   const status=grant?(owned?"connected":"blogger_setup_required"):"authorization_required";
-   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,?,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
    if(status==="connected"||status==="blogger_setup_required")await resolveBloggerOnboardingNotices(e,me.id,status);
    if(status==="blogger_setup_required")await notifyBloggerOnboarding(e,me.id,"blogger_setup_required");
    try{const {response:sr}=await fetchBloggerApiForUser(bloggerApiUrl("users/self",me.id),me.id,e,tok.access_token);if(sr.ok){const self=await sr.json() as {userId?:string;url?:string;about?:string};const profileUrl=self.url||(self.userId?"https://www.blogger.com/profile/"+self.userId:"");if(profileUrl.startsWith("https://"))await e.DB.prepare("INSERT INTO social_profiles(user_id,blogger_profile_url,username,bio) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET blogger_profile_url=excluded.blogger_profile_url,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,profileUrl,(me.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,16)||"member")+"-"+rnd(3).toLowerCase(),String(self.about||"").slice(0,280)).run()}}catch(error){console.warn("Blogger profile discovery deferred",error instanceof Error?error.message:"unknown")}
