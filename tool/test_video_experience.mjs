@@ -123,8 +123,8 @@ test("cross-origin Blogger embeds expose loading, timeout recovery and a retry w
 });
 
 test("Blogger videos are rendered through the shared visibility-aware native player in both vertical video discovery and ordinary post feeds",()=>{
- assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"the vertical video feed must use the common player for every discovered Blogger video");
- assert.ok(main.includes('<AutoplayVideo src={p.video} title={p.title} accountId={accountUser?.id}/>'),"ordinary unified posts must render Blogger videos through the same visibility-aware player");
+ assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""} postKey={p.url}'),"the vertical video feed must use the common player for every discovered Blogger video");
+ assert.ok(main.includes('<AutoplayVideo src={p.video} postKey={p.url} title={p.title} accountId={accountUser?.id}/>'),"ordinary unified posts must render Blogger videos through the same visibility-aware player");
  assert.ok(blogger.includes('/api/public/blogger-video?postKey=')&&blogger.includes("isBloggerNativeVideoUrl")&&blogger.includes("isBloggerDirectVideoUrl")&&blogger.includes("resolveVideoSources"),"native Blogger editor uploads must be resolved into a playable player URL before rendering");
  assert.ok(blogger.includes("loadBloggerVideoFeedBatch")&&main.includes("loadBloggerVideoFeedBatch(30,1,API_BASE)"),"the dedicated community video feed must fetch the shared Blogger video inventory");
  assert.ok(main.includes('autoPlay={active&&!userPaused}')&&main.includes('muted={muted}')&&main.includes("entry.intersectionRatio>=0.5"),"native video elements must autoplay muted only when their feed card is visible");
@@ -147,7 +147,7 @@ test("general feed uses the Blogger-only player and never embeds external video 
  assert.equal(resolveTrustedVideoEmbed("https://www.youtube.com/embed/AbCdEfGh_12",true,"https://testagram.site"),null);
  assert.equal(resolveTrustedVideoEmbed("https://vimeo.com/123456789",true,"https://testagram.site"),null);
  assert.ok(blogger.includes('entry.provider==="blogger"?"blogger"'));
- assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'));
+ assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""} postKey={p.url}'));
 });
 
 test("tokenized Blogger videos resolve lazily to verified direct media only when their feed card is active",()=>{
@@ -401,7 +401,7 @@ test("Blogger-native Reels reject YouTube and Vimeo playback fallbacks",()=>{
  assert.ok(nativeFeed.includes("FROM blogger_public_posts"));
  assert.ok(!nativeFeed.includes("youtube_public_videos"));
  assert.ok(!nativeFeed.includes("'youtube' AS provider"));
- assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}')&&main.includes('<AutoplayVideo src={p.video} title={p.title} accountId={accountUser?.id}/>'));
+ assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""} postKey={p.url}')&&main.includes('<AutoplayVideo src={p.video} postKey={p.url} title={p.title} accountId={accountUser?.id}/>'));
 });
  
 test("Blogger-native video feed excludes YouTube as a storage or playback dependency",()=>{
@@ -417,7 +417,7 @@ test("Reels cards hide provider acknowledgements while preserving native playbac
   assert.ok(!main.includes('className="short-video-provider" data-provider='));
   assert.ok(!main.includes('p.provider==="blogger"?"Blogger":"Testagram"'));
   assert.ok(css.includes(".short-video-provider"));
-  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"presentation changes must not replace the shared player");
+  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""} postKey={p.url}'),"presentation changes must not replace the shared player");
 });
 test("homepage hides Blogger platform and provider acknowledgements without removing Blogger integration",()=>{
   assert.ok(!main.includes('<section className="side-panel status-panel">'));
