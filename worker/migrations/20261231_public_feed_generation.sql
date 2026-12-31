@@ -87,3 +87,27 @@ CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_social_profile_delete
 AFTER DELETE ON social_profiles BEGIN
   UPDATE blogger_public_feed_revision SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
 END;
+
+-- Native post mutations are lower-volume than Blogger ingestion and must be
+-- coupled to generation advancement in the same SQLite/D1 statement transaction.
+-- INSERT OR IGNORE replays do not fire this trigger, so idempotent retries do not
+-- churn the generation.
+CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_native_insert
+AFTER INSERT ON testagram_native_posts BEGIN
+  UPDATE blogger_public_feed_revision
+  SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_native_update
+AFTER UPDATE OF post_key,title,content_html,labels_json,published_at,status ON testagram_native_posts
+WHEN OLD.post_key IS NOT NEW.post_key OR OLD.title IS NOT NEW.title
+ OR OLD.content_html IS NOT NEW.content_html OR OLD.labels_json IS NOT NEW.labels_json
+ OR OLD.published_at IS NOT NEW.published_at OR OLD.status IS NOT NEW.status
+BEGIN
+  UPDATE blogger_public_feed_revision
+  SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_native_delete
+AFTER DELETE ON testagram_native_posts BEGIN
+  UPDATE blogger_public_feed_revision
+  SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
+END;
