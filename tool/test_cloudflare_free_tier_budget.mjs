@@ -40,12 +40,12 @@ test("Worker and active-client polling stay on the low-traffic cadence", () => {
   assert.ok(videoRoute.includes('"cache-control":"no-store"') && videoRoute.includes('"cloudflare-cdn-cache-control":"no-store"'), "mutable Reels inventory must bypass edge caching so background video indexing is visible promptly");
   assert.ok(worker.includes("blogger_post_owners.blogger_post_id IS NOT excluded.blogger_post_id OR blogger_post_owners.title IS NOT excluded.title"));
   assert.ok(worker.includes('"cache-control":"public, max-age=300, stale-while-revalidate=600","cloudflare-cdn-cache-control":"public, max-age=300, stale-while-revalidate=600"'));
-  assert.ok(app.includes("window.setInterval(()=>void reconcile(),30000)"));
+  assert.ok(app.includes("window.addEventListener(\"focus\",reconcile)")&&app.includes("document.addEventListener(\"visibilitychange\",reconcile)")&&!app.includes("window.setInterval(()=>void reconcile(),30000)"),"Blogger draft reconciliation must be focus/visibility driven rather than periodic Worker polling.");
   assert.ok(app.includes("Math.floor(Date.now()/600000)"));
-  assert.ok(app.includes("window.setInterval(syncVisibleMixWindow,60000)"));
+  assert.ok(app.includes("document.addEventListener(\"visibilitychange\",syncVisibleMixWindow)")&&app.includes("window.addEventListener(\"focus\",syncVisibleMixWindow)")&&!app.includes("setInterval(syncVisibleMixWindow"),"feed remix windows must update on foreground activity without periodic polling.");
   assert.ok(app.includes("Date.now()-lastRefresh<590000"));
-  assert.ok(app.includes("window.setInterval(()=>void refreshVideoInventory(),60000)"));
-  assert.ok(app.includes("void load()},300000)"));
+  assert.ok(app.includes("Date.now()-lastRefresh<590000")&&app.includes("window.addEventListener(\"focus\",onVisible)")&&!app.includes("setInterval(()=>void refreshVideoInventory"),"video inventory refresh must be foreground-only and rate-limited to ten-minute intervals.");
+  assert.ok(app.includes("window.addEventListener(\"focus\",onVisible)")&&!app.includes("setInterval(()=>void refreshNotifications"),"notification refresh must be driven by foreground activity rather than a background timer.");
   assert.ok(app.includes("},30000);return()=>window.clearTimeout(timer)},[accountUser?.id,accountUser?.location,feedLearningReadyUser,notInterestedIds,preferredMedia,feedExposureVersion])"));
   assert.ok(!app.includes("window.setInterval(()=>void reconcile(),10000)"));
 });
