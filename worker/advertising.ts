@@ -100,6 +100,45 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
   if(!campaign||campaign.advertiserId!==advertiserId)return reply({error:"Idempotency key conflict"},409);
   return reply({campaign,replayed:Number(created.meta?.changes||0)!==1},Number(created.meta?.changes||0)===1?201:200);
  }
+ const reviewMatch=path.match(/^\/api\/advertising\/(advertisers|campaigns|creatives)\/([A-Za-z0-9_-]+)\/review$/);
+ if(reviewMatch&&method==="POST"){
+  if(!moderator)return reply({error:"Moderator access required"},403);
+  let body:any;try{body=await request.json()}catch{return reply({error:"Invalid JSON body"},400)}
+  const targetType=reviewMatch[1],id=reviewMatch[2],action=text(body?.action,16);
+  const reasonCode=text(body?.reasonCode,80),evidenceReference=text(body?.evidenceReference,512),policyVersion=text(body?.policyVersion,64);
+  if(!["approve","reject"].includes(action)||!/^[-a-zA-Z0-9_:]{3,80}$/.test(reasonCode))return reply({error:"A supported review action and reason code are required"},400);
+  if(action==="approve"&&(!evidenceReference||policyVersion.length<2))return reply({error:"Approval requires an evidence reference and policy version"},400);
+  if(targetType==="advertisers"){
+   const row=await db.prepare("SELECT id,status FROM advertiser_accounts WHERE id=?").bind(id).first();
+   if(!row)return reply({error:"Advertiser account not found"},404);
+   if(row.status!=="pending_review")return reply({error:"Advertiser is not awaiting review"},409);
+   const status=action==="approve"?"active":"rejected";
+   const changed=await db.prepare("UPDATE advertiser_accounts SET status=?,verified_at=?,verification_policy_version=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'").bind(status,action==="approve"?new Date().toISOString():null,action==="approve"?policyVersion:"",id).run();
+   if(Number(changed.meta?.changes||0)!==1)return reply({error:"Advertiser review changed concurrently"},409);
+   await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version,evidence_reference) VALUES(?,?,?,?,?,?,?,?)").bind("mod_"+crypto.randomUUID(),"advertiser",id,actor.id,action==="approve"?"approved":"rejected",reasonCode,policyVersion||"ads-review-v1",evidenceReference).run();
+   return reply({reviewed:true,status});
+  }
+  if(targetType==="campaign"){
+   const row=await db.prepare("SELECT c.id,c.status,a.status AS advertiserStatus FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=?").bind(id).first();
+   if(!row)return reply({error:"Campaign not found"},404);
+   if(row.status!=="pending_review")return reply({error:"Campaign is not awaiting review"},409);
+   if(action==="approve"&&row.advertiserStatus!=="active")return reply({error:"Advertiser verification must complete before campaign approval"},409);
+   const status=action==="approve"?"approved":"rejected";
+   const changed=await db.prepare("UPDATE ad_campaigns SET status=?,reviewed_by=?,reviewed_at=?,policy_version=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'").bind(status,actor.id,new Date().toISOString(),policyVersion||"ads-review-v1",id).run();
+   if(Number(changed.meta?.changes||0)!==1)return reply({error:"Campaign review changed concurrently"},409);
+   await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version,evidence_reference) VALUES(?,?,?,?,?,?,?,?)").bind("mod_"+crypto.randomUUID(),"campaign",id,actor.id,action==="approve"?"approved":"rejected",reasonCode,policyVersion||"ads-review-v1",evidenceReference).run();
+   return reply({reviewed:true,status});
+  }
+  const row=await db.prepare("SELECT cr.id,cr.status,c.status AS campaignStatus,a.status AS advertiserStatus FROM ad_creatives cr JOIN ad_campaigns c ON c.id=cr.campaign_id JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE cr.id=?").bind(id).first();
+  if(!row)return reply({error:"Creative not found"},404);
+  if(row.status!=="pending_review")return reply({error:"Creative is not awaiting review"},409);
+  if(action==="approve"&&(row.advertiserStatus!=="active"||row.campaignStatus!=="approved"))return reply({error:"Advertiser and campaign must be approved before creative approval"},409);
+  const status=action==="approve"?"approved":"rejected";
+  const changed=await db.prepare("UPDATE ad_creatives SET status=?,reviewed_by=?,reviewed_at=?,policy_version=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'").bind(status,actor.id,new Date().toISOString(),policyVersion||"ads-review-v1",id).run();
+  if(Number(changed.meta?.changes||0)!==1)return reply({error:"Creative review changed concurrently"},409);
+  await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version,evidence_reference) VALUES(?,?,?,?,?,?,?,?)").bind("mod_"+crypto.randomUUID(),"creative",id,actor.id,action==="approve"?"approved":"rejected",reasonCode,policyVersion||"ads-review-v1",evidenceReference).run();
+  return reply({reviewed:true,status});
+ }
  const campaignMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/submit$/);
  if(campaignMatch&&method==="POST"){
   const id=campaignMatch[1];
