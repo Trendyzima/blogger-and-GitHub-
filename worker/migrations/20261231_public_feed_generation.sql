@@ -109,3 +109,29 @@ AFTER DELETE ON testagram_native_posts WHEN OLD.status='published' BEGIN
   UPDATE blogger_public_feed_revision
   SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
 END;
+
+-- YouTube public-feed membership and representation changes are transactional too.
+-- Ignore metadata-only refresh timestamps to avoid needless generation churn.
+CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_youtube_insert
+AFTER INSERT ON youtube_public_videos BEGIN
+  UPDATE blogger_public_feed_revision
+  SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_youtube_update
+AFTER UPDATE OF owner_id,channel_id,canonical_url,title,description,channel_title,published_at,thumbnail_url,privacy_status,embeddable,made_for_kids,is_testagram_upload,excluded_at ON youtube_public_videos
+WHEN OLD.owner_id IS NOT NEW.owner_id OR OLD.channel_id IS NOT NEW.channel_id
+ OR OLD.canonical_url IS NOT NEW.canonical_url OR OLD.title IS NOT NEW.title
+ OR OLD.description IS NOT NEW.description OR OLD.channel_title IS NOT NEW.channel_title
+ OR OLD.published_at IS NOT NEW.published_at OR OLD.thumbnail_url IS NOT NEW.thumbnail_url
+ OR OLD.privacy_status IS NOT NEW.privacy_status OR OLD.embeddable IS NOT NEW.embeddable
+ OR OLD.made_for_kids IS NOT NEW.made_for_kids OR OLD.is_testagram_upload IS NOT NEW.is_testagram_upload
+ OR OLD.excluded_at IS NOT NEW.excluded_at
+BEGIN
+  UPDATE blogger_public_feed_revision
+  SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_youtube_delete
+AFTER DELETE ON youtube_public_videos BEGIN
+  UPDATE blogger_public_feed_revision
+  SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
+END;
