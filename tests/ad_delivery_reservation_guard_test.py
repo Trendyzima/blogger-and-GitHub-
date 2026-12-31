@@ -9,6 +9,7 @@ MIGRATIONS = [
     ROOT / "worker/migrations/20261230_advertising_engine_foundation.sql",
     ROOT / "worker/migrations/20261231_advertiser_funding_requests.sql",
     ROOT / "worker/migrations/20261231_ad_campaign_budget_reservations.sql",
+    ROOT / "worker/migrations/20261231_ad_campaign_pricing.sql",
     ROOT / "worker/migrations/20261231_ad_delivery_reservation_guard.sql",
 ]
 
@@ -54,8 +55,10 @@ class AdDeliveryReservationGuardTests(unittest.TestCase):
         self.db.execute("UPDATE creator_economic_journals SET status='posted',posted_at=CURRENT_TIMESTAMP WHERE id='fund-journal'")
         self.db.execute(
             "INSERT INTO ad_campaigns(id,advertiser_id,name,objective,billing_model,currency,total_budget_minor,daily_budget_minor,status,policy_version,reviewed_by,reviewed_at) "
-            "VALUES('camp-1','adv-1','Campaign','reach','CPM','KES',50000,20000,'approved','ads-policy-v1','moderator',CURRENT_TIMESTAMP)"
+            "VALUES('camp-1','adv-1','Campaign','reach','CPM','KES',50000,20000,'draft','ads-policy-v1','moderator',CURRENT_TIMESTAMP)"
         )
+        self.db.execute("INSERT INTO ad_campaign_pricing(campaign_id,unit_rate_minor) VALUES('camp-1',100)")
+        self.db.execute("UPDATE ad_campaigns SET status='approved' WHERE id='camp-1'")
         self.db.execute(
             "INSERT INTO ad_campaign_budget_reservations(id,campaign_id,advertiser_id,amount_minor,currency,idempotency_key) "
             "VALUES('budget-1','camp-1','adv-1',50000,'KES','campaign-budget-reservation-1')"
