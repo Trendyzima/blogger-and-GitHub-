@@ -67,7 +67,7 @@ This is not a statement that the current app achieves those request or write rat
 
 The guarded runner is tool/run_capacity_soak.mjs (npm run capacity:soak). It refuses the production Blueski/Testagram domains and requires an explicit staging-host allowlist, a full build SHA and BLUESKI_CAPACITY_CONFIRM_STAGING=YES.
 
-Default workload: 5,000 distinct authenticated staging sessions, each backed by a unique pre-provisioned test-only session token, phase-spread over a five-minute request interval, for 86,400 seconds. This models active session concurrency without creating a 5,000-request startup burst. The report records request outcomes, latency percentiles, cf-cache-status, Worker Cache API hit markers, unique x-blueski-worker-execution-id values and upstream edge reuse. The latter is counted only when a response has cf-cache-status: HIT and reuses a prior Worker execution ID.
+Default workload: 5,000 distinct authenticated staging sessions, each backed by a unique pre-provisioned test-only session token, phase-spread over a six-minute request interval, for 86,400 seconds. This models active session concurrency without creating a 5,000-request startup burst. The report records request outcomes, latency percentiles, cf-cache-status, Worker Cache API hit markers, unique x-blueski-worker-execution-id values and upstream edge reuse. The latter is counted only when a response has cf-cache-status: HIT and reuses a prior Worker execution ID.
 
 Example invocation (replace the host with an isolated, non-production staging Worker):
 
