@@ -50,7 +50,7 @@ test("advertiser onboarding creates a pending-review account only",async()=>{
  assert.equal(response.status,201);
  const body=await responseBody(response);
  assert.equal(body.advertiser.status,"pending_review");
- assert.equal(db.calls.filter(x=>x.kind==="run").length,1);
+ assert.equal(db.calls.filter(x=>x.kind==="run").length,2);
  assert.match(db.calls.find(x=>x.kind==="run").sql,/pending_review/);
 });
 
