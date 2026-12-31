@@ -244,7 +244,7 @@ async function issueMobileSession(env: EmailAuthEnv, userId: string) {
     if (!isD1WriteCapacityError(error)) throw error;
     // D1 remains the session authority when available. During its daily write
     // ceiling, issue short-lived signed credentials without creating session rows.
-    const fallbackRefreshTtl = 12 * 60 * 60;
+    const fallbackRefreshTtl = 60 * 60;
     const access = await createStatelessAuthToken(env, { typ: "access", sub: userId, iat: now, exp: now + MOBILE_ACCESS_TTL });
     const refresh = await createStatelessAuthToken(env, { typ: "refresh", sub: userId, iat: now, exp: now + fallbackRefreshTtl });
     return { access_token: access, refresh_token: refresh, expires_in: MOBILE_ACCESS_TTL,
