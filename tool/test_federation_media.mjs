@@ -131,3 +131,9 @@ test("local member profile exposes its own WebFinger identity", () => {
   assert.match(federationUi, /Open ActivityPub profile/);
   assert.match(federationUi, /YOUR FEDIVERSE IDENTITY/);
 });
+
+test("consented federated direct videos use the shared visibility-aware muted player",()=>{
+  assert.ok(feedCard.includes('<UnifiedVideoPlayer src={item.url} title={item.name||"Verified Blogger video"} muted/>'));
+  assert.ok(feedCard.includes('<UnifiedVideoPlayer src={item.url} title={item.name||"Remote federated video"} muted/>'));
+  assert.ok(feedCard.includes('if(kind==="video"&&!loaded)'));
+});
