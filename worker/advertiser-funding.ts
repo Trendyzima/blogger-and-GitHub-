@@ -24,7 +24,7 @@ async function stableId(prefix:string,ownerId:string,key:string){
  return prefix+Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("").slice(0,40);
 }
 function mpesaConfigError(env:Env){
- if(!env.MPESA_CONSUMER_KEY||!env.MPESA_CONSUMER_SECRET||!env.MPESA_SHORTCODE||!env.MPESA_PASSKEY||!env.ADVERTISER_MPESA_CALLBACK_URL||!env.ADVERTISER_MPESA_CALLBACK_TOKEN)return "Advertiser M-Pesa credentials and a dedicated callback URL/token are not configured.";
+ if(!env.MPESA_CONSUMER_KEY||!env.MPESA_CONSUMER_SECRET||!env.MPESA_SHORTCODE||!env.MPESA_PASSKEY||!env.ADVERTISER_MPESA_CALLBACK_URL||!env.ADVERTISER_MPESA_CALLBACK_TOKEN||env.ADVERTISER_MPESA_CALLBACK_TOKEN.length<32)return "Advertiser M-Pesa credentials and a dedicated callback token of at least 32 characters are required.";
  try{const callback=new URL(env.ADVERTISER_MPESA_CALLBACK_URL);if(callback.origin!=="https://api.blueski.top"||callback.pathname!=="/api/advertising/funding/callback"||callback.searchParams.get("token")!==env.ADVERTISER_MPESA_CALLBACK_TOKEN)return "Advertiser M-Pesa callback URL must use the verified api.blueski.top HTTPS endpoint and dedicated callback token.";}catch{return "Advertiser M-Pesa callback URL is invalid."}
  return "";
 }
