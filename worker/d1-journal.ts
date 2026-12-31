@@ -200,7 +200,7 @@ export async function submitD1JournalCommand(
   command: D1JournalCommand
 ): Promise<{ command_id: string; status: string; duplicate: boolean }> {
   if (!COMMAND_ID.test(command.command_id) ||
-      !["reaction.set.v1", "blogger.blogs.reconcile.v1"].includes(command.operation) ||
+      !["reaction.set.v1", "blogger.blogs.reconcile.v1", "blogger.blog.sync.v1"].includes(command.operation) ||
       !command.actor_id || command.actor_id.length > 128 ||
       (command.operation === "reaction.set.v1" && (!command.post_key || command.post_key.length > 2048 || command.blogs !== undefined || command.google_sub !== undefined)) ||
       (command.operation === "blogger.blogs.reconcile.v1" && (!command.google_sub || command.google_sub.length > 255 || command.post_key !== "" || command.liked !== false ||
@@ -315,7 +315,7 @@ export async function leaseD1JournalCommands(
   const commandIds = new Set<string>();
   for (const command of result.commands) {
     if (!COMMAND_ID.test(command.command_id) ||
-        !["reaction.set.v1", "blogger.blogs.reconcile.v1"].includes(command.operation) ||
+        !["reaction.set.v1", "blogger.blogs.reconcile.v1", "blogger.blog.sync.v1"].includes(command.operation) ||
         command.status !== "leased" ||
         command.lease_id !== leaseId ||
         !SHA256.test(command.payload_sha256) ||
