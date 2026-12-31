@@ -133,6 +133,10 @@ async function recordEvent(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:
  let decision="qualified",reason="verified_signed_event";
  if(payload.eventType==="impression"&&(viewableMs<1000||visibleRatioBp<5000)){decision="rejected";reason="insufficient_viewability";}
  if(payload.eventType==="view"&&(viewableMs<2000||visibleRatioBp<5000)){decision="rejected";reason="insufficient_viewability";}
+ if(payload.eventType==="view"||payload.eventType==="click"){
+  const prior=await db.prepare("SELECT e.id FROM ad_delivery_events e JOIN ad_delivery_decisions d ON d.delivery_event_id=e.id WHERE e.viewer_session_hash=? AND e.placement_id=? AND e.event_type='impression' AND d.decision='qualified' AND e.received_at>=datetime('now','-30 minutes') LIMIT 1").bind(payload.viewerSessionHash,placement.placementId).first();
+  if(!prior){decision="rejected";reason=payload.eventType==="view"?"view_without_qualified_impression":"click_without_qualified_impression";}
+ }
  if(payload.eventType==="click"){
   const prior=await db.prepare("SELECT e.id FROM ad_delivery_events e JOIN ad_delivery_decisions d ON d.delivery_event_id=e.id WHERE e.viewer_session_hash=? AND e.placement_id=? AND e.event_type='impression' AND d.decision='qualified' AND e.received_at>=datetime('now','-30 minutes') LIMIT 1").bind(payload.viewerSessionHash,placement.placementId).first();
   if(!prior){decision="rejected";reason="click_without_qualified_impression";}
