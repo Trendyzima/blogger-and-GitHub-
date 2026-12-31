@@ -1023,8 +1023,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const actor=await current(r,e);if(!actor)return json({error:"Sign in required"},401);
   const advertisingResponse=await handleAdvertisingRequest(r,e.DB,actor,isModerator(actor,e));if(advertisingResponse)return advertisingResponse;
   const fundingResponse=await handleAdvertiserFundingRequest(r,e.DB,actor,e,()=>rateLimited(r,e,"write:advertiser-funding",3,60,actor.id));if(fundingResponse)return fundingResponse;
-  const deliveryLimit=p.endsWith("/events")?60:p.endsWith("/token")?30:12;
-  const deliveryBucket=p.endsWith("/events")?"write:ad-delivery-event":p.endsWith("/token")?"write:ad-delivery-token":"write:ad-placement-control";
+  const deliveryLimit=p.endsWith("/events")?60:p.endsWith("/token")?30:p.endsWith("/click")?30:12;
+  const deliveryBucket=p.endsWith("/events")?"write:ad-delivery-event":p.endsWith("/token")?"write:ad-delivery-token":p.endsWith("/click")?"write:ad-delivery-click":"write:ad-placement-control";
   const deliveryResponse=await handleAdDeliveryRequest(r,e.DB,actor,e,()=>rateLimited(r,e,deliveryBucket,deliveryLimit,60,actor.id));if(deliveryResponse)return deliveryResponse;
  }
  if(p==="/api/internal/instabox/wake/pending"){
