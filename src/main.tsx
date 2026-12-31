@@ -671,16 +671,16 @@ pendingFeedRefreshRef.current=false}catch(e){const message=e instanceof Error?e.
  // response on screen until the member manually refreshes.
  React.useEffect(()=>{if(!API_BASE||(page!=="home"&&page!=="posts")||posts.length>0||total>0||error)return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void refresh()},15000);return()=>window.clearInterval(timer)},[page,posts.length,total,error,refresh]);
  React.useEffect(()=>{
-  if(!API_BASE||!accountUser||!validConnectedBlogs.length||(page!=="home"&&page!=="posts"))return;
+  if(!API_BASE||(page!=="home"&&page!=="posts"))return;
   let active=true,checking=false,lastMarker="";
   const checkBloggerSync=async()=>{
    if(!active||checking||document.visibilityState!=="visible")return;
    checking=true;
    try{
-    const response=await fetch(API_BASE+"/api/blogs/sync-status",{credentials:"include",cache:"no-store",headers:{accept:"application/json"}});
+    const response=await fetch(API_BASE+"/api/public/blogger-feed-revision",{cache:"no-store",headers:{accept:"application/json"}});
     if(!response.ok)return;
-    const status=await response.json() as {lastSyncedAt?:string|null;indexedPosts?:number;pendingBlogs?:number;readyBlogs?:number};
-    const marker=[status.lastSyncedAt||"",Number(status.indexedPosts||0),Number(status.pendingBlogs||0),Number(status.readyBlogs||0)].join(":");
+    const status=await response.json() as {revision?:number};
+    const marker=String(Number(status.revision||0));
     if(!lastMarker||marker!==lastMarker)setBloggerSyncRevision(value=>value+1);
     lastMarker=marker;
    }catch{}finally{checking=false}
@@ -688,7 +688,7 @@ pendingFeedRefreshRef.current=false}catch(e){const message=e instanceof Error?e.
   void checkBloggerSync();
   const timer=window.setInterval(()=>void checkBloggerSync(),15000);
   return()=>{active=false;window.clearInterval(timer)};
- },[page,accountUser?.id,validConnectedBlogs.length]);
+ },[page]);
  React.useEffect(()=>{if(page!=="videos")return;let active=true;const applyBatch=(batch:Awaited<ReturnType<typeof loadBloggerVideoFeedBatch>>,replace:boolean)=>{setPosts(current=>replace?batch.posts:[...batch.posts.filter(post=>!current.some(item=>item.url===post.url)),...current]);setTotal(batch.total);if(replace)setVideoFeedCursor(batch.nextStartIndex);setFeedHasMore(batch.hasMore);setFeedLoadError(false)};const loadVideos=async()=>{try{const batch=await loadBloggerVideoFeedBatch(30,1,API_BASE);if(!active)return;applyBatch(batch,true)}catch(error){if(active){setPosts([]);setVideoFeedCursor(1);setFeedHasMore(false);setFeedLoadError(true);setNotice(error instanceof Error?error.message:"Could not load community videos.")}}if(!API_BASE||!accountUser)return;try{const response=await fetch(API_BASE+"/api/videos/sync",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:"{}"});if(!response.ok)return;const refreshed=await loadBloggerVideoFeedBatch(30,1,API_BASE);if(active)applyBatch(refreshed,false)}catch{}};void loadVideos();return()=>{active=false}},[page,accountUser?.id]);
  
  
