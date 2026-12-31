@@ -155,3 +155,13 @@ Caching must not introduce another fleet of long-lived credentials.
 - Until a global, authenticated, secret-minimized revocation mechanism is available and tested, mutable unified posts stay no-store. Do not weaken privacy to achieve a headline cache-hit target.
 
 The public Blogger feed revision endpoint now supports weak ETags and If-None-Match/304 responses. This reduces response bytes for unchanged revisions; it does not claim that conditional requests bypass Worker invocation or D1 reads on a cold Worker cache. Its CDN hit ratio must be measured independently.
+
+
+## Durable public-feed generation implementation
+
+The Main runtime now includes `worker/migrations/20261231_public_feed_generation.sql`. It creates the singleton monotonic `blogger_public_feed_revision` and advances it through D1 triggers in the same transaction as source-row changes. Trigger coverage includes Blogger indexed posts, native posts, public YouTube metadata, connected-blog ownership/role changes, member privacy controls, author display/avatar changes and profile presentation changes. No event payload, credential, post body or media is copied into a cache invalidation message.
+
+The migration is wired into the documented `db:init` chain and exposed separately as `npm run db:migrate:public-feed-generation`. The migration test uses SQLite to exercise insert/update/delete and no-op update behaviour. The capacity test invokes this regression suite.
+
+**Important safety boundary:** a durable generation is necessary but not sufficient to cache mutable unified posts at a global CDN. The current unified posts endpoint remains `no-store`. The revision endpoint's short cache window is a discovery optimization only; it must not be treated as immediate privacy revocation. Global shared caching of post bodies remains blocked until cross-POP invalidation or a rigorously safe revocation design is proven, and until actual CDN HITs are measured.
+
