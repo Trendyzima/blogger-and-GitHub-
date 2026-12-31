@@ -9,7 +9,7 @@ const schema=["ad_placements","ad_campaigns","ad_creatives","advertiser_accounts
 function placement(overrides={}){return {placementId:"placement-1",campaignId:"campaign-1",creativeId:"creative-1",placementKind:"feed",placementStatus:"active",campaignStatus:"approved",startsAt:null,endsAt:null,advertiserId:"adv-1",advertiserOwnerId:"advertiser-owner",advertiserStatus:"active",creativeStatus:"approved",format:"text",headline:"Approved ad",bodyText:"A useful product",landingUrl:"https://example.test/offer",mediaUrl:null,reservationStatus:"reserved",...overrides};}
 function dbMock(overrides={}){
  const calls=[];
- return {calls,prepare(sql){let values=[];const statement={bind(...args){values=args;return statement;},async all(){calls.push({kind:"all",sql,values});return overrides.all?overrides.all(sql,values):{results:schema.map(name=>({name}))};},async first(){calls.push({kind:"first",sql,values});return overrides.first?overrides.first(sql,values):null;},async run(){calls.push({kind:"run",sql,values});return overrides.run?overrides.run(sql,values):{meta:{changes:1}};}};return statement;}};
+ return {calls,async batch(statements){calls.push({kind:"batch",count:statements.length});if(overrides.batch)return overrides.batch(statements);return statements.map(()=>({meta:{changes:1}}));},prepare(sql){let values=[];const statement={bind(...args){values=args;return statement;},async all(){calls.push({kind:"all",sql,values});return overrides.all?overrides.all(sql,values):{results:schema.map(name=>({name}))};},async first(){calls.push({kind:"first",sql,values});return overrides.first?overrides.first(sql,values):null;},async run(){calls.push({kind:"run",sql,values});return overrides.run?overrides.run(sql,values):{meta:{changes:1}};}};return statement;}};
 }
 function req(path,method="POST",body={},headers={}){return new Request("https://api.blueski.top"+path,{method,headers:{"content-type":"application/json",...headers},body:method==="GET"?undefined:JSON.stringify(body)});}
 async function issueToken(db= dbMock(),actor=viewer,envValue=env){
@@ -59,8 +59,7 @@ test("a valid signed impression is recorded with a qualified decision",async()=>
  assert.equal(response.status,201);
  const body=await response.json();
  assert.equal(body.decision,"qualified");
- assert.ok(db.calls.some(x=>x.kind==="run"&&x.sql.includes("INSERT INTO ad_delivery_events")));
- assert.ok(db.calls.some(x=>x.kind==="run"&&x.sql.includes("INSERT INTO ad_delivery_decisions")));
+ assert.ok(db.calls.some(x=>x.kind==="batch"&&x.count===2));
 });
 
 test("low-viewability impressions are recorded as rejected and never qualified",async()=>{
@@ -93,7 +92,7 @@ test("advertiser self-traffic cannot receive delivery tokens",async()=>{
 
 test("delivery event replay is rejected by the unique event ledger",async()=>{
  const issued=await issueToken();
- const db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;},run(sql){if(sql.includes("INSERT INTO ad_delivery_events"))throw new Error("UNIQUE constraint failed");return {meta:{changes:1}};}});
+ const db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;},batch(){throw new Error("UNIQUE constraint failed");}});
  const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/events","POST",{token:issued.body.token,occurredAt:new Date().toISOString(),viewableMs:1200,visibleRatioBp:6000}),db,viewer,env);
  assert.equal(response.status,409);
 });
