@@ -101,7 +101,7 @@ export async function ensureBloggerWebSubSubscription(
   const secret = await derive(appCryptoSecret, "signature", userId, blogId);
   const callback = new URL("https://api.blueski.top/api/blogger/websub");
   callback.searchParams.set("topic", discovered.topic);
-  await db.prepare("INSERT INTO blogger_websub_subscriptions(user_id,blog_id,topic_url,hub_url,subscription_state,updated_at) VALUES(?,?,?,?, 'pending',CURRENT_TIMESTAMP) ON CONFLICT(topic_url) DO UPDATE SET hub_url=excluded.hub_url,subscription_state='pending',updated_at=CURRENT_TIMESTAMP WHERE blogger_websub_subscriptions.user_id=excluded.user_id AND blogger_websub_subscriptions.blog_id=excluded.blog_id").bind(userId, blogId, discovered.topic, discovered.hub).run();
+  await db.prepare("INSERT INTO blogger_websub_subscriptions(user_id,blog_id,topic_url,hub_url,subscription_state,updated_at) VALUES(?,?,?,?, 'pending',CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET topic_url=excluded.topic_url,hub_url=excluded.hub_url,subscription_state='pending',updated_at=CURRENT_TIMESTAMP").bind(userId, blogId, discovered.topic, discovered.hub).run();
 
   const form = new URLSearchParams({
     "hub.mode": "subscribe",
@@ -158,8 +158,11 @@ export async function handleBloggerWebSubRequest(
   if (row.subscription_state !== "active" || (row.lease_expires_at && Date.parse(row.lease_expires_at) <= Date.now())) return new Response("Subscription inactive", { status: 410 });
   const length = Number(request.headers.get("content-length") || 0);
   if (length > 1024 * 1024) return new Response("Notification too large", { status: 413 });
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.length > 1024 * 1024) return new Response("Notification too large", { status: 413 });
+  const reader = request.body?.getReader();
+  if (!reader) return new Response("Empty notification", { status: 400 });
+  const chunks: Uint8Array[] = []; let total = 0;
+  while (true) { const part = await reader.read(); if (part.done) break; total += part.value.byteLength; if (total > 1024 * 1024) { await reader.cancel(); return new Response("Notification too large", { status: 413 }); } chunks.push(part.value); }
+  const bytes = new Uint8Array(total); let offset = 0; for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   const signature = request.headers.get("x-hub-signature-256") || request.headers.get("x-hub-signature") || "";
   if (!(await signatureMatches(signatureSecret, bytes, signature))) return new Response("Invalid notification signature", { status: 401 });
   await db.prepare("UPDATE blogger_websub_subscriptions SET wake_pending=1,last_notification_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE topic_url=? AND user_id=? AND blog_id=? AND subscription_state='active'").bind(row.topic_url, row.user_id, row.blog_id).run();
