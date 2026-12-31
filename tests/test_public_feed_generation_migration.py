@@ -342,6 +342,7 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
 
     def test_privacy_revocation_rolls_back_when_generation_advance_fails(self):
         self.db.execute("INSERT INTO member_profile_controls VALUES('u-private',0)")
+        self.db.commit()
         start = self.revision()
         self.db.execute("""
             CREATE TRIGGER reject_generation_update
@@ -365,6 +366,7 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
         self.db.execute(
             "INSERT INTO connected_blogs VALUES('blog-1','u1','ADMIN','Member blog','https://example.test')"
         )
+        self.db.commit()
         start = self.revision()
         self.db.execute("""
             CREATE TRIGGER reject_generation_update
