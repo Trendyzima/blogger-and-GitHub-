@@ -1,6 +1,7 @@
--- Durable public-feed generation. Every mutation that can change public feed
--- membership or representation advances one monotonic revision in the same D1
--- transaction as its source-row mutation. No credentials or payloads are stored.
+-- Durable public-feed generation. Privacy and ownership revocations advance a
+-- monotonic revision inside the source mutation transaction. Content ingestion
+-- advances it once per bounded batch in Main to avoid per-post D1 write amplification.
+-- No credentials or payloads are stored.
 CREATE TABLE IF NOT EXISTS blogger_public_feed_revision (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
