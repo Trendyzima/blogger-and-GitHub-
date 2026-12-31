@@ -89,10 +89,9 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
   if(!owned)return reply({error:"Campaign not found"},404);
   if(owned.status==="pending_review")return reply({submitted:true,status:"pending_review",replayed:true});
   if(owned.status!=="draft"&&owned.status!=="rejected")return reply({error:"Only draft or rejected campaigns can be submitted"},409);
-  await db.batch([
-   db.prepare("UPDATE ad_campaigns SET status='pending_review',reviewed_by=NULL,reviewed_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('draft','rejected')").bind(id),
-   db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version) VALUES(?,?,?,?,?,?,?)").bind("mod_"+crypto.randomUUID(),"campaign",id,actor.id,"submitted","advertiser_campaign_submitted","ads-policy-v1")
-  ]);
+  const changed=await db.prepare("UPDATE ad_campaigns SET status='pending_review',reviewed_by=NULL,reviewed_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('draft','rejected')").bind(id).run();
+  if(Number(changed.meta?.changes||0)!==1)return reply({error:"Campaign changed concurrently; reload and retry"},409);
+  await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version) VALUES(?,?,?,?,?,?,?)").bind("mod_"+crypto.randomUUID(),"campaign",id,actor.id,"submitted","advertiser_campaign_submitted","ads-policy-v1").run();
   return reply({submitted:true,status:"pending_review"});
  }
  return null;
