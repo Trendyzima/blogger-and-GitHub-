@@ -36,7 +36,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: d2abb2fd9e04f53c86eed4e0707ba1d44a058b5d
+          ref: 5a1834e867dd577d7fdfd4a52d2e0108e42080a0
           path: actions-rank-contract
           persist-credentials: false
       - name: Checkout pinned Blogger media delivery compatibility tests
