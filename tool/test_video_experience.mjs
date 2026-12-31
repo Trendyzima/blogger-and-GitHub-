@@ -9,9 +9,21 @@ const css=readFileSync("src/video-experience.css","utf8");
 const worker=readFileSync("worker/index.ts","utf8");
 const blogger=readFileSync("src/blogger.ts","utf8");
 const fed=readFileSync("src/federated-feed-card.tsx","utf8");
+const unifiedPlayer=readFileSync("src/unified-video-player.tsx","utf8");
 const workflow=readFileSync(".github/workflows/test-blogger-media-ingestion.yml","utf8");
 const mediaDocs=readFileSync("docs/blogger-media-ingestion-validation.md","utf8");
 const mediaProbe=readFileSync("scripts/test_blogger_media_ingestion.py","utf8");
+
+test("Blogger native embed validation preserves opaque signed URLs byte-for-byte",()=>{
+ const signed="https://www.blogger.com/video.g?token=0123456789abcdef&origin=blog.example&sig=provider-value%2Fwith%2Breserved";
+ const resolved=resolveTrustedVideoEmbed(signed,true,"https://blueski.top");
+ assert.equal(resolved?.url,signed);
+ assert.equal(resolved?.watchUrl,signed);
+ assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token=0123456789abcdef&token=abcdef0123456789",true,""),null);
+ assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token=short",true,""),null);
+ assert.equal(resolveTrustedVideoEmbed("http://www.blogger.com/video.g?token=0123456789abcdef",true,""),null);
+ assert.equal(resolveTrustedVideoEmbed("https://attacker.example/video.g?token=0123456789abcdef",true,""),null);
+});
 
 test("vertical video feed has a real empty state and per-post snap cards",()=>{
  assert.ok(main.includes('page==="videos"?<div className="video-experience-shell"'));
@@ -160,10 +172,15 @@ test("token-protected Blogger videos are resolved lazily to direct media only af
  assert.ok(main.includes("isVerifiedBloggerDirectVideo")&&main.includes("resolutionAttemptedRef.current===key"),"resolution must validate the CDN origin and avoid repeated requests");
  assert.ok(blogger.includes("if(isBloggerDirectVideoUrl(post.video))return"),"tokenized video.g URLs must not be skipped by the dedicated-feed resolver");
 });
-test("federated remote video autoplay starts only after explicit consent and only while visible",()=>{
- assert.ok(fed.includes("if(!node||!loaded||kind!==\"video\"||bloggerUrl)"),"remote autoplay must remain gated behind the explicit load action");
- assert.ok(fed.includes("entry.intersectionRatio>=0.5")&&fed.includes("node.muted=true")&&fed.includes("void node.play().catch(()=>{})"),"consented remote videos should autoplay muted while visible");
- assert.ok(fed.includes("node.pause()")&&fed.includes("document.visibilityState===\"visible\""),"remote playback must pause offscreen and while the page is hidden");
+test("federated remote video autoplay requires consent and delegates visibility policy to the shared player",()=>{
+ assert.ok(fed.includes('if(kind==="video"&&!loaded)'),"Blogger and non-Blogger federated video attachments must not request media before consent");
+ assert.ok(fed.includes('if(kind==="video")return <UnifiedVideoPlayer src={item.url}'),"consented federated attachments must use the shared visibility-aware player");
+ assert.ok(fed.includes('{remoteVideoLoaded ? <UnifiedVideoPlayer'),"federated Shorts must wait for the explicit load action even for Blogger-hosted media");
+ assert.ok(!fed.includes('{bloggerVideoUrl || remoteVideoLoaded ? <UnifiedVideoPlayer'),"Blogger-hosted federation must not bypass consent");
+ assert.ok(unifiedPlayer.includes("new IntersectionObserver")&&unifiedPlayer.includes("entry.intersectionRatio >= 0.62"),"shared player must gate autoplay on visibility");
+ assert.ok(unifiedPlayer.includes("node.muted = muted")&&unifiedPlayer.includes("void node.play()")&&unifiedPlayer.includes("node.pause()"),"shared player must autoplay muted and pause offscreen");
+ assert.ok(unifiedPlayer.includes('document.visibilityState === "visible"'),"shared player must pause while the page is hidden");
+ assert.ok(fed.includes('referrerPolicy="no-referrer"')&&unifiedPlayer.includes("referrerPolicy={referrerPolicy}"),"consented remote media must not disclose the embedding page as a referrer");
 });
 test("Blogger native video.g embeds preserve the signed token and use Blogger's documented native controls",()=>{
  assert.ok(videoEmbed.includes('host!=="www.blogger.com"'));
@@ -171,11 +188,11 @@ test("Blogger native video.g embeds preserve the signed token and use Blogger's 
  assert.ok(main.includes('src={trustedEmbed.url}'));
  assert.ok(main.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
  assert.ok(main.includes('referrerPolicy="strict-origin-when-cross-origin"'));
- assert.ok(videoEmbed.includes('url.searchParams.get("token")'),"only tokenized Blogger native player URLs may be embedded");
+ assert.ok(videoEmbed.includes('url.searchParams.getAll("token")')&&videoEmbed.includes("tokens.length===1"),"only a single tokenized Blogger native player URL may be embedded");
  assert.ok(!videoEmbed.includes('params.set("autoplay","1")')&&!videoEmbed.includes('params.set("mute",')&&!videoEmbed.includes('params.set("playsinline","1")'),"do not apply undocumented YouTube-style playback parameters to Blogger");
  assert.ok(main.includes("setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))"));
  assert.ok(main.includes('aria-label="Play embedded video"'),"reduced-motion users must receive an explicit play action");
- assert.ok(videoEmbed.includes("new URLSearchParams({token})"),"the opaque Blogger video token must be preserved");
+ assert.ok(videoEmbed.includes('return {provider:"Blogger",url:value,watchUrl:value}'),"the complete opaque Blogger provider URL must be passed through unchanged");
 });
 
 test("embedded Blogger iframes mount only while visible and are removed when the tab or card is hidden",()=>{
@@ -379,24 +396,24 @@ test("native video surfaces play only the most focused video and respect explici
 });
 
 
-test("Blogger native player URLs preserve only the opaque signed token and safe origin",()=>{
+test("Blogger native player URLs preserve the complete opaque signed URL",()=>{
  assert.ok(videoEmbed.includes("export function resolveTrustedVideoEmbed(value:string,_muted:boolean,_origin:string)"));
  assert.ok(videoEmbed.includes('host!=="www.blogger.com"||url.pathname!=="/video.g"'));
- assert.ok(videoEmbed.includes("new URLSearchParams({token})"));
+ assert.ok(videoEmbed.includes('return {provider:"Blogger",url:value,watchUrl:value}'));
  const token="BloggerSignedToken123456";
- const resolved=resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token="+token+"&origin=creator.blogspot.com&tracking=secret",true,"https://testagram.site");
+ const signedUrl="https://www.blogger.com/video.g?token="+token+"&origin=creator.blogspot.com&tracking=secret%2Fopaque";
+ const resolved=resolveTrustedVideoEmbed(signedUrl,true,"https://blueski.top");
  assert.equal(resolved?.provider,"Blogger");
+ assert.equal(resolved?.url,signedUrl);
+ assert.equal(resolved?.watchUrl,signedUrl);
  const player=new URL(resolved.url);
  assert.equal(player.searchParams.get("token"),token);
  assert.equal(player.searchParams.get("origin"),"creator.blogspot.com");
- assert.equal(player.searchParams.has("tracking"),false);
- assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token=short",true,"https://testagram.site"),null);
- assert.equal(resolveTrustedVideoEmbed("https://blogger.com/video.g?token="+token,true,"https://testagram.site"),null);
- assert.equal(resolveTrustedVideoEmbed("https://youtube.com/embed/AbCdEfGh_12",true,"https://testagram.site"),null);
- assert.equal(resolveTrustedVideoEmbed("https://vimeo.com/123456789",true,"https://testagram.site"),null);
- assert.ok(main.includes('className="embedded-video-open-link"'));
- assert.ok(main.includes('href={trustedEmbed.watchUrl}')&&main.includes('rel="noopener noreferrer"'));
- assert.ok(main.includes('const trustedEmbed=offlineSrc?null:resolveTrustedVideoEmbed(playbackSource,muted,window.location.origin),embedded=!!trustedEmbed'));
+ assert.equal(player.searchParams.get("tracking"),"secret/opaque");
+ assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token=short",true,"https://blueski.top"),null);
+ assert.equal(resolveTrustedVideoEmbed("https://blogger.com/video.g?token="+token,true,"https://blueski.top"),null);
+ assert.equal(resolveTrustedVideoEmbed("https://youtube.com/embed/AbCdEfGh_12",true,"https://blueski.top"),null);
+ assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token="+token+"&token=anotherToken123456",true,"https://blueski.top"),null);
 });
 test("Blogger-native Reels reject YouTube and Vimeo playback fallbacks",()=>{
  assert.ok(videoEmbed.includes('provider:"Blogger"'));
@@ -452,7 +469,7 @@ test("opening Reels loads the dedicated all-member Blogger video inventory and r
 });
 
 
-const unifiedPlayer=readFileSync("src/unified-video-player.tsx","utf8");
+
 test("the actual immersive unified player attaches the source before retrying autoplay",()=>{
  assert.ok(unifiedPlayer.includes('const target: Element | null = trustedEmbed ? frameRef.current : videoRef.current'));
  assert.ok(unifiedPlayer.includes('data.playerMode !== "native"'),"provider iframe responses must not be promoted to direct media");
@@ -496,6 +513,14 @@ test("Blogger native iframe remains provider-controlled and is mounted only for 
  assert.ok(unifiedPlayer.includes('loading="eager"'));
  assert.ok(unifiedPlayer.includes('setPageVisible(document.visibilityState === "visible")'));
  assert.ok(unifiedPlayer.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
- assert.ok(videoEmbed.includes('new URLSearchParams({token})'));
+ assert.ok(videoEmbed.includes('return {provider:"Blogger",url:value,watchUrl:value}'));
  assert.doesNotMatch(videoEmbed,/params\.set\(["'](?:autoplay|mute|playsinline)["']/);
+});
+
+test("only tokenized Blogger native player URLs may be embedded",()=>{
+ const valid="https://www.blogger.com/video.g?token=0123456789abcdef&origin=creator.blogspot.com&sig=opaque";
+ assert.equal(resolveTrustedVideoEmbed(valid,true,"https://blueski.top")?.url,valid);
+ assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?origin=creator.blogspot.com",true,"https://blueski.top"),null);
+ assert.equal(resolveTrustedVideoEmbed("https://www.blogger.com/video.g?token=0123456789abcdef&token=abcdef0123456789",true,"https://blueski.top"),null);
+ assert.equal(resolveTrustedVideoEmbed("https://attacker.example/video.g?token=0123456789abcdef",true,"https://blueski.top"),null);
 });

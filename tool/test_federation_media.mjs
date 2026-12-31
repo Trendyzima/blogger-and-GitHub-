@@ -43,6 +43,19 @@ test("federated attachments require explicit consent before remote media loads",
   assert.doesNotMatch(federationUi, /src=\{attachment\.url\}/);
 });
 
+test("all federated videos, including Blogger-hosted attachments and Reels, require explicit consent before autoplay", () => {
+  assert.match(feedCard, /if\(kind==="video"&&!loaded\)/);
+  assert.match(feedCard, /function isNativeBloggerVideoUrl/);
+  assert.match(feedCard, /const kind=isNativeBloggerVideoUrl\(item\.url\)\?"video"/);
+  assert.match(feedCard, /if\(kind==="video"\)return <UnifiedVideoPlayer src=\{item\.url\}/);
+  assert.doesNotMatch(feedCard, /if\(bloggerUrl&&kind==="video"\)return <(?:iframe|video)/);
+  assert.match(feedCard, /\{remoteVideoLoaded \? <UnifiedVideoPlayer/);
+  assert.doesNotMatch(feedCard, /\{bloggerVideoUrl \|\| remoteVideoLoaded \?/);
+  assert.match(feedCard, /Load federated video/);
+  assert.match(feedCard, /Remote video is not loaded automatically for privacy/);
+  assert.match(feedCard, /referrerPolicy="no-referrer"/);
+});
+
 test("federated media import and rehosting endpoints are disabled without deleting metadata", () => {
   assert.match(worker, /Federated media stays on its originating server/);
   assert.match(worker, /return json\(\{error:.*\},410\)/);
