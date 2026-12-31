@@ -150,6 +150,14 @@ test("general feed uses the Blogger-only player and never embeds external video 
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'));
 });
 
+test("tokenized Blogger videos resolve lazily to verified direct media only when their feed card is active",()=>{
+ assert.ok(main.includes('postKey?:string'),"the shared feed player must receive the canonical member-owned post key");
+ assert.ok(main.includes('if(!embedded||!active||!postKey||resolutionAttemptRef.current===postKey)return'),"resolution must be visibility-gated and deduplicated");
+ assert.ok(main.includes('/api/public/blogger-video?postKey=')&&main.includes('credentials:"omit"')&&main.includes('cache:"no-store"'),"the player must use the existing public verification endpoint without sending member cookies");
+ assert.ok(main.includes('data.playerMode!=="native"||data.rangeVerified!==true'),"only range-verified direct Blogger media may replace the opaque native iframe");
+ assert.ok(main.includes('setResolvedVideoSrc(url.href)'),"verified direct media must transition to the HTML5 player");
+ assert.ok(main.includes('postKey={p.url}'),"both Reels and ordinary member-owned posts must provide the canonical post key");
+});
 test("Blogger native video.g embeds preserve the signed token and use Blogger's documented native controls",()=>{
  assert.ok(videoEmbed.includes('host!=="www.blogger.com"'));
  assert.ok(videoEmbed.includes('url.pathname!=="/video.g"'));
