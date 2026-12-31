@@ -50,7 +50,6 @@ export function FederatedRemoteAttachment({attachment}:{attachment:FederatedAtta
   const [remoteVideoActive,setRemoteVideoActive]=React.useState(false);
   const bloggerUrl=attachment.storage==="blogger" ? safeBloggerMediaUrl(attachment.url) : "";
   const item={...attachment,url:bloggerUrl || safeFederatedMediaUrl(attachment.url)};
-  if(!item.url)return <small>Remote attachment unavailable.</small>;
   const mediaType=String(item.mediaType||"").toLowerCase().split(";",1)[0].trim();
   const kind=item.type==="Image"||mediaType.startsWith("image/")?"image"
     :mediaType.startsWith("video/")?"video"
@@ -62,6 +61,7 @@ export function FederatedRemoteAttachment({attachment}:{attachment:FederatedAtta
     if(typeof IntersectionObserver!=="undefined"){const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.target===node){visible=entry.isIntersecting&&entry.intersectionRatio>=0.5;sync()}},{threshold:[0,0.5,1]});observer.observe(node);const onVisibility=()=>sync();document.addEventListener("visibilitychange",onVisibility);return()=>{observer.disconnect();document.removeEventListener("visibilitychange",onVisibility);node.pause()}}
     const measure=()=>{const rect=node.getBoundingClientRect();visible=rect.bottom>0&&rect.top<window.innerHeight&&Math.max(0,Math.min(rect.bottom,window.innerHeight)-Math.max(rect.top,0))/Math.max(1,Math.min(rect.height,window.innerHeight))>=0.5;sync()};measure();window.addEventListener("scroll",measure,{passive:true});window.addEventListener("resize",measure);document.addEventListener("visibilitychange",measure);return()=>{window.removeEventListener("scroll",measure);window.removeEventListener("resize",measure);document.removeEventListener("visibilitychange",measure);node.pause()};
   },[loaded,kind,bloggerUrl,item.url]);
+  if(!item.url)return <small>Remote attachment unavailable.</small>;
   if(bloggerUrl&&kind==="image")return <a href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" aria-label={item.name||"Open verified Blogger image"}><img src={item.url} alt={item.name||"Verified Blogger-hosted image"} loading="lazy" referrerPolicy="no-referrer"/></a>;
   if(bloggerUrl&&kind==="video"&&isNativeBloggerVideoUrl(item.url))return <iframe src={item.url} title={item.name||"Verified Blogger video"} loading="lazy" referrerPolicy="no-referrer" allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen/>;
   if(bloggerUrl&&kind==="video")return <video src={item.url} controls playsInline preload="metadata" aria-label={item.name||"Verified Blogger video"}/>;
