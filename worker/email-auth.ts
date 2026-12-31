@@ -4,7 +4,7 @@ import { createStatelessAuthToken } from "./auth-session";
 
 interface EmailAuthEnv {
   DB: D1Database;
-  API_RATE_LIMITER?: { limit(input: { key: string; delta?: number }): Promise<{ success: boolean }>;
+  API_RATE_LIMITER?: { limit(input: { key: string; delta?: number }): Promise<{ success: boolean }> };
   APP_CRYPTO_SECRET: string;
   APP_ORIGIN: string;
   APP_BASE_PATH: string;
