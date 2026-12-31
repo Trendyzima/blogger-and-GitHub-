@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { handleAdDeliveryRequest } from "../worker/ad-delivery.ts";
 
 const viewer={id:"viewer-user"};
@@ -17,6 +18,31 @@ async function issueToken(db=dbMock({first(sql){if(sql.includes("FROM ad_placeme
  return {response,body:await response.json(),db};
 }
 
+test("eligible feed ad slot discovery returns only active approved funded placements",async()=>{
+ const row={placementId:"placement-1",placementKind:"feed",campaignId:"campaign-1",creativeId:"creative-1",format:"text",headline:"Approved ad",bodyText:"A useful product",landingUrl:"https://example.test/offer",mediaUrl:null};
+ const db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return row;return null;}});
+ const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/slot?kind=feed","GET"),db,viewer,env);
+ assert.equal(response.status,200);
+ const body=await response.json();
+ assert.equal(body.ad.placement.id,"placement-1");
+ assert.equal(body.ad.creative.headline,"Approved ad");
+ const query=db.calls.find(x=>x.kind==="first"&&x.sql.includes("FROM ad_placements p"));
+ assert.ok(query.sql.includes("r.status='reserved'"));
+ assert.ok(query.sql.includes("d.decision='qualified'"));
+ assert.ok(query.sql.includes("a.owner_id<>?"));
+ assert.ok(query.sql.includes("e.campaign_id=c.id"));
+ assert.ok(query.sql.includes("recent.received_at>=datetime('now','-60 seconds')"));
+ assert.ok(query.sql.includes("ma.owner_id=a.owner_id"));
+});
+test("video ad slot discovery is restricted to playable approved video media",async()=>{
+ const db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return null;return null;}});
+ const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/slot?kind=video","GET"),db,viewer,env);
+ assert.equal(response.status,200);
+ const query=db.calls.find(x=>x.kind==="first"&&x.sql.includes("FROM ad_placements p"));
+ assert.ok(query.sql.includes("cr.format='video'"));
+ assert.ok(query.sql.includes("ma.media_url IS NOT NULL"));
+ assert.equal((await response.json()).ad,null);
+});
 test("delivery tokens remain disabled until the explicit feature flag is enabled",async()=>{
  const db=dbMock();
  const result=await issueToken(db,viewer,{...env,AD_DELIVERY_ENABLED:"false"});
@@ -207,3 +233,17 @@ test("client event submission cannot fabricate a click",async()=>{
  const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/events","POST",{token,occurredAt:new Date().toISOString(),viewableMs:0,visibleRatioBp:0}),db,viewer,env);
  assert.equal(response.status,400);
 });
+
+const adSlotSource=readFileSync(new URL('../src/ad-slot.tsx',import.meta.url),'utf8');
+const mainSource=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+assert.match(adSlotSource,/IntersectionObserver/);
+assert.match(adSlotSource,/eventType==="impression"\?1200:2500/);
+assert.match(adSlotSource,/autoPlay=\{visible&&pageVisible\}/);
+assert.match(adSlotSource,/muted playsInline/);
+assert.match(adSlotSource,/delivery\/token/);
+assert.match(adSlotSource,/delivery\/events/);
+assert.match(adSlotSource,/eventType:"click"/);
+assert.match(adSlotSource,/data\.clickUrl/);
+assert.match(mainSource,/import \{ AdSlot \} from "\.\/ad-slot"/);
+assert.match(mainSource,/kind=\{page==="videos"\?"short_video"/);
+console.log("PASS: sponsored content screens use viewability-aware signed ad events and muted viewport-gated video ads");

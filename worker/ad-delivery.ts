@@ -42,7 +42,7 @@ async function readToken(token:string,ring:KeyRing,actorId:string){
  return {payload,secret};
 }
 async function loadPlacement(db:Db,id:string){
- return await db.prepare("SELECT p.id AS placementId,p.campaign_id AS campaignId,p.creative_id AS creativeId,p.placement_kind AS placementKind,p.status AS placementStatus,c.status AS campaignStatus,c.starts_at AS startsAt,c.ends_at AS endsAt,a.id AS advertiserId,a.owner_id AS advertiserOwnerId,a.status AS advertiserStatus,cr.status AS creativeStatus,cr.format,cr.headline,cr.body_text AS bodyText,cr.landing_url AS landingUrl,cr.media_source AS mediaSource,ma.media_url AS mediaUrl,r.status AS reservationStatus FROM ad_placements p JOIN ad_campaigns c ON c.id=p.campaign_id JOIN advertiser_accounts a ON a.id=c.advertiser_id JOIN ad_creatives cr ON cr.id=p.creative_id LEFT JOIN media_assets ma ON ma.id=cr.media_reference AND cr.media_source='blogger_owned' JOIN ad_campaign_budget_reservations r ON r.campaign_id=c.id AND r.advertiser_id=a.id WHERE p.id=?").bind(id).first();
+ return await db.prepare("SELECT p.id AS placementId,p.campaign_id AS campaignId,p.creative_id AS creativeId,p.placement_kind AS placementKind,p.status AS placementStatus,c.status AS campaignStatus,c.starts_at AS startsAt,c.ends_at AS endsAt,a.id AS advertiserId,a.owner_id AS advertiserOwnerId,a.status AS advertiserStatus,cr.status AS creativeStatus,cr.format,cr.headline,cr.body_text AS bodyText,cr.landing_url AS landingUrl,cr.media_source AS mediaSource,ma.media_url AS mediaUrl,r.status AS reservationStatus FROM ad_placements p JOIN ad_campaigns c ON c.id=p.campaign_id JOIN advertiser_accounts a ON a.id=c.advertiser_id JOIN ad_creatives cr ON cr.id=p.creative_id LEFT JOIN media_assets ma ON ma.id=cr.media_reference AND ((cr.media_source='blogger_owned' AND ma.storage_provider='blogger') OR (cr.media_source='advertiser_upload' AND ma.owner_id=a.owner_id)) JOIN ad_campaign_budget_reservations r ON r.campaign_id=c.id AND r.advertiser_id=a.id WHERE p.id=?").bind(id).first();
 }
 async function loadCreatorAttribution(db:Db,contentKey:string){
  if(!contentKey)return null;
@@ -65,6 +65,19 @@ async function schemaReady(db:Db){
  const rows=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('ad_placements','ad_campaigns','ad_creatives','advertiser_accounts','ad_campaign_budget_reservations','ad_delivery_events','ad_delivery_decisions')").all();
  const names=new Set((rows.results||[]).map((x:any)=>String(x.name)));
  return ["ad_placements","ad_campaigns","ad_creatives","advertiser_accounts","ad_campaign_budget_reservations","ad_delivery_events","ad_delivery_decisions"].every(name=>names.has(name));
+}
+async function selectDeliverySlot(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:RateLimit){
+ if(request.method!=="GET")return reply({error:"Method not allowed"},405);
+ if(env.AD_DELIVERY_ENABLED!=="true")return reply({error:"Ad delivery is not activated"},503);
+ if(rateLimit&&await rateLimit())return reply({error:"Ad slot rate limit reached"},429);
+ const ring=keyRing(env);if(!ring)return reply({error:"Ad delivery signing keys are not configured"},503);
+ const url=new URL(request.url),kind=str(url.searchParams.get("kind"),24);
+ if(!["feed","video","short_video"].includes(kind))return reply({error:"A supported placement kind is required"},400);
+ const day=new Date().toISOString().slice(0,10),sessionHash=await viewerHash(ring.keys[ring.active],actor.id,day);
+ const videoClause=kind==="feed"?"":" AND cr.format='video' AND ma.media_url IS NOT NULL";
+ const row=await db.prepare("SELECT p.id AS placementId,p.placement_kind AS placementKind,c.id AS campaignId,cr.id AS creativeId,cr.format,cr.headline,cr.body_text AS bodyText,cr.landing_url AS landingUrl,ma.media_url AS mediaUrl FROM ad_placements p JOIN ad_campaigns c ON c.id=p.campaign_id JOIN advertiser_accounts a ON a.id=c.advertiser_id JOIN ad_creatives cr ON cr.id=p.creative_id LEFT JOIN media_assets ma ON ma.id=cr.media_reference AND ((cr.media_source='blogger_owned' AND ma.storage_provider='blogger') OR (cr.media_source='advertiser_upload' AND ma.owner_id=a.owner_id)) JOIN ad_campaign_budget_reservations r ON r.campaign_id=c.id AND r.advertiser_id=a.id WHERE p.placement_kind=? AND p.status='active' AND c.status='approved' AND a.status='active' AND cr.status='approved' AND r.status='reserved' AND a.owner_id<>? AND (c.starts_at IS NULL OR c.starts_at<=CURRENT_TIMESTAMP) AND (c.ends_at IS NULL OR c.ends_at>CURRENT_TIMESTAMP) AND NOT EXISTS(SELECT 1 FROM ad_delivery_events e JOIN ad_delivery_decisions d ON d.delivery_event_id=e.id WHERE e.viewer_session_hash=? AND e.campaign_id=c.id AND e.event_type='impression' AND d.decision='qualified' AND e.received_at>=datetime('now','-10 minutes')) AND (SELECT COUNT(*) FROM ad_delivery_events recent JOIN ad_delivery_decisions decision ON decision.delivery_event_id=recent.id WHERE recent.viewer_session_hash=? AND recent.event_type='impression' AND decision.decision='qualified' AND recent.received_at>=datetime('now','-60 seconds'))<3"+videoClause+" ORDER BY RANDOM() LIMIT 1").bind(kind,actor.id,sessionHash,sessionHash).first();
+ if(!row)return reply({ad:null,placementKind:kind,reason:"no_eligible_ad"});
+ return reply({ad:{placement:{id:row.placementId,kind:row.placementKind},creative:{id:row.creativeId,format:row.format,headline:row.headline,bodyText:row.bodyText,mediaUrl:row.mediaUrl||null,landingUrl:row.landingUrl||null}}});
 }
 async function createPlacement(request:Request,db:Db,actor:Actor){
  const match=new URL(request.url).pathname.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/placements$/);
@@ -208,10 +221,11 @@ async function recordEvent(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:
 }
 export async function handleAdDeliveryRequest(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:RateLimit):Promise<Response|null>{
  const path=new URL(request.url).pathname;
- const supported=path==="/api/advertising/delivery/token"||path==="/api/advertising/delivery/events"||path==="/api/advertising/delivery/click"||/^\/api\/advertising\/campaigns\/[A-Za-z0-9_-]+\/placements$/.test(path)||/^\/api\/advertising\/placements\/[A-Za-z0-9_-]+\/(activate|pause|end)$/.test(path);
+ const supported=path==="/api/advertising/delivery/slot"||path==="/api/advertising/delivery/token"||path==="/api/advertising/delivery/events"||path==="/api/advertising/delivery/click"||/^\/api\/advertising\/campaigns\/[A-Za-z0-9_-]+\/placements$/.test(path)||/^\/api\/advertising\/placements\/[A-Za-z0-9_-]+\/(activate|pause|end)$/.test(path);
  if(!supported)return null;
  if(!await schemaReady(db))return reply({error:"Ad delivery schema is not provisioned",code:"ad_delivery_schema_unavailable"},503);
  if(request.method==="POST"&&(/^\/api\/advertising\/campaigns\/[A-Za-z0-9_-]+\/placements$/.test(path)||/^\/api\/advertising\/placements\/[A-Za-z0-9_-]+\/(activate|pause|end)$/.test(path))&&rateLimit&&await rateLimit())return reply({error:"Ad placement control rate limit reached"},429);
+ if(path==="/api/advertising/delivery/slot")return selectDeliverySlot(request,db,actor,env,rateLimit);
  const placementCreate=await createPlacement(request,db,actor);if(placementCreate)return placementCreate;
  const placementControl=await controlPlacement(request,db,actor,env);if(placementControl)return placementControl;
  if(path==="/api/advertising/delivery/token")return issueToken(request,db,actor,env,rateLimit);
