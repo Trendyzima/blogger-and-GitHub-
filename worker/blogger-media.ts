@@ -142,17 +142,17 @@ export async function verifyBloggerMediaReference(
  */
 export function extractBloggerNativeVideoStreamUrls(markup:string):string[] {
   if(typeof markup!=="string"||!markup||markup.length>3*1024*1024)return [];
-  const marker=/\\bVIDEO_CONFIG\\s*=\\s*/.exec(markup);
+  const marker=/\bVIDEO_CONFIG\s*=\s*/.exec(markup);
   if(!marker)return [];
   let start=marker.index+marker[0].length;
-  while(start<markup.length&&/\\s/.test(markup[start]))start++;
+  while(start<markup.length&&/\s/.test(markup[start]))start++;
   if(markup[start]!=="{")return [];
   let depth=0,quote="",escaped=false,end=-1;
   for(let index=start;index<markup.length;index++){
     const char=markup[index];
     if(quote){
       if(escaped){escaped=false;continue}
-      if(char==="\\\\"){escaped=true;continue}
+      if(char==="\\"){escaped=true;continue}
       if(char===quote)quote="";
       continue;
     }
