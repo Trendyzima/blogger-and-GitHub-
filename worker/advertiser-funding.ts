@@ -85,9 +85,10 @@ async function callback(request:Request,db:Db,env:Env){
  const funding=await db.prepare("SELECT * FROM advertiser_funding_requests WHERE checkout_request_id=?").bind(checkoutId).first();
  if(!funding)return reply({ResultCode:0,ResultDesc:"Unknown funding request"});
  if(["confirmed","failed"].includes(String(funding.status)))return reply({ResultCode:0,ResultDesc:"Already reconciled"});
- if(cb?.ResultCode===undefined||cb?.ResultCode===null)return reply({ResultCode:0,ResultDesc:"Incomplete callback retained for provider retry"});
+ const resultCode=Number(cb?.ResultCode);
+ if(cb?.ResultCode===undefined||cb?.ResultCode===null||!Number.isFinite(resultCode))return reply({ResultCode:0,ResultDesc:"Incomplete callback retained for provider retry"});
  const now=new Date().toISOString();
- if(Number(cb?.ResultCode)!==0){
+ if(resultCode!==0){
   const description=str(cb?.ResultDesc,300)||"Safaricom rejected the funding request";
   await db.prepare("UPDATE advertiser_funding_requests SET status='failed',result_code=?,result_description=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('pending','reconciliation_hold')")
    .bind(String(cb?.ResultCode??""),description,funding.id).run();
