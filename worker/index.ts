@@ -2126,7 +2126,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
     if(!raced||raced.payload_hash!==payloadHash)return json({error:"Native publishing could not reserve this request safely. Retry with the same key."},409);
     return json({id:raced.id,url:raced.post_key,title:raced.title,draft:false,published:true,publishStatus:"succeeded",replayed:true});
    }
-   await bumpPublicFeedGeneration(e.DB).catch(error=>console.warn("Native post generation update deferred",error instanceof Error?error.name:"unknown"));
+
    await invalidateBloggerPublicPostsCache(r);
    return json({id:nativeId,url:postKey,title:native.title,draft:false,published:true,publishStatus:"succeeded",provider:"testagram"});
   }
