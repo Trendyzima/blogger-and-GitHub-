@@ -110,7 +110,7 @@ test("advertiser approval requires evidence and records verified status",async()
 });
 
 test("campaign approval is blocked until advertiser verification is complete",async()=>{
- const db=mockDb({first(sql){if(sql.includes("SELECT c.id,c.status,a.status AS advertiserStatus"))return {id:"camp-1",status:"pending_review",advertiserStatus:"pending_review"};return null;}});
+ const db=mockDb({first(sql){if(sql.includes("SELECT c.id,c.advertiser_id AS advertiserId,c.status"))return {id:"camp-1",status:"pending_review",advertiserStatus:"pending_review"};return null;}});
  const response=await handleAdvertisingRequest(req("/api/advertising/campaigns/camp-1/review","POST",{action:"approve",reasonCode:"campaign_policy_pass",evidenceReference:"review-case-1",policyVersion:"ads-policy-v1"}),db,actor,true);
  assert.equal(response.status,409);
  assert.equal(db.calls.filter(x=>x.kind==="run").length,0);
