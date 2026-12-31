@@ -68,7 +68,7 @@ test("Fusion shared-edge cache covers safe public reads and keeps private unifie
   const responseWrapperEnd = worker.indexOf("async function ensureTestagramProfile", responseWrapperStart);
   const responseWrapper = worker.slice(responseWrapperStart, responseWrapperEnd);
   assert.ok(responseWrapper.includes('if(!headers.has("cache-control"))headers.set("cache-control","no-store")') && responseWrapper.includes('if(!headers.has("cloudflare-cdn-cache-control"))headers.set("cloudflare-cdn-cache-control","no-store")'), "all API responses receive an explicit default browser and shared-edge policy");
-  const getRouteCount = [...worker.matchAll(/if\\(p===["\\'][^"\\']+["\\']\\s*&&\\s*r\\.method===["\\']GET["\\']/g)].length;
+  const getRouteCount = [...worker.matchAll(/if\(p===["\'][^"\']+["\']\s*&&\s*r\.method===["\']GET["\']/g)].length;
   assert.ok(getRouteCount >= 90, "route policy coverage inventory must include the full GET surface, not only /api/public routes");
   assert.ok(worker.includes('if((p==="/api/legal-documents/privacy"') && worker.includes('"cloudflare-cdn-cache-control":"public, max-age=300, stale-while-revalidate=3600"'), "published legal documents use an explicit shared-edge policy");
   for (const path of publicReadRoutes) {
