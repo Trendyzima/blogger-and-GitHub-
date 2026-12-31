@@ -44,17 +44,23 @@ test("shared payload contains public aggregates only; personal state is overlaid
   assert.match(route, /myVote/);
 });
 
-test("mutable public feed membership stays uncached until privacy revocation is proven", () => {
+test("public feed pages use tiered Workers Cache with global tag invalidation", () => {
   const start = worker.indexOf('if(p==="/api/public/posts"&&r.method==="GET")');
   const end = worker.indexOf('if(p==="/api/public/feed"&&r.method==="GET")', start);
   const route = worker.slice(start, end);
-  assert.match(route, /Do not cache this response/);
-  assert.match(route, /cloudflare-cdn-cache-control":"no-store"/);
+  assert.match(route, /canonicalPublicPage/);
+  assert.match(route, /cacheablePublicPage/);
+  assert.match(route, /cloudflare-cdn-cache-control/);
+  assert.match(route, /cache-tag.*blueski-public-feed-v1/);
+  assert.match(worker, /cache\.purge\(\{tags:\["blueski-public-feed-v1"\]\}\)/);
+  assert.match(worker, /invalidateBloggerPublicPostsCache\(r,ctx\)/);
+  assert.match(route, /D1 read quota exhausted; serving short-lived public snapshot/);
   assert.ok(design.includes("private-account transitions, post deletion and moderation"));
 });
 
-test("Worker Cache API savings are not misreported as Worker-request bypass", () => {
+test("Worker Cache and Cache API quota accounting are not conflated", () => {
   assert.ok(design.includes("A Worker Cache API hit still invokes the Worker and consumes a Worker request."));
+  assert.ok(design.includes("Workers Cache hits bypass Worker execution but still count as Worker requests."));
   assert.ok(design.includes("Do not certify 100,000 genuine DAU"));
   assert.ok(design.includes("metadata-only repository conformance mechanism"));
 });
