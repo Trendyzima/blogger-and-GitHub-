@@ -44,6 +44,17 @@ async function readToken(token:string,ring:KeyRing,actorId:string){
 async function loadPlacement(db:Db,id:string){
  return await db.prepare("SELECT p.id AS placementId,p.campaign_id AS campaignId,p.creative_id AS creativeId,p.placement_kind AS placementKind,p.status AS placementStatus,c.status AS campaignStatus,c.starts_at AS startsAt,c.ends_at AS endsAt,a.id AS advertiserId,a.owner_id AS advertiserOwnerId,a.status AS advertiserStatus,cr.status AS creativeStatus,cr.format,cr.headline,cr.body_text AS bodyText,cr.landing_url AS landingUrl,cr.media_source AS mediaSource,ma.media_url AS mediaUrl,r.status AS reservationStatus FROM ad_placements p JOIN ad_campaigns c ON c.id=p.campaign_id JOIN advertiser_accounts a ON a.id=c.advertiser_id JOIN ad_creatives cr ON cr.id=p.creative_id LEFT JOIN media_assets ma ON ma.id=cr.media_reference AND cr.media_source='blogger_owned' JOIN ad_campaign_budget_reservations r ON r.campaign_id=c.id AND r.advertiser_id=a.id WHERE p.id=?").bind(id).first();
 }
+async function loadCreatorAttribution(db:Db,contentKey:string){
+ if(!contentKey)return null;
+ try{
+  return await db.prepare("SELECT mc.content_key AS contentKey,mc.owner_id AS creatorId FROM creator_monetization_content mc JOIN creator_monetization_settings ms ON ms.creator_id=mc.owner_id JOIN creator_program_enrollments pe ON pe.creator_id=mc.owner_id WHERE mc.content_key=? AND mc.eligibility_state IN ('eligible','active') AND mc.creator_enabled=1 AND mc.rights_attested_at IS NOT NULL AND mc.rights_verified_at IS NOT NULL AND mc.policy_reviewed_at IS NOT NULL AND ms.enabled=1 AND ms.ads_enabled=1 AND ms.terms_accepted_at IS NOT NULL AND length(trim(ms.terms_version))>0 AND pe.status='eligible' AND pe.age_verified=1 AND pe.identity_verified=1 AND pe.payee_verified=1 AND ((mc.source_type='blogger' AND EXISTS(SELECT 1 FROM blogger_public_posts b JOIN blogger_post_owners o ON o.post_key=b.post_key AND o.owner_id=b.owner_id JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') LEFT JOIN member_profile_controls pc ON pc.user_id=b.owner_id WHERE b.post_key=mc.source_id AND b.owner_id=mc.owner_id AND COALESCE(pc.is_private,0)=0)) OR (mc.source_type='native' AND EXISTS(SELECT 1 FROM testagram_native_posts n LEFT JOIN member_profile_controls pc ON pc.user_id=n.owner_id WHERE n.post_key=mc.source_id AND n.owner_id=mc.owner_id AND n.status='published' AND COALESCE(pc.is_private,0)=0)))").bind(contentKey).first();
+ }catch{return null;}
+}
+async function creatorAttributionStillValid(db:Db,payload:any){
+ if(!payload.contentKey)return !payload.creatorId;
+ const row=await loadCreatorAttribution(db,String(payload.contentKey));
+ return !!row&&row.creatorId===payload.creatorId&&row.contentKey===payload.contentKey;
+}
 function campaignInWindow(row:any,at=Date.now()){
  const hasStart=!!row?.startsAt,hasEnd=!!row?.endsAt;
  const start=hasStart?Date.parse(String(row.startsAt)):NaN,end=hasEnd?Date.parse(String(row.endsAt)):NaN;
@@ -116,13 +127,19 @@ async function issueToken(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:R
  if(rateLimit&&await rateLimit())return reply({error:"Ad delivery token rate limit reached"},429);
  const ring=keyRing(env);if(!ring)return reply({error:"Ad delivery signing keys are not configured"},503);
  let body:any;try{const raw=await request.text();if(raw.length>2048)return reply({error:"Delivery token request too large"},413);body=JSON.parse(raw)}catch{return reply({error:"Invalid JSON body"},400)}
- const placementId=str(body?.placementId,128),eventType=str(body?.eventType,16);
+ const placementId=str(body?.placementId,128),eventType=str(body?.eventType,16),contentKey=str(body?.contentKey,1024);
  if(!placementId||!["impression","view","click"].includes(eventType))return reply({error:"Placement and supported event type are required"},400);
+ if(body?.contentKey!==undefined&&(!contentKey||contentKey.length>1024))return reply({error:"A valid creator content key is required"},400);
  const placement=await loadPlacement(db,placementId);
  if(!placement||placement.placementStatus!=="active"||placement.campaignStatus!=="approved"||placement.creativeStatus!=="approved"||placement.advertiserStatus!=="active"||placement.reservationStatus!=="reserved"||!campaignInWindow(placement))return reply({error:"No eligible active ad placement is available"},404);
  if(placement.advertiserOwnerId===actor.id)return reply({error:"Advertiser self-traffic is not eligible"},403);
+ let attribution:any=null;
+ if(contentKey){
+  attribution=await loadCreatorAttribution(db,contentKey);
+  if(!attribution)return reply({error:"Creator content is not eligible for verified ad revenue attribution"},409);
+ }
  const now=Date.now(),day=new Date(now).toISOString().slice(0,10),nonce=b64url(crypto.getRandomValues(new Uint8Array(24)));
- const payload={v:1,kid:ring.active,nonce,placementId,campaignId:placement.campaignId,creativeId:placement.creativeId,eventType,viewerDay:day,viewerSessionHash:await viewerHash(ring.keys[ring.active],actor.id,day),issuedAt:now,expiresAt:now+120000,policyVersion:"ads-delivery-v1"};
+ const payload={v:1,kid:ring.active,nonce,placementId,campaignId:placement.campaignId,creativeId:placement.creativeId,eventType,creatorId:attribution?.creatorId||null,contentKey:attribution?.contentKey||null,viewerDay:day,viewerSessionHash:await viewerHash(ring.keys[ring.active],actor.id,day),issuedAt:now,expiresAt:now+120000,policyVersion:"ads-delivery-v1"};
  const token=await makeToken(payload,ring.keys[ring.active]);
  return reply({token,expiresAt:new Date(payload.expiresAt).toISOString(),eventType,clickUrl:eventType==="click"?new URL(request.url).origin+"/api/advertising/delivery/click?token="+encodeURIComponent(token):null,placement:{id:placement.placementId,kind:placement.placementKind},creative:{format:placement.format,headline:placement.headline,bodyText:placement.bodyText,mediaUrl:placement.mediaUrl||null,landingUrl:placement.landingUrl||null}});
 }
@@ -136,6 +153,7 @@ async function recordClickRedirect(request:Request,db:Db,actor:Actor,env:Env,rat
  if(payload.eventType!=="click")return reply({error:"A signed click token is required"},400);
  const placement=await loadPlacement(db,String(payload.placementId));
  if(!placement||placement.placementStatus!=="active"||placement.campaignStatus!=="approved"||placement.creativeStatus!=="approved"||placement.advertiserStatus!=="active"||placement.reservationStatus!=="reserved"||placement.campaignId!==payload.campaignId||placement.creativeId!==payload.creativeId||!campaignInWindow(placement))return reply({error:"Placement is no longer eligible for this signed click"},409);
+ if(!await creatorAttributionStillValid(db,payload))return reply({error:"Creator content eligibility changed before click recording"},409);
  const selfTraffic=placement.advertiserOwnerId===actor.id;
  const prior=await db.prepare("SELECT e.id FROM ad_delivery_events e JOIN ad_delivery_decisions d ON d.delivery_event_id=e.id WHERE e.viewer_session_hash=? AND e.placement_id=? AND e.event_type='impression' AND d.decision='qualified' AND e.received_at>=datetime('now','-30 minutes') LIMIT 1").bind(payload.viewerSessionHash,placement.placementId).first();
  const repeated=await db.prepare("SELECT e.id FROM ad_delivery_events e JOIN ad_delivery_decisions d ON d.delivery_event_id=e.id WHERE e.viewer_session_hash=? AND e.placement_id=? AND e.event_type='click' AND d.decision='qualified' AND e.received_at>=datetime('now','-10 minutes') LIMIT 1").bind(payload.viewerSessionHash,placement.placementId).first();
@@ -145,8 +163,8 @@ async function recordClickRedirect(request:Request,db:Db,actor:Actor,env:Env,rat
  const nonceHash=await sha(payload.nonce),eventKeyHash=await sha(payload.nonce+":click:"+payload.placementId),eventId="ade_"+eventKeyHash.slice(0,40),now=new Date().toISOString();
  try{
   await db.batch([
-   db.prepare("INSERT INTO ad_delivery_events(id,event_key_hash,event_nonce_hash,campaign_id,creative_id,placement_id,creator_id,content_key,event_type,viewable_ms,visible_ratio_bp,viewer_session_hash,signature_key_id,signature_verified_at,occurred_at,policy_version) VALUES(?,?,?,?,?,?,NULL,NULL,'click',0,0,?,?,?,?,?)")
-    .bind(eventId,eventKeyHash,nonceHash,placement.campaignId,placement.creativeId,placement.placementId,payload.viewerSessionHash,payload.kid,now,now,payload.policyVersion),
+   db.prepare("INSERT INTO ad_delivery_events(id,event_key_hash,event_nonce_hash,campaign_id,creative_id,placement_id,creator_id,content_key,event_type,viewable_ms,visible_ratio_bp,viewer_session_hash,signature_key_id,signature_verified_at,occurred_at,policy_version) VALUES(?,?,?,?,?,?,?,?, 'click',0,0,?,?,?,?,?)")
+    .bind(eventId,eventKeyHash,nonceHash,placement.campaignId,placement.creativeId,placement.placementId,payload.creatorId||null,payload.contentKey||null,payload.viewerSessionHash,payload.kid,now,now,payload.policyVersion),
    db.prepare("INSERT INTO ad_delivery_decisions(id,delivery_event_id,decision,reason_code,verifier_version) VALUES(?,?,?,?,?)").bind("add_"+eventKeyHash.slice(0,40),eventId,decision,reason,"ads-verifier-v1")
   ]);
  }catch(error){const message=String(error);return /unique|constraint/i.test(message)?reply({error:"Ad click was already recorded or failed integrity checks"},409):reply({error:"Ad click could not be durably recorded"},503);}
@@ -163,6 +181,7 @@ async function recordEvent(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:
  if(payload.eventType==="click")return reply({error:"Clicks must use the signed server redirect endpoint"},400);
  const placement=await loadPlacement(db,String(payload.placementId));
  if(!placement||placement.placementStatus!=="active"||placement.campaignStatus!=="approved"||placement.creativeStatus!=="approved"||placement.advertiserStatus!=="active"||placement.reservationStatus!=="reserved"||placement.campaignId!==payload.campaignId||placement.creativeId!==payload.creativeId||!campaignInWindow(placement))return reply({error:"Placement is no longer eligible for this signed delivery token"},409);
+ if(!await creatorAttributionStillValid(db,payload))return reply({error:"Creator content eligibility changed before event recording"},409);
  const occurredAt=str(body?.occurredAt,64),occurredMs=Date.parse(occurredAt),now=Date.now();
  if(!Number.isFinite(occurredMs)||occurredMs<payload.issuedAt-1000||occurredMs>now+30000||occurredMs>payload.expiresAt)return reply({error:"Event time is outside the signed delivery window"},400);
  const viewableMs=Number(body?.viewableMs??0),visibleRatioBp=Number(body?.visibleRatioBp??0);
@@ -180,8 +199,8 @@ async function recordEvent(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:
  const nonceHash=await sha(payload.nonce),eventKeyHash=await sha(payload.nonce+":"+payload.eventType+":"+payload.placementId),eventId="ade_"+eventKeyHash.slice(0,40);
  try{
   await db.batch([
-   db.prepare("INSERT INTO ad_delivery_events(id,event_key_hash,event_nonce_hash,campaign_id,creative_id,placement_id,creator_id,content_key,event_type,viewable_ms,visible_ratio_bp,viewer_session_hash,signature_key_id,signature_verified_at,occurred_at,policy_version) VALUES(?,?,?,?,?,?,NULL,NULL,?,?,?,?,?,?,?,?)")
-    .bind(eventId,eventKeyHash,nonceHash,placement.campaignId,placement.creativeId,placement.placementId,payload.eventType,viewableMs,visibleRatioBp,payload.viewerSessionHash,payload.kid,new Date().toISOString(),new Date(occurredMs).toISOString(),payload.policyVersion),
+   db.prepare("INSERT INTO ad_delivery_events(id,event_key_hash,event_nonce_hash,campaign_id,creative_id,placement_id,creator_id,content_key,event_type,viewable_ms,visible_ratio_bp,viewer_session_hash,signature_key_id,signature_verified_at,occurred_at,policy_version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    .bind(eventId,eventKeyHash,nonceHash,placement.campaignId,placement.creativeId,placement.placementId,payload.creatorId||null,payload.contentKey||null,payload.eventType,viewableMs,visibleRatioBp,payload.viewerSessionHash,payload.kid,new Date().toISOString(),new Date(occurredMs).toISOString(),payload.policyVersion),
    db.prepare("INSERT INTO ad_delivery_decisions(id,delivery_event_id,decision,reason_code,verifier_version) VALUES(?,?,?,?,?)").bind("add_"+eventKeyHash.slice(0,40),eventId,decision,reason,"ads-verifier-v1")
   ]);
  }catch(error){const message=String(error);return /unique|constraint/i.test(message)?reply({error:"Delivery event was already received or failed integrity checks"},409):reply({error:"Delivery event could not be durably recorded"},503);}
