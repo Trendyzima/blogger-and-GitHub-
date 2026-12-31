@@ -54,6 +54,9 @@ async function postFundingJournal(db:Db,request:any,eventId:string,receipt:strin
   db.prepare("INSERT OR IGNORE INTO creator_economic_accounts(id,owner_type,owner_id,account_code,currency,normal_balance) VALUES(?,'provider','mpesa','payment_clearing','KES','debit')").bind(clearingId),
   db.prepare("INSERT OR IGNORE INTO creator_economic_accounts(id,owner_type,owner_id,account_code,currency,normal_balance) VALUES(?,'advertiser',?,'advertiser_funds_liability','KES','credit')").bind(liabilityId,request.advertiser_id)
  ]);
+ const clearing=await db.prepare("SELECT id FROM creator_economic_accounts WHERE owner_type='provider' AND owner_id='mpesa' AND account_code='payment_clearing' AND currency='KES'").first();
+ const liability=await db.prepare("SELECT id FROM creator_economic_accounts WHERE owner_type='advertiser' AND owner_id=? AND account_code='advertiser_funds_liability' AND currency='KES'").bind(request.advertiser_id).first();
+ if(!clearing||!liability)throw Error("Advertiser funding ledger accounts could not be resolved.");
  const journalId="aej_"+request.id;
  const existing=await db.prepare("SELECT id,status FROM creator_economic_journals WHERE id=?").bind(journalId).first();
  if(!existing){
@@ -64,8 +67,8 @@ async function postFundingJournal(db:Db,request:any,eventId:string,receipt:strin
  if(!journal)throw Error("Funding journal could not be created.");
  if(journal.status==="draft"){
   await db.batch([
-   db.prepare("INSERT OR IGNORE INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,'KES',?,0)").bind("ael_"+request.id+"_debit",journalId,clearingId,amount),
-   db.prepare("INSERT OR IGNORE INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,'KES',0,?)").bind("ael_"+request.id+"_credit",journalId,liabilityId,amount)
+   db.prepare("INSERT OR IGNORE INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,'KES',?,0)").bind("ael_"+request.id+"_debit",journalId,clearing.id,amount),
+   db.prepare("INSERT OR IGNORE INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,'KES',0,?)").bind("ael_"+request.id+"_credit",journalId,liability.id,amount)
   ]);
   await db.prepare("UPDATE creator_economic_journals SET status='posted',posted_at=CURRENT_TIMESTAMP WHERE id=? AND status='draft'").bind(journalId).run();
  }else if(journal.status!=="posted")throw Error("Funding journal is in an unsupported state.");
