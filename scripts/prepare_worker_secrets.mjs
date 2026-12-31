@@ -100,12 +100,11 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
     }
   }
 
-  // Keep the Worker journal client and VPS journal on one exact HMAC key.
-  // Existing target secrets are never overwritten; partial pairs fail closed.
+  // The journal is authenticated with a dedicated Cloudflare Access service token.
+  // Existing target secrets are never overwritten; partial sets fail closed.
   const journalNames = [
     "D1_JOURNAL_ENABLED",
     "D1_JOURNAL_URL",
-    "D1_JOURNAL_HMAC_KEY",
     "D1_JOURNAL_ACCESS_CLIENT_ID",
     "D1_JOURNAL_ACCESS_CLIENT_SECRET"
   ];
@@ -117,12 +116,11 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
     const journalValues = Object.fromEntries(journalNames.map((name) => [name, clean(source[name])]));
     const suppliedJournalCount = journalNames.filter((name) => journalValues[name]).length;
     if (suppliedJournalCount !== 0 && suppliedJournalCount !== journalNames.length) {
-      throw new Error("The D1 journal source secret set is incomplete; provide all five values or none.");
+      throw new Error("The D1 journal source secret set is incomplete; provide all three values or none.");
     }
     if (suppliedJournalCount === journalNames.length) {
       if (journalValues.D1_JOURNAL_ENABLED !== "true" ||
           journalValues.D1_JOURNAL_URL !== "https://ingest.blueski.top" ||
-          Buffer.byteLength(journalValues.D1_JOURNAL_HMAC_KEY, "utf8") < 32 ||
           /\s/.test(journalValues.D1_JOURNAL_ACCESS_CLIENT_ID) ||
           /\s/.test(journalValues.D1_JOURNAL_ACCESS_CLIENT_SECRET)) {
         throw new Error("The D1 journal source configuration is invalid; refusing to stage it.");
@@ -133,11 +131,10 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
     }
   }
 
-  // Optional on-demand VPS video lane. Never replace an existing Worker
-  // secret; require the complete four-secret set before enabling the lane.
+  // Optional on-demand VPS video lane uses its dedicated Access service token.
+  // Never replace an existing Worker secret; require the complete three-secret set.
   const vpsNames = [
     "VIDEO_INGEST_URL",
-    "VIDEO_INGEST_HMAC_KEY",
     "VIDEO_INGEST_ACCESS_CLIENT_ID",
     "VIDEO_INGEST_ACCESS_CLIENT_SECRET"
   ];
@@ -155,11 +152,11 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
       if (vpsValues.VIDEO_INGEST_URL !== "https://ingest.blueski.top") {
         throw new Error("VIDEO_INGEST_URL must be the approved private HTTPS origin https://ingest.blueski.top.");
       }
-      if (Buffer.byteLength(vpsValues.VIDEO_INGEST_HMAC_KEY, "utf8") < 32) {
-        throw new Error("VIDEO_INGEST_HMAC_KEY must contain at least 32 UTF-8 bytes.");
+      if (/\s/.test(vpsValues.VIDEO_INGEST_ACCESS_CLIENT_ID) ||
+          /\s/.test(vpsValues.VIDEO_INGEST_ACCESS_CLIENT_SECRET)) {
+        throw new Error("Video-ingest Access credentials must not contain whitespace.");
       }
       secrets.VIDEO_INGEST_URL = vpsValues.VIDEO_INGEST_URL;
-      secrets.VIDEO_INGEST_HMAC_KEY = vpsValues.VIDEO_INGEST_HMAC_KEY;
       secrets.VIDEO_INGEST_ACCESS_CLIENT_ID = vpsValues.VIDEO_INGEST_ACCESS_CLIENT_ID;
       secrets.VIDEO_INGEST_ACCESS_CLIENT_SECRET = vpsValues.VIDEO_INGEST_ACCESS_CLIENT_SECRET;
     }
@@ -185,9 +182,6 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
       }
       if (Buffer.byteLength(relayValues.FEDERATION_RELAY_HMAC_KEY, "utf8") < 32) {
         throw new Error("FEDERATION_RELAY_HMAC_KEY must contain at least 32 UTF-8 bytes.");
-      }
-      if (relayValues.FEDERATION_RELAY_HMAC_KEY === clean(source.VIDEO_INGEST_HMAC_KEY)) {
-        throw new Error("FEDERATION_RELAY_HMAC_KEY must be distinct from VIDEO_INGEST_HMAC_KEY.");
       }
       if (relayValues.FEDERATION_RELAY_ACCESS_CLIENT_ID === clean(source.VIDEO_INGEST_ACCESS_CLIENT_ID) ||
           relayValues.FEDERATION_RELAY_ACCESS_CLIENT_SECRET === clean(source.VIDEO_INGEST_ACCESS_CLIENT_SECRET)) {
