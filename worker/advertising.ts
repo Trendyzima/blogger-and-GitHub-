@@ -46,11 +46,11 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
    if(existing.owner_id!==actor.id)return reply({error:"Idempotency key conflict"},409);
    return reply({advertiser:existing,replayed:true},200);
   }
-  await db.prepare("INSERT INTO advertiser_accounts(id,owner_id,legal_name,display_name,region_code,currency,status) VALUES(?,?,?,?,?,?, 'pending_review') ON CONFLICT(id) DO NOTHING").bind(id,actor.id,legalName,displayName,regionCode,currency).run();
+  const created=await db.prepare("INSERT INTO advertiser_accounts(id,owner_id,legal_name,display_name,region_code,currency,status) VALUES(?,?,?,?,?,?, 'pending_review') ON CONFLICT(id) DO NOTHING").bind(id,actor.id,legalName,displayName,regionCode,currency).run();
   const advertiser=await db.prepare("SELECT id,legal_name AS legalName,display_name AS displayName,region_code AS regionCode,currency,status,verified_at AS verifiedAt,created_at AS createdAt FROM advertiser_accounts WHERE id=? AND owner_id=?").bind(id,actor.id).first();
   if(!advertiser)return reply({error:"Idempotency key conflict"},409);
   if(advertiser.status==="pending_review")await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version) SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM advertising_moderation_events WHERE target_type='advertiser' AND target_id=? AND action='submitted')").bind("mod_"+crypto.randomUUID(),"advertiser",id,actor.id,"submitted","advertiser_registration_submitted","ads-policy-v1",id).run();
-  return reply({advertiser,replayed:false},201);
+  return reply({advertiser,replayed:Number(created.meta?.changes||0)!==1},Number(created.meta?.changes||0)===1?201:200);
  }
  if(path==="/api/advertising/campaigns"){
   if(method==="GET"){
@@ -87,7 +87,7 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
    .bind(id,advertiserId,name,objective,billingModel,advertiser.currency,total,daily,startsAt||null,endsAt||null,targeting).run();
   const campaign=await db.prepare("SELECT id,advertiser_id AS advertiserId,name,objective,billing_model AS billingModel,currency,total_budget_minor AS totalBudgetMinor,daily_budget_minor AS dailyBudgetMinor,status,starts_at AS startsAt,ends_at AS endsAt,targeting_json AS targeting,created_at AS createdAt,updated_at AS updatedAt FROM ad_campaigns WHERE id=?").bind(id).first();
   if(!campaign||campaign.advertiserId!==advertiserId)return reply({error:"Idempotency key conflict"},409);
-  return reply({campaign,replayed:false},201);
+  return reply({campaign,replayed:Number(created.meta?.changes||0)!==1},Number(created.meta?.changes||0)===1?201:200);
  }
  const campaignMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/submit$/);
  if(campaignMatch&&method==="POST"){
