@@ -102,9 +102,10 @@ test("rate limiting stops advertiser funding before creating a request",async()=
 
 test("Safaricom-confirmed advertiser funding posts a balanced economic journal",async()=>{
  const funding={id:"fund-2",advertiser_id:"adv-1",amount_minor:10000,phone:"254712345678",status:"pending"};
+ let journalReads=0;
  const db=mockDb({first(sql){
   if(sql.includes("WHERE checkout_request_id=?"))return funding;
-  if(sql.includes("SELECT id,status FROM creator_economic_journals"))return {id:"aej_fund-2",status:"draft"};
+  if(sql.includes("SELECT id,status FROM creator_economic_journals")){journalReads++;return journalReads===1?null:{id:"aej_fund-2",status:"draft"};}
   if(sql.includes("creator_economic_journal_balances"))return {debit_total_minor:10000,credit_total_minor:10000,line_count:2,status:"posted"};
   return null;
  }});
