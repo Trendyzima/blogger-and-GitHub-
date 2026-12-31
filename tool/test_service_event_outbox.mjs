@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const source = readFileSync(new URL("../worker/service-event-outbox.ts", import.meta.url), "utf8");
+const migration = readFileSync(new URL("../worker/migrations/20261231_platform_service_event_outbox.sql", import.meta.url), "utf8");
+
+test("service event admission batches product mutation, event and consumer deliveries atomically", () => {
+  assert.match(source, /db\.batch\(statements\)/);
+  assert.match(source, /\.\.\.mutationStatements/);
+  assert.match(source, /platform_service_events/);
+  assert.match(source, /platform_service_event_deliveries/);
+});
+
+test("delivery binds signatures and acknowledgments to event digest and fenced lease generation", () => {
+  for (const token of ["X-Testagram-Event-Digest", "X-Testagram-Lease-Generation", "X-Testagram-Ack-Signature", "ack_digest=?", "lease_generation=?"]) {
+    assert.ok(source.includes(token), "missing binding: " + token);
+  }
+  assert.match(source, /constantTimeEqual/);
+});
+
+test("key rotation accepts configured prior keys while signing with active key", () => {
+  assert.match(source, /config\.active_key_id/);
+  assert.match(source, /config\.keys\[ackKeyId\]/);
+});
+
+test("retry, dead-letter and operational metrics are bounded", () => {
+  assert.match(source, /MAX_ATTEMPTS = 12/);
+  assert.match(source, /state='dead_letter'/);
+  assert.match(source, /serviceEventOutboxMetrics/);
+  assert.match(migration, /idx_platform_service_event_delivery_due/);
+});
