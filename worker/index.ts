@@ -1708,9 +1708,12 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   const videoId=decodeURIComponent(p.slice("/api/youtube/videos/".length,-"/exclude".length));
   if(!/^[A-Za-z0-9_-]{11}$/.test(videoId))return json({error:"Invalid YouTube video ID"},400);
-  const changed=await e.DB.prepare("UPDATE youtube_public_videos SET excluded_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE video_id=? AND owner_id=?").bind(videoId,me.id).run();
+  const exclusionResults=await e.DB.batch([
+   e.DB.prepare("UPDATE youtube_public_videos SET excluded_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE video_id=? AND owner_id=?").bind(videoId,me.id),
+   e.DB.prepare("UPDATE blogger_public_feed_revision SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=1 AND EXISTS(SELECT 1 FROM youtube_public_videos WHERE video_id=? AND owner_id=? AND excluded_at IS NOT NULL)").bind(videoId,me.id)
+  ]);
+  const changed=exclusionResults[0];
   if(!Number(changed.meta?.changes||0))return json({error:"Video not found"},404);
-  await bumpPublicFeedGeneration(e.DB).catch(error=>console.warn("YouTube exclusion generation update deferred",error instanceof Error?error.name:"unknown"));
   await invalidateBloggerPublicPostsCache(r);
   return json({ok:true,excluded:true});
  }
