@@ -19,7 +19,7 @@ function mockDb(overrides={}){
     bind(...args){values=args;return statement;},
     async all(){
      calls.push({kind:"all",sql,values});
-     if(sql.includes("sqlite_master"))return {results:["advertiser_accounts","ad_campaigns","advertising_moderation_events"].map(name=>({name}))};
+     if(sql.includes("sqlite_master"))return {results:["advertiser_accounts","ad_campaigns","ad_creatives","advertising_moderation_events"].map(name=>({name}))};
      return {results:[]};
     },
     async first(){
