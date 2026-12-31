@@ -6,15 +6,16 @@ export type TrustedVideoEmbed={provider:"Blogger";url:string;watchUrl:string};
  */
 export function resolveTrustedVideoEmbed(value:string,_muted:boolean,_origin:string):TrustedVideoEmbed|null{
  try{
+  if(value!==value.trim())return null;
   const url=new URL(value),host=url.hostname.toLowerCase();
   if(url.protocol!=="https:"||url.username||url.password||url.port)return null;
   if(host!=="www.blogger.com"||url.pathname!=="/video.g")return null;
-  const token=url.searchParams.get("token")||"";
+  const tokens=url.searchParams.getAll("token");
+  const token=tokens.length===1?tokens[0]:"";
   if(token.length<8||token.length>4096)return null;
-  const params=new URLSearchParams({token});
-  const sourceOrigin=url.searchParams.get("origin")||"";
-  if(sourceOrigin&&/^[a-z0-9.-]{1,253}$/i.test(sourceOrigin))params.set("origin",sourceOrigin);
-  const nativeUrl="https://www.blogger.com/video.g?"+params.toString();
-  return {provider:"Blogger",url:nativeUrl,watchUrl:nativeUrl};
+  // Blogger owns this signed/opaque URL. Validate its origin and token, but
+  // pass the exact caller-supplied URL through: rebuilding its query string
+  // can silently discard provider-added signature or routing parameters.
+  return {provider:"Blogger",url:value,watchUrl:value};
  }catch{return null}
 }
