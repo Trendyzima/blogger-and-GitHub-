@@ -428,14 +428,6 @@ const revokedCount=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_b
  const revokedCount=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND upper(role)='REVOKED'").bind(userId).first<{count:number}>();
  return {discoveredCount:discovered.length,preservedExistingConnections:false,restoredRevokedConnections:Number(revoked?.count||0),revokedBlogCount:Number(revokedCount?.count||0)};
 }
-const authQuotaFallbackBuckets=new Map<string,{windowStart:number;hits:number}>();
-function localAuthQuotaRateLimit(scope:string,subject:string,limit:number,windowSeconds:number,now:number){
- const windowStart=Math.floor(now/windowSeconds)*windowSeconds,key=scope+"|"+subject,current=authQuotaFallbackBuckets.get(key);
- if(!current||current.windowStart!==windowStart)authQuotaFallbackBuckets.set(key,{windowStart,hits:1});
- else{current.hits++;authQuotaFallbackBuckets.set(key,current)}
- if(authQuotaFallbackBuckets.size>5000){for(const [k,v] of authQuotaFallbackBuckets)if(v.windowStart+windowSeconds<=now)authQuotaFallbackBuckets.delete(k);while(authQuotaFallbackBuckets.size>5000)authQuotaFallbackBuckets.delete(authQuotaFallbackBuckets.keys().next().value as string)}
- return (authQuotaFallbackBuckets.get(key)?.hits||0)>limit;
-}
 async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSeconds:number,identity?:string){
  const ip=r.headers.get("CF-Connecting-IP")||"unknown",subject=identity||getCookie(r,"flixnet_session")||ip;
  // Most write and inbox checks use Cloudflare's low-latency edge limiter rather
@@ -530,6 +522,52 @@ async function replayD1Journal(e:Env){
     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","payload_digest_mismatch");
     continue;
    }
+   if(command.operation==="blogger.blogs.reconcile.v1"&&command.encrypted_refresh_token){
+    const applied=await e.DB.prepare("SELECT payload_sha256 FROM d1_journal_applied_commands WHERE command_id=?").bind(command.command_id).first<{payload_sha256:string}>();
+    if(applied&&applied.payload_sha256!==command.payload_sha256){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","applied_digest_conflict");continue}
+    if(!applied){
+     if(command.expires_at<=now){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","command_expired");continue}
+     const actor=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(command.actor_id).first<{id:string}>();
+     if(!actor){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","actor_unavailable");continue}
+     if(!/^[A-Za-z0-9_-]{40,8192}$/.test(command.encrypted_refresh_token)){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","encrypted_grant_invalid");continue}
+     const existingLink=await e.DB.prepare("SELECT b.google_sub,b.google_identity_verified_at,c.encrypted_refresh_token FROM blogger_onboarding b LEFT JOIN oauth_credentials c ON c.user_id=b.user_id WHERE b.user_id=?").bind(command.actor_id).first<{google_sub:string|null;google_identity_verified_at:string|null;encrypted_refresh_token:string|null}>();
+     if(existingLink?.google_identity_verified_at&&existingLink.google_sub&&existingLink.google_sub!==command.google_sub){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","different_blogger_identity_already_linked");continue}
+     let refreshToken:string;
+     try{refreshToken=await decrypt(command.encrypted_refresh_token,e)}catch{await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","encrypted_grant_decryption_failed");continue}
+     if(!refreshToken||refreshToken.length>4096){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","refresh_grant_invalid");continue}
+     const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,refresh_token:refreshToken,grant_type:"refresh_token"}),redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(12000)});
+     let tokenData:{access_token?:string;error?:string;scope?:string};
+     try{tokenData=await tokenResponse.json() as typeof tokenData}catch{throw new Error("blogger_grant_refresh_response_invalid")}
+     if(!tokenResponse.ok||!tokenData.access_token){
+      if(tokenData.error==="invalid_grant"||tokenData.error==="invalid_client"||tokenResponse.status===400){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","google_refresh_grant_rejected");continue}
+      throw new Error("blogger_grant_refresh_retryable");
+     }
+     const identityResponse=await fetch("https://openidconnect.googleapis.com/v1/userinfo",{headers:{authorization:"Bearer "+tokenData.access_token,accept:"application/json"},redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(10000)});
+     if(!identityResponse.ok){await identityResponse.body?.cancel();if(identityResponse.status===401||identityResponse.status===403){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","google_identity_revalidation_rejected");continue}throw new Error("blogger_grant_identity_revalidation_retryable")}
+     const identity=await identityResponse.json() as {sub?:string;email?:string;email_verified?:boolean};
+     if(identity.sub!==command.google_sub||identity.email_verified!==true||!identity.email){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","google_identity_mismatch");continue}
+     const scopeResponse=await fetch("https://oauth2.googleapis.com/tokeninfo?access_token="+encodeURIComponent(tokenData.access_token),{redirect:"manual",cache:"no-store",signal:AbortSignal.timeout(8000)});
+     if(!scopeResponse.ok){await scopeResponse.body?.cancel();if(scopeResponse.status===400||scopeResponse.status===401){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","google_token_scope_rejected");continue}throw new Error("blogger_grant_scope_check_retryable")}
+     const scopeData=await scopeResponse.json() as {scope?:string};
+     if(!String(scopeData.scope||"").split(/\s+/).includes("https://www.googleapis.com/auth/blogger")){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","blogger_scope_missing");continue}
+     const discovered=await listAllBloggerBlogs(command.actor_id,tokenData.access_token,e,refreshToken);
+     const encryptedRefreshToken=command.encrypted_refresh_token;
+     await e.DB.prepare("INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,updated_at=CURRENT_TIMESTAMP").bind(command.actor_id,encryptedRefreshToken).run();
+     bloggerTokenCache.delete(command.actor_id);
+     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,google_sub,google_email,google_identity_verified_at,last_error_code,updated_at) VALUES(?,'authorization_required',?,?,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET google_sub=excluded.google_sub,google_email=excluded.google_email,google_identity_verified_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(command.actor_id,identity.sub,identity.email.toLowerCase()).run();
+     await persistConnectedBloggerBlogs(e,command.actor_id,discovered);
+     const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(command.actor_id,platformBloggerBlogId(e)).first<{blog_id:string}>();
+     const status=owned?"connected":"blogger_setup_required";
+     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,?,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(command.actor_id,status).run();
+     await e.DB.prepare("INSERT INTO d1_journal_applied_commands(command_id,payload_sha256,actor_id,post_key,liked,notify_like,applied_at) VALUES(?,?,?,'blogger:first_grant',0,0,?)").bind(command.command_id,command.payload_sha256,command.actor_id,now).run();
+    }
+    const appliedAfter=await e.DB.prepare("SELECT payload_sha256 FROM d1_journal_applied_commands WHERE command_id=?").bind(command.command_id).first<{payload_sha256:string}>();
+    if(!appliedAfter||appliedAfter.payload_sha256!==command.payload_sha256)throw new Error("d1_journal_blogger_grant_apply_ledger_missing");
+    await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"applied");
+    const firstSync=await syncPublicCreatorContent(e,command.actor_id,true,undefined,true,true);
+    if(firstSync.failed||firstSync.continuityQueued)console.warn("Blogger content sync after first-time grant replay",JSON.stringify({failed:firstSync.failed,continuityQueued:firstSync.continuityQueued}));
+    continue;
+   }
    if(command.operation==="blogger.blogs.reconcile.v1"){
     const applied=await e.DB.prepare("SELECT payload_sha256 FROM d1_journal_applied_commands WHERE command_id=?").bind(command.command_id).first<{payload_sha256:string}>();
     if(applied&&applied.payload_sha256!==command.payload_sha256){
@@ -568,6 +606,23 @@ async function replayD1Journal(e:Env){
     }
     const appliedAfter=await e.DB.prepare("SELECT payload_sha256 FROM d1_journal_applied_commands WHERE command_id=?").bind(command.command_id).first<{payload_sha256:string}>();
     if(!appliedAfter||appliedAfter.payload_sha256!==command.payload_sha256)throw new Error("d1_journal_blogger_apply_ledger_missing");
+    await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"applied");
+    // Immediately attempt the first canonical Blogger content sync after ownership is durable.
+    const firstSync=await syncPublicCreatorContent(e,command.actor_id,true,undefined,true,true);
+    if(firstSync.failed||firstSync.continuityQueued)console.warn("Blogger post-sync after connection reconciliation",JSON.stringify({failed:firstSync.failed,continuityQueued:firstSync.continuityQueued}));
+    continue;
+   }
+   if(command.operation==="blogger.blog.sync.v1"){
+    if(command.expires_at<=now){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","command_expired");continue}
+    const actor=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(command.actor_id).first<{id:string}>();
+    if(!actor){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","actor_unavailable");continue}
+    const grant=await e.DB.prepare("SELECT b.google_sub FROM blogger_onboarding b JOIN oauth_credentials c ON c.user_id=b.user_id WHERE b.user_id=? AND b.google_sub IS NOT NULL AND b.google_identity_verified_at IS NOT NULL AND c.encrypted_refresh_token IS NOT NULL").bind(command.actor_id).first<{google_sub:string}>();
+    if(!grant||grant.google_sub!==command.google_sub){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","verified_blogger_grant_unavailable");continue}
+    const ownedBlog=await e.DB.prepare("SELECT cb.blog_id,COALESCE(pc.is_private,0) AS is_private FROM connected_blogs cb LEFT JOIN member_profile_controls pc ON pc.user_id=cb.user_id WHERE cb.user_id=? AND cb.blog_id=? AND upper(cb.role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(command.actor_id,command.blog_id).first<{blog_id:string;is_private:number}>();
+    if(!ownedBlog){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","blog_ownership_unavailable");continue}
+    if(Number(ownedBlog.is_private)===1){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","private_profile_not_publicly_synced");continue}
+    const sync=await syncPublicCreatorContent(e,command.actor_id,true,command.blog_id,true,false);
+    if(sync.blogs<1||sync.failed>0)throw new Error("blogger_sync_replay_deferred");
     await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"applied");
     continue;
    }
@@ -1359,36 +1414,41 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'discovery_error',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run().catch(()=>{});
     return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=discovery_error&diagnostic="+encodeURIComponent(reason),"set-cookie":clearCookie}});
    }
-   try{await persistConnectedBloggerBlogs(e,me.id,blogs)}
-   catch(error){
+   let owned:{blog_id:string}|null=null;
+   let status="authorization_required";
+   const encryptedRefreshToken=await encrypt(refreshToken,e);
+   try{
+    await persistConnectedBloggerBlogs(e,me.id,blogs);
+    await e.DB.prepare("INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,updated_at=CURRENT_TIMESTAMP").bind(me.id,encryptedRefreshToken).run();
+    bloggerTokenCache.delete(me.id);
+    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,google_sub,google_email,google_identity_verified_at,last_error_code,updated_at) VALUES(?,'authorization_required',?,?,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET google_sub=excluded.google_sub,google_email=excluded.google_email,google_identity_verified_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,identity.sub,identity.email.toLowerCase()).run();
+    owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,platformBloggerBlogId(e)).first<{blog_id:string}>();
+    const grant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
+    status=grant?(owned?"connected":"blogger_setup_required"):"authorization_required";
+    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,?,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
+   }catch(error){
     const reason=safeDiagnosticCode(error);
-    if(isD1WriteCapacityError(error)&&isD1JournalConfigured(e)&&!tok.refresh_token&&existingBloggerLink?.encrypted_refresh_token&&existingBloggerLink.google_identity_verified_at&&existingBloggerLink.google_sub===identity.sub){
-     const journalBlogs=blogs.filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&blog.id!==platformBloggerBlogId(e)&&typeof blog.url==="string"&&normalizeBloggerBlogUrl(blog.url)!==null&&(String(blog.role).toUpperCase()==="ADMIN"||String(blog.role).toUpperCase()==="AUTHOR")).map(blog=>({id:String(blog.id),name:String(blog.name||"My blog").replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,200)||"My blog",url:normalizeBloggerBlogUrl(blog.url)!,role:String(blog.role).toUpperCase() as "ADMIN"|"AUTHOR"}));
-     if(journalBlogs.length>0&&journalBlogs.length<=100){
-      const created=Math.floor(Date.now()/1000),command={command_id:crypto.randomUUID(),operation:"blogger.blogs.reconcile.v1" as const,actor_id:me.id,google_sub:identity.sub,post_key:"",liked:false,blogs:journalBlogs,created_at:created,expires_at:created+86400};
-      const [wakeResult,signalResult,journalResult]=await Promise.allSettled([dispatchVpsWakeSignal(e,"d1.rows_written"),reportD1QuotaFailure(e,"d1.rows_written"),submitD1JournalCommand(e,command)]);
-      if(wakeResult.status==="rejected")console.error("Blogger OAuth continuity wake failed",wakeResult.reason instanceof Error?wakeResult.reason.message:"unknown");
-      if(signalResult.status==="rejected")console.warn("Blogger OAuth continuity quota signal failed",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
-      if(journalResult.status==="fulfilled"){
-       if(ctx)ctx.waitUntil(replayD1Journal(e));
-       console.warn("Existing Blogger grant reconciliation durably queued",JSON.stringify({requestId:callbackRequestId,blogCount:journalBlogs.length}));
-       return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=reconciliation_pending","set-cookie":clearCookie}});
-      }
-      console.error("Blogger OAuth continuity journal submission failed",journalResult.reason instanceof Error?journalResult.reason.message:"unknown");
+    if(isD1WriteCapacityError(error)&&isD1JournalConfigured(e)){
+     const created=Math.floor(Date.now()/1000);
+     const command={command_id:"bloggrant_"+rnd(20),operation:"blogger.blogs.reconcile.v1" as const,actor_id:me.id,google_sub:identity.sub,encrypted_refresh_token:encryptedRefreshToken,post_key:"",liked:false,created_at:created,expires_at:created+86400};
+     const [wakeResult,signalResult,journalResult]=await Promise.allSettled([
+      dispatchVpsWakeSignal(e,"d1.rows_written"),
+      reportD1QuotaFailure(e,"d1.rows_written"),
+      submitD1JournalCommand(e,command)
+     ]);
+     if(wakeResult.status==="rejected")console.warn("Blogger first-grant continuity wake failed",wakeResult.reason instanceof Error?wakeResult.reason.message:"unknown");
+     if(signalResult.status==="rejected")console.warn("Blogger first-grant quota signal failed",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
+     if(journalResult.status==="fulfilled"){
+      if(ctx)ctx.waitUntil(replayD1Journal(e));
+      console.warn("First-time Blogger grant durably queued",JSON.stringify({requestId:callbackRequestId,actor:me.id,commandId:command.command_id}));
+      return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=reconciliation_pending","set-cookie":clearCookie}});
      }
+     console.error("Blogger first-grant journal submission failed",journalResult.reason instanceof Error?journalResult.reason.message:"unknown");
     }
     console.error("Blogger OAuth connection persistence failed",JSON.stringify({requestId:callbackRequestId,stage:"blog_persistence",diagnosticCode:reason}));
     await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,'discovery_error',?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status='discovery_error',last_error_code=excluded.last_error_code,updated_at=CURRENT_TIMESTAMP").bind(me.id,reason).run().catch(()=>{});
     return new Response(null,{status:302,headers:{location:e.APP_ORIGIN+e.APP_BASE_PATH+"?blogger=discovery_error&diagnostic="+encodeURIComponent(reason),"set-cookie":clearCookie}});
    }
-   await e.DB.prepare("INSERT INTO oauth_credentials(user_id,encrypted_refresh_token) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET encrypted_refresh_token=excluded.encrypted_refresh_token,updated_at=CURRENT_TIMESTAMP").bind(me.id,await encrypt(refreshToken,e)).run();
-   // Never let a newly linked Blogger account inherit the previous account's cached access token.
-   bloggerTokenCache.delete(me.id);
-   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,google_sub,google_email,google_identity_verified_at,last_error_code,updated_at) VALUES(?,'authorization_required',?,?,CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET google_sub=excluded.google_sub,google_email=excluded.google_email,google_identity_verified_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,identity.sub,identity.email.toLowerCase()).run();
-   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,platformBloggerBlogId(e)).first();
-   const grant=await e.DB.prepare("SELECT user_id FROM oauth_credentials WHERE user_id=?").bind(me.id).first();
-   const status=grant?(owned?"connected":"blogger_setup_required"):"authorization_required";
-   await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,?,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
    if(status==="connected"||status==="blogger_setup_required")await resolveBloggerOnboardingNotices(e,me.id,status);
    if(status==="blogger_setup_required")await notifyBloggerOnboarding(e,me.id,"blogger_setup_required");
    try{const {response:sr}=await fetchBloggerApiForUser(bloggerApiUrl("users/self",me.id),me.id,e,tok.access_token);if(sr.ok){const self=await sr.json() as {userId?:string;url?:string;about?:string};const profileUrl=self.url||(self.userId?"https://www.blogger.com/profile/"+self.userId:"");if(profileUrl.startsWith("https://"))await e.DB.prepare("INSERT INTO social_profiles(user_id,blogger_profile_url,username,bio) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET blogger_profile_url=excluded.blogger_profile_url,bio=excluded.bio,updated_at=CURRENT_TIMESTAMP").bind(me.id,profileUrl,(me.email.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g,"").slice(0,16)||"member")+"-"+rnd(3).toLowerCase(),String(self.about||"").slice(0,280)).run()}}catch(error){console.warn("Blogger profile discovery deferred",error instanceof Error?error.message:"unknown")}
@@ -1403,15 +1463,10 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    if(!state||mobileState!==state||cookieState!==state||!mobileVerifier||!/^[A-Za-z0-9_-]{43,128}$/.test(mobileChallenge||"")||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
    verifier=mobileVerifier;
   }else{
-   const [cookieState,cookieVerifier]=(getCookie(r,"flixnet_oauth")||"").split(".");
-   if(state&&cookieState===state&&/^[A-Za-z0-9_-]{43,128}$/.test(cookieVerifier||"")&&code){
-    verifier=cookieVerifier;
-   }else{
-    const now=Math.floor(Date.now()/1000);
-    const transaction=state?await e.DB.prepare("DELETE FROM google_oauth_transactions WHERE state_hash=? AND expires_at>? RETURNING encrypted_code_verifier").bind(await digest(state),now).first<{encrypted_code_verifier:string}>():null;
-    if(!transaction||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
-    try{verifier=await decrypt(transaction.encrypted_code_verifier,e)}catch{return json({error:"OAuth state transaction could not be verified. Please sign in again."},400)}
-   }
+   const now=Math.floor(Date.now()/1000);
+   const transaction=state?await e.DB.prepare("DELETE FROM google_oauth_transactions WHERE state_hash=? AND expires_at>? RETURNING encrypted_code_verifier").bind(await digest(state),now).first<{encrypted_code_verifier:string}>():null;
+   if(!transaction||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
+   try{verifier=await decrypt(transaction.encrypted_code_verifier,e)}catch{return json({error:"OAuth state transaction could not be verified. Please sign in again."},400)}
   }
   const tr=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:oauthClientId(e),client_secret:e.BLOGGER_CLIENT_SECRET,redirect_uri:e.GOOGLE_REDIRECT_URI,grant_type:"authorization_code",code_verifier:verifier})});
   const tok=await tr.json() as {access_token?:string;refresh_token?:string;id_token?:string;error?:string};if(!tok.access_token||!tok.id_token)return json({error:"Google token exchange failed: "+(tok.error||"missing token")},401);
@@ -5162,13 +5217,41 @@ async function ensureBloggerWebSubSubscriptions(e:Env,onlyUserId?:string){
  return summary;
 }
 
-async function syncPublicCreatorContent(e:Env,onlyUserId?:string,forceRefresh=false,onlyBlogId?:string,immediateWake=false){
+async function queueBloggerSyncContinuityCommand(e:Env,userId:string,blogId:string):Promise<boolean>{
+ if(!isD1JournalConfigured(e)||!/^[0-9]{5,30}$/.test(blogId))return false;
+ const linked=await e.DB.prepare("SELECT b.google_sub FROM blogger_onboarding b JOIN oauth_credentials oc ON oc.user_id=b.user_id JOIN connected_blogs cb ON cb.user_id=b.user_id AND cb.blog_id=? AND upper(cb.role) IN ('ADMIN','AUTHOR') LEFT JOIN member_profile_controls pc ON pc.user_id=b.user_id WHERE b.user_id=? AND b.google_sub IS NOT NULL AND b.google_identity_verified_at IS NOT NULL AND COALESCE(pc.is_private,0)=0").bind(blogId,userId).first<{google_sub:string}>();
+ if(!linked?.google_sub)return false;
+ const now=Math.floor(Date.now()/1000),created=Math.floor(now/60)*60;
+ const commandId="blogsync_"+(await digest("blogger-sync:"+userId+":"+blogId+":"+created)).slice(0,48);
+ const command={command_id:commandId,operation:"blogger.blog.sync.v1" as const,actor_id:userId,google_sub:linked.google_sub,blog_id:blogId,post_key:"",liked:false,created_at:created,expires_at:created+86400};
+ const [wakeResult,signalResult,journalResult]=await Promise.allSettled([
+  dispatchVpsWakeSignal(e,"d1.rows_written"),
+  reportD1QuotaFailure(e,"d1.rows_written"),
+  submitD1JournalCommand(e,command)
+ ]);
+ if(wakeResult.status==="rejected")console.warn("Blogger sync continuity wake failed",wakeResult.reason instanceof Error?wakeResult.reason.message:"unknown");
+ if(signalResult.status==="rejected")console.warn("Blogger sync continuity quota signal failed",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
+ if(journalResult.status!=="fulfilled"){
+  console.warn("Blogger sync continuity journal submission failed",journalResult.reason instanceof Error?journalResult.reason.message:"unknown");
+  return false;
+ }
+ console.warn("Blogger content sync durably queued",JSON.stringify({userId,blogId,commandId}));
+ return true;
+}
+
+async function syncPublicCreatorContent(e:Env,onlyUserId?:string,forceRefresh=false,onlyBlogId?:string,immediateWake=false,allowQuotaJournal=true){
  const due=await e.DB.prepare("WITH due_blogs AS (SELECT cb.user_id,cb.blog_id,COALESCE(state.last_synced_at,'') AS last_synced_at,ROW_NUMBER() OVER(PARTITION BY cb.user_id ORDER BY COALESCE(state.last_synced_at,''),cb.blog_id) AS creator_rank FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id LEFT JOIN member_profile_controls privacy ON privacy.user_id=cb.user_id WHERE cb.blog_id<>? AND (? IS NULL OR cb.user_id=?) AND (? IS NULL OR cb.blog_id=?) AND upper(cb.role) IN ('ADMIN','AUTHOR') AND (state.lease_expires_at IS NULL OR datetime(state.lease_expires_at)<=datetime('now')) AND (state.retry_after IS NULL OR datetime(state.retry_after)<=datetime('now')) AND (((?=1 OR ?=1 OR EXISTS(SELECT 1 FROM blogger_websub_subscriptions ws WHERE ws.user_id=cb.user_id AND ws.blog_id=cb.blog_id AND ws.wake_pending=1)) AND COALESCE(privacy.is_private,0)=0) OR ((COALESCE(privacy.is_private,0)=1 AND (state.user_id IS NULL OR COALESCE(state.last_synced_at,'')<datetime('now','-1 day'))) OR (COALESCE(privacy.is_private,0)=0 AND (state.user_id IS NULL OR state.completed=0 OR (state.completed=1 AND state.page_token IS NOT NULL) OR state.last_synced_at<datetime('now','-5 minutes') OR (state.completed=1 AND (state.crawl_started_at IS NULL OR datetime(state.crawl_started_at)<datetime('now','-1 day')))))))) SELECT user_id,blog_id FROM due_blogs WHERE creator_rank<=4 ORDER BY last_synced_at,user_id,blog_id LIMIT 12").bind(platformBloggerBlogId(e),onlyUserId||null,onlyUserId||null,onlyBlogId||null,onlyBlogId||null,forceRefresh?1:0,immediateWake?1:0).all<{user_id:string;blog_id:string}>();
- let scanned=0,indexed=0,postsIndexed=0,removedPosts=0,failed=0,changedBlogBatches=0;
+ let scanned=0,indexed=0,postsIndexed=0,removedPosts=0,failed=0,changedBlogBatches=0,continuityQueued=0;
  for(const blog of due.results||[]){
   const leaseToken=rnd(18);
   let blogScanned=0;
-  const claim=await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at,lease_token,lease_expires_at,retry_after,failure_count,last_error_code) VALUES(?,?,NULL,0,CURRENT_TIMESTAMP,NULL,?,datetime('now','+4 minutes'),NULL,0,NULL) ON CONFLICT(user_id,blog_id) DO UPDATE SET lease_token=excluded.lease_token,lease_expires_at=excluded.lease_expires_at WHERE (blogger_video_sync_state.lease_expires_at IS NULL OR datetime(blogger_video_sync_state.lease_expires_at)<=datetime('now')) AND (blogger_video_sync_state.retry_after IS NULL OR datetime(blogger_video_sync_state.retry_after)<=datetime('now'))").bind(blog.user_id,blog.blog_id,leaseToken).run();
+  let claim;
+  try{
+   claim=await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at,lease_token,lease_expires_at,retry_after,failure_count,last_error_code) VALUES(?,?,NULL,0,CURRENT_TIMESTAMP,NULL,?,datetime('now','+4 minutes'),NULL,0,NULL) ON CONFLICT(user_id,blog_id) DO UPDATE SET lease_token=excluded.lease_token,lease_expires_at=excluded.lease_expires_at WHERE (blogger_video_sync_state.lease_expires_at IS NULL OR datetime(blogger_video_sync_state.lease_expires_at)<=datetime('now')) AND (blogger_video_sync_state.retry_after IS NULL OR datetime(blogger_video_sync_state.retry_after)<=datetime('now'))").bind(blog.user_id,blog.blog_id,leaseToken).run();
+  }catch(error){
+   if(allowQuotaJournal&&isD1WriteCapacityError(error)&&await queueBloggerSyncContinuityCommand(e,blog.user_id,blog.blog_id)){continuityQueued++;continue;}
+   throw error;
+  }
   if(Number(claim.meta?.changes||0)!==1)continue;
   let syncWakeSequence:number|null=null;try{const wake=await e.DB.prepare("SELECT wake_sequence FROM blogger_websub_subscriptions WHERE user_id=? AND blog_id=?").bind(blog.user_id,blog.blog_id).first<{wake_sequence:number}>();syncWakeSequence=wake?Number(wake.wake_sequence):null}catch{}
   try{
@@ -5224,13 +5307,15 @@ async function syncPublicCreatorContent(e:Env,onlyUserId?:string,forceRefresh=fa
    const continueFullCrawl=!incrementalPoll&&!!nextToken;
    const storedFullCrawlAt=incrementalPoll?lastFullCrawlAt:crawlStartedAt;
    const saved=await e.DB.prepare("UPDATE blogger_video_sync_state SET page_token=?,completed=?,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=?,lease_token=NULL,lease_expires_at=NULL,retry_after=NULL,failure_count=0,last_error_code=NULL WHERE user_id=? AND blog_id=? AND lease_token=?").bind(continueFullCrawl?nextToken:null,continueFullCrawl?0:1,storedFullCrawlAt,blog.user_id,blog.blog_id,leaseToken).run();if(Number(saved.meta?.changes||0)!==1)throw Error("blogger_sync_lease_lost");if(blogScanned>0)changedBlogBatches++;if(syncWakeSequence!==null)await e.DB.prepare("UPDATE blogger_websub_subscriptions SET wake_pending=0,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND blog_id=? AND wake_sequence=?").bind(blog.user_id,blog.blog_id,syncWakeSequence).run().catch(()=>{});
-  }catch(error){failed++;const errorText=error instanceof Error?error.message:"";const status=errorText.match(/HTTP (\d{3})/);const errorCode=status?"blogger_http_"+status[1]:errorText.includes("pagination cursor")?"pagination_cursor":"sync_failed";await e.DB.prepare("UPDATE blogger_video_sync_state SET failure_count=MIN(failure_count+1,10),retry_after=datetime('now','+'||MIN(900,15*(1 << MIN(failure_count,6)))||' seconds'),last_error_code=?,last_synced_at=CURRENT_TIMESTAMP,lease_token=NULL,lease_expires_at=NULL WHERE user_id=? AND blog_id=? AND lease_token=?").bind(errorCode,blog.user_id,blog.blog_id,leaseToken).run().catch(()=>{});console.warn("Scheduled shared public ingestion failed",error instanceof Error?error.name:"unknown");}
+  }catch(error){
+   if(allowQuotaJournal&&isD1WriteCapacityError(error)&&await queueBloggerSyncContinuityCommand(e,blog.user_id,blog.blog_id)){continuityQueued++;continue;}
+   failed++;const errorText=error instanceof Error?error.message:"";const status=errorText.match(/HTTP (\d{3})/);const errorCode=status?"blogger_http_"+status[1]:errorText.includes("pagination cursor")?"pagination_cursor":"sync_failed";await e.DB.prepare("UPDATE blogger_video_sync_state SET failure_count=MIN(failure_count+1,10),retry_after=datetime('now','+'||MIN(900,15*(1 << MIN(failure_count,6)))||' seconds'),last_error_code=?,last_synced_at=CURRENT_TIMESTAMP,lease_token=NULL,lease_expires_at=NULL WHERE user_id=? AND blog_id=? AND lease_token=?").bind(errorCode,blog.user_id,blog.blog_id,leaseToken).run().catch(()=>{});console.warn("Scheduled shared public ingestion failed",error instanceof Error?error.name:"unknown");}
  }
  if(changedBlogBatches||removedPosts){await e.DB.prepare("INSERT INTO blogger_public_feed_revision(id,revision,updated_at) VALUES(1,1,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET revision=revision+1,updated_at=CURRENT_TIMESTAMP").run().catch(error=>console.warn("Blogger public feed revision update deferred",error instanceof Error?error.name:"unknown"));const revisionCacheKey=new Request(new URL("/__testagram_cache/blogger-feed-revision/v1",e.APP_ORIGIN).toString(),{method:"GET"});await caches.default.delete(revisionCacheKey).catch(()=>{});}
  if(postsIndexed||removedPosts){
   await invalidateBloggerPublicPostsCache(new Request("https://api.blueski.top/")).catch(error=>console.warn("Scheduled public-post cache invalidation failed",error instanceof Error?error.name:"unknown"));
  }
- return {scanned,indexed,postsIndexed,removedPosts,failed,blogs:(due.results||[]).length};
+ return {scanned,indexed,postsIndexed,removedPosts,failed,continuityQueued,blogs:(due.results||[]).length};
 }
 
 /**
