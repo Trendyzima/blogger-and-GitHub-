@@ -5654,7 +5654,7 @@ async function processVpsVideoCandidates(e:Env){
   const blogOrigin=new URL(String(blogInfo.url||"")).origin;
   for(let offset=0;offset<claimed.results.length;offset+=5){
    const batch=claimed.results.slice(offset,offset+5);
-   const results=await Promise.all(batch.map(async candidate=>{
+   const results=await Promise.all(batch.map(async (candidate):Promise<{id:string;status:"done"|"rejected"|"retry";error?:string;indexed?:number;write?:D1PreparedStatement}>=>{
     try{
      const ownership=await e.DB.prepare(`SELECT owner.blogger_post_id,COALESCE(post.has_video,0) AS has_video
       FROM blogger_post_owners owner
