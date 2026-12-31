@@ -25,4 +25,4 @@ assert.ok(main.includes('delayMs=changed?15000:Math.min(delayMs*2,300000)'), "Bl
 assert.ok(main.includes('window.setInterval(()=>void reconcile(),60000)'), "pending Blogger media status may use a bounded one-minute check");
 assert.ok(main.includes('messageRecipient?15000:300000'), "only an open message thread may use fast polling; idle inbox backs off to five minutes");
 assert.ok(main.includes('window.addEventListener("focus",onVisible)'), "notifications and interactive surfaces must refresh on focus");
-console.log("PASS: idle feed, Page, notification, engagement and profile views do not continuously poll; only bounded pending-media/chat checks remain.");
+console.log("PASS: idle feed, Page, notification, engagement and profile views do not continuously poll; only bounded pending-media, Blogger-recovery and active-chat checks remain.");
