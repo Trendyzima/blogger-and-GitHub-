@@ -672,9 +672,10 @@ pendingFeedRefreshRef.current=false}catch(e){const message=e instanceof Error?e.
  React.useEffect(()=>{if(!API_BASE||(page!=="home"&&page!=="posts")||posts.length>0||total>0||error)return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void refresh()},15000);return()=>window.clearInterval(timer)},[page,posts.length,total,error,refresh]);
  React.useEffect(()=>{
   if(!API_BASE||!accountUser||!validConnectedBlogs.length||(page!=="home"&&page!=="posts"))return;
-  let active=true,lastMarker="";
+  let active=true,checking=false,lastMarker="";
   const checkBloggerSync=async()=>{
-   if(!active||document.visibilityState!=="visible")return;
+   if(!active||checking||document.visibilityState!=="visible")return;
+   checking=true;
    try{
     const response=await fetch(API_BASE+"/api/blogs/sync-status",{credentials:"include",cache:"no-store",headers:{accept:"application/json"}});
     if(!response.ok)return;
@@ -682,7 +683,7 @@ pendingFeedRefreshRef.current=false}catch(e){const message=e instanceof Error?e.
     const marker=[status.lastSyncedAt||"",Number(status.indexedPosts||0),Number(status.pendingBlogs||0),Number(status.readyBlogs||0)].join(":");
     if(!lastMarker||marker!==lastMarker)setBloggerSyncRevision(value=>value+1);
     lastMarker=marker;
-   }catch{}
+   }catch{}finally{checking=false}
   };
   void checkBloggerSync();
   const timer=window.setInterval(()=>void checkBloggerSync(),15000);
