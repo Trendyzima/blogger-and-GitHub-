@@ -109,23 +109,20 @@ test("Worker secret preparation stages only complete wake and D1 journal credent
     BLUESKI_ACTIONS_WEBHOOK_TOKEN: "fine-grained-test-token-with-enough-length",
     D1_JOURNAL_ENABLED: "true",
     D1_JOURNAL_URL: "https://ingest.blueski.top",
-    D1_JOURNAL_HMAC_KEY: "test-only-d1-journal-key-with-32-bytes-minimum",
     D1_JOURNAL_ACCESS_CLIENT_ID: "test-access-client-id",
     D1_JOURNAL_ACCESS_CLIENT_SECRET: "test-access-client-secret"
   };
   const staged = await prepareWorkerSecrets(base, source);
   assert.equal(staged.BLUESKI_ACTIONS_WEBHOOK_TOKEN, source.BLUESKI_ACTIONS_WEBHOOK_TOKEN);
-  for (const name of ["D1_JOURNAL_ENABLED", "D1_JOURNAL_URL", "D1_JOURNAL_HMAC_KEY",
+  for (const name of ["D1_JOURNAL_ENABLED", "D1_JOURNAL_URL",
     "D1_JOURNAL_ACCESS_CLIENT_ID", "D1_JOURNAL_ACCESS_CLIENT_SECRET"]) {
     assert.equal(staged[name], source[name]);
   }
   const existing = [...base, "BLUESKI_ACTIONS_WEBHOOK_TOKEN", "D1_JOURNAL_ENABLED",
-    "D1_JOURNAL_URL", "D1_JOURNAL_HMAC_KEY", "D1_JOURNAL_ACCESS_CLIENT_ID",
-    "D1_JOURNAL_ACCESS_CLIENT_SECRET"];
+    "D1_JOURNAL_URL", "D1_JOURNAL_ACCESS_CLIENT_ID", "D1_JOURNAL_ACCESS_CLIENT_SECRET"];
   assert.deepEqual(await prepareWorkerSecrets(existing, {
     ...source,
     BLUESKI_ACTIONS_WEBHOOK_TOKEN: "replacement-token-must-not-overwrite",
-    D1_JOURNAL_HMAC_KEY: "replacement-d1-journal-key"
   }), {});
   await assert.rejects(() => prepareWorkerSecrets(base, {
     ...source,
