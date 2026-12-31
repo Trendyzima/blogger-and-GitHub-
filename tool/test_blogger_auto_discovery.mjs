@@ -413,3 +413,35 @@ test("Blogger is the canonical home for Testagram post metadata and uploaded med
   assert.match(worker, /storage:"blogger",supported:false,uploadMode:"native-blogger-editor"/,
     "never pretend an undocumented generic Blogger binary-upload API exists");
 });
+
+
+test("Blogger media uploads remain creatable and recoverable when D1 cannot write upload-job rows", () => {
+  const routeStart = worker.indexOf('if(p==="/api/media/upload-session"');
+  const routeEnd = worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST")', routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart, "Blogger media upload-session route exists");
+  const route = worker.slice(routeStart, routeEnd);
+  assert.match(route, /blogger-upload-v1:/);
+  assert.match(route, /let jobIndexed=false/);
+  assert.match(route, /isD1WriteCapacityError\(error\)/);
+  assert.match(route, /Blogger media upload will continue without D1 job indexing/);
+  assert.match(route, /customMetaData:mergeTestagramBloggerMetadata/);
+  assert.match(route, /requestFingerprint:fingerprint/);
+  assert.match(route, /storage:"blogger"/);
+  assert.match(route, /indexingStatus:jobIndexed\?"indexed":"pending"/);
+  assert.match(route, /findBloggerUploadDrafts/);
+
+  const statusStart = worker.indexOf('if(p==="/api/media/upload-status"');
+  const statusEnd = worker.indexOf('if(p==="/api/media/draft-sync"', statusStart);
+  const status = worker.slice(statusStart, statusEnd);
+  assert.match(status, /blogId=u\.searchParams\.get\("blogId"\)/);
+  assert.match(status, /if\(!row&&key/);
+  assert.match(status, /findBloggerUploadDrafts/);
+  assert.match(status, /manifest\.idempotencyKey!==key/);
+
+  const orchestrator = read("src/media-upload-orchestrator.ts");
+  assert.match(orchestrator, /upload-status\?key=.*blogId=/);
+  assert.match(orchestrator, /const syncMedia = syncData\.media \|\| \{\}/);
+  assert.match(orchestrator, /D1 has exhausted today's row writes/);
+  assert.doesNotMatch(orchestrator, /const statusData = await readJson\(statusResponse\)/,
+    "Blogger editor verification must use the verified assets returned by draft-sync, not require a D1 upload-job row");
+});
