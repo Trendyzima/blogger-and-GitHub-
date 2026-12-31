@@ -110,7 +110,8 @@ test("Blogger OAuth callback separates provider discovery from D1 connection per
   assert.match(callback, /stage:"blog_persistence"/);
   assert.doesNotMatch(callback, /blog_list_or_connection_persistence/);
   const classifier = worker.slice(worker.indexOf("function safeDiagnosticCode"), worker.indexOf("export default"));
-  assert.match(classifier, /daily row write limit.*d1_daily_row_write_limit/);
+  assert.match(classifier, /isD1WriteCapacityError\(error\)\)return "d1_daily_row_write_limit"/);
+  assert.match(classifier, /isD1ReadCapacityError\(error\)\)return "d1_daily_row_read_limit"/);
   assert.ok(settings.includes("d1_daily_row_write_limit:"), "settings must explain temporary D1 write allowance recovery");
 });
 
