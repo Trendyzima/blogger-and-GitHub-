@@ -118,13 +118,13 @@ test("ad placement creation is paused by default and does not activate delivery"
 
 test("placement activation remains disabled without explicit delivery activation",async()=>{
  const db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement({placementStatus:"paused"});return null;}});
- const response=await handleAdDeliveryRequest(req("/api/advertising/placements/placement-1/activate"),db,viewer,{...env,AD_DELIVERY_ENABLED:"false"});
+ const response=await handleAdDeliveryRequest(req("/api/advertising/placements/placement-1/activate"),db,{id:"advertiser-owner"},{...env,AD_DELIVERY_ENABLED:"false"});
  assert.equal(response.status,503);
 });
 
 test("placement activation requires approved assets, reserved budget and schedule",async()=>{
  const db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement({placementStatus:"paused"});return null;}});
- const response=await handleAdDeliveryRequest(req("/api/advertising/placements/placement-1/activate"),db,viewer,env);
+ const response=await handleAdDeliveryRequest(req("/api/advertising/placements/placement-1/activate"),db,{id:"advertiser-owner"},env);
  assert.equal(response.status,200);
  assert.ok(db.calls.some(x=>x.kind==="run"&&x.sql.includes("SET status='active'")));
 });
