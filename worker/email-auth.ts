@@ -214,8 +214,12 @@ async function rateLimited(env: EmailAuthEnv, scope: string, subject: string, li
   // Use the configured edge limiter for every authentication attempt. A small
   // isolate-local window adds the longer login/signup policy without D1 writes.
   if (env.API_RATE_LIMITER) {
-    const edge = await env.API_RATE_LIMITER.limit({ key: bucket, delta: 1 });
-    if (!edge.success) return true;
+    try {
+      const edge = await env.API_RATE_LIMITER.limit({ key: bucket, delta: 1 });
+      if (!edge.success) return true;
+    } catch (error) {
+      console.warn("Authentication edge limiter unavailable; using bounded local throttle", error instanceof Error ? error.name : "unknown");
+    }
     return localAuthRateLimited(scope, subject, limit, seconds, now);
   }
   const start = Math.floor(now / seconds) * seconds;
