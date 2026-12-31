@@ -1509,8 +1509,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
     return json({error:"Mobile OAuth state validation failed. Start sign-in again."},400);
    }
    if(!existingUser)await notifyBloggerOnboarding(e,id,"blogger_onboarding");
-   const mobileCode=rnd(32),redirectUri=MOBILE_REDIRECT_URI,now=Math.floor(Date.now()/1000);
-   await e.DB.prepare("INSERT INTO mobile_auth_codes(code_hash,user_id,code_challenge,redirect_uri,expires_at,created_at) VALUES(?,?,?,?,?,?)").bind(await digest(mobileCode),id,codeChallenge,redirectUri,now+90,now).run();
+   const mobileCode=rnd(32),redirectUri=MOBILE_REDIRECT_URI,mobileNow=Math.floor(Date.now()/1000);
+   await e.DB.prepare("INSERT INTO mobile_auth_codes(code_hash,user_id,code_challenge,redirect_uri,expires_at,created_at) VALUES(?,?,?,?,?,?)").bind(await digest(mobileCode),id,codeChallenge,redirectUri,mobileNow+90,mobileNow).run();
    await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await digest(session)).run();
    const callback=new URL(redirectUri);callback.searchParams.set("code",mobileCode);callback.searchParams.set("state",mobileState);
    const h=new Headers({location:callback.toString()});
