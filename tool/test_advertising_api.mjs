@@ -1,0 +1,87 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { handleAdvertisingRequest } from "../worker/advertising.ts";
+
+const actor={id:"user-1"};
+function responseBody(response){return response.json()}
+function mockDb(overrides={}){
+ const calls=[];
+ return {
+  calls,
+  prepare(sql){
+   let values=[];
+   const statement={
+    bind(...args){values=args;return statement;},
+    async all(){
+     calls.push({kind:"all",sql,values});
+     if(sql.includes("sqlite_master"))return {results:["advertiser_accounts","ad_campaigns","advertising_moderation_events"].map(name=>({name}))};
+     return {results:[]};
+    },
+    async first(){
+     calls.push({kind:"first",sql,values});
+     return overrides.first?overrides.first(sql,values):null;
+    },
+    async run(){
+     calls.push({kind:"run",sql,values});
+     return overrides.run?overrides.run(sql,values):{meta:{changes:1}};
+    }
+   };
+   return statement;
+  }
+ };
+}
+function req(path,method="POST",body={},headers={}){
+ return new Request("https://api.blueski.top"+path,{method,headers:{"content-type":"application/json",...headers},body:method==="GET"?undefined:JSON.stringify(body)});
+}
+
+test("advertiser onboarding requires idempotency key",async()=>{
+ const db=mockDb();
+ const response=await handleAdvertisingRequest(req("/api/advertising/advertisers"),db,actor);
+ assert.equal(response.status,400);
+ assert.match((await responseBody(response)).error,/Idempotency-Key/);
+});
+
+test("advertiser onboarding creates a pending-review account only",async()=>{
+ const db=mockDb({first(sql){
+  if(sql.includes("SELECT id,legal_name AS legalName"))return {id:"adv_123",owner_id:"user-1",status:"pending_review"};
+  return null;
+ }});
+ const response=await handleAdvertisingRequest(req("/api/advertising/advertisers","POST",{legalName:"Example Limited",displayName:"Example",regionCode:"KE",currency:"KES"},{"Idempotency-Key":"advertiser-registration-0001"}),db,actor);
+ assert.equal(response.status,201);
+ const body=await responseBody(response);
+ assert.equal(body.advertiser.status,"pending_review");
+ assert.equal(db.calls.filter(x=>x.kind==="run").length,1);
+ assert.match(db.calls.find(x=>x.kind==="run").sql,/pending_review/);
+});
+
+test("campaign drafts inherit advertiser currency and cannot exceed their total budget",async()=>{
+ const db=mockDb({first(sql){
+  if(sql.includes("SELECT id,currency,status FROM advertiser_accounts"))return {id:"adv-1",currency:"KES",status:"pending_review"};
+  if(sql.includes("SELECT id,advertiser_id FROM ad_campaigns"))return null;
+  if(sql.includes("SELECT id,advertiser_id AS advertiserId,name"))return {id:"camp_123",currency:"KES",status:"draft"};
+  return null;
+ }});
+ const invalid=await handleAdvertisingRequest(req("/api/advertising/campaigns","POST",{advertiserId:"adv-1",name:"Campaign",objective:"reach",billingModel:"CPM",totalBudgetMinor:100,dailyBudgetMinor:101},{"Idempotency-Key":"campaign-draft-0000001"}),db,actor);
+ assert.equal(invalid.status,400);
+ const valid=await handleAdvertisingRequest(req("/api/advertising/campaigns","POST",{advertiserId:"adv-1",name:"Campaign",objective:"reach",billingModel:"CPM",totalBudgetMinor:10000,dailyBudgetMinor:1000},{"Idempotency-Key":"campaign-draft-0000002"}),db,actor);
+ assert.equal(valid.status,201);
+ const insert=db.calls.find(x=>x.kind==="run"&&x.sql.includes("INSERT INTO ad_campaigns"));
+ assert.ok(insert);
+ assert.equal(insert.values[5],"KES");
+ assert.match(insert.sql,/'draft'/);
+});
+
+test("campaign submission does not duplicate review events after a concurrent state change",async()=>{
+ const db=mockDb({first(sql){if(sql.includes("SELECT c.id,c.status"))return {id:"camp-1",status:"draft"};return null;},run(){return {meta:{changes:0}};}});
+ const response=await handleAdvertisingRequest(req("/api/advertising/campaigns/camp-1/submit"),db,actor);
+ assert.equal(response.status,409);
+ assert.equal(db.calls.filter(x=>x.kind==="run"&&x.sql.includes("INSERT INTO advertising_moderation_events")).length,0);
+});
+
+test("missing advertising schema fails closed with 503",async()=>{
+ const db=mockDb();
+ db.prepare=(sql)=>({bind(){return this;},async all(){return {results:[]};}});
+ const response=await handleAdvertisingRequest(req("/api/advertising/advertisers","GET"),db,actor);
+ assert.equal(response.status,503);
+ assert.equal((await responseBody(response)).code,"advertising_schema_unavailable");
+});
