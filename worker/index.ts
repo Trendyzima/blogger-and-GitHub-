@@ -4867,6 +4867,22 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    jobDiagnosticCode=safeDiagnosticCode(error);
    console.warn("Blogger media upload will continue without D1 job indexing",JSON.stringify({actor:me.id,blogId,uploadId,diagnosticCode:jobDiagnosticCode}));
   }
+  let priorDraft:any=null;
+  try{
+   const discovered=await findBloggerUploadDrafts(e,me.id,token,blogId,marker);token=discovered.token;
+   if(discovered.posts.length>1)return json({error:"More than one Blogger draft carries this upload marker. Resolve the marked drafts before retrying."},409);
+   if(discovered.posts.length===1){
+    priorDraft=discovered.posts[0];
+    const priorMeta=typeof priorDraft.customMetaData==="string"?priorDraft.customMetaData:"";
+    let priorManifest:any=null;try{priorManifest=JSON.parse(priorMeta)?.testagram?.mediaUpload||null}catch{}
+    if(!priorManifest||priorManifest.requestFingerprint!==fingerprint||priorManifest.idempotencyKey!==idempotencyKey)return json({error:"This Blogger upload marker is already bound to different media metadata. Use the original upload request or choose a new selection."},409);
+   }
+  }catch(error){return json({error:"Could not verify the existing Blogger upload marker. Retry with the same upload key.",diagnosticCode:safeDiagnosticCode(error)},502)}
+  if(priorDraft){
+   let indexed=jobIndexed;
+   if(jobIndexed){try{await e.DB.prepare("UPDATE media_upload_jobs SET status='unknown',provider_post_id=?,error_code='awaiting_blogger_editor_upload',updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?").bind(String(priorDraft.id),uploadId,me.id).run()}catch(error){if(!isD1WriteCapacityError(error))throw error;indexed=false;jobDiagnosticCode=safeDiagnosticCode(error)}}
+   return json({uploadId,uploadStatus:"awaiting_blogger_editor_upload",postId:String(priorDraft.id),postTitle:typeof priorDraft.title==="string"?priorDraft.title:title,providerMarker:marker,dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId),binaryUploaded:false,provider:"blogger",storage:"blogger",indexingStatus:indexed?"indexed":"pending",idempotent:true,...(jobDiagnosticCode?{diagnosticCode:jobDiagnosticCode}:{})},202);
+  }
   const api=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",me.id);api.searchParams.set("isDraft","true");
   const title=("Testagram media upload · "+filename).slice(0,300);
   try{
