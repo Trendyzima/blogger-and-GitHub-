@@ -700,9 +700,9 @@ pendingFeedRefreshRef.current=false}catch(e){const message=e instanceof Error?e.
   return()=>{active=false;if(timer!==undefined)window.clearTimeout(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake)};
  },[page,posts.length,total,error,refresh]);
  React.useEffect(()=>{
-  // Blogger is optional. Members without a connected Blogger blog must not
-  // spend Worker requests polling for a provider feed they do not own.
-  if(!API_BASE||(page!=="home"&&page!=="posts")||bloggerOnboarding.status!=="connected")return;
+  // This revision is global: every Home/Posts viewer can receive new public
+  // Blogger content. Keep checks foreground-only and exponentially backed off.
+  if(!API_BASE||(page!=="home"&&page!=="posts"))return;
   let active=true,checking=false,lastMarker="",timer:number|undefined,delayMs=15000;
   const schedule=(wait:number)=>{if(timer!==undefined)window.clearTimeout(timer);timer=window.setTimeout(()=>void checkBloggerSync(),wait)};
   const checkBloggerSync=async()=>{
@@ -730,7 +730,7 @@ pendingFeedRefreshRef.current=false}catch(e){const message=e instanceof Error?e.
   window.addEventListener("focus",wake);
   document.addEventListener("visibilitychange",wake);
   return()=>{active=false;if(timer!==undefined)window.clearTimeout(timer);window.removeEventListener("focus",wake);document.removeEventListener("visibilitychange",wake)};
- },[page,bloggerOnboarding.status]);
+ },[page]);
  React.useEffect(()=>{if(page!=="videos")return;let active=true;const applyBatch=(batch:Awaited<ReturnType<typeof loadBloggerVideoFeedBatch>>,replace:boolean)=>{setPosts(current=>replace?batch.posts:[...batch.posts.filter(post=>!current.some(item=>item.url===post.url)),...current]);setTotal(batch.total);if(replace)setVideoFeedCursor(batch.nextStartIndex);setFeedHasMore(batch.hasMore);setFeedLoadError(false)};const loadVideos=async()=>{try{const batch=await loadBloggerVideoFeedBatch(30,1,API_BASE);if(!active)return;applyBatch(batch,true)}catch(error){if(active){setPosts([]);setVideoFeedCursor(1);setFeedHasMore(false);setFeedLoadError(true);setNotice(error instanceof Error?error.message:"Could not load community videos.")}}if(!API_BASE||!accountUser)return;try{const response=await fetch(API_BASE+"/api/videos/sync",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:"{}"});if(!response.ok)return;const refreshed=await loadBloggerVideoFeedBatch(30,1,API_BASE);if(active)applyBatch(refreshed,false)}catch{}};void loadVideos();return()=>{active=false}},[page,accountUser?.id]);
  
  
