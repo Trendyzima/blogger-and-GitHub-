@@ -57,13 +57,15 @@ async function postFundingJournal(db:Db,request:any,eventId:string,receipt:strin
   await db.prepare("INSERT INTO creator_economic_journals(id,source_type,source_id,entry_type,currency,description,idempotency_key) VALUES(?,'advertiser_funding',?,'advertiser_funding_confirmed','KES',?,?) ON CONFLICT(id) DO NOTHING")
    .bind(journalId,eventId,"Confirmed advertiser M-Pesa funding "+receipt,"advertiser-funding-journal:"+request.id).run();
  }
- await db.batch([
-  db.prepare("INSERT OR IGNORE INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,'KES',?,0)").bind("ael_"+request.id+"_debit",journalId,clearingId,amount),
-  db.prepare("INSERT OR IGNORE INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,'KES',0,?)").bind("ael_"+request.id+"_credit",journalId,liabilityId,amount)
- ]);
  const journal=await db.prepare("SELECT id,status FROM creator_economic_journals WHERE id=?").bind(journalId).first();
  if(!journal)throw Error("Funding journal could not be created.");
- if(journal.status==="draft")await db.prepare("UPDATE creator_economic_journals SET status='posted',posted_at=CURRENT_TIMESTAMP WHERE id=? AND status='draft'").bind(journalId).run();
+ if(journal.status==="draft"){
+  await db.batch([
+   db.prepare("INSERT OR IGNORE INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,'KES',?,0)").bind("ael_"+request.id+"_debit",journalId,clearingId,amount),
+   db.prepare("INSERT OR IGNORE INTO creator_economic_journal_lines(id,journal_id,account_id,currency,debit_minor,credit_minor) VALUES(?,?,?,'KES',0,?)").bind("ael_"+request.id+"_credit",journalId,liabilityId,amount)
+  ]);
+  await db.prepare("UPDATE creator_economic_journals SET status='posted',posted_at=CURRENT_TIMESTAMP WHERE id=? AND status='draft'").bind(journalId).run();
+ }else if(journal.status!=="posted")throw Error("Funding journal is in an unsupported state.");
  const balance=await db.prepare("SELECT debit_total_minor,credit_total_minor,line_count,status FROM creator_economic_journal_balances WHERE journal_id=?").bind(journalId).first();
  if(!balance||Number(balance.debit_total_minor)!==amount||Number(balance.credit_total_minor)!==amount||Number(balance.line_count)<2||balance.status!=="posted")throw Error("Advertiser funding journal failed balanced-posting verification.");
  return journalId;
@@ -94,14 +96,14 @@ async function callback(request:Request,db:Db,env:Env){
  const amount=Number(get("Amount")),receipt=str(get("MpesaReceiptNumber"),40),phone=String(get("PhoneNumber")??"");
  const summary=JSON.stringify({checkoutRequestId:checkoutId,resultCode:0,amount,receipt,phoneLast4:phone.slice(-4)});
  if(amount*100!==Number(funding.amount_minor)||phone!==funding.phone||!receipt){
-  await db.prepare("UPDATE advertiser_funding_requests SET status='reconciliation_hold',result_code='metadata_mismatch',result_description='Safaricom callback metadata did not match the expected amount, phone or receipt',callback_summary=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('pending','reconciliation_hold')")
+  await db.prepare("UPDATE advertiser_funding_requests SET status='reconciliation_hold',result_code='metadata_mismatch',result_description='Safaricom callback metadata did not match the expected amount, phone or receipt',callback_summary=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
    .bind(summary,funding.id).run();
   return reply({ResultCode:0,ResultDesc:"Funding retained for reconciliation"});
  }
  try{
   const query=await queryStk(env,checkoutId);
   if(!query.ok){
-   await db.prepare("UPDATE advertiser_funding_requests SET status='reconciliation_hold',result_code='awaiting_provider_query',result_description=?,callback_summary=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('pending','reconciliation_hold')")
+   await db.prepare("UPDATE advertiser_funding_requests SET status='reconciliation_hold',result_code='awaiting_provider_query',result_description=?,callback_summary=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
     .bind(query.description||"Safaricom query did not confirm payment",summary,funding.id).run();
    return reply({ResultCode:0,ResultDesc:"Funding retained pending Safaricom reconciliation"});
   }
@@ -111,7 +113,7 @@ async function callback(request:Request,db:Db,env:Env){
   try{
    await postFundingJournal(db,funding,eventId,receipt);
   }catch(error){
-   await db.prepare("UPDATE advertiser_funding_requests SET status='reconciliation_hold',result_code='ledger_posting_pending',result_description='Safaricom confirmed funds; balanced economic journal requires reconciliation',callback_summary=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('pending','reconciliation_hold')")
+   await db.prepare("UPDATE advertiser_funding_requests SET status='reconciliation_hold',result_code='ledger_posting_pending',result_description='Safaricom confirmed funds; balanced economic journal requires reconciliation',callback_summary=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
     .bind(summary,funding.id).run();
    return reply({ResultCode:0,ResultDesc:"Funds confirmed; ledger reconciliation is pending"});
   }
@@ -119,7 +121,7 @@ async function callback(request:Request,db:Db,env:Env){
    .bind(receipt,summary,funding.id).run();
   return reply({ResultCode:0,ResultDesc:"Advertiser funding reconciled and posted"});
  }catch(error){
-  await db.prepare("UPDATE advertiser_funding_requests SET status='reconciliation_hold',result_code='provider_query_error',result_description='Provider reconciliation is temporarily unavailable',callback_summary=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('pending','reconciliation_hold')")
+  await db.prepare("UPDATE advertiser_funding_requests SET status='reconciliation_hold',result_code='provider_query_error',result_description='Provider reconciliation is temporarily unavailable',callback_summary=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
    .bind(summary,funding.id).run();
   return reply({ResultCode:0,ResultDesc:"Funding retained pending reconciliation"});
  }
