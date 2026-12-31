@@ -12,6 +12,15 @@ test("service event admission batches product mutation, event and consumer deliv
   assert.match(source, /platform_service_event_deliveries/);
 });
 
+test("outbox envelope matches the canonical API webhook v1 shape", () => {
+  assert.match(source, /version: 1/);
+  assert.match(source, /correlation_id: string/);
+  assert.match(source, /const ID = \/\^evt_/);
+  assert.match(source, /event\.version !== 1/);
+  assert.match(source, /CORRELATION\.test\(event\.correlation_id\)/);
+  assert.match(source, /event\.created_at/);
+});
+
 test("delivery binds signatures and acknowledgments to event digest and fenced lease generation", () => {
   for (const token of ["X-Testagram-Event-Digest", "X-Testagram-Lease-Generation", "X-Testagram-Ack-Signature", "ack_digest=?", "lease_generation=?"]) {
     assert.ok(source.includes(token), "missing binding: " + token);
