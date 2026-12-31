@@ -215,7 +215,7 @@ export async function submitD1JournalCommand(
       !Number.isSafeInteger(command.created_at) ||
       !Number.isSafeInteger(command.expires_at) ||
       command.expires_at <= command.created_at ||
-      command.expires_at - command.created_at > 86400) {
+      command.expires_at - command.created_at > 7 * 86400) {
     throw new Error("d1_journal_command_invalid");
   }
   if (new TextEncoder().encode(JSON.stringify(command)).length > 60 * 1024) {
