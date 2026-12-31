@@ -201,7 +201,7 @@ export async function submitD1JournalCommand(
       !["reaction.set.v1", "blogger.blogs.reconcile.v1"].includes(command.operation) ||
       !command.actor_id || command.actor_id.length > 128 ||
       (command.operation === "reaction.set.v1" && (!command.post_key || command.post_key.length > 2048 || command.blogs !== undefined)) ||
-      (command.operation === "blogger.blogs.reconcile.v1" && (!command.google_sub || command.google_sub.length > 255 || /[\\r\\n\\u0000]/.test(command.google_sub) || command.post_key !== "" || command.liked !== false || !Array.isArray(command.blogs) || command.blogs.length < 1 || command.blogs.length > 100 ||
+      (command.operation === "blogger.blogs.reconcile.v1" && (!command.google_sub || command.google_sub.length > 255 || command.post_key !== "" || command.liked !== false || !Array.isArray(command.blogs) || command.blogs.length < 1 || command.blogs.length > 100 ||
         command.blogs.some(blog => !/^[0-9]{5,30}$/.test(blog.id) || blog.name.length > 200 || blog.url.length > 2048 || !/^https?:\/\//i.test(blog.url) || !["ADMIN", "AUTHOR"].includes(blog.role)) ||
         new Set((command.blogs || []).map(blog => blog.id)).size !== command.blogs.length)) ||
       !Number.isSafeInteger(command.created_at) ||
