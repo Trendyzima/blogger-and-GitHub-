@@ -868,6 +868,20 @@ function buildTestagramBloggerPostMetadata(content:string,labels:string[],quoteO
  const media=extractBloggerMediaReferences(content).map(item=>({type:item.mediaType,url:item.url,nativeEmbed:!!item.nativeEmbed}));
  return mergeTestagramBloggerMetadata(existing,"post",{version:1,labels:labels.slice(0,50),media,quoteOf:quoteOf||null});
 }
+async function findBloggerUploadDrafts(e:Env,userId:string,token:string,blogId:string,marker:string):Promise<{posts:any[];token:string}>{
+ const api=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",userId);
+ api.searchParams.set("status","draft");
+ api.searchParams.set("labels",marker);
+ api.searchParams.set("maxResults","10");
+ api.searchParams.set("fetchBodies","false");
+ api.searchParams.set("view","AUTHOR");
+ const result=await fetchBloggerApiForUser(api,userId,e,token);
+ if(!result.response.ok){const status=result.response.status;await result.response.body?.cancel();throw new Error("blogger_upload_marker_lookup_http_"+status)}
+ const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(result.response,512*1024));
+ const payload=JSON.parse(raw);
+ const posts=Array.isArray(payload?.items)?payload.items.filter((post:any)=>String(post?.blog?.id||"")===blogId&&String(post?.id||"").match(/^[0-9]{5,30}$/)&&Array.isArray(post?.labels)&&post.labels.includes(marker)): [];
+ return {posts,token:result.token};
+}
 function isUnpublishedBloggerDraft(post:any){const status=String(post?.status||"").toUpperCase();return status==="DRAFT"||(!status&&(post?.published===undefined||post?.published===null));}
 async function resolveCanonicalBloggerMediaDraft(e:Env,userId:string,blogId:string,assetId:string,token:string,requireDraft=true){
  const source=await e.DB.prepare("SELECT j.provider_post_id,j.provider_marker,j.media_kind,j.status,a.media_url FROM media_upload_jobs j JOIN media_assets a ON a.id=j.media_asset_id AND a.owner_id=j.owner_id AND a.blog_id=j.blog_id WHERE j.owner_id=? AND j.blog_id=? AND j.media_asset_id=? AND j.status='verified' AND a.storage_provider='blogger'").bind(userId,blogId,assetId).first<any>();
