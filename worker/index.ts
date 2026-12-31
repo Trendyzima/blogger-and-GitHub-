@@ -21,7 +21,7 @@ import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, 
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, verifyVpsIngestRequestSignature } from "./video-ingest-vps";
 import { isD1JournalConfigured, submitD1JournalCommand, reportD1QuotaFailure, dispatchVpsWakeSignal, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest, putPublicFeedSnapshot, getPublicFeedSnapshot } from "./d1-journal";
-import { classifyD1QuotaFailure, isD1WriteCapacityError } from "./d1-quota";
+import { classifyD1QuotaFailure, isD1ReadCapacityError, isD1WriteCapacityError } from "./d1-quota";
 import { verifyGoogleIdToken } from "./google-identity";
 import { handleGitHubWebhook } from "./github-webhook";
 import { listPendingGitHubWebhookOutbox, processGitHubWebhookOutbox } from "./github-webhook-outbox";
