@@ -14,6 +14,8 @@ export type UnifiedVideoPlayerProps = {
   onLoadedData?: () => void;
   onDoubleClick?: () => void;
   className?: string;
+  postKey?: string;
+  apiBase?: string;
 };
 
 /**
@@ -26,7 +28,7 @@ export type UnifiedVideoPlayerProps = {
  */
 export function UnifiedVideoPlayer({
   src, title = "Community video", muted = true, poster, captions = [],
-  immersive = false, onPlayback, onError, onLoadedData, onDoubleClick, className = "",
+  immersive = false, onPlayback, onError, onLoadedData, onDoubleClick, className = "", postKey, apiBase,
 }: UnifiedVideoPlayerProps) {
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const frameRef = React.useRef<HTMLDivElement | null>(null);
@@ -36,9 +38,53 @@ export function UnifiedVideoPlayer({
   const [near, setNear] = React.useState(false);
   const [active, setActive] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
+  const [loading, setLoading] = React.useState(false);
+  const [embedLoading, setEmbedLoading] = React.useState(false);
+  const [embedFailed, setEmbedFailed] = React.useState(false);
+  const [embedRetry, setEmbedRetry] = React.useState(0);
+  const embedLoadTimerRef = React.useRef<number | undefined>(undefined);
   const [autoplayBlocked, setAutoplayBlocked] = React.useState(false);
   const [pageVisible, setPageVisible] = React.useState(true);
-  const trustedEmbed = resolveTrustedVideoEmbed(src, muted, window.location.origin);
+  const [resolvedSrc, setResolvedSrc] = React.useState<string | undefined>(undefined);
+  const resolutionAttemptedRef = React.useRef("");
+  const playbackSrc = resolvedSrc || src;
+  const trustedEmbed = resolveTrustedVideoEmbed(playbackSrc, muted, window.location.origin);
+  const embedded = !!trustedEmbed;
+  const clearEmbedLoadTimer = () => {
+    if (embedLoadTimerRef.current !== undefined) {
+      window.clearTimeout(embedLoadTimerRef.current);
+      embedLoadTimerRef.current = undefined;
+    }
+  };
+  React.useEffect(() => {
+    setResolvedSrc(undefined);
+    resolutionAttemptedRef.current = "";
+  }, [src]);
+  React.useEffect(() => {
+    if (!trustedEmbed || !near || !postKey || !apiBase || resolvedSrc) return;
+    const key = src + "|" + postKey;
+    if (resolutionAttemptedRef.current === key) return;
+    resolutionAttemptedRef.current = key;
+    const controller = new AbortController();
+    let live = true, settled = false;
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    void fetch(apiBase.replace(/\/+$/, "") + "/api/public/blogger-video?postKey=" + encodeURIComponent(postKey), {
+      credentials: "omit", headers: { accept: "application/json" }, cache: "no-store", signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok) return null;
+      return await response.json() as { videoUrl?: string; provider?: string; resolved?: boolean; playerMode?: string; rangeVerified?: boolean };
+    }).then(data => {
+      settled = true;
+      if (!live || !data || data.provider !== "blogger" || data.resolved !== true || data.playerMode !== "native" || data.rangeVerified !== true || typeof data.videoUrl !== "string") return;
+      try {
+        const url = new URL(data.videoUrl), host = url.hostname.toLowerCase();
+        const trustedHost = host === "blogger.googleusercontent.com" || host.endsWith(".blogger.googleusercontent.com") || host === "bp.blogspot.com" || host.endsWith(".bp.blogspot.com");
+        if (url.protocol === "https:" && trustedHost && !url.username && !url.password && !url.port && !url.hash && ([".mp4", ".m4v", ".webm", ".ogg", ".ogv"].some(extension => url.pathname.toLowerCase().endsWith(extension)) || url.pathname.toLowerCase().includes("/video/"))) setResolvedSrc(url.href);
+      } catch { /* Retain Blogger native iframe on invalid resolution data. */ }
+    }).catch(() => { if (live) settled = true; /* Retain Blogger native iframe when direct resolution is unavailable. */ })
+      .finally(() => window.clearTimeout(timeout));
+    return () => { live = false; controller.abort(); window.clearTimeout(timeout); if (!settled && resolutionAttemptedRef.current === key) resolutionAttemptedRef.current = ""; };
+  }, [!!trustedEmbed, near, postKey, apiBase, src, resolvedSrc]);
 
   const handlePlay = () => {
     setAutoplayBlocked(false);
@@ -120,7 +166,24 @@ export function UnifiedVideoPlayer({
         videoRef.current.load();
       }
     };
-  }, [src, immersive, !!trustedEmbed]);
+  }, [playbackSrc, immersive, !!trustedEmbed]);
+
+  React.useEffect(() => {
+    if (!embedded || !active || !pageVisible) {
+      clearEmbedLoadTimer();
+      setEmbedLoading(false);
+      return;
+    }
+    clearEmbedLoadTimer();
+    setEmbedFailed(false);
+    setEmbedLoading(true);
+    embedLoadTimerRef.current = window.setTimeout(() => {
+      embedLoadTimerRef.current = undefined;
+      setEmbedLoading(false);
+      setEmbedFailed(true);
+    }, 15000);
+    return clearEmbedLoadTimer;
+  }, [embedded, active, pageVisible, playbackSrc, embedRetry]);
 
   React.useEffect(() => {
     const updateVisibility = () => setPageVisible(document.visibilityState === "visible");
@@ -190,10 +253,14 @@ export function UnifiedVideoPlayer({
   if (trustedEmbed) {
     return (
       <div ref={frameRef} className={["unified-video-embed", immersive ? "is-immersive" : ""].join(" ")}>
-        {active && pageVisible && <iframe src={trustedEmbed.url} title={title}
+        {active && pageVisible && !embedFailed && <iframe key={embedRetry} src={trustedEmbed.url} title={title}
           loading="eager"
           referrerPolicy="strict-origin-when-cross-origin"
-          allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />}
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen
+          onLoad={() => { clearEmbedLoadTimer(); setEmbedLoading(false); setEmbedFailed(false); }}
+          onError={() => { clearEmbedLoadTimer(); setEmbedLoading(false); setEmbedFailed(true); }} />}
+        {embedLoading && active && pageVisible && !embedFailed && <div className="video-player-loading" role="status" aria-live="polite">Loading Blogger video…</div>}
+        {embedFailed && <div className="video-player-status" role="alert"><span>Blogger native video is temporarily unavailable.</span><button type="button" onClick={() => { setEmbedFailed(false); setEmbedRetry(value => value + 1); }}>Retry video</button></div>}
         <a href={trustedEmbed.watchUrl} target="_blank" rel="noopener noreferrer">Open original Blogger video ↗</a>
       </div>
     );
@@ -204,7 +271,7 @@ export function UnifiedVideoPlayer({
       <video
         ref={videoRef}
         className={["unified-video-player", immersive ? "is-immersive" : "", className].filter(Boolean).join(" ")}
-        src={near ? src : undefined}
+        src={near ? playbackSrc : undefined}
         poster={poster}
         title={title}
         aria-label={title}
@@ -216,9 +283,13 @@ export function UnifiedVideoPlayer({
         controls
         preload={active ? "auto" : near ? "metadata" : "none"}
         disablePictureInPicture={false}
-        onError={() => { setFailed(true); setAutoplayBlocked(false); onError?.(); }}
-        onLoadedData={() => { setFailed(false); onLoadedData?.(); }}
-        onCanPlay={requestPlayback}
+        onLoadStart={() => setLoading(true)}
+        onWaiting={() => setLoading(true)}
+        onStalled={() => setLoading(true)}
+        onPlaying={() => setLoading(false)}
+        onError={() => { setLoading(false); setFailed(true); setAutoplayBlocked(false); onError?.(); }}
+        onLoadedData={() => { setLoading(false); setFailed(false); onLoadedData?.(); }}
+        onCanPlay={() => { setLoading(false); requestPlayback(); }}
         onPlay={handlePlay}
         onPointerUp={handlePointerUp}
         onDoubleClick={event => { event.preventDefault(); onDoubleClick?.(); }}
@@ -228,6 +299,8 @@ export function UnifiedVideoPlayer({
             srcLang={track.srclang} label={track.label} default={!!track.default} />
         ))}
       </video>
+      {loading && active && near && !failed && <div className="video-player-loading" role="status" aria-live="polite">Loading video…</div>}
+      {failed && <div className="video-player-status" role="alert"><span>This video could not be loaded.</span><button type="button" onClick={() => { const node = videoRef.current; if (!node) return; setFailed(false); setLoading(true); node.load(); node.muted = true; node.defaultMuted = true; void node.play().catch(() => setAutoplayBlocked(true)); }}>Try again</button></div>}
       {autoplayBlocked && active && !failed && (
         <button
           type="button"
