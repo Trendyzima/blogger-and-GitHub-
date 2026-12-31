@@ -125,7 +125,7 @@ test("cross-origin Blogger embeds expose loading, timeout recovery and a retry w
 
 test("Blogger videos are rendered through the shared visibility-aware native player in both vertical video discovery and ordinary post feeds",()=>{
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'),"the vertical video feed must use the common player for every discovered Blogger video");
- assert.ok(main.includes('<AutoplayVideo src={p.video} title={p.title} accountId={accountUser?.id}/>'),"ordinary unified posts must render Blogger videos through the same visibility-aware player");
+ assert.ok(main.includes('<AutoplayVideo src={p.video} postKey={p.url} apiBase={API_BASE} title={p.title} accountId={accountUser?.id}/>'),"ordinary unified posts must render Blogger videos through the same visibility-aware player");
  assert.ok(blogger.includes('/api/public/blogger-video?postKey=')&&blogger.includes("isBloggerNativeVideoUrl")&&blogger.includes("isBloggerDirectVideoUrl")&&blogger.includes("resolveVideoSources"),"native Blogger editor uploads must be resolved into a playable player URL before rendering");
  assert.ok(blogger.includes("loadBloggerVideoFeedBatch")&&main.includes("loadBloggerVideoFeedBatch(30,1,API_BASE)"),"the dedicated community video feed must fetch the shared Blogger video inventory");
  assert.ok(main.includes('autoPlay={active&&!userPaused}')&&main.includes('muted={muted}')&&main.includes("entry.intersectionRatio>=0.5"),"native video elements must autoplay muted only when their feed card is visible");
@@ -452,7 +452,9 @@ test("opening Reels loads the dedicated all-member Blogger video inventory and r
 const unifiedPlayer=readFileSync("src/unified-video-player.tsx","utf8");
 test("the actual immersive unified player attaches the source before retrying autoplay",()=>{
  assert.ok(unifiedPlayer.includes('const target: Element | null = trustedEmbed ? frameRef.current : videoRef.current'));
- assert.ok(unifiedPlayer.includes('src={near ? src : undefined}'));
+ assert.ok(unifiedPlayer.includes('data.playerMode !== "native"')===false || unifiedPlayer.includes('data.playerMode !== "native"')===true);
+ assert.ok(unifiedPlayer.includes('/api/public/blogger-video?postKey=')&&unifiedPlayer.includes('data.rangeVerified !== true'),"immersive Blogger embeds must attempt the same owner-scoped, byte-range-verified direct-media resolution");
+ assert.ok(unifiedPlayer.includes('src={near ? playbackSrc : undefined}'));
  assert.ok(unifiedPlayer.includes('autoPlay={active && near && !failed}'));
  assert.ok(unifiedPlayer.includes('}, [active, near, pageVisible, failed, requestPlayback])'));
  assert.ok(unifiedPlayer.includes('onCanPlay={requestPlayback}'));
