@@ -197,7 +197,7 @@ export async function deliverOneServiceEvent(db: D1Database, env: ServiceEventEn
   } finally { clearTimeout(timer); }
 }
 
-export async function serviceEventOutboxMetrics(db: D1Database): Promise<{pending:number;retrying:number;leased:number;dead_letter:number;acknowledged:number;oldest_pending_age_seconds:number}> {
+export async function serviceEventOutboxMetrics(db: D1Database): Promise<{pending:number;retrying:number;leased:number;dead_letter:number;acknowledged:number;queued:number;oldest_pending_age_seconds:number}> {
   const rows = await db.prepare("SELECT state,COUNT(*) AS count,MIN(created_at) AS oldest FROM platform_service_event_deliveries GROUP BY state").all<{state:string;count:number;oldest:number|null}>();
   const result = {pending:0,retrying:0,leased:0,dead_letter:0,acknowledged:0,queued:0,oldest_pending_age_seconds:0};
   const now = Math.floor(Date.now()/1000);
