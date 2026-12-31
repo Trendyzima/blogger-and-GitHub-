@@ -69,7 +69,7 @@ test("Google sign-in remains safely throttled when D1 daily row reads are exhaus
 
 test("authorization codes are short-lived, hashed, PKCE-bound and single-use", () => {
   assert.match(worker, /INSERT INTO mobile_auth_codes\(code_hash,user_id,code_challenge,redirect_uri,expires_at,created_at\)/);
-  assert.match(worker, /now\+90/);
+  assert.match(worker, /mobileNow\+90/);
   assert.match(worker, /DELETE FROM mobile_auth_codes WHERE code_hash=\? AND code_challenge=\? AND redirect_uri=\? AND expires_at>\?/);
   assert.match(worker, /Mobile authorization code has already been used/);
   assert.match(migration, /code_hash TEXT PRIMARY KEY/);
