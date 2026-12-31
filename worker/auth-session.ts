@@ -55,7 +55,7 @@ export async function verifyStatelessAuthToken(
   if (parts.length !== 3 || parts[0] !== "v2") return null;
   const message = parts[0] + "." + parts[1];
   try {
-    const expected = new Uint8Array(await crypto.subtle.sign("HMAC", await signingKey(env, ["sign"]), encoder.encode(message)));
+    const expected = new Uint8Array(await crypto.subtle.sign("HMAC", await signingKey(env), encoder.encode(message)));
     const supplied = decode(parts[2]);
     if (expected.length !== supplied.length) return null;
     let mismatch = 0;
