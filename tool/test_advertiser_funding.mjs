@@ -98,3 +98,44 @@ test("rate limiting stops advertiser funding before creating a request",async()=
  assert.equal(response.status,429);
  assert.equal(db.calls.filter(x=>x.kind==="run").length,0);
 });
+
+test("Safaricom-confirmed advertiser funding posts a balanced economic journal",async()=>{
+ const funding={id:"fund-2",advertiser_id:"adv-1",amount_minor:10000,phone:"254712345678",status:"pending"};
+ const db=mockDb({first(sql){
+  if(sql.includes("WHERE checkout_request_id=?"))return funding;
+  if(sql.includes("SELECT id,status FROM creator_economic_journals"))return {id:"aej_fund-2",status:"draft"};
+  if(sql.includes("creator_economic_journal_balances"))return {debit_total_minor:10000,credit_total_minor:10000,line_count:2,status:"posted"};
+  return null;
+ }});
+ const originalFetch=globalThis.fetch;
+ const calls=[];
+ globalThis.fetch=async(url)=>{
+  calls.push(String(url));
+  if(String(url).includes("/oauth/v1/generate"))return new Response(JSON.stringify({access_token:"test-token"}),{status:200,headers:{"content-type":"application/json"}});
+  if(String(url).includes("/mpesa/stkpushquery/v1/query"))return new Response(JSON.stringify({ResultCode:"0",ResultDesc:"The service request is processed successfully"}),{status:200,headers:{"content-type":"application/json"}});
+  throw new Error("Unexpected provider endpoint");
+ };
+ const callback={Body:{stkCallback:{CheckoutRequestID:"ws_CO_456",ResultCode:0,CallbackMetadata:{Item:[{Name:"Amount",Value:100},{Name:"MpesaReceiptNumber",Value:"QAB7654321"},{Name:"PhoneNumber",Value:254712345678}]}}}};
+ try{
+  const response=await handleAdvertiserFundingRequest(req("/api/advertising/funding/callback?token=callback-secret","POST",callback),db,null,env);
+  assert.equal(response.status,200);
+  assert.match((await response.json()).ResultDesc,/reconciled and posted/);
+  assert.equal(calls.length,2);
+  assert.ok(db.calls.some(x=>x.kind==="run"&&x.sql.includes("INSERT INTO advertiser_funding_events")));
+  assert.ok(db.calls.some(x=>x.kind==="run"&&x.sql.includes("INSERT INTO creator_economic_journals")));
+  assert.ok(db.calls.some(x=>x.kind==="run"&&x.sql.includes("SET status='posted'")));
+  assert.ok(db.calls.some(x=>x.kind==="run"&&x.sql.includes("SET status='confirmed'")));
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+test("confirmed funding callbacks are idempotent and do not query Safaricom again",async()=>{
+ const db=mockDb({first(sql){if(sql.includes("WHERE checkout_request_id=?"))return {id:"fund-done",status:"confirmed"};return null;}});
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async()=>{throw new Error("No provider call expected");};
+ try{
+  const callback={Body:{stkCallback:{CheckoutRequestID:"ws_CO_done",ResultCode:0}}};
+  const response=await handleAdvertiserFundingRequest(req("/api/advertising/funding/callback?token=callback-secret","POST",callback),db,null,env);
+  assert.equal(response.status,200);
+  assert.match((await response.json()).ResultDesc,/Already reconciled/);
+ }finally{globalThis.fetch=originalFetch;}
+});
