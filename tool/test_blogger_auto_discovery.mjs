@@ -329,6 +329,8 @@ test("Blogger WebSub notifications wake only the owning blog and preserve missed
 test("Blogger WebSub is a fast path, while scheduled reconciliation remains the recovery path", () => {
   const websub = read("worker/blogger-websub.ts");
   assert.match(websub, /verification_pending/);
+  const migration = read("worker/migrations/20261231_blogger_websub_subscriptions.sql");
+  assert.match(migration, /wake_pending INTEGER NOT NULL DEFAULT 0/);
   assert.match(worker, /ensureBloggerWebSubSubscription\(e\.DB,e\.APP_CRYPTO_SECRET,blog\.user_id,blog\.blog_id\)/);
   assert.match(worker, /syncPublicCreatorContent\(e\)\.then\(result/);
   assert.match(worker, /crons = \["\*\/5 \* \* \* \*"/);
