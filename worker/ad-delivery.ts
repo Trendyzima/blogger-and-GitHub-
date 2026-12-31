@@ -122,7 +122,7 @@ async function recordEvent(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:
  let body:any;try{const raw=await request.text();if(raw.length>4096)return reply({error:"Delivery event payload too large"},413);body=JSON.parse(raw)}catch{return reply({error:"Invalid JSON body"},400)}
  let verified:any;try{verified=await readToken(str(body?.token,8192),ring,actor.id)}catch(error){return reply({error:error instanceof Error?error.message:"Invalid delivery token"},401)}
  const payload=verified.payload,placement=await loadPlacement(db,String(payload.placementId));
- if(!placement||placement.placementStatus!=="active"||placement.campaignStatus!=="approved"||placement.creativeStatus!=="approved"||placement.advertiserStatus!=="active"||placement.reservationStatus!=="reserved")return reply({error:"Placement is no longer eligible for delivery"},409);
+ if(!placement||placement.placementStatus!=="active"||placement.campaignStatus!=="approved"||placement.creativeStatus!=="approved"||placement.advertiserStatus!=="active"||placement.reservationStatus!=="reserved"||placement.campaignId!==payload.campaignId||placement.creativeId!==payload.creativeId)return reply({error:"Placement is no longer eligible for this signed delivery token"},409);
  const occurredAt=str(body?.occurredAt,64),occurredMs=Date.parse(occurredAt),now=Date.now();
  if(!Number.isFinite(occurredMs)||occurredMs<payload.issuedAt-1000||occurredMs>now+30000||occurredMs>payload.expiresAt)return reply({error:"Event time is outside the signed delivery window"},400);
  const viewableMs=Number(body?.viewableMs??0),visibleRatioBp=Number(body?.visibleRatioBp??0);
