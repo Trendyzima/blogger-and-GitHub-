@@ -29,7 +29,7 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertIn("AbortSignal.timeout(8000)", self.worker)
         self.assertIn("stale-if-error=3600", self.worker)
         self.assertIn('rateLimited(r,e,"blogger:comments",10,60,me.id)', self.worker)
-        self.assertIn('scope.startsWith("unified-search")?e.API_RATE_LIMITER', self.worker)
+        self.assertIn('const edge=scope.startsWith("federation")?e.FEDERATION_RATE_LIMITER:scope.startsWith("blogger:")?e.BLOGGER_RATE_LIMITER:e.API_RATE_LIMITER', self.worker)
         self.assertIn("blogger_comment_sync_state", self.worker)
 
     def test_successful_publishing_invalidates_fresh_and_stale_feed_pages(self):
@@ -154,7 +154,8 @@ class CacheAndConcurrencyScalingTests(unittest.TestCase):
         self.assertNotIn("new Response(upstream.body", delivery)
 
     def test_background_polling_respects_visibility_and_lower_frequency(self):
-        self.assertIn('document.visibilityState==="visible")void refreshNotifications()},60000)', self.frontend)
+        self.assertIn('document.addEventListener("visibilitychange",onVisible);window.addEventListener("focus",onVisible)', self.frontend)
+        self.assertNotIn('setInterval(()=>void refreshNotifications()', self.frontend)
         self.assertIn('document.visibilityState!=="visible")return;void load()', self.frontend)
         self.assertIn("},15000)", self.frontend)
 
