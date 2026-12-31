@@ -209,6 +209,9 @@ export async function submitD1JournalCommand(
       command.expires_at - command.created_at > 86400) {
     throw new Error("d1_journal_command_invalid");
   }
+  if (new TextEncoder().encode(JSON.stringify(command)).length > 60 * 1024) {
+    throw new Error("d1_journal_command_too_large");
+  }
   const result = await journalPost<{ command_id: string; status: string; duplicate: boolean }>(
     env, "/v1/journal/commands", command
   );
