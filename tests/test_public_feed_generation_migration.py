@@ -58,15 +58,23 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
 
     def test_native_moderation_and_delete_advance_generation(self):
         start = self.revision()
-        self.db.execute("INSERT INTO testagram_native_posts VALUES('n1','u1','title','body','[]','2026-12-31','published')")
-        self.assertEqual(self.revision(), start, "native insert must advance generation atomically with its D1 batch, not through a per-row trigger")
-        self.db.execute("UPDATE testagram_native_posts SET status='hidden' WHERE post_key='n1'")
-        self.assertEqual(self.revision(), start + 1)
-        self.db.execute("DELETE FROM testagram_native_posts WHERE post_key='n1'")
-        self.assertEqual(self.revision(), start + 1, "deleting an already-hidden post must not churn the public generation")
-        self.db.execute("INSERT INTO testagram_native_posts VALUES('n2','u1','title','body','[]','2026-12-31','published')")
-        self.db.execute("DELETE FROM testagram_native_posts WHERE post_key='n2'")
-        self.assertEqual(self.revision(), start + 2)
+        self.db.execute(
+            "INSERT INTO testagram_native_posts VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            ("n1", "https://blueski.top/#/post?key=n1", "u1", "title", "body", "[]",
+             "2026-12-31T00:00:00Z", "2026-12-31T00:00:00Z", "published", "idem-native-test-0001", "hash-n1"),
+        )
+        self.assertEqual(self.revision(), start + 1, "published insert trigger must advance generation atomically")
+        self.db.execute("UPDATE testagram_native_posts SET status='deleted' WHERE post_key='https://blueski.top/#/post?key=n1'")
+        self.assertEqual(self.revision(), start + 2, "public-to-deleted transition must advance generation")
+        self.db.execute("DELETE FROM testagram_native_posts WHERE post_key='https://blueski.top/#/post?key=n1'")
+        self.assertEqual(self.revision(), start + 2, "deleting an already-revoked post must not churn generation")
+        self.db.execute(
+            "INSERT INTO testagram_native_posts VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            ("n2", "https://blueski.top/#/post?key=n2", "u1", "title", "body", "[]",
+             "2026-12-31T00:00:00Z", "2026-12-31T00:00:00Z", "published", "idem-native-test-0002", "hash-n2"),
+        )
+        self.db.execute("DELETE FROM testagram_native_posts WHERE id='n2'")
+        self.assertEqual(self.revision(), start + 4, "published deletion must advance generation atomically")
 
     def test_author_presentation_updates_advance_generation(self):
         start = self.revision()
