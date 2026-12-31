@@ -220,11 +220,11 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
         self.db.execute("INSERT INTO youtube_public_videos VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", values)
         self.assertEqual(self.revision(), start, "bulk insert generation is advanced by the Main batch")
         self.db.execute("UPDATE youtube_public_videos SET metadata_refreshed_at='2027-01-01T00:00:00Z' WHERE video_id='v1'")
-        self.assertEqual(self.revision(), start + 1, "metadata-only refresh must not churn generation")
+        self.assertEqual(self.revision(), start, "metadata-only refresh must not churn generation")
         self.db.execute("UPDATE youtube_public_videos SET excluded_at=CURRENT_TIMESTAMP WHERE video_id='v1'")
-        self.assertEqual(self.revision(), start + 2)
+        self.assertEqual(self.revision(), start + 1)
         self.db.execute("DELETE FROM youtube_public_videos WHERE video_id='v1'")
-        self.assertEqual(self.revision(), start + 2, "bulk delete generation is advanced by the Main batch")
+        self.assertEqual(self.revision(), start + 1, "bulk delete generation is advanced by the Main batch")
 
     def test_generation_migration_is_idempotent_after_existing_websub_schema(self):
         before = self.revision()
