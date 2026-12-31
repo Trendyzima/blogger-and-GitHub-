@@ -155,7 +155,7 @@ export async function handleAdvertiserFundingRequest(request:Request,db:Db,actor
    db.prepare("SELECT id,provider,event_type AS eventType,amount_minor AS amountMinor,currency,reconciliation_reference AS reconciliationReference,occurred_at AS occurredAt FROM advertiser_funding_events WHERE advertiser_id=? ORDER BY created_at DESC LIMIT 50").bind(advertiserId).all(),
    db.prepare("SELECT COALESCE(SUM(CASE WHEN j.status='posted' THEN l.credit_minor-l.debit_minor ELSE 0 END),0) AS balanceMinor FROM creator_economic_accounts a LEFT JOIN creator_economic_journal_lines l ON l.account_id=a.id LEFT JOIN creator_economic_journals j ON j.id=l.journal_id WHERE a.owner_type='advertiser' AND a.owner_id=? AND a.account_code='advertiser_funds_liability' AND a.currency=?").bind(advertiserId,account.currency).first()
   ]);
-  return reply({requests:requests.results||[],events:events.results||[],balanceMinor:Number(balance?.balanceMinor||0),currency:account.currency,fundingEnabled:env.ADVERTISER_FUNDING_ENABLED==="true"});
+  return reply({requests:requests.results||[],events:events.results||[],balanceMinor:Number(balance?.balanceMinor||0),currency:account.currency,fundingEnabled:env.ADVERTISER_FUNDING_ENABLED==="true"&&!mpesaConfigError(env)});
  }
  if(method!=="POST")return reply({error:"Method not allowed"},405);
  if(path!=="/api/advertising/funding/stk")return null;
@@ -164,7 +164,8 @@ export async function handleAdvertiserFundingRequest(request:Request,db:Db,actor
  if(rateLimit&&await rateLimit())return reply({error:"Too many advertiser funding attempts. Please wait before retrying."},429);
  const key=request.headers.get("Idempotency-Key")||"";
  if(!/^[A-Za-z0-9_-]{16,128}$/.test(key))return reply({error:"A valid 16–128 character Idempotency-Key is required"},400);
- let body:any;try{body=await request.json()}catch{return reply({error:"Invalid JSON body"},400)}
+ const requestText=await request.text();if(requestText.length>4096)return reply({error:"Funding request payload is too large"},413);
+ let body:any;try{body=JSON.parse(requestText)}catch{return reply({error:"Invalid JSON body"},400)}
  const advertiserId=str(body?.advertiserId,128),amountMinor=Number(body?.amountMinor),phone=normalizePhone(str(body?.phone,32));
  if(!advertiserId||!Number.isSafeInteger(amountMinor)||amountMinor<100||amountMinor%100!==0||amountMinor>100000000)return reply({error:"Funding amount must be a whole KES amount in integer minor units"},400);
  if(!phone)return reply({error:"Enter a valid Kenyan Safaricom phone number"},400);
