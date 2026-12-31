@@ -440,7 +440,7 @@ function localAuthQuotaRateLimit(scope:string,subject:string,limit:number,window
  return (authQuotaFallbackBuckets.get(key)?.hits||0)>limit;
 }
 async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSeconds:number,identity?:string){
- const ip=r.headers.get("CF-Connecting-IP")||"unknown",subject=identity||getCookie(r,"flixnet_session")||ip;
+ const ip=r.headers.get("CF-Connecting-IP")||"unknown",subject=identity||getCookie(r,"flixnet_session")||ip,now=Math.floor(Date.now()/1000);
  // Most write and inbox checks use Cloudflare's low-latency edge limiter rather
  // than spending multiple D1 operations on every incoming request.
  const edge=scope.startsWith("oauth:")||scope.startsWith("write:")||scope.startsWith("unified-search")?e.API_RATE_LIMITER:scope.startsWith("federation")?e.FEDERATION_RATE_LIMITER:scope.startsWith("blogger:")?e.BLOGGER_RATE_LIMITER:undefined;
@@ -452,7 +452,7 @@ async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSecon
    if(scope.startsWith("oauth:")||scope.startsWith("blogger:")||scope.startsWith("mobile:")||scope.startsWith("write:/api/auth/"))return localAuthQuotaRateLimit(scope,subject,limit,windowSeconds,now);
   }
  }
- const bucket=await digest(scope+"|"+subject),now=Math.floor(Date.now()/1000),windowStart=Math.floor(now/windowSeconds)*windowSeconds;
+ const bucket=await digest(scope+"|"+subject),windowStart=Math.floor(now/windowSeconds)*windowSeconds;
  try{
   await e.DB.prepare("INSERT INTO rate_limits(bucket_key,window_start,hits) VALUES(?,?,1) ON CONFLICT(bucket_key) DO UPDATE SET window_start=CASE WHEN rate_limits.window_start<? THEN excluded.window_start ELSE rate_limits.window_start END,hits=CASE WHEN rate_limits.window_start<? THEN 1 ELSE rate_limits.hits+1 END").bind(bucket,windowStart,windowStart,windowStart).run();
   const row=await e.DB.prepare("SELECT hits FROM rate_limits WHERE bucket_key=?").bind(bucket).first<{hits:number}>();return Number(row?.hits||0)>limit
@@ -1475,12 +1475,18 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   }
   const state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"";
   let verifier="";
+  const [cookieState,cookieVerifier]=(getCookie(r,"flixnet_oauth")||"").split(".");
   if(mobileCookie&&mobileCookie.split(".")[0]===state){
    const [mobileState,mobileChallenge]=mobileCookie.split(".");
-   const [cookieState,mobileVerifier]=(getCookie(r,"flixnet_oauth")||"").split(".");
-   if(!state||mobileState!==state||cookieState!==state||!mobileVerifier||!/^[A-Za-z0-9_-]{43,128}$/.test(mobileChallenge||"")||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
-   verifier=mobileVerifier;
+   if(!state||mobileState!==state||cookieState!==state||!cookieVerifier||!/^[A-Za-z0-9_-]{43,128}$/.test(mobileChallenge||"")||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
+   verifier=cookieVerifier;
+  }else if(cookieState===state&&cookieVerifier&&code){
+   // New web sign-ins use the same browser-bound PKCE cookie as native sign-ins.
+   // This path is completely independent of D1 row-write capacity.
+   verifier=cookieVerifier;
   }else{
+   // Keep one-time D1 transaction lookup only for OAuth attempts started before
+   // the stateless-cookie rollout, so an in-flight legacy login can finish.
    const now=Math.floor(Date.now()/1000);
    const transaction=state?await e.DB.prepare("DELETE FROM google_oauth_transactions WHERE state_hash=? AND expires_at>? RETURNING encrypted_code_verifier").bind(await digest(state),now).first<{encrypted_code_verifier:string}>():null;
    if(!transaction||!code)return json({error:"OAuth state check failed. Please sign in again."},400);
