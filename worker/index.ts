@@ -24,6 +24,7 @@ import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, verifyVpsIngestRequestSignature } from "./video-ingest-vps";
 import { isD1JournalConfigured, submitD1JournalCommand, reportD1QuotaFailure, dispatchVpsWakeSignal, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest, putPublicFeedSnapshot, getPublicFeedSnapshot } from "./d1-journal";
 import { classifyD1QuotaFailure, isD1ReadCapacityError, isD1WriteCapacityError } from "./d1-quota";
+import { createStatelessAuthToken, verifyStatelessAuthToken } from "./auth-session";
 import { verifyGoogleIdToken } from "./google-identity";
 import { ensureBloggerWebSubSubscription, handleBloggerWebSubRequest } from "./blogger-websub";
 import { handleGitHubWebhook } from "./github-webhook";
@@ -1628,6 +1629,8 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   }
   if(!/^[A-Za-z0-9_-]{40,128}$/.test(refreshToken))return json({error:"Invalid mobile refresh token"},401);
   const tokenHash=await digest(refreshToken);
+  const row=await e.DB.prepare("SELECT rt.session_id,rt.expires_at,rt.consumed_at,rt.revoked_at,ms.revoked_at AS session_revoked FROM mobile_refresh_tokens rt JOIN mobile_sessions ms ON ms.session_id=rt.session_id WHERE rt.token_hash=?").bind(tokenHash).first<{session_id:string;expires_at:number;consumed_at:number|null;revoked_at:number|null;session_revoked:number|null}>();
+  if(!row)return json({error:"Mobile session is invalid. Sign in again."},401);
   if(row.consumed_at!==null||row.revoked_at!==null){
    await e.DB.batch([e.DB.prepare("UPDATE mobile_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE session_id=?").bind(now,row.session_id),e.DB.prepare("UPDATE mobile_refresh_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE session_id=?").bind(now,row.session_id)]);
    return json({error:"Refresh-token reuse detected. This mobile session has been revoked."},401);
