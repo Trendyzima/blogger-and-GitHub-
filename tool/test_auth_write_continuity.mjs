@@ -104,3 +104,16 @@ test("stateless credentials enforce cryptographic purpose and hard expiry bounds
   assert.equal((await verifyStatelessAuthToken(env, mobileCode, "mobile_code", now))?.typ, "mobile_code");
   assert.equal(await verifyStatelessAuthToken(env, mobileCode, "mobile_code", now + 90), null);
 });
+
+test("short-window rate limiting uses existing edge bindings instead of writing D1 per request", () => {
+  const start = worker.indexOf("async function rateLimited(");
+  const end = worker.indexOf("async function ", start + 20);
+  const limiter = worker.slice(start, end);
+  assert.match(limiter, /scope\.startsWith\("federation"\)\?e\.FEDERATION_RATE_LIMITER:scope\.startsWith\("blogger:"\)\?e\.BLOGGER_RATE_LIMITER:e\.API_RATE_LIMITER/);
+  assert.match(limiter, /if\(edge&&windowSeconds===60\)/);
+  assert.match(limiter, /edge\.limit\(\{key:await digest\(scope\+"\\|"\+subject\),delta\}\)/);
+  assert.match(limiter, /return localAuthQuotaRateLimit\(scope,subject,limit,windowSeconds,now\)/);
+  assert.match(limiter, /INSERT INTO rate_limits/);
+  assert.ok(limiter.indexOf("if(edge&&windowSeconds===60)") < limiter.indexOf("INSERT INTO rate_limits"),
+    "D1 persistence is reserved for longer-window controls, not every ordinary request");
+});
