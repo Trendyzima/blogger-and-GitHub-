@@ -142,6 +142,7 @@ test("Blogger continuity replay revalidates identity, ownership and durable comp
   const replay = worker.slice(worker.indexOf('if(command.operation==="blogger.blogs.reconcile.v1")'), worker.indexOf('const applied=await e.DB.prepare("SELECT payload_sha256,notify_like'));
   assert.match(replay, /verifiedGrantUnavailable|verified_blogger_grant_unavailable/);
   assert.match(replay, /google_identity_verified_at IS NOT NULL/);
+  assert.match(replay, /verifiedGrant\.google_sub!==command\.google_sub/);
   assert.match(replay, /encrypted_refresh_token IS NOT NULL/);
   assert.match(replay, /foreignOwnership/);
   assert.match(replay, /connected_blogs\.user_id=excluded\.user_id/);
