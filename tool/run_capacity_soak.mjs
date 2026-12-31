@@ -86,7 +86,7 @@ if (!Array.isArray(sessionTokens) || sessionTokens.length < sessions ||
 const cookieName = process.env.BLUESKI_CAPACITY_COOKIE_NAME || "flixnet_session";
 if (!/^[A-Za-z0-9_-]{1,64}$/.test(cookieName)) throw new Error("Invalid staging session cookie name.");
 const durationSeconds = positiveInteger("BLUESKI_CAPACITY_DURATION_SECONDS", 86400);
-const intervalMs = positiveInteger("BLUESKI_CAPACITY_SESSION_INTERVAL_MS", 300000);
+const intervalMs = positiveInteger("BLUESKI_CAPACITY_SESSION_INTERVAL_MS", 360000);
 const timeoutMs = positiveInteger("BLUESKI_CAPACITY_REQUEST_TIMEOUT_MS", 15000);
 const outputPath = process.env.BLUESKI_CAPACITY_REPORT_PATH || "capacity-soak-report.json";
 const externalPath = process.env.BLUESKI_CAPACITY_EXTERNAL_METRICS_JSON;
