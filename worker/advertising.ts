@@ -10,6 +10,10 @@ async function stableId(prefix:string,ownerId:string,key:string){
  return prefix+Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("").slice(0,40);
 }
 function validDate(value:string){return !value||(/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/.test(value)&&Number.isFinite(Date.parse(value)))}
+async function pricingSchemaReady(db:Db){
+ const row=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='ad_campaign_pricing'").first();
+ return !!row;
+}
 function validTargeting(value:unknown){
  if(value===undefined||value===null)return "{}";
  if(typeof value!=="object"||Array.isArray(value))return null;
@@ -17,9 +21,8 @@ function validTargeting(value:unknown){
  return raw.length<=4000?raw:null;
 }
 
-/** Closed-by-default advertiser onboarding and draft campaign management.
- * This module deliberately has no funding, moderation approval, placement activation,
- * delivery, billing, settlement, or payout path.
+/** Advertiser onboarding, campaign/creative management and moderation.
+ * Billing preview is informational only; this module does not debit funds or settle creator revenue.
  */
 export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor,moderator=false):Promise<Response|null>{
  const url=new URL(request.url),path=url.pathname,method=request.method;
