@@ -49,7 +49,7 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
   const created=await db.prepare("INSERT INTO advertiser_accounts(id,owner_id,legal_name,display_name,region_code,currency,status) VALUES(?,?,?,?,?,?, 'pending_review') ON CONFLICT(id) DO NOTHING").bind(id,actor.id,legalName,displayName,regionCode,currency).run();
   const advertiser=await db.prepare("SELECT id,legal_name AS legalName,display_name AS displayName,region_code AS regionCode,currency,status,verified_at AS verifiedAt,created_at AS createdAt FROM advertiser_accounts WHERE id=? AND owner_id=?").bind(id,actor.id).first();
   if(!advertiser)return reply({error:"Idempotency key conflict"},409);
-  if(advertiser.status==="pending_review")await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version) SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM advertising_moderation_events WHERE target_type='advertiser' AND target_id=? AND action='submitted')").bind("mod_"+crypto.randomUUID(),"advertiser",id,actor.id,"submitted","advertiser_registration_submitted","ads-policy-v1",id).run();
+  if(advertiser.status==="pending_review")await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version) SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM advertising_moderation_events WHERE target_type='advertiser' AND target_id=? AND action='submitted') ON CONFLICT(id) DO NOTHING").bind("mod_"+id,"advertiser",id,actor.id,"submitted","advertiser_registration_submitted","ads-policy-v1",id).run();
   return reply({advertiser,replayed:Number(created.meta?.changes||0)!==1},Number(created.meta?.changes||0)===1?201:200);
  }
  if(path==="/api/advertising/campaigns"){
@@ -76,6 +76,7 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
   if(targeting===null)return reply({error:"Targeting must be a JSON object no larger than 4 KB"},400);
   const advertiser=await db.prepare("SELECT id,currency,status FROM advertiser_accounts WHERE id=? AND owner_id=?").bind(advertiserId,actor.id).first();
   if(!advertiser)return reply({error:"Advertiser account not found"},404);
+  if(["restricted","suspended","rejected"].includes(String(advertiser.status)))return reply({error:"This advertiser account cannot create campaigns"},403);
   const id=await stableId("camp_",actor.id,key+"\n"+advertiserId);
   const existing=await db.prepare("SELECT id,advertiser_id FROM ad_campaigns WHERE id=?").bind(id).first();
   if(existing){
