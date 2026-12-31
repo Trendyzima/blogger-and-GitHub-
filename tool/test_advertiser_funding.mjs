@@ -164,3 +164,26 @@ test("ambiguous Safaricom network failure is held instead of marked rejected or 
   assert.equal(db.calls.filter(x=>x.kind==="run"&&x.sql.includes("funds_rejected")).length,0);
  }finally{globalThis.fetch=originalFetch;}
 });
+
+test("advertiser funding balance is derived only from posted economic journals",async()=>{
+ const db=mockDb({
+  all(sql){
+   if(sql.includes("sqlite_master"))return {results:schemaNames.map(name=>({name}))};
+   if(sql.includes("advertiser_funding_requests"))return {results:[{id:"fund-1",status:"confirmed"}]};
+   if(sql.includes("advertiser_funding_events"))return {results:[{id:"event-1",eventType:"funds_confirmed"}]};
+   return {results:[]};
+  },
+  first(sql){
+   if(sql.includes("SELECT id,currency,status FROM advertiser_accounts"))return {id:"adv-1",currency:"KES",status:"active"};
+   if(sql.includes("balanceMinor FROM creator_economic_accounts"))return {balanceMinor:10000};
+   return null;
+  }
+ });
+ const response=await handleAdvertiserFundingRequest(req("/api/advertising/funding?advertiserId=adv-1","GET"),db,actor,env);
+ assert.equal(response.status,200);
+ const body=await response.json();
+ assert.equal(body.balanceMinor,10000);
+ assert.equal(body.currency,"KES");
+ const balanceQuery=db.calls.find(x=>x.kind==="first"&&x.sql.includes("balanceMinor FROM creator_economic_accounts"));
+ assert.match(balanceQuery.sql,/j\.status='posted'/);
+});
