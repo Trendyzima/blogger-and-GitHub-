@@ -16,6 +16,8 @@ function mockDb(overrides={}){
   prepare(sql){
    let values=[];
    const statement={
+    sql,
+    get values(){return values;},
     bind(...args){values=args;return statement;},
     async all(){
      calls.push({kind:"all",sql,values});
