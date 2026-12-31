@@ -62,9 +62,11 @@ export async function verifyStatelessAuthToken(
     for (let i = 0; i < expected.length; i++) mismatch |= expected[i] ^ supplied[i];
     if (mismatch !== 0) return null;
     const claims = JSON.parse(new TextDecoder().decode(decode(parts[1]))) as StatelessAuthClaims;
+    const maxLifetime = expectedType === "mobile_code" ? 90 : expectedType === "access" ? 900 : 3600;
     if (claims.v !== 2 || claims.typ !== expectedType || !claims.sub ||
         !Number.isSafeInteger(claims.iat) || !Number.isSafeInteger(claims.exp) ||
         claims.iat > now + 60 || claims.exp <= now || claims.exp <= claims.iat ||
+        claims.exp - claims.iat > maxLifetime ||
         typeof claims.jti !== "string" || claims.jti.length < 16) return null;
     return claims;
   } catch {
