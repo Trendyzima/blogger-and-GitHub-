@@ -107,7 +107,7 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
                 # Split OR branches so a neighbouring POST alternative does
                 # not get misclassified merely because another alternative is GET.
                 for branch in line.split("||"):
-                    if not re.search(r"""(?:method|\.method)\s*(?:===?|!==?)\s*["'](?:GET|HEAD)["']|["'](?:GET|HEAD)["']\s*===?\s*(?:method|\.method)""", branch):
+                    if not re.search(r"""(?:method|\.method)\s*(?:===|==)\s*["'](?:GET|HEAD)["']|["'](?:GET|HEAD)["']\s*(?:===|==)\s*(?:method|\.method)""", branch):
                         continue
                     discovered.update(re.findall(
                         r"""\b(?:p|path|pathname)\s*===?\s*["']([^"']+)["']""",
