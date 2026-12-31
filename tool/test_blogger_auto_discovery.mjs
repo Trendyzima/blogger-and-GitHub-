@@ -361,3 +361,14 @@ test("global Blogger feed revision invalidates every viewer's unified feed after
   assert.match(migration, /INSERT OR IGNORE INTO blogger_public_feed_revision\(id, revision\) VALUES\(1, 0\)/);
   assert.match(app, /\/api\/public\/blogger-feed-revision/);
 });
+
+test("WebSub subscription discovery runs as bounded background maintenance, never on the post-sync critical path", () => {
+  const syncStart = worker.indexOf("async function syncPublicCreatorContent");
+  const syncEnd = worker.indexOf("\nasync function ", syncStart + 20);
+  const syncBody = worker.slice(syncStart, syncEnd > syncStart ? syncEnd : worker.length);
+  assert.doesNotMatch(syncBody, /ensureBloggerWebSubSubscription/);
+  assert.match(worker, /async function ensureBloggerWebSubSubscriptions/);
+  assert.match(worker, /LIMIT 12/);
+  assert.match(worker, /ctx\.waitUntil\(ensureBloggerWebSubSubscriptions\(e,me\.id\)/);
+  assert.match(worker, /ctx\.waitUntil\(ensureBloggerWebSubSubscriptions\(e\)\.catch/);
+});
