@@ -769,7 +769,11 @@ async function encryptLegacyPushAuth(s:string,env:Env){const raw=await deriveSec
 function generalAudienceTextAllowed(value:string){return !/\b(porn(?:ography)?|nsfw|xxx|nudes?|naked|erotic|fetish|hentai|onlyfans|escorts?|prostitut(?:e|ion)|strip(?:per|tease)|explicit sexual content|adult content|sex tape|sex video|sex photos?)\b|18\s*\+/i.test(value)}
 function generalAudienceTopicAllowed(value:string){return generalAudienceTextAllowed(value)&&!/\b(horny|blowjobs?|handjobs?|puss(?:y|ies)|dicks?|cocks?|cum(?:shots?)?|orgasm(?:s)?|masturbat(?:e|ion)|sluts?|whores?|ass\s*ride|hardcore\s*f[\W_]*u?c?k)\b/i.test(value)}
 function getCookie(r:Request,n:string){return r.headers.get("Cookie")?.split(";").map(x=>x.trim()).find(x=>x.startsWith(n+"="))?.slice(n.length+1)}
-function response(r:Response,q:Request,e:Env){return withCorsResponse(r,q,e.APP_ORIGIN)}
+function response(r:Response,q:Request,e:Env){
+ const headers=new Headers(r.headers);
+ headers.set("x-blueski-worker-execution-id",crypto.randomUUID());
+ return withCorsResponse(new Response(r.body,{status:r.status,headers}),q,e.APP_ORIGIN);
+}
 async function ensureTestagramProfile(e:Env,userId:string){
  let profile=await e.DB.prepare("SELECT handle,bio FROM testagram_profiles WHERE user_id=?").bind(userId).first<{handle:string;bio:string}>();
  if(profile)return profile;
