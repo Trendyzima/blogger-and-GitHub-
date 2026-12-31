@@ -147,6 +147,7 @@ export async function deliverOneServiceEvent(db: D1Database, env: ServiceEventEn
   const signature = await hmac(secret, ["POST",path,timestamp,row.event_id,event.payload_sha256,String(row.lease_generation)].join("\n"));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
+  let retryAfterSeconds = 0;
   try {
     const response = await fetch(config.endpoint, {
       method:"POST", redirect:"manual", signal:controller.signal,
@@ -173,7 +174,6 @@ export async function deliverOneServiceEvent(db: D1Database, env: ServiceEventEn
       text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     }
     const ack = JSON.parse(text) as {event_id?:string;payload_sha256?:string;lease_generation?:number;timestamp?:number};
-    let retryAfterSeconds = 0;
     const ackKeyId = response.headers.get("X-Testagram-Ack-Key-Id") || "";
     const ackSignature = response.headers.get("X-Testagram-Ack-Signature") || "";
     const ackSecret = config.keys[ackKeyId];
