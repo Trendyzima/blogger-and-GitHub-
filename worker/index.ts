@@ -428,6 +428,17 @@ const revokedCount=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_b
  const revokedCount=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND upper(role)='REVOKED'").bind(userId).first<{count:number}>();
  return {discoveredCount:discovered.length,preservedExistingConnections:false,restoredRevokedConnections:Number(revoked?.count||0),revokedBlogCount:Number(revokedCount?.count||0)};
 }
+const authQuotaFallbackBuckets=new Map<string,{windowStart:number;hits:number}>();
+function localAuthQuotaRateLimit(scope:string,subject:string,limit:number,windowSeconds:number,now:number){
+ const windowStart=Math.floor(now/windowSeconds)*windowSeconds,key=scope+"|"+subject,current=authQuotaFallbackBuckets.get(key);
+ if(!current||current.windowStart!==windowStart)authQuotaFallbackBuckets.set(key,{windowStart,hits:1});
+ else{current.hits++;authQuotaFallbackBuckets.set(key,current)}
+ if(authQuotaFallbackBuckets.size>5000){
+  for(const [k,v] of authQuotaFallbackBuckets)if(v.windowStart+windowSeconds<=now)authQuotaFallbackBuckets.delete(k);
+  while(authQuotaFallbackBuckets.size>5000)authQuotaFallbackBuckets.delete(authQuotaFallbackBuckets.keys().next().value as string);
+ }
+ return (authQuotaFallbackBuckets.get(key)?.hits||0)>limit;
+}
 async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSeconds:number,identity?:string){
  const ip=r.headers.get("CF-Connecting-IP")||"unknown",subject=identity||getCookie(r,"flixnet_session")||ip;
  // Most write and inbox checks use Cloudflare's low-latency edge limiter rather
@@ -1508,7 +1519,6 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    await notifyBloggerOnboarding(e,id,"blogger_onboarding");
   }
 
-  const now=Math.floor(Date.now()/1000);
   if(mobileCookie){
    const [mobileState,codeChallenge]=mobileCookie.split(".");
    if(mobileState!==state||!/^[A-Za-z0-9_-]{43,128}$/.test(codeChallenge||"")){
