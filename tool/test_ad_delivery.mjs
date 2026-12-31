@@ -110,7 +110,7 @@ test("ad placement creation is paused by default and does not activate delivery"
   if(sql.includes("WHERE id=?"))return {id:"placement-new",campaignId:"campaign-1",creativeId:"creative-1",placementKind:"feed",status:"paused"};
   return null;
  }});
- const response=await handleAdDeliveryRequest(req("/api/advertising/campaigns/campaign-1/placements","POST",{creativeId:"creative-1",placementKind:"feed"},{"Idempotency-Key":"placement-create-key-0001"}),db,viewer,env);
+ const response=await handleAdDeliveryRequest(req("/api/advertising/campaigns/campaign-1/placements","POST",{creativeId:"creative-1",placementKind:"feed"},{"Idempotency-Key":"placement-create-key-0001"}),db,{id:"advertiser-owner"},env);
  assert.equal(response.status,201);
  assert.equal((await response.json()).placement.status,"paused");
  assert.ok(db.calls.some(x=>x.kind==="run"&&x.sql.includes("VALUES(?,?,?,?,'paused')")));
