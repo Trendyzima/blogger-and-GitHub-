@@ -2439,7 +2439,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const accepting=b.acceptTerms===true;
   if(b.enabled===true&&!prior?.terms_accepted_at&&!accepting)return json({error:"Accept the current creator monetization terms before enabling monetization"},409);
   const enabled=typeof b.enabled==="boolean"?b.enabled:Number(prior?.enabled||0)===1;
-  const adsEnabled=typeof b.adsEnabled==="boolean"?b.adsEnabled:Number(prior?.ads_enabled||0)===1;
+  const adsEnabled=typeof b.adsEnabled==="boolean"?b.adsEnabled:(typeof b.enabled==="boolean"&&!b.enabled?false:Number(prior?.ads_enabled||0)===1);
   if(adsEnabled&&!enabled)return json({error:"Enable creator monetization before opting into ads"},409);
   if(adsEnabled){
    if(!prior?.terms_accepted_at&&!accepting)return json({error:"Accept the current creator monetization terms before opting into ads"},409);
@@ -2451,12 +2451,12 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
    statements.push(e.DB.prepare("INSERT INTO creator_monetization_settings(creator_id,terms_version,terms_accepted_at,enabled,ads_enabled) VALUES(?,'blueski-creator-monetization-v1',CURRENT_TIMESTAMP,?,?) ON CONFLICT(creator_id) DO UPDATE SET terms_version='blueski-creator-monetization-v1',terms_accepted_at=COALESCE(creator_monetization_settings.terms_accepted_at,CURRENT_TIMESTAMP),enabled=excluded.enabled,ads_enabled=excluded.ads_enabled,updated_at=CURRENT_TIMESTAMP").bind(me.id,enabled?1:0,adsEnabled?1:0));
    statements.push(e.DB.prepare("INSERT INTO creator_monetization_audit(id,creator_id,actor_id,action,details_json) VALUES(?,?,?,'terms_accepted',?)").bind("cma_"+rnd(16),me.id,me.id,JSON.stringify({termsVersion:"blueski-creator-monetization-v1",enabled})));
   }else{
-   if(!prior?.terms_accepted_at)return json({error:"Creator terms have not been accepted"},409);
-   if(typeof b.enabled==="boolean")statements.push(e.DB.prepare("UPDATE creator_monetization_settings SET enabled=?,updated_at=CURRENT_TIMESTAMP WHERE creator_id=?").bind(enabled?1:0,me.id));
+   if(!prior?.terms_accepted_at){if(b.adsEnabled===false)return json({updated:true,enabled:false,adsEnabled:false,termsAccepted:false,monetizationLive:false,adDeliveryLive:false});return json({error:"Creator terms have not been accepted"},409);}
+   if(typeof b.enabled==="boolean")statements.push(e.DB.prepare("UPDATE creator_monetization_settings SET enabled=?,ads_enabled=CASE WHEN ?=0 THEN 0 ELSE ads_enabled END,updated_at=CURRENT_TIMESTAMP WHERE creator_id=?").bind(enabled?1:0,enabled?1:0,me.id));
    if(typeof b.adsEnabled==="boolean")statements.push(e.DB.prepare("UPDATE creator_monetization_settings SET ads_enabled=?,updated_at=CURRENT_TIMESTAMP WHERE creator_id=?").bind(adsEnabled?1:0,me.id));
    if(typeof b.enabled==="boolean")statements.push(e.DB.prepare("INSERT INTO creator_monetization_audit(id,creator_id,actor_id,action,details_json) VALUES(?,?,?, ?,?)").bind("cma_"+rnd(16),me.id,me.id,enabled?"creator_enabled":"creator_disabled",JSON.stringify({enabled})));
   }
-  if(typeof b.adsEnabled==="boolean")statements.push(e.DB.prepare("INSERT INTO creator_ads_preference_audit(id,creator_id,actor_id,action,details_json) VALUES(?,?,?,?,?)").bind("capa_"+rnd(16),me.id,me.id,adsEnabled?"ads_enabled":"ads_disabled",JSON.stringify({termsVersion:"blueski-creator-monetization-v1"})));
+  if(typeof b.adsEnabled==="boolean"||(typeof b.enabled==="boolean"&&!enabled&&Number(prior?.ads_enabled||0)===1))statements.push(e.DB.prepare("INSERT INTO creator_ads_preference_audit(id,creator_id,actor_id,action,details_json) VALUES(?,?,?,?,?)").bind("capa_"+rnd(16),me.id,me.id,adsEnabled?"ads_enabled":"ads_disabled",JSON.stringify({reason:typeof b.adsEnabled==="boolean"?"explicit_ads_preference":"creator_monetization_paused",termsVersion:"blueski-creator-monetization-v1"})));
   if(statements.length)await e.DB.batch(statements);
   return json({updated:true,enabled,adsEnabled,termsAccepted:true,monetizationLive:false,adDeliveryLive:false});
  }
