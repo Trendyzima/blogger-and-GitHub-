@@ -141,6 +141,8 @@ export function BloggerMediaPicker({apiBase,blogs,purpose,ownerId="",mediaType="
       setPending(result);
       if(result.deliveryMode==="mail2blogger"){
         setMessage("Image sent through Blogger's official email-post feature. Waiting for Blogger to save and verify the draft…");
+      }else if(result.indexingStatus==="pending"){
+        setMessage("Your media draft and upload manifest are saved in your own Blogger blog. Testagram's D1 upload-job index is waiting for daily write capacity. Continue in Blogger, do not create another upload, and retry verification after capacity renews.");
       }else{
         setMessage((result.mediaType === "image" ? "Image" : "Video") + " draft prepared. No media bytes have been uploaded yet. Add the selected file with Blogger's Insert " + result.mediaType + " control, save the draft, then verify it here.");
       }
