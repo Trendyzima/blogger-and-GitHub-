@@ -73,15 +73,17 @@ test("low-viewability impressions are recorded as rejected and never qualified",
 });
 
 test("views and clicks without a qualified impression are rejected",async()=>{
- for(const eventType of ["view","click"]){
-  const issuedDb=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}});
-  const issued=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType}),issuedDb,viewer,env);
-  const token=(await issued.json()).token;
-  const db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}});
-  const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/events","POST",{token,occurredAt:new Date().toISOString(),viewableMs:2500,visibleRatioBp:7000}),db,viewer,env);
-  assert.equal(response.status,201);
-  assert.equal((await response.json()).decision,"rejected");
- }
+ const issuedView=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"view"}),dbMock(),viewer,env);
+ const viewToken=(await issuedView.json()).token;
+ const viewDb=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}});
+ const viewResponse=await handleAdDeliveryRequest(req("/api/advertising/delivery/events","POST",{token:viewToken,occurredAt:new Date().toISOString(),viewableMs:2500,visibleRatioBp:7000}),viewDb,viewer,env);
+ assert.equal(viewResponse.status,201);
+ assert.equal((await viewResponse.json()).decision,"rejected");
+ const issuedClick=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"click"}),dbMock(),viewer,env);
+ const clickToken=(await issuedClick.json()).token;
+ const clickDb=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}});
+ const clickResponse=await handleAdDeliveryRequest(req("/api/advertising/delivery/click?token="+clickToken,"GET"),clickDb,viewer,env);
+ assert.equal(clickResponse.status,403);
 });
 
 test("advertiser self-traffic cannot receive delivery tokens",async()=>{
@@ -129,4 +131,26 @@ test("placement control and delivery routes enforce rate limits",async()=>{
  const db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}});
  const response=await handleAdDeliveryRequest(req("/api/advertising/placements/placement-1/pause"),db,viewer,env,async()=>true);
  assert.equal(response.status,429);
+});
+
+test("qualified clicks are recorded by the signed redirect endpoint",async()=>{
+ const issued=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"click"}),dbMock(),viewer,env);
+ const token=(await issued.json()).token;
+ const db=dbMock({first(sql){
+  if(sql.includes("FROM ad_placements p"))return placement();
+  if(sql.includes("event_type='impression'"))return {id:"qualified-impression"};
+  return null;
+ }});
+ const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/click?token="+token,"GET"),db,viewer,env);
+ assert.equal(response.status,302);
+ assert.equal(response.headers.get("location"),"https://example.test/offer");
+ assert.ok(db.calls.some(x=>x.kind==="batch"&&x.count===2));
+});
+
+test("client event submission cannot fabricate a click",async()=>{
+ const issued=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"click"}),dbMock(),viewer,env);
+ const token=(await issued.json()).token;
+ const db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}});
+ const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/events","POST",{token,occurredAt:new Date().toISOString(),viewableMs:0,visibleRatioBp:0}),db,viewer,env);
+ assert.equal(response.status,400);
 });
