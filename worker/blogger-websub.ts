@@ -105,14 +105,15 @@ export async function ensureBloggerWebSubSubscription(
   const discovered = atomLinks(xml);
   if (!discovered) return recordProbe("unsupported", "websub_not_advertised");
 
-  const existing = prior?.topic_url === discovered.topic ? prior : await db.prepare("SELECT user_id,blog_id,topic_url,hub_url,lease_expires_at,subscription_state FROM blogger_websub_subscriptions WHERE topic_url=?").bind(discovered.topic).first<WebSubSubscription>();
-  if (existing && (existing.user_id !== userId || existing.blog_id !== blogId)) return { supported: true, subscribed: false, reason: "topic_owner_conflict" };
+  const existing = prior?.topic_url === discovered.topic ? prior : await db.prepare("SELECT user_id,blog_id,topic_url,hub_url,lease_expires_at,subscription_state FROM blogger_websub_subscriptions WHERE topic_url=? AND user_id=? AND blog_id=?").bind(discovered.topic, userId, blogId).first<WebSubSubscription>();
   if (existing?.subscription_state === "active" && existing.lease_expires_at && Date.parse(existing.lease_expires_at) > Date.now() + 172800000 && existing.hub_url === discovered.hub) return { supported: true, subscribed: true };
 
   const verifyToken = await derive(appCryptoSecret, "verify", userId, blogId);
   const secret = await derive(appCryptoSecret, "signature", userId, blogId);
   const callback = new URL("https://api.blueski.top/api/blogger/websub");
   callback.searchParams.set("topic", discovered.topic);
+  callback.searchParams.set("user", userId);
+  callback.searchParams.set("blog", blogId);
   await db.prepare("INSERT INTO blogger_websub_subscriptions(user_id,blog_id,topic_url,hub_url,subscription_state,updated_at) VALUES(?,?,?,?, 'pending',CURRENT_TIMESTAMP) ON CONFLICT(user_id,blog_id) DO UPDATE SET topic_url=excluded.topic_url,hub_url=excluded.hub_url,subscription_state='pending',updated_at=CURRENT_TIMESTAMP").bind(userId, blogId, discovered.topic, discovered.hub).run();
 
   const form = new URLSearchParams({
@@ -145,8 +146,10 @@ export async function handleBloggerWebSubRequest(
 ): Promise<Response> {
   const url = new URL(request.url);
   const topic = url.searchParams.get("topic") || "";
-  if (!topic || topic.length > 2048 || !appCryptoSecret) return new Response("Invalid subscription", { status: 400 });
-  const row = await db.prepare("SELECT user_id,blog_id,topic_url,hub_url,lease_expires_at,subscription_state FROM blogger_websub_subscriptions WHERE topic_url=?").bind(topic).first<WebSubSubscription>();
+  const userId = url.searchParams.get("user") || "";
+  const blogId = url.searchParams.get("blog") || "";
+  if (!topic || topic.length > 2048 || !userId || userId.length > 128 || !blogId || blogId.length > 128 || !appCryptoSecret) return new Response("Invalid subscription", { status: 400 });
+  const row = await db.prepare("SELECT user_id,blog_id,topic_url,hub_url,lease_expires_at,subscription_state FROM blogger_websub_subscriptions WHERE topic_url=? AND user_id=? AND blog_id=?").bind(topic, userId, blogId).first<WebSubSubscription>();
   if (!row) return new Response("Unknown topic", { status: 404 });
   const verifyToken = await derive(appCryptoSecret, "verify", row.user_id, row.blog_id);
   const signatureSecret = await derive(appCryptoSecret, "signature", row.user_id, row.blog_id);
