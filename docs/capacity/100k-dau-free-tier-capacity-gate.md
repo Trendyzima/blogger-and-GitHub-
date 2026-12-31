@@ -24,7 +24,7 @@ Keep these measurements separate:
 
 The current project resource-budget snapshot records Cloudflare Workers Free at 100,000 requests/day and D1 Free at 100,000 rows written/day and 5 million rows read/day. Verify current entitlements before every release; providers can change limits.
 
-Workers Free allows 100,000 requests/day and 10 ms CPU per invocation. Requests served from the Worker's Cache API are still billed as Worker requests; only static asset requests served by the static-assets path are free and unlimited. At 100,000 DAU, one Worker invocation per active person already consumes the entire published daily Worker request allowance. If a person causes 12 API requests/day and every request reaches the Worker, that is 1.2 million Worker requests/day. No amount of D1 batching fixes the Worker request ceiling.
+Workers Free allows 100,000 requests/day and 10 ms CPU per invocation. Requests served from the Worker's Cache API are still billed as Worker requests; Cloudflare's newer Workers Cache can serve a cache hit without executing Worker code, but those hits are still billed as Worker requests and therefore do not reduce the Free-plan daily request count. Only static asset requests served by the direct static-assets path are free and unlimited. A Cache Rule or CDN cache behind a Worker route also does not bypass the Worker: the Worker runs before the zone cache is checked. At 100,000 DAU, one Worker-routed request per active person already consumes the entire published daily Worker request allowance. If a person causes 12 API requests/day and every request reaches the Worker, that is 1.2 million Worker requests/day. No amount of D1 batching fixes the Worker request ceiling.
 
 The governing equation is:
 
