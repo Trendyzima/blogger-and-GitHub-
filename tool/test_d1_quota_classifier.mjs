@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { classifyD1QuotaFailure, isD1ReadCapacityError, isD1WriteCapacityError } from "../worker/d1-quota.ts";
+import { oauthD1ReadQuotaFallback } from "../worker/rate-limit-fallback.ts";
 
 const readLimit = "Your account has exceeded D1's free tier daily row read limit. Upgrade to a paid plan or wait until tomorrow (midnight UTC) to continue.";
 const writeLimit = "Your account has exceeded D1's free tier daily row write limit. Upgrade to a paid plan or wait until tomorrow (midnight UTC) to continue.";
@@ -54,4 +55,28 @@ test("Google OAuth admission is edge-limited and does not consume D1 quota", () 
   assert.ok(worker.includes('rateLimited(r,e,"oauth:callback",1,60)'), "OAuth callback uses the edge limiter");
   assert.match(worker,/if\(isD1ReadCapacityError\(error\)\).*status:503/s,"outbox read-quota exhaustion is returned as retryable HTTP 503");
   assert.ok(worker.includes("Google OAuth admission is edge-enforced so D1 quota exhaustion cannot disable sign-in admission"), "the D1 independence is documented");
+});
+test("Blogger discovery stays rate-limited but does not fail closed on D1 daily read or write exhaustion", async () => {
+  const calls = [];
+  const limiter = { limit: async input => { calls.push(input); return { success: true }; } };
+  const digest = async value => "digest:" + value;
+  for (const error of [new Error(readLimit), new Error(writeLimit)]) {
+    assert.equal(await oauthD1ReadQuotaFallback({
+      scope: "blogger:refresh", error, subject: "member-1", now: 240,
+      limiter, digest
+    }), false);
+  }
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(call => call.delta === 20));
+  assert.ok(calls.every(call => call.key.includes("blogger:refresh:d1-quota|member-1|2")));
+  assert.equal(await oauthD1ReadQuotaFallback({
+    scope: "blogger:refresh", error: new Error("D1_ERROR: database is busy"),
+    subject: "member-1", now: 240, limiter, digest
+  }), null, "unrelated database failures remain fail-closed");
+});
+
+test("Blogger refresh quota fallback uses the Blogger edge limiter before any D1 fallback", () => {
+  const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+  assert.match(worker, /limiter:scope\.startsWith\("blogger:"\)\?\(e\.BLOGGER_RATE_LIMITER\|\|e\.API_RATE_LIMITER\):e\.API_RATE_LIMITER/);
+  assert.match(worker, /rateLimited\(r,e,"blogger:refresh",10,60,me\.id\)/);
 });

@@ -440,7 +440,7 @@ async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSecon
   // D1's daily read ceiling must not make Google sign-in unavailable. Degrade
   // only this endpoint to a stricter one-attempt-per-two-minute-bucket edge guard; all
   // other D1 failures remain fail-closed and are surfaced to the caller.
-  const fallback=await oauthD1ReadQuotaFallback({scope,error,subject,now,limiter:e.API_RATE_LIMITER,digest});
+  const fallback=await oauthD1ReadQuotaFallback({scope,error,subject,now,limiter:scope.startsWith("blogger:")?(e.BLOGGER_RATE_LIMITER||e.API_RATE_LIMITER):e.API_RATE_LIMITER,digest});
   if(fallback!==null)return fallback;
   throw error;
  }
