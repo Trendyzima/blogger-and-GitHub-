@@ -14,6 +14,7 @@ const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.me
 const cloudflareSetup = readFileSync(new URL("../CLOUDFLARE_SETUP.md", import.meta.url), "utf8");
 const federationRuntime = readFileSync(new URL("../docs/fediverse-hybrid-runtime.md", import.meta.url), "utf8");
 const stagingConfig = readFileSync(new URL("../wrangler.blueski.toml", import.meta.url), "utf8");
+const sharedCacheContract = readFileSync(new URL("../docs/FUSION_SHARED_CACHE_CAPACITY.md", import.meta.url), "utf8");
 
 test("daily retention sweep runs at midnight UTC", () => {
   assert.equal(isDailyMaintenanceWindow(Date.UTC(2026, 11, 15, 0, 0)), true);
@@ -50,6 +51,22 @@ test("Worker and active-client polling stay on the low-traffic cadence", () => {
   assert.ok(!app.includes("window.setInterval(()=>void reconcile(),10000)"));
 });
 
+
+test("Fusion shared-edge cache covers safe public reads and keeps private unified feeds uncached", () => {
+  const revisionStart = worker.indexOf('if(p==="/api/public/blogger-feed-revision"');
+  const revisionEnd = worker.indexOf('if(p==="/api/blogger/websub"', revisionStart);
+  const revisionRoute = worker.slice(revisionStart, revisionEnd);
+  const publicPostsStart = worker.indexOf('if(p==="/api/public/posts"');
+  const publicPostsEnd = worker.indexOf('if(p==="/api/public/feed"', publicPostsStart);
+  const publicPostsRoute = worker.slice(publicPostsStart, publicPostsEnd);
+  assert.ok(revisionRoute.includes('"cloudflare-cdn-cache-control":"public, max-age=5, stale-while-revalidate=5"'));
+  assert.ok(revisionRoute.includes('etag'));
+  assert.ok(publicPostsRoute.includes('"cache-control":"no-store"') && publicPostsRoute.includes('"cloudflare-cdn-cache-control":"no-store"'));
+  assert.ok(sharedCacheContract.includes("100% of eligible public, non-personalized GET/HEAD routes"));
+  assert.ok(sharedCacheContract.includes("Worker Cache API hits alone do not bypass Worker invocation"));
+  assert.ok(sharedCacheContract.includes("Unified public posts"));
+  assert.ok(sharedCacheContract.includes("Privacy, delete, disconnect, moderation and ownership revocation tests"));
+});
 
 test("public media binaries stay in member-owned Blogger and production adds no Cloudflare blob store", () => {
   assert.match(wrangler, /database_name = "blueski-core"/);
