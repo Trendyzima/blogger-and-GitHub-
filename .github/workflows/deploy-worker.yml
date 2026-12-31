@@ -69,6 +69,11 @@ on:
         required: false
         default: false
         type: boolean
+      apply_public_feed_generation_migration:
+        description: "Apply only the additive public-feed generation row and privacy/ownership invalidation triggers. Does not cache post bodies, alter member content or deploy the Worker."
+        required: false
+        default: false
+        type: boolean
       preflight_blogger_video_migration:
         description: "Run only the read-only Blogger video schema, index and ownership preflight. Requires audit_only=true; never applies D1 changes or deploys the Worker."
         required: false
@@ -173,6 +178,14 @@ jobs:
             echo "The isolated advertising foundation migration requires every other migration, preflight and audit input to be false."
             exit 1
           fi
+      - name: Reject unsafe public-feed generation migration combinations
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        shell: bash
+        run: |
+          if [[ "${{ inputs.apply_public_feed_generation_migration }}" == "true" && "${{ inputs.audit_only }}" == "true" ]]; then
+            echo "The public-feed generation migration cannot run in audit-only mode."
+            exit 1
+          fi
       - name: Enforce one production mutation per manual dispatch
         if: ${{ github.event_name == 'workflow_dispatch' }}
         shell: bash
@@ -195,7 +208,8 @@ jobs:
             "${{ inputs.apply_private_bookmark_collections_migration }}" \
             "${{ inputs.apply_creator_monetization_catalogue_migration }}" \
             "${{ inputs.apply_advertising_engine_foundation_migration }}" \
-            "${{ inputs.apply_blogger_websub_migration }}"; do
+            "${{ inputs.apply_blogger_websub_migration }}" \\
+            "${{ inputs.apply_public_feed_generation_migration }}"; do
             if [[ "$value" == "true" ]]; then
               selected=$((selected + 1))
             fi
@@ -870,6 +884,14 @@ jobs:
           npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261231_creator_ads_preference_audit.sql
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,creator_id,action,created_at FROM creator_ads_preference_audit LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,creator_id,period_start,period_end,reconciliation_status FROM creator_ad_revenue_statements LIMIT 0"
+      - name: Apply isolated public-feed generation migration
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_public_feed_generation_migration && !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261231_public_feed_generation.sql
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,revision,updated_at FROM blogger_public_feed_revision WHERE id=1"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_public_feed_gen_%' ORDER BY name"
       - name: Apply isolated Blogger WebSub subscription ledger migration
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_blogger_websub_migration && !inputs.audit_only }}
         shell: bash
