@@ -104,10 +104,15 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
                 # Keep discovery on the same guard expression. A wide
                 # context window can incorrectly associate a neighbouring POST
                 # route with an unrelated GET branch.
-                discovered.update(re.findall(
-                    r"""\b(?:p|path|pathname)\s*===?\s*["']([^"']+)["']""",
-                    line,
-                ))
+                # Split OR branches so a neighbouring POST alternative does
+                # not get misclassified merely because another alternative is GET.
+                for branch in line.split("||"):
+                    if not re.search(r"""(?:method|\.method)\s*(?:===?|!==?)\s*["'](?:GET|HEAD)["']|["'](?:GET|HEAD)["']\s*===?\s*(?:method|\.method)""", branch):
+                        continue
+                    discovered.update(re.findall(
+                        r"""\b(?:p|path|pathname)\s*===?\s*["']([^"']+)["']""",
+                        branch,
+                    ))
         missing = sorted(discovered - self.documented_routes)
         self.assertFalse(
             missing,
