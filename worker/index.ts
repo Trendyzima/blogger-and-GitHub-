@@ -422,7 +422,7 @@ const revokedCount=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_b
  if(Number(ownershipReadback?.count||0)!==discovered.length)throw new Error("blogger_blog_ownership_readback_failed");
  const revokeStatement=e.DB.prepare("UPDATE connected_blogs SET role='REVOKED' WHERE user_id=? AND blog_id NOT IN (SELECT value FROM json_each(?))").bind(userId,JSON.stringify(discovered.map(blog=>blog.id)));
  const eventNow=Math.floor(Date.now()/1000),resourceRef=await digest("blogger-owner:"+userId);
- const eventId="evt_"+crypto.randomUUID().replace(/-/g,"");await admitServiceEvent(e.DB,[revokeStatement],{version:1,id:eventId,producer:"main",type:"blogger.blogs.reconcile.applied",created_at:new Date(eventNow*1000).toISOString(),correlation_id:"blogger-reconcile:"+eventId,data:{resource_ref:resourceRef,reason_code:"verified_owner_reconciliation",count:discovered.length}},["data-centre"],eventNow);
+ if(hasConfiguredServiceEventConsumer(e,"data-centre")){const eventId="evt_"+crypto.randomUUID().replace(/-/g,"");await admitServiceEvent(e.DB,[revokeStatement],{version:1,id:eventId,producer:"main",type:"blogger.blogs.reconcile.applied",created_at:new Date(eventNow*1000).toISOString(),correlation_id:"blogger-reconcile:"+eventId,data:{resource_ref:resourceRef,reason_code:"verified_owner_reconciliation",count:discovered.length}},["data-centre"],eventNow);}else await revokeStatement.run();
  const revokedCount=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND upper(role)='REVOKED'").bind(userId).first<{count:number}>();
  return {discoveredCount:discovered.length,preservedExistingConnections:false,restoredRevokedConnections:Number(revoked?.count||0),revokedBlogCount:Number(revokedCount?.count||0)};
 }
