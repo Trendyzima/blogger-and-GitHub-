@@ -192,7 +192,7 @@ test("Blogger native video.g embeds preserve the signed token and use Blogger's 
  assert.ok(!videoEmbed.includes('params.set("autoplay","1")')&&!videoEmbed.includes('params.set("mute",')&&!videoEmbed.includes('params.set("playsinline","1")'),"do not apply undocumented YouTube-style playback parameters to Blogger");
  assert.ok(main.includes("setMounted(embedded&&visible&&pageVisible&&(!reducedMotion||embeddedRequested))"));
  assert.ok(main.includes('aria-label="Play embedded video"'),"reduced-motion users must receive an explicit play action");
- assert.ok(videoEmbed.includes("new URLSearchParams({token})"),"the opaque Blogger video token must be preserved");
+ assert.ok(videoEmbed.includes('return {provider:"Blogger",url:value,watchUrl:value}'),"the complete opaque Blogger provider URL must be passed through unchanged");
 });
 
 test("embedded Blogger iframes mount only while visible and are removed when the tab or card is hidden",()=>{
@@ -513,6 +513,6 @@ test("Blogger native iframe remains provider-controlled and is mounted only for 
  assert.ok(unifiedPlayer.includes('loading="eager"'));
  assert.ok(unifiedPlayer.includes('setPageVisible(document.visibilityState === "visible")'));
  assert.ok(unifiedPlayer.includes('allow="autoplay; encrypted-media; picture-in-picture; fullscreen"'));
- assert.ok(videoEmbed.includes('new URLSearchParams({token})'));
+ assert.ok(videoEmbed.includes('return {provider:"Blogger",url:value,watchUrl:value}'));
  assert.doesNotMatch(videoEmbed,/params\.set\(["'](?:autoplay|mute|playsinline)["']/);
 });
