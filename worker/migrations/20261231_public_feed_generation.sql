@@ -18,8 +18,9 @@ AFTER INSERT ON connected_blogs BEGIN
   UPDATE blogger_public_feed_revision SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
 END;
 CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_blog_update
-AFTER UPDATE OF blog_id,user_id,role ON connected_blogs
+AFTER UPDATE OF blog_id,user_id,role,name,url ON connected_blogs
 WHEN OLD.blog_id IS NOT NEW.blog_id OR OLD.user_id IS NOT NEW.user_id OR OLD.role IS NOT NEW.role
+ OR OLD.name IS NOT NEW.name OR OLD.url IS NOT NEW.url
 BEGIN
   UPDATE blogger_public_feed_revision SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
 END;
@@ -68,5 +69,21 @@ END;
 CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_social_profile_update
 AFTER UPDATE OF blogger_profile_url ON social_profiles
 WHEN OLD.blogger_profile_url IS NOT NEW.blogger_profile_url BEGIN
+  UPDATE blogger_public_feed_revision SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_profile_insert
+AFTER INSERT ON testagram_profiles BEGIN
+  UPDATE blogger_public_feed_revision SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_profile_delete
+AFTER DELETE ON testagram_profiles BEGIN
+  UPDATE blogger_public_feed_revision SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_social_profile_insert
+AFTER INSERT ON social_profiles BEGIN
+  UPDATE blogger_public_feed_revision SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
+END;
+CREATE TRIGGER IF NOT EXISTS trg_public_feed_gen_social_profile_delete
+AFTER DELETE ON social_profiles BEGIN
   UPDATE blogger_public_feed_revision SET revision=revision+1, updated_at=CURRENT_TIMESTAMP WHERE id=1;
 END;
