@@ -48,6 +48,12 @@ test("100K planning scenario stays below 70% operating budgets only with measure
   assert.ok(result.requiredWorkerBypassFraction > 0.94);
 });
 
+test("Worker Cache hits remain Worker requests and cannot be counted as a free bypass", () => {
+  const result = projectCapacity({ workerRoutedFraction: 1 });
+  assert.equal(result.usage.workerRequests, 1_200_000);
+  assert.equal(result.withinOperatingBudget, false);
+});
+
 test("90% edge bypass is insufficient for 100K DAU at 12 API actions per person", () => {
   const result = projectCapacity({ workerRoutedFraction: 0.10 });
   assert.equal(result.usage.workerRequests, 120_000);
