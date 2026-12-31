@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS platform_service_event_deliveries (
   ack_digest TEXT,
   ack_key_id TEXT,
   last_error_code TEXT,
+  terminal_at INTEGER,
   created_at INTEGER NOT NULL DEFAULT (unixepoch()),
   updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
   PRIMARY KEY(event_id,consumer_id)
@@ -36,3 +37,6 @@ CREATE INDEX IF NOT EXISTS idx_platform_service_event_delivery_lease
   ON platform_service_event_deliveries(state,lease_until);
 CREATE INDEX IF NOT EXISTS idx_platform_service_event_delivery_metrics
   ON platform_service_event_deliveries(state,created_at);
+
+CREATE INDEX IF NOT EXISTS idx_platform_service_event_delivery_terminal
+  ON platform_service_event_deliveries(state,terminal_at);
