@@ -1684,7 +1684,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   await e.DB.prepare("UPDATE youtube_sync_state SET next_page_token=?,crawl_started_at=?,last_synced_at=CURRENT_TIMESTAMP,last_error_code=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(discovered.nextPageToken,discovered.nextPageToken?crawlStartedAt:null,me.id).run();
   if(!discovered.nextPageToken)await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND channel_id=? AND datetime(metadata_refreshed_at)<datetime(?)").bind(me.id,discovered.channelId,crawlStartedAt).run();
   await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND metadata_refreshed_at<datetime('now','-30 days')").bind(me.id).run();
-  await bumpPublicFeedGeneration(e.DB);
+  await bumpPublicFeedGeneration(e.DB).catch(error=>console.warn("YouTube sync generation update deferred",error instanceof Error?error.name:"unknown"));
   await invalidateBloggerPublicPostsCache(r);
   return json({ok:true,channelId:discovered.channelId,scanned:discovered.checkedVideoIds.length,eligible:discovered.videos.length,unavailableRemoved:unavailableIds.length,nextPagePending:!!discovered.nextPageToken});
   }finally{await e.DB.prepare("UPDATE youtube_sync_state SET lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(me.id).run().catch(()=>{});}
@@ -1700,7 +1700,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const grant=await e.DB.prepare("SELECT encrypted_refresh_token FROM youtube_connections WHERE user_id=?").bind(me.id).first<{encrypted_refresh_token:string}>();
   if(grant){try{const token=await decrypt(grant.encrypted_refresh_token,e);await fetch("https://oauth2.googleapis.com/revoke",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({token}),signal:AbortSignal.timeout(8000)})}catch(error){console.warn("YouTube token revocation deferred",error instanceof Error?error.name:"unknown")}}
   await e.DB.batch([e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=?").bind(me.id),e.DB.prepare("DELETE FROM youtube_sync_state WHERE user_id=?").bind(me.id),e.DB.prepare("DELETE FROM youtube_connections WHERE user_id=?").bind(me.id)]);
-  await bumpPublicFeedGeneration(e.DB);
+  await bumpPublicFeedGeneration(e.DB).catch(error=>console.warn("YouTube disconnect generation update deferred",error instanceof Error?error.name:"unknown"));
   await invalidateBloggerPublicPostsCache(r);
   return json({ok:true,disconnected:true});
  }
@@ -1710,7 +1710,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(!/^[A-Za-z0-9_-]{11}$/.test(videoId))return json({error:"Invalid YouTube video ID"},400);
   const changed=await e.DB.prepare("UPDATE youtube_public_videos SET excluded_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE video_id=? AND owner_id=?").bind(videoId,me.id).run();
   if(!Number(changed.meta?.changes||0))return json({error:"Video not found"},404);
-  await bumpPublicFeedGeneration(e.DB);
+  await bumpPublicFeedGeneration(e.DB).catch(error=>console.warn("YouTube exclusion generation update deferred",error instanceof Error?error.name:"unknown"));
   await invalidateBloggerPublicPostsCache(r);
   return json({ok:true,excluded:true});
  }
@@ -2126,7 +2126,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
     if(!raced||raced.payload_hash!==payloadHash)return json({error:"Native publishing could not reserve this request safely. Retry with the same key."},409);
     return json({id:raced.id,url:raced.post_key,title:raced.title,draft:false,published:true,publishStatus:"succeeded",replayed:true});
    }
-   await bumpPublicFeedGeneration(e.DB);
+   await bumpPublicFeedGeneration(e.DB).catch(error=>console.warn("Native post generation update deferred",error instanceof Error?error.name:"unknown"));
    await invalidateBloggerPublicPostsCache(r);
    return json({id:nativeId,url:postKey,title:native.title,draft:false,published:true,publishStatus:"succeeded",provider:"testagram"});
   }
