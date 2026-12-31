@@ -263,5 +263,5 @@ test("Blogger first-time continuity status survives stale D1 hydration and is ex
   assert.match(app, /continuityPending&&diagnostic==="d1_daily_row_write_limit"/);
   assert.match(app, /Blogger connection queued · waiting for D1 recovery/);
   assert.match(app, /Your verified Blogger authorization is safely queued/);
-  assert.match(app, /Do not reconnect or create another blog/);
+  assert.match(app, /do not reconnect or create another blog/i);
 });
