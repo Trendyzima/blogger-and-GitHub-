@@ -103,6 +103,9 @@ test("unified video player ignores stale play failures after a source or visibil
  assert.ok(player.includes("revision === playbackRevisionRef.current && error?.name !== \"AbortError\""),"late rejections from a previous clip must not poison the next clip");
  assert.ok(player.includes("playbackRevisionRef.current++"),"source and visibility transitions must invalidate older play attempts");
 });
+test("unified video player exposes buffering and retry recovery for native and Blogger iframe playback",()=>{
+ for(const token of ["onWaiting={() => setLoading(true)}","onStalled={() => setLoading(true)}","onPlaying={() => setLoading(false)}","embedLoadTimerRef","setEmbedRetry(value => value + 1)","role=\"status\"","role=\"alert\""]) assert.ok(unifiedPlayer.includes(token),token);
+});
 test("immersive video preserves portrait and landscape source framing and reports buffering",()=>{
  assert.ok(css.includes(".short-video-media .immersive-video-player video { object-fit: contain; cursor: pointer; }"),"immersive video must not crop portrait or landscape footage");
  assert.ok(css.includes(".short-video-media iframe { display: block; width: 100%; height: 100%; max-height: none; border: 0; object-fit: contain;"),"provider players must use the non-cropping frame");
