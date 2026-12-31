@@ -156,6 +156,7 @@ test("manual Blogger post sync is authenticated, owner-scoped, bounded and resum
   assert.match(route, /connected_blogs WHERE user_id=\? AND blog_id<>\? AND upper\(role\) IN \('ADMIN','AUTHOR'\)/);
   assert.match(route, /syncPublicCreatorContent\(e,me\.id,true\)/);
   assert.match(route, /ctx\.waitUntil\(syncTask/);
+  assert.match(app, /requestBloggerPostSync\(API_BASE\)/, "both discovery paths explicitly start post synchronization");
   assert.match(route, /202/);
   assert.match(worker, /async function syncPublicCreatorContent\(e:Env,onlyUserId\?:string,forceRefresh=false\)/);
   assert.match(worker, /lease_token/);
