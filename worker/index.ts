@@ -1944,29 +1944,41 @@ if(p==="/api/public/posts"&&r.method==="GET"){
  // invalidation cannot enumerate every maxResults/startIndex combination.
  // A stale empty page here masks successfully indexed posts from every client.
  schedulePublicPostsBackfill(r,e,ctx);
- let rows:any,count:{total:number}|null;
+ let rows:any,count:{total:number}|null,generation=0,generationCacheKey:Request|null=null;
+ const readQuotaUnavailable=async()=>{
+  const [wakeResult,signalResult]=await Promise.allSettled([
+   dispatchVpsWakeSignal(e,"d1.rows_read"),
+   reportD1QuotaFailure(e,"d1.rows_read")
+  ]);
+  if(wakeResult.status==="rejected")console.error("Team VPS wake dispatch failed",wakeResult.reason instanceof Error?wakeResult.reason.message:"unknown");
+  if(signalResult.status==="rejected")console.warn("VPS D1 read-quota signal failed",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
+  return json({error:"The public feed is temporarily unavailable while D1 read capacity is exhausted.",code:"D1_READ_QUOTA_EXHAUSTED",continuity:wakeResult.status==="fulfilled"?"vps_wake_requested":"vps_wake_dispatch_failed"},503);
+ };
+ try{
+  const generationRow=await e.DB.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first<{revision:number}>();
+  if(!generationRow)return json({error:"The public feed generation is not initialized.",code:"PUBLIC_FEED_GENERATION_UNAVAILABLE"},503);
+  generation=Number(generationRow.revision);
+  if(!Number.isSafeInteger(generation)||generation<1)return json({error:"The public feed generation is invalid.",code:"PUBLIC_FEED_GENERATION_UNAVAILABLE"},503);
+  const cacheUrl=new URL("/__testagram_cache/public-posts/generation-v1",u.origin);
+  cacheUrl.searchParams.set("generation",String(generation));
+  cacheUrl.searchParams.set("maxResults",String(maxResults));
+  cacheUrl.searchParams.set("startIndex",String(startIndex));
+  cacheUrl.searchParams.set("youtube",e.YOUTUBE_PUBLIC_FEED_ENABLED==="true"?"1":"0");
+  generationCacheKey=new Request(cacheUrl.toString(),{method:"GET"});
+  let cached:Response|null=null;
+  try{cached=await caches.default.match(generationCacheKey)||null}catch(error){console.warn("Public feed generation cache lookup deferred",error instanceof Error?error.name:"unknown")}
+  if(cached)return new Response(cached.body,{status:cached.status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-testagram-cache":"GENERATION_HIT","x-testagram-feed-generation":String(generation),"x-content-type-options":"nosniff"}});
+ }catch(error){
+  if(classifyD1QuotaFailure(error)==="rows_read")return readQuotaUnavailable();
+  throw error;
+ }
  try{
   [rows,count]=await Promise.all([
   e.DB.prepare("WITH candidates AS (SELECT post_key,title,content_html,labels_json,published_at,source_updated_at,owner_id,blog_id,NULL AS youtube_video_id,NULL AS youtube_thumbnail_url,'blogger' AS provider FROM blogger_public_posts UNION ALL SELECT post_key,title,content_html,labels_json,published_at,updated_at AS source_updated_at,owner_id,NULL AS blog_id,NULL AS youtube_video_id,NULL AS youtube_thumbnail_url,'testagram' AS provider FROM testagram_native_posts WHERE status='published' UNION ALL SELECT canonical_url AS post_key,title,'' AS content_html,'[]' AS labels_json,published_at,metadata_refreshed_at AS source_updated_at,owner_id,NULL AS blog_id,video_id AS youtube_video_id,thumbnail_url AS youtube_thumbnail_url,'youtube' AS provider FROM youtube_public_videos WHERE excluded_at IS NULL AND privacy_status='public' AND embeddable=1 AND metadata_refreshed_at>=datetime('now','-30 days') AND (?='true' OR is_testagram_upload=1)), eligible AS (SELECT p.*,u.display_name,COALESCE(NULLIF(pb.avatar_url,''),u.avatar_url) AS avatar_url,sp.blogger_profile_url FROM candidates p JOIN users u ON u.id=p.owner_id LEFT JOIN testagram_member_profiles sp ON sp.user_id=u.id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND (p.provider<>'blogger' OR EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR')))), ranked AS (SELECT eligible.*,ROW_NUMBER() OVER(PARTITION BY post_key ORDER BY CASE provider WHEN 'blogger' THEN 0 WHEN 'testagram' THEN 1 ELSE 2 END,published_at DESC,post_key DESC) AS feed_rank FROM eligible) SELECT post_key,title,content_html,labels_json,published_at,source_updated_at,owner_id,blog_id,youtube_video_id,youtube_thumbnail_url,provider,display_name,avatar_url,blogger_profile_url FROM ranked WHERE feed_rank=1 ORDER BY published_at DESC,post_key DESC LIMIT ? OFFSET ?").bind(e.YOUTUBE_PUBLIC_FEED_ENABLED==="true"?"true":"false",maxResults,startIndex-1).all<any>(),
   e.DB.prepare("WITH candidates AS (SELECT post_key,owner_id,blog_id,'blogger' AS provider FROM blogger_public_posts UNION ALL SELECT post_key,owner_id,NULL AS blog_id,'testagram' AS provider FROM testagram_native_posts WHERE status='published' UNION ALL SELECT canonical_url AS post_key,owner_id,NULL AS blog_id,'youtube' AS provider FROM youtube_public_videos WHERE excluded_at IS NULL AND privacy_status='public' AND embeddable=1 AND metadata_refreshed_at>=datetime('now','-30 days') AND (?='true' OR is_testagram_upload=1)) SELECT COUNT(DISTINCT p.post_key) AS total FROM candidates p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND (p.provider<>'blogger' OR EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR')))").bind(e.YOUTUBE_PUBLIC_FEED_ENABLED==="true"?"true":"false").first<{total:number}>()
   ]);
  }catch(error){
-  if(classifyD1QuotaFailure(error)==="rows_read"){
-   const snapshotKey="public-posts:v1:"+maxResults+":"+startIndex;
-   const snapshotConfigured=e.D1_PUBLIC_SNAPSHOT_READ_ENABLED==="true"&&isD1JournalConfigured(e);
-   const [wakeResult,signalResult,snapshotResult]=await Promise.allSettled([
-    dispatchVpsWakeSignal(e,"d1.rows_read"),
-    reportD1QuotaFailure(e,"d1.rows_read"),
-    snapshotConfigured?getPublicFeedSnapshot(e,snapshotKey):Promise.resolve(null)
-   ]);
-   if(wakeResult.status==="rejected")console.error("Team VPS wake dispatch failed",wakeResult.reason instanceof Error?wakeResult.reason.message:"unknown");
-   if(signalResult.status==="rejected")console.warn("VPS D1 read-quota signal failed",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
-   if(snapshotResult.status==="fulfilled"&&snapshotResult.value){
-    return new Response(JSON.stringify(snapshotResult.value),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","warning":'110 - "D1 read quota exhausted; serving short-lived public snapshot"',"x-testagram-cache":"VPS_PUBLIC_SNAPSHOT","x-content-type-options":"nosniff"}});
-   }
-   if(snapshotResult.status==="rejected")console.warn("VPS public feed snapshot unavailable",snapshotResult.reason instanceof Error?snapshotResult.reason.message:"unknown");
-   return json({error:"The public feed is temporarily unavailable while D1 read capacity is exhausted.",code:"D1_READ_QUOTA_EXHAUSTED",continuity:wakeResult.status==="fulfilled"?"vps_wake_requested":"vps_wake_dispatch_failed"},503);
-  }
+  if(classifyD1QuotaFailure(error)==="rows_read")return readQuotaUnavailable();
   throw error;
  }
  const entries=(rows.results||[]).map((row:any)=>{
@@ -1975,10 +1987,17 @@ if(p==="/api/public/posts"&&r.method==="GET"){
   const videoId=String(row.youtube_video_id||"");const safeTitle=String(row.title||"Video").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");const externalWatchUrl="https://www.youtube.com/watch?v="+encodeURIComponent(videoId);const contentHtml=row.provider==="youtube"&&/^[A-Za-z0-9_-]{11}$/.test(videoId)?'<p><a href="'+externalWatchUrl+'" rel="noopener noreferrer">Open external video source</a></p>':String(row.content_html||"");return {id:{$t:String(row.post_key)},provider:String(row.provider||"blogger"),title:{$t:String(row.title||"Testagram update")},content:{$t:contentHtml},published:{$t:String(row.published_at)},updated:{$t:String(row.source_updated_at||row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram member")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:[...labels.map(term=>({term})),...(row.provider==="youtube"?[{term:"YouTube"}]:[])],...(row.youtube_thumbnail_url?{"media$thumbnail":{url:String(row.youtube_thumbnail_url)}}:{}),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};
  });
  const payload={feed:{title:{$t:"Testagram community posts"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}};
- const snapshotKey="public-posts:v1:"+maxResults+":"+startIndex;
- const saveSnapshot=()=>putPublicFeedSnapshot(e,snapshotKey,payload).catch(error=>console.warn("VPS public feed snapshot write deferred",error instanceof Error?error.message:"unknown"));
- if(entries.length<=100){if(ctx)ctx.waitUntil(saveSnapshot());else await saveSnapshot()}
- return new Response(JSON.stringify(payload),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-testagram-cache":"BYPASS","x-content-type-options":"nosniff"}});
+ const serialized=JSON.stringify(payload);
+ // Reuse only bounded public representations. The generation is part of the
+ // internal key; browser and CDN caching remain disabled for mutable post bodies.
+ let cacheState="GENERATION_BYPASS_OVERSIZE";
+ if(generationCacheKey&&serialized.length<=750000){
+  const cachedRepresentation=new Response(serialized,{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=60"}});
+  const store=caches.default.put(generationCacheKey,cachedRepresentation).catch(error=>console.warn("Public feed generation cache write deferred",error instanceof Error?error.name:"unknown"));
+  if(ctx)ctx.waitUntil(store);else await store;
+  cacheState="GENERATION_MISS";
+ }
+ return new Response(serialized,{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-testagram-cache":cacheState,"x-testagram-feed-generation":String(generation),"x-content-type-options":"nosniff"}});
 }
 
 if(p==="/api/public/feed"&&r.method==="GET"){
