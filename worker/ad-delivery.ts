@@ -137,10 +137,6 @@ async function recordEvent(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:
   const prior=await db.prepare("SELECT e.id FROM ad_delivery_events e JOIN ad_delivery_decisions d ON d.delivery_event_id=e.id WHERE e.viewer_session_hash=? AND e.placement_id=? AND e.event_type='impression' AND d.decision='qualified' AND e.received_at>=datetime('now','-30 minutes') LIMIT 1").bind(payload.viewerSessionHash,placement.placementId).first();
   if(!prior){decision="rejected";reason=payload.eventType==="view"?"view_without_qualified_impression":"click_without_qualified_impression";}
  }
- if(payload.eventType==="click"){
-  const prior=await db.prepare("SELECT e.id FROM ad_delivery_events e JOIN ad_delivery_decisions d ON d.delivery_event_id=e.id WHERE e.viewer_session_hash=? AND e.placement_id=? AND e.event_type='impression' AND d.decision='qualified' AND e.received_at>=datetime('now','-30 minutes') LIMIT 1").bind(payload.viewerSessionHash,placement.placementId).first();
-  if(!prior){decision="rejected";reason="click_without_qualified_impression";}
- }
  const nonceHash=await sha(payload.nonce),eventKeyHash=await sha(payload.nonce+":"+payload.eventType+":"+payload.placementId),eventId="ade_"+eventKeyHash.slice(0,40);
  try{
   await db.prepare("INSERT INTO ad_delivery_events(id,event_key_hash,event_nonce_hash,campaign_id,creative_id,placement_id,creator_id,content_key,event_type,viewable_ms,visible_ratio_bp,viewer_session_hash,signature_key_id,signature_verified_at,occurred_at,policy_version) VALUES(?,?,?,?,?,?,NULL,NULL,?,?,?,?,?,?,?,?)")
