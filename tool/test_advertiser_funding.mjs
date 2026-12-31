@@ -72,6 +72,7 @@ test("advertiser funding sends a separate M-Pesa STK request and records a pendi
   assert.equal(stk.Amount,100);
   assert.equal(stk.CallBackURL,env.ADVERTISER_MPESA_CALLBACK_URL);
   assert.ok(db.calls.some(x=>x.kind==="run"&&x.sql.includes("INSERT INTO advertiser_funding_requests")));
+  assert.ok(db.calls.some(x=>x.kind==="run"&&x.sql.includes("funding_intent")));
   assert.ok(db.calls.some(x=>x.kind==="run"&&x.sql.includes("checkout_request_id")));
  }finally{globalThis.fetch=originalFetch;}
 });
