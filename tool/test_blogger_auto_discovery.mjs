@@ -377,6 +377,82 @@ test("WebSub subscription discovery runs as bounded background maintenance, neve
 });
 
 
+test("Blogger is the canonical home for Testagram post metadata and uploaded media manifests", () => {
+  const helperStart = worker.indexOf("function mergeTestagramBloggerMetadata");
+  const helperEnd = worker.indexOf("function isUnpublishedBloggerDraft", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart, "Blogger metadata helper exists");
+  const helper = worker.slice(helperStart, helperEnd);
+  assert.match(helper, /JSON\.parse\(existing\)/);
+  assert.match(helper, /root\.testagram=\{\.\.\.prior,schema:"testagram\.blogger-metadata\.v1"/);
+  assert.match(helper, /media=extractBloggerMediaReferences\(content\)/);
+  assert.match(helper, /labels:labels\.slice\(0,50\)/);
+  assert.match(helper, /testagram_blogger_metadata_too_large/);
+
+  const publishStart = worker.indexOf('if(p==="/api/blogs/refresh"');
+  assert.ok(publishStart >= 0, "Blogger publishing route exists");
+  const publish = worker.slice(publishStart, publishStart + 50000);
+  assert.match(publish, /customMetaData:buildTestagramBloggerPostMetadata/);
+  assert.match(helper, /extractBloggerMediaReferences\(content\)/);
+  assert.match(publish, /sourceMediaDraft\.post\?\.customMetaData/);
+
+  const sessionStart = worker.indexOf('if(p==="/api/media/upload-session"');
+  const sessionEnd = worker.indexOf('if(p==="/api/media/upload"', sessionStart);
+  assert.ok(sessionStart >= 0 && sessionEnd > sessionStart, "Blogger media upload-session route exists");
+  const session = worker.slice(sessionStart, sessionEnd);
+  assert.match(session, /customMetaData:mergeTestagramBloggerMetadata/);
+  assert.match(session, /storageProvider:"blogger"/);
+  assert.match(session, /ingestionMethod:"blogger-editor"/);
+
+  const mailStart = worker.indexOf("async function reconcileMail2BloggerUploadJob");
+  const mailEnd = worker.indexOf("function bloggerCommentText", mailStart);
+  assert.ok(mailStart >= 0 && mailEnd > mailStart, "Mail2Blogger reconciliation exists");
+  const mail = worker.slice(mailStart, mailEnd);
+  assert.match(mail, /customMetaData:mergeTestagramBloggerMetadata/);
+  assert.match(mail, /storageProvider:"blogger"/);
+  assert.match(mail, /ingestionMethod:"mail2blogger"/);
+  assert.match(worker, /storage:"blogger",supported:false,uploadMode:"native-blogger-editor"/,
+    "never pretend an undocumented generic Blogger binary-upload API exists");
+});
+
+
+test("Blogger media uploads remain creatable and recoverable when D1 cannot write upload-job rows", () => {
+  const routeStart = worker.indexOf('if(p==="/api/media/upload-session"');
+  const routeEnd = worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST")', routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart, "Blogger media upload-session route exists");
+  const route = worker.slice(routeStart, routeEnd);
+  assert.match(route, /blogger-upload-v1:/);
+  assert.match(route, /let jobIndexed=false/);
+  assert.match(route, /isD1WriteCapacityError\(error\)/);
+  assert.match(route, /Blogger media upload will continue without D1 job indexing/);
+  assert.match(route, /customMetaData:mergeTestagramBloggerMetadata/);
+  assert.match(route, /requestFingerprint:fingerprint/);
+  assert.match(route, /storage:"blogger"/);
+  assert.match(route, /indexingStatus:jobIndexed\?"indexed":"pending"/);
+  assert.match(route, /findBloggerUploadDrafts/);
+
+  const statusStart = worker.indexOf('if(p==="/api/media/upload-status"');
+  const statusEnd = worker.indexOf('if(p==="/api/media/draft-sync"', statusStart);
+  const status = worker.slice(statusStart, statusEnd);
+  assert.match(status, /blogId=u\.searchParams\.get\("blogId"\)/);
+  assert.match(status, /if\(!row&&key/);
+  assert.match(status, /findBloggerUploadDrafts/);
+  assert.match(status, /manifest\.idempotencyKey!==key/);
+
+  const draftSyncStart = worker.indexOf('if(p==="/api/media/draft-sync"');
+  const draftSyncEnd = worker.indexOf('if(p==="/api/media/upload-status"', draftSyncStart);
+  const draftSync = worker.slice(draftSyncStart, draftSyncEnd);
+  assert.match(draftSync, /isD1WriteCapacityError\(error\)/);
+  assert.match(draftSync, /blogger:media-draft-sync/);
+  const orchestrator = read("src/media-upload-orchestrator.ts");
+  assert.match(orchestrator, /upload-status\?key=.*blogId=/);
+  assert.match(orchestrator, /const syncMedia = \(syncData as any\)\.media \|\| \{\}/);
+  assert.match(orchestrator, /D1 has exhausted today's row writes/);
+  assert.match(read("src/BloggerMediaPicker.tsx"), /D1 upload-job index is waiting for daily write capacity/);
+  assert.doesNotMatch(orchestrator, /const statusData = await readJson\(statusResponse\)/,
+    "Blogger editor verification must use the verified assets returned by draft-sync, not require a D1 upload-job row");
+});
+
+
 test("D1 write exhaustion durably queues owner-scoped Blogger sync references and replays canonical Blogger content", () => {
   const adapter = read("worker/d1-journal.ts");
   const queueStart = worker.indexOf("async function queueBloggerSyncContinuityCommand");
