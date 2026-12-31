@@ -83,6 +83,11 @@ assert.match(publicPostsRoute,/"cache-control":"no-store"/,"Browser/proxy cachin
 assert.match(publicPostsRoute,/"cloudflare-cdn-cache-control":"no-store"/,"CDN caching of mutable feed pages must be disabled.");
 assert.match(publicPostsRoute,/x-testagram-cache-policy":"NO_SHARED_CACHE"/,"Feed diagnostics must explicitly report the no-shared-cache policy.");
 assert.doesNotMatch(publicPostsRoute,/putPublicFeedSnapshot|getPublicFeedSnapshot|VPS_PUBLIC_SNAPSHOT/,"Do not serve or persist stale VPS snapshots of mutable post bodies without current generation/privacy validation.");
+const publicFeedRoute=worker.slice(worker.indexOf('if(p==="/api/public/feed"&&r.method==="GET")'),worker.indexOf('if(p==="/api/blogs/refresh"',worker.indexOf('if(p==="/api/public/feed"&&r.method==="GET")')));
+assert.match(publicFeedRoute,/headers\.set\("cache-control","no-store"\)/,"fresh, stale and miss responses from the mutable Blogger feed must not be cached by browsers.");
+assert.match(publicFeedRoute,/headers\.set\("cloudflare-cdn-cache-control","no-store"\)/,"mutable Blogger feed responses must not be cached at the shared CDN.");
+assert.match(publicFeedRoute,/cache\.match\(freshKey\)/,"bounded Worker-local reuse may reduce upstream fetches without claiming a Worker bypass.");
+assert.match(publicFeedRoute,/cache\.match\(staleKey\)/,"stale Worker-local reuse remains a Worker request and must be externally no-store.");
 assert.match(client,/\/api\/public\/posts\?maxResults=.*cache:"no-store"/,"The web client must bypass its browser HTTP cache; shared reuse happens at Cloudflare's edge.");
 assert.match(app,/page!=="home"&&page!=="posts"\)\|\|posts\.length>0\|\|total>0\|\|error/,"Automatic empty-feed recovery must be limited to empty Home/Posts views.");
 assert.ok(app.includes("let active=true,delay=30000,timer:number|undefined;")&&app.includes("timer=window.setTimeout(poll,delay)")&&app.includes("Math.min(delay*2,300000)"),"empty Home/Posts recovery must use bounded exponential backoff instead of a fixed high-frequency Worker poll.");
