@@ -64,6 +64,11 @@ on:
         required: false
         default: false
         type: boolean
+      apply_blogger_websub_migration:
+        description: "Apply only the additive Blogger WebSub subscription and durable notification-wake ledger. Does not alter Blogger accounts/posts or deploy the Worker."
+        required: false
+        default: false
+        type: boolean
       preflight_blogger_video_migration:
         description: "Run only the read-only Blogger video schema, index and ownership preflight. Requires audit_only=true; never applies D1 changes or deploys the Worker."
         required: false
@@ -189,7 +194,8 @@ jobs:
             "${{ inputs.apply_federation_relay_lease_migration }}" \
             "${{ inputs.apply_private_bookmark_collections_migration }}" \
             "${{ inputs.apply_creator_monetization_catalogue_migration }}" \
-            "${{ inputs.apply_advertising_engine_foundation_migration }}"; do
+            "${{ inputs.apply_advertising_engine_foundation_migration }}" \
+            "${{ inputs.apply_blogger_websub_migration }}"; do
             if [[ "$value" == "true" ]]; then
               selected=$((selected + 1))
             fi
@@ -868,6 +874,14 @@ jobs:
           npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261231_creator_ads_preference_audit.sql
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,creator_id,action,created_at FROM creator_ads_preference_audit LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,creator_id,period_start,period_end,reconciliation_status FROM creator_ad_revenue_statements LIMIT 0"
+      - name: Apply isolated Blogger WebSub subscription ledger migration
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_blogger_websub_migration && !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261231_blogger_websub_subscriptions.sql
+          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,blog_id,topic_url,subscription_state,wake_pending,wake_sequence FROM blogger_websub_subscriptions LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,revision FROM blogger_public_feed_revision LIMIT 0"
       - name: Apply isolated advertising engine and accounting foundation migration
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_advertising_engine_foundation_migration && !inputs.audit_only }}
         shell: bash
@@ -1462,6 +1476,16 @@ jobs:
           }
           npx wrangler d1 execute blueski-core --remote --command="SELECT nonce_hash,expires_at FROM federation_relay_request_nonces LIMIT 0" >/dev/null || {
             echo "The signed federation relay nonce ledger is missing. Apply and verify the isolated migration before deploying this Worker revision."
+            exit 1
+          }
+      - name: Require Blogger WebSub schema before Worker deployment
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,blog_id,topic_url,subscription_state,wake_pending,wake_sequence FROM blogger_websub_subscriptions LIMIT 0" >/dev/null
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,revision FROM blogger_public_feed_revision LIMIT 0" >/dev/null || {
+            echo "The additive Blogger WebSub subscription ledger is missing. Apply and verify the isolated Blogger WebSub migration before deploying this Worker revision."
             exit 1
           }
       - name: Deploy Cloudflare Worker

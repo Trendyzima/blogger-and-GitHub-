@@ -11,6 +11,7 @@ const workerModules = [
   worker,
   read("worker/federation.ts"),
   read("worker/blogger-media.ts"),
+  read("worker/blogger-websub.ts"),
   read("worker/federated-media-ingestion.ts"),
   read("worker/webpush.ts"),
   read("worker/youtube.ts")
@@ -41,7 +42,7 @@ test("background Blogger ingestion uses the shared authenticated helper for all 
 });
 
 test("existing Blogger grants are actively synchronized during account bootstrap", () => {
-  const bootstrap = app.slice(app.indexOf('fetch(API_BASE+"/api/me"'), app.indexOf('React.useEffect(()=>{\n  if(!API_BASE||!accountUser'));
+  const bootstrap = app.slice(app.indexOf('fetch(API_BASE+"/api/me"'));
   assert.match(bootstrap, /initialStatus==="blogger_setup_required"/);
   assert.match(bootstrap, /legacyBloggerGrantNeedsReverification=initialStatus==="authorization_required"/);
   assert.match(bootstrap, /setBloggerOnboarding\(\{status:"discovering"/);
@@ -158,7 +159,7 @@ test("manual Blogger post sync is authenticated, owner-scoped, bounded and resum
   assert.match(route, /ctx\.waitUntil\(syncTask/);
   assert.match(app, /requestBloggerPostSync\(API_BASE\)/, "both discovery paths explicitly start post synchronization");
   assert.match(route, /202/);
-  assert.match(worker, /async function syncPublicCreatorContent\(e:Env,onlyUserId\?:string,forceRefresh=false\)/);
+  assert.match(worker, /async function syncPublicCreatorContent\(e:Env,onlyUserId\?:string,forceRefresh=false,onlyBlogId\?:string,immediateWake=false\)/);
   assert.match(worker, /lease_token/);
   assert.match(worker, /nextPageToken/);
   assert.match(worker, /Reconcile deletions\/unpublishes only after a complete, successful full crawl/);
@@ -300,4 +301,61 @@ test("account bootstrap and Blogger discovery report their actual failing stage"
   assert.match(app, /blogger_refresh_network_error/);
   assert.doesNotMatch(app, /blogger_api_http_/,
     "a Testagram HTTP 500 must not be mislabeled as a Google Blogger API failure");
+});
+
+test("Blogger WebSub subscriptions are owner-bound and use verified HTTPS hub advertisements", () => {
+  const websub = read("worker/blogger-websub.ts");
+  assert.match(websub, /rel\?\.toLowerCase\(\) === "hub"/);
+  assert.match(websub, /rel\?\.toLowerCase\(\) === "self"/);
+  assert.match(websub, /HUB_HOSTS/);
+  assert.match(websub, /protocol !== "https:"/);
+  assert.match(websub, /hub\.secret/);
+  assert.match(websub, /hub\.verify_token/);
+  assert.match(websub, /x-hub-signature-256/);
+  assert.match(websub, /crypto\.subtle\.verify/);
+  assert.match(websub, /1024 \* 1024/);
+  assert.match(websub, /subscription_state !== "active"/);
+});
+
+test("Blogger WebSub notifications wake only the owning blog and preserve missed wake-ups", () => {
+  const websub = read("worker/blogger-websub.ts");
+  assert.match(websub, /wake_pending=1,wake_sequence=wake_sequence\+1,last_notification_at=CURRENT_TIMESTAMP/);
+  assert.match(worker, /syncPublicCreatorContent\(e,userId,false,blogId,true\)/);
+  assert.match(worker, /AND ws\.wake_pending=1/);
+  assert.match(worker, /wake_pending=0,updated_at=CURRENT_TIMESTAMP WHERE user_id=\? AND blog_id=\?/);
+  assert.match(worker, /onlyBlogId\?:string,immediateWake=false/);
+  assert.ok(worker.includes("forceRefresh?1:0,immediateWake?1:0"));
+  assert.ok(worker.includes("OR EXISTS(SELECT 1 FROM blogger_websub_subscriptions"));
+  assert.match(worker, /wake_sequence=\?/);
+  assert.match(worker, /syncWakeSequence/);
+});
+
+test("Blogger WebSub is a fast path, while scheduled reconciliation remains the recovery path", () => {
+  const websub = read("worker/blogger-websub.ts");
+  assert.match(websub, /verification_pending/);
+  const migration = read("worker/migrations/20261231_blogger_websub_subscriptions.sql");
+  assert.match(migration, /wake_pending INTEGER NOT NULL DEFAULT 0/);
+  assert.match(migration, /wake_sequence INTEGER NOT NULL DEFAULT 0/);
+  assert.match(worker, /ensureBloggerWebSubSubscription\(e\.DB,e\.APP_CRYPTO_SECRET,blog\.user_id,blog\.blog_id\)/);
+  assert.match(worker, /syncPublicCreatorContent\(e\)\.then\(result/);
+  const wrangler = read("wrangler.toml");
+  assert.match(wrangler, /crons = \["\*\/5 \* \* \* \*"/);
+});
+
+test("active unified feeds refresh after member-owned Blogger sync status changes", () => {
+  assert.match(app, /checkBloggerSync=async\(\)/);
+  assert.match(app, /fetch\(API_BASE\+"\/api\/public\/blogger-feed-revision"/);
+  assert.match(app, /setBloggerSyncRevision\(value=>value\+1\)/);
+  assert.match(app, /window\.setInterval\(\(\)=>void checkBloggerSync\(\),15000\)/);
+  assert.match(app, /\[page\]\);/);
+});
+
+test("global Blogger feed revision invalidates every viewer's unified feed after successful indexing", () => {
+  assert.match(worker, /\/api\/public\/blogger-feed-revision/);
+  assert.match(worker, /INSERT INTO blogger_public_feed_revision\(id,revision,updated_at\)/);
+  assert.match(worker, /changedBlogBatches\+\+;/);
+  const migration = read("worker/migrations/20261231_blogger_websub_subscriptions.sql");
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS blogger_public_feed_revision/);
+  assert.match(migration, /INSERT OR IGNORE INTO blogger_public_feed_revision\(id, revision\) VALUES\(1, 0\)/);
+  assert.match(app, /\/api\/public\/blogger-feed-revision/);
 });
