@@ -22,6 +22,7 @@ assert.ok(main.includes('React.useEffect(()=>{if(page!=="pages"||!selectedPage)r
 assert.ok(main.includes('},[page,selectedPage?.id,routeRevision]);'),"Page archive polling must restart only when the active route, selected Page or route parameters change.");
 assert.ok(!main.includes('window.setInterval(()=>void refreshPages()'),"Page discovery must not poll continuously in background.");
 assert.ok(!main.includes('window.setInterval(()=>void refreshPagePosts()'),"Page posts must not poll continuously in background.");
+assert.ok(main.includes('window.addEventListener("focus",onFocus)')&&main.includes('document.addEventListener("visibilitychange",onVisibility)'),"Page reads must refresh when the user returns to the page.");
 assert.ok(main.includes('cache:"no-store"'),"Dynamic Page reads must bypass stale browser caches.");
 assert.ok(main.includes("Preserve last successful Page posts"),"Transient refresh failures must not erase the last good Page archive.");
 
