@@ -78,7 +78,9 @@ test("campaign drafts inherit advertiser currency and cannot exceed their total 
   const batch=db.calls.find(x=>x.kind==="batch"&&x.count===2);
   assert.ok(batch);
   assert.match(batch.statements[0].sql,/INSERT INTO ad_campaigns/);
+  assert.equal(batch.statements[0].values[5],"KES");
   assert.match(batch.statements[1].sql,/INSERT INTO ad_campaign_pricing/);
+  assert.equal(batch.statements[1].values[1],100);
 });
 
 test("campaign creation requires a positive advertiser-selected unit rate",async()=>{
