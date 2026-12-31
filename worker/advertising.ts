@@ -10,6 +10,10 @@ async function stableId(prefix:string,ownerId:string,key:string){
  return prefix+Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("").slice(0,40);
 }
 function validDate(value:string){return !value||(/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/.test(value)&&Number.isFinite(Date.parse(value)))}
+async function pricingSchemaReady(db:Db){
+ const row=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='ad_campaign_pricing'").first();
+ return !!row;
+}
 function validTargeting(value:unknown){
  if(value===undefined||value===null)return "{}";
  if(typeof value!=="object"||Array.isArray(value))return null;
@@ -17,9 +21,8 @@ function validTargeting(value:unknown){
  return raw.length<=4000?raw:null;
 }
 
-/** Closed-by-default advertiser onboarding and draft campaign management.
- * This module deliberately has no funding, moderation approval, placement activation,
- * delivery, billing, settlement, or payout path.
+/** Advertiser onboarding, campaign/creative management and moderation.
+ * Billing preview is informational only; this module does not debit funds or settle creator revenue.
  */
 export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor,moderator=false):Promise<Response|null>{
  const url=new URL(request.url),path=url.pathname,method=request.method;
@@ -30,9 +33,10 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
  if(path==="/api/advertising/review/queue"){
   if(method!=="GET")return reply({error:"Method not allowed"},405);
   if(!moderator)return reply({error:"Moderator access required"},403);
+   if(!await pricingSchemaReady(db))return reply({error:"Campaign pricing schema is not provisioned"},503);
   const [advertisers,campaigns,creatives]=await Promise.all([
    db.prepare("SELECT id,legal_name AS legalName,display_name AS displayName,region_code AS regionCode,currency,created_at AS createdAt FROM advertiser_accounts WHERE status='pending_review' ORDER BY created_at ASC LIMIT 50").all(),
-   db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.name,c.objective,c.billing_model AS billingModel,c.currency,c.total_budget_minor AS totalBudgetMinor,c.daily_budget_minor AS dailyBudgetMinor,c.created_at AS createdAt,a.display_name AS advertiserName FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.status='pending_review' ORDER BY c.created_at ASC LIMIT 50").all(),
+   db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.name,c.objective,c.billing_model AS billingModel,c.currency,c.total_budget_minor AS totalBudgetMinor,c.daily_budget_minor AS dailyBudgetMinor,p.unit_rate_minor AS unitRateMinor,c.created_at AS createdAt,a.display_name AS advertiserName FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.status='pending_review' ORDER BY c.created_at ASC LIMIT 50").all(),
    db.prepare("SELECT cr.id,cr.campaign_id AS campaignId,cr.format,cr.headline,cr.body_text AS bodyText,cr.media_source AS mediaSource,cr.media_reference AS mediaReference,cr.created_at AS createdAt,c.name AS campaignName,a.display_name AS advertiserName FROM ad_creatives cr JOIN ad_campaigns c ON c.id=cr.campaign_id JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE cr.status='pending_review' ORDER BY cr.created_at ASC LIMIT 50").all()
   ]);
   return reply({advertisers:advertisers.results||[],campaigns:campaigns.results||[],creatives:creatives.results||[]});
@@ -63,44 +67,68 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
   return reply({advertiser,replayed:Number(created.meta?.changes||0)!==1},Number(created.meta?.changes||0)===1?201:200);
  }
  if(path==="/api/advertising/campaigns"){
-  if(method==="GET"){
-   const advertiserId=text(url.searchParams.get("advertiserId"),128);
-   if(!advertiserId)return reply({error:"advertiserId is required"},400);
-   const owned=await db.prepare("SELECT id,currency,status FROM advertiser_accounts WHERE id=? AND owner_id=?").bind(advertiserId,actor.id).first();
-   if(!owned)return reply({error:"Advertiser account not found"},404);
-   const rows=await db.prepare("SELECT id,advertiser_id AS advertiserId,name,objective,billing_model AS billingModel,currency,total_budget_minor AS totalBudgetMinor,daily_budget_minor AS dailyBudgetMinor,status,starts_at AS startsAt,ends_at AS endsAt,targeting_json AS targeting,created_at AS createdAt,updated_at AS updatedAt FROM ad_campaigns WHERE advertiser_id=? ORDER BY created_at DESC LIMIT 100").bind(advertiserId).all();
-   return reply({campaigns:rows.results||[]});
+   if(!await pricingSchemaReady(db))return reply({error:"Campaign pricing schema is not provisioned",code:"campaign_pricing_schema_unavailable"},503);
+   if(method==="GET"){
+    const advertiserId=text(url.searchParams.get("advertiserId"),128);
+    if(!advertiserId)return reply({error:"advertiserId is required"},400);
+    const owned=await db.prepare("SELECT id,currency,status FROM advertiser_accounts WHERE id=? AND owner_id=?").bind(advertiserId,actor.id).first();
+    if(!owned)return reply({error:"Advertiser account not found"},404);
+    const rows=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.name,c.objective,c.billing_model AS billingModel,c.currency,c.total_budget_minor AS totalBudgetMinor,c.daily_budget_minor AS dailyBudgetMinor,p.unit_rate_minor AS unitRateMinor,c.status,c.starts_at AS startsAt,c.ends_at AS endsAt,c.targeting_json AS targeting,c.created_at AS createdAt,c.updated_at AS updatedAt FROM ad_campaigns c LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.advertiser_id=? ORDER BY c.created_at DESC LIMIT 100").bind(advertiserId).all();
+    return reply({campaigns:rows.results||[]});
+   }
+   if(method!=="POST")return reply({error:"Method not allowed"},405);
+   const key=text(request.headers.get("Idempotency-Key"),128);
+   if(key.length<16||key.length>128)return reply({error:"A 16–128 character Idempotency-Key is required"},400);
+   let body:any;try{body=await request.json()}catch{return reply({error:"Invalid JSON body"},400)}
+   const advertiserId=text(body?.advertiserId,128),name=text(body?.name,120);
+   const objective=text(body?.objective,32),billingModel=text(body?.billingModel,8);
+   const total=integer(body?.totalBudgetMinor),daily=integer(body?.dailyBudgetMinor),unitRate=integer(body?.unitRateMinor);
+   const startsAt=text(body?.startsAt,40),endsAt=text(body?.endsAt,40);
+   const targeting=validTargeting(body?.targeting);
+   if(!advertiserId||name.length<2||name.length>120||!["reach","video_views","traffic","engagement"].includes(objective)||!["CPM","CPV","CPC"].includes(billingModel))return reply({error:"Advertiser, campaign name, objective and billing model are required and must be supported"},400);
+   if(!Number.isSafeInteger(total)||!Number.isSafeInteger(daily)||total<=0||daily<=0||daily>total||total>1000000000000)return reply({error:"Budgets must be positive safe integer minor-unit amounts and daily budget cannot exceed total budget"},400);
+   if(!Number.isSafeInteger(unitRate)||unitRate<=0||unitRate>1000000000)return reply({error:"unitRateMinor must be a positive integer minor-unit price no greater than 1,000,000,000"},400);
+   if(!validDate(startsAt)||!validDate(endsAt)||(startsAt&&endsAt&&Date.parse(startsAt)>=Date.parse(endsAt)))return reply({error:"Campaign dates must be valid ISO timestamps with start before end"},400);
+   if(targeting===null)return reply({error:"Targeting must be a JSON object no larger than 4 KB"},400);
+   const advertiser=await db.prepare("SELECT id,currency,status FROM advertiser_accounts WHERE id=? AND owner_id=?").bind(advertiserId,actor.id).first();
+   if(!advertiser)return reply({error:"Advertiser account not found"},404);
+   if(["restricted","suspended","rejected"].includes(String(advertiser.status)))return reply({error:"This advertiser account cannot create campaigns"},403);
+   const id=await stableId("camp_",actor.id,key+"\n"+advertiserId);
+   const existing=await db.prepare("SELECT id,advertiser_id FROM ad_campaigns WHERE id=?").bind(id).first();
+   if(existing){
+    if(existing.advertiser_id!==advertiserId)return reply({error:"Idempotency key conflict"},409);
+    const campaign=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.name,c.objective,c.billing_model AS billingModel,c.currency,c.total_budget_minor AS totalBudgetMinor,c.daily_budget_minor AS dailyBudgetMinor,p.unit_rate_minor AS unitRateMinor,c.status,c.starts_at AS startsAt,c.ends_at AS endsAt,c.targeting_json AS targeting,c.created_at AS createdAt,c.updated_at AS updatedAt FROM ad_campaigns c LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.id=?").bind(id).first();
+    if(!campaign||!Number(campaign.unitRateMinor))return reply({error:"Existing campaign has no valid pricing"},409);
+    return reply({campaign,replayed:true});
+   }
+   let created:any;
+   try{
+    const results=await db.batch([
+     db.prepare("INSERT INTO ad_campaigns(id,advertiser_id,name,objective,billing_model,currency,total_budget_minor,daily_budget_minor,status,starts_at,ends_at,targeting_json) VALUES(?,?,?,?,?,?,?,?,'draft',?,?,?) ON CONFLICT(id) DO NOTHING").bind(id,advertiserId,name,objective,billingModel,advertiser.currency,total,daily,startsAt||null,endsAt||null,targeting),
+     db.prepare("INSERT INTO ad_campaign_pricing(campaign_id,unit_rate_minor) VALUES(?,?) ON CONFLICT(campaign_id) DO NOTHING").bind(id,unitRate)
+    ]);
+    created=results?.[0];
+   }catch{return reply({error:"Campaign and pricing could not be created atomically"},409);}
+   const campaign=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.name,c.objective,c.billing_model AS billingModel,c.currency,c.total_budget_minor AS totalBudgetMinor,c.daily_budget_minor AS dailyBudgetMinor,p.unit_rate_minor AS unitRateMinor,c.status,c.starts_at AS startsAt,c.ends_at AS endsAt,c.targeting_json AS targeting,c.created_at AS createdAt,c.updated_at AS updatedAt FROM ad_campaigns c LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.id=?").bind(id).first();
+   if(!campaign||campaign.advertiserId!==advertiserId||!Number(campaign.unitRateMinor))return reply({error:"Campaign pricing was not persisted"},409);
+   return reply({campaign,replayed:Number(created?.meta?.changes||0)!==1},Number(created?.meta?.changes||0)===1?201:200);
   }
-  if(method!=="POST")return reply({error:"Method not allowed"},405);
-  const key=text(request.headers.get("Idempotency-Key"),128);
-  if(key.length<16||key.length>128)return reply({error:"A 16–128 character Idempotency-Key is required"},400);
-  let body:any;try{body=await request.json()}catch{return reply({error:"Invalid JSON body"},400)}
-  const advertiserId=text(body?.advertiserId,128),name=text(body?.name,120);
-  const objective=text(body?.objective,32),billingModel=text(body?.billingModel,8);
-  const total=integer(body?.totalBudgetMinor),daily=integer(body?.dailyBudgetMinor);
-  const startsAt=text(body?.startsAt,40),endsAt=text(body?.endsAt,40);
-  const targeting=validTargeting(body?.targeting);
-  if(!advertiserId||name.length<2||name.length>120||!["reach","video_views","traffic","engagement"].includes(objective)||!["CPM","CPV","CPC"].includes(billingModel))return reply({error:"Advertiser, campaign name, objective and billing model are required and must be supported"},400);
-  if(!Number.isSafeInteger(total)||!Number.isSafeInteger(daily)||total<=0||daily<=0||daily>total||total>1000000000000)return reply({error:"Budgets must be positive safe integer minor-unit amounts and daily budget cannot exceed total budget"},400);
-  if(!validDate(startsAt)||!validDate(endsAt)||(startsAt&&endsAt&&Date.parse(startsAt)>=Date.parse(endsAt)))return reply({error:"Campaign dates must be valid ISO timestamps with start before end"},400);
-  if(targeting===null)return reply({error:"Targeting must be a JSON object no larger than 4 KB"},400);
-  const advertiser=await db.prepare("SELECT id,currency,status FROM advertiser_accounts WHERE id=? AND owner_id=?").bind(advertiserId,actor.id).first();
-  if(!advertiser)return reply({error:"Advertiser account not found"},404);
-  if(["restricted","suspended","rejected"].includes(String(advertiser.status)))return reply({error:"This advertiser account cannot create campaigns"},403);
-  const id=await stableId("camp_",actor.id,key+"\n"+advertiserId);
-  const existing=await db.prepare("SELECT id,advertiser_id FROM ad_campaigns WHERE id=?").bind(id).first();
-  if(existing){
-   if(existing.advertiser_id!==advertiserId)return reply({error:"Idempotency key conflict"},409);
-   const campaign=await db.prepare("SELECT id,advertiser_id AS advertiserId,name,objective,billing_model AS billingModel,currency,total_budget_minor AS totalBudgetMinor,daily_budget_minor AS dailyBudgetMinor,status,starts_at AS startsAt,ends_at AS endsAt,targeting_json AS targeting,created_at AS createdAt,updated_at AS updatedAt FROM ad_campaigns WHERE id=?").bind(id).first();
-   return reply({campaign,replayed:true});
+  const campaignPricingMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/pricing$/);
+  if(campaignPricingMatch){
+   if(method!=="PATCH")return reply({error:"Method not allowed"},405);
+   if(!await pricingSchemaReady(db))return reply({error:"Campaign pricing schema is not provisioned"},503);
+   let body:any;try{body=await request.json()}catch{return reply({error:"Invalid JSON body"},400)}
+   const unitRate=integer(body?.unitRateMinor);
+   if(!Number.isSafeInteger(unitRate)||unitRate<=0||unitRate>1000000000)return reply({error:"unitRateMinor must be a positive integer minor-unit price no greater than 1,000,000,000"},400);
+   const campaign=await db.prepare("SELECT id,status FROM ad_campaigns WHERE id=? AND advertiser_id IN (SELECT id FROM advertiser_accounts WHERE owner_id=?)").bind(campaignPricingMatch[1],actor.id).first();
+   if(!campaign)return reply({error:"Campaign not found"},404);
+   if(!["draft","rejected"].includes(String(campaign.status)))return reply({error:"Campaign pricing is locked after submission"},409);
+   try{
+    await db.prepare("INSERT INTO ad_campaign_pricing(campaign_id,unit_rate_minor) VALUES(?,?) ON CONFLICT(campaign_id) DO UPDATE SET unit_rate_minor=excluded.unit_rate_minor,updated_at=CURRENT_TIMESTAMP").bind(campaign.id,unitRate).run();
+   }catch{return reply({error:"Campaign pricing could not be updated"},409);}
+   return reply({campaignId:campaign.id,unitRateMinor:unitRate,pricingLocked:false});
   }
-  const created=await db.prepare("INSERT INTO ad_campaigns(id,advertiser_id,name,objective,billing_model,currency,total_budget_minor,daily_budget_minor,status,starts_at,ends_at,targeting_json) VALUES(?,?,?,?,?,?,?,?,'draft',?,?,?) ON CONFLICT(id) DO NOTHING")
-   .bind(id,advertiserId,name,objective,billingModel,advertiser.currency,total,daily,startsAt||null,endsAt||null,targeting).run();
-  const campaign=await db.prepare("SELECT id,advertiser_id AS advertiserId,name,objective,billing_model AS billingModel,currency,total_budget_minor AS totalBudgetMinor,daily_budget_minor AS dailyBudgetMinor,status,starts_at AS startsAt,ends_at AS endsAt,targeting_json AS targeting,created_at AS createdAt,updated_at AS updatedAt FROM ad_campaigns WHERE id=?").bind(id).first();
-  if(!campaign||campaign.advertiserId!==advertiserId)return reply({error:"Idempotency key conflict"},409);
-  return reply({campaign,replayed:Number(created.meta?.changes||0)!==1},Number(created.meta?.changes||0)===1?201:200);
- }
- const creativesMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/creatives$/);
+  const creativesMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/creatives$/);
  if(creativesMatch){
   const campaignId=creativesMatch[1];
   const campaign=await db.prepare("SELECT c.id,c.status,a.id AS advertiserId,a.status AS advertiserStatus FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=? AND a.owner_id=?").bind(campaignId,actor.id).first();
@@ -162,9 +190,11 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
    return reply({reviewed:true,status});
   }
   if(targetType==="campaigns"){
-   const row=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.status,c.total_budget_minor AS totalBudgetMinor,c.currency,a.status AS advertiserStatus FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=?").bind(id).first();
+   if(!await pricingSchemaReady(db))return reply({error:"Campaign pricing schema is not provisioned"},503);
+   const row=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.status,c.total_budget_minor AS totalBudgetMinor,c.currency,p.unit_rate_minor AS unitRateMinor,a.status AS advertiserStatus FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.id=?").bind(id).first();
    if(!row)return reply({error:"Campaign not found"},404);
    if(row.status!=="pending_review")return reply({error:"Campaign is not awaiting review"},409);
+   if(action==="approve"&&(!Number.isSafeInteger(Number(row.unitRateMinor))||Number(row.unitRateMinor)<=0))return reply({error:"Campaign pricing must be set before approval"},409);
    if(action==="approve"&&row.advertiserStatus!=="active")return reply({error:"Advertiser verification must complete before campaign approval"},409);
    const status=action==="approve"?"approved":"rejected";
    const eventId="mod_"+crypto.randomUUID();
@@ -197,8 +227,9 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
  }
  const campaignBudgetMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/budget$/);
  if(campaignBudgetMatch&&method==="GET"){
+  if(!await pricingSchemaReady(db))return reply({error:"Campaign pricing schema is not provisioned"},503);
   const id=campaignBudgetMatch[1];
-  const campaign=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.total_budget_minor AS totalBudgetMinor,c.currency,c.status FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=? AND a.owner_id=?").bind(id,actor.id).first();
+  const campaign=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.total_budget_minor AS totalBudgetMinor,c.currency,c.status,p.unit_rate_minor AS unitRateMinor FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.id=? AND a.owner_id=?").bind(id,actor.id).first();
   if(!campaign)return reply({error:"Campaign not found"},404);
   const ready=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='ad_campaign_budget_reservations'").first();
   if(!ready)return reply({error:"Campaign budget reservation schema is not provisioned"},503);
@@ -208,7 +239,29 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
    db.prepare("SELECT COALESCE(SUM(amount_minor),0) AS reservedMinor FROM ad_campaign_budget_reservations WHERE advertiser_id=? AND currency=? AND status='reserved'").bind(campaign.advertiserId,campaign.currency).first()
   ]);
   const balanceMinor=Number(funds?.balanceMinor||0),reservedMinor=Number(reserved?.reservedMinor||0);
-  return reply({campaignId:id,currency:campaign.currency,totalBudgetMinor:Number(campaign.totalBudgetMinor),reservationStatus:reservation?.status||"not_reserved",campaignReservedMinor:reservation?.status==="reserved"?Number(reservation.amountMinor):0,verifiedFundsMinor:balanceMinor,allCampaignsReservedMinor:reservedMinor,availableUnreservedMinor:balanceMinor-reservedMinor});
+  return reply({campaignId:id,currency:campaign.currency,totalBudgetMinor:Number(campaign.totalBudgetMinor),unitRateMinor:Number(campaign.unitRateMinor||0),reservationStatus:reservation?.status||"not_reserved",campaignReservedMinor:reservation?.status==="reserved"?Number(reservation.amountMinor):0,verifiedFundsMinor:balanceMinor,allCampaignsReservedMinor:reservedMinor,availableUnreservedMinor:balanceMinor-reservedMinor});
+ }
+ const billingPreviewMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/billing-preview$/);
+ if(billingPreviewMatch&&method==="GET"){
+  if(!await pricingSchemaReady(db))return reply({error:"Campaign pricing schema is not provisioned"},503);
+  const id=billingPreviewMatch[1],from=text(url.searchParams.get("from"),40),to=text(url.searchParams.get("to"),40);
+  if(!from||!to||!validDate(from)||!validDate(to))return reply({error:"Valid ISO from and to timestamps are required"},400);
+  const fromMs=Date.parse(from),toMs=Date.parse(to),now=Date.now();
+  if(!Number.isFinite(fromMs)||!Number.isFinite(toMs)||fromMs>=toMs||toMs>now||toMs-fromMs>31*24*60*60*1000)return reply({error:"Billing preview period must be past, ordered and no longer than 31 days"},400);
+  const campaign=await db.prepare("SELECT c.id,c.billing_model AS billingModel,c.currency,c.total_budget_minor AS totalBudgetMinor,p.unit_rate_minor AS unitRateMinor FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.id=? AND a.owner_id=?").bind(id,actor.id).first();
+  if(!campaign)return reply({error:"Campaign not found"},404);
+  if(!Number.isSafeInteger(Number(campaign.unitRateMinor))||Number(campaign.unitRateMinor)<=0)return reply({error:"Campaign pricing is not configured"},409);
+  const deliveryTables=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('ad_delivery_events','ad_delivery_decisions')").all();
+  const present=new Set((deliveryTables.results||[]).map((x:any)=>String(x.name)));
+  if(!present.has("ad_delivery_events")||!present.has("ad_delivery_decisions"))return reply({error:"Verified delivery measurement schema is not provisioned"},503);
+  const counts=await db.prepare("SELECT SUM(CASE WHEN e.event_type='impression' THEN 1 ELSE 0 END) AS impressions,SUM(CASE WHEN e.event_type='view' THEN 1 ELSE 0 END) AS views,SUM(CASE WHEN e.event_type='click' THEN 1 ELSE 0 END) AS clicks FROM ad_delivery_events e JOIN ad_delivery_decisions d ON d.delivery_event_id=e.id WHERE e.campaign_id=? AND d.decision='qualified' AND e.occurred_at>=? AND e.occurred_at<?").bind(id,new Date(fromMs).toISOString(),new Date(toMs).toISOString()).first();
+  const impressions=Number(counts?.impressions||0),views=Number(counts?.views||0),clicks=Number(counts?.clicks||0),rate=Number(campaign.unitRateMinor);
+  if(![impressions,views,clicks].every(Number.isSafeInteger))return reply({error:"Qualified event counts exceed safe billing limits"},409);
+  const model=String(campaign.billingModel),billableType=model==="CPM"?"impression":model==="CPV"?"view":"click",billableCount=model==="CPM"?impressions:model==="CPV"?views:clicks;
+  const chargeBig=model==="CPM"?(BigInt(impressions)*BigInt(rate))/1000n:BigInt(billableCount)*BigInt(rate);
+  if(chargeBig>BigInt(Number.MAX_SAFE_INTEGER))return reply({error:"Estimated charge exceeds safe integer limits"},409);
+  const grossChargeMinor=Number(chargeBig),budgetMinor=Number(campaign.totalBudgetMinor);
+  return reply({campaignId:id,currency:campaign.currency,billingModel:model,unitRateMinor:rate,period:{from:new Date(fromMs).toISOString(),to:new Date(toMs).toISOString()},qualifiedEvents:{impressions,views,clicks},billableEventType:billableType,billableEventCount:billableCount,grossChargeMinor,budgetMinor,estimatedBudgetOverrun:grossChargeMinor>budgetMinor,estimateOnly:true,billable:false,statementCreated:false,reconciliationStatus:"estimate_only",creatorRevenueMinor:null});
  }
  const campaignControl=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/(pause|resume|end)$/);
  if(campaignControl&&method==="POST"){
@@ -249,11 +302,13 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
  }
  const campaignMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/submit$/);
  if(campaignMatch&&method==="POST"){
+  if(!await pricingSchemaReady(db))return reply({error:"Campaign pricing schema is not provisioned"},503);
   const id=campaignMatch[1];
-  const owned=await db.prepare("SELECT c.id,c.status FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=? AND a.owner_id=?").bind(id,actor.id).first();
+  const owned=await db.prepare("SELECT c.id,c.status,p.unit_rate_minor AS unitRateMinor FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.id=? AND a.owner_id=?").bind(id,actor.id).first();
   if(!owned)return reply({error:"Campaign not found"},404);
   if(owned.status==="pending_review")return reply({submitted:true,status:"pending_review",replayed:true});
   if(owned.status!=="draft"&&owned.status!=="rejected")return reply({error:"Only draft or rejected campaigns can be submitted"},409);
+  if(!Number.isSafeInteger(Number(owned.unitRateMinor))||Number(owned.unitRateMinor)<=0)return reply({error:"Set a positive campaign unit rate before submission"},409);
   const changed=await db.prepare("UPDATE ad_campaigns SET status='pending_review',reviewed_by=NULL,reviewed_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('draft','rejected')").bind(id).run();
   if(Number(changed.meta?.changes||0)!==1)return reply({error:"Campaign changed concurrently; reload and retry"},409);
   await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version) VALUES(?,?,?,?,?,?,?)").bind("mod_"+crypto.randomUUID(),"campaign",id,actor.id,"submitted","advertiser_campaign_submitted","ads-policy-v1").run();
