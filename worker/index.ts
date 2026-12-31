@@ -2436,6 +2436,8 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const b=await r.json() as {acceptTerms?:boolean;enabled?:boolean;adsEnabled?:boolean};
   if(typeof b.enabled!=="boolean"&&typeof b.acceptTerms!=="boolean"&&typeof b.adsEnabled!=="boolean")return json({error:"Provide an enabled preference, adsEnabled or acceptTerms"},400);
   const prior=await e.DB.prepare("SELECT terms_accepted_at,enabled,ads_enabled FROM creator_monetization_settings WHERE creator_id=?").bind(me.id).first<any>();
+  const adsAuditReady=await e.DB.prepare("SELECT 1 AS ready FROM sqlite_master WHERE type='table' AND name='creator_ads_preference_audit'").first<any>();
+  if(b.adsEnabled===true&&!adsAuditReady?.ready)return json({error:"Creator ads audit migration is not provisioned; advertising opt-in is unavailable"},503);
   const accepting=b.acceptTerms===true;
   if(b.enabled===true&&!prior?.terms_accepted_at&&!accepting)return json({error:"Accept the current creator monetization terms before enabling monetization"},409);
   const enabled=typeof b.enabled==="boolean"?b.enabled:Number(prior?.enabled||0)===1;
@@ -2456,7 +2458,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
    if(typeof b.adsEnabled==="boolean")statements.push(e.DB.prepare("UPDATE creator_monetization_settings SET ads_enabled=?,updated_at=CURRENT_TIMESTAMP WHERE creator_id=?").bind(adsEnabled?1:0,me.id));
    if(typeof b.enabled==="boolean")statements.push(e.DB.prepare("INSERT INTO creator_monetization_audit(id,creator_id,actor_id,action,details_json) VALUES(?,?,?, ?,?)").bind("cma_"+rnd(16),me.id,me.id,enabled?"creator_enabled":"creator_disabled",JSON.stringify({enabled})));
   }
-  if(typeof b.adsEnabled==="boolean"||(typeof b.enabled==="boolean"&&!enabled&&Number(prior?.ads_enabled||0)===1))statements.push(e.DB.prepare("INSERT INTO creator_ads_preference_audit(id,creator_id,actor_id,action,details_json) VALUES(?,?,?,?,?)").bind("capa_"+rnd(16),me.id,me.id,adsEnabled?"ads_enabled":"ads_disabled",JSON.stringify({reason:typeof b.adsEnabled==="boolean"?"explicit_ads_preference":"creator_monetization_paused",termsVersion:"blueski-creator-monetization-v1"})));
+  if(adsAuditReady?.ready&&(typeof b.adsEnabled==="boolean"||(typeof b.enabled==="boolean"&&!enabled&&Number(prior?.ads_enabled||0)===1)))statements.push(e.DB.prepare("INSERT INTO creator_ads_preference_audit(id,creator_id,actor_id,action,details_json) VALUES(?,?,?,?,?)").bind("capa_"+rnd(16),me.id,me.id,adsEnabled?"ads_enabled":"ads_disabled",JSON.stringify({reason:typeof b.adsEnabled==="boolean"?"explicit_ads_preference":"creator_monetization_paused",termsVersion:"blueski-creator-monetization-v1"})));
   if(statements.length)await e.DB.batch(statements);
   return json({updated:true,enabled,adsEnabled,termsAccepted:true,monetizationLive:false,adDeliveryLive:false});
  }
