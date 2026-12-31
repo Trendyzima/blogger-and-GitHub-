@@ -80,6 +80,7 @@ test("Fusion shared-edge cache covers safe public reads and keeps private unifie
   for (const trigger of ["trg_public_feed_gen_blog_connect", "trg_public_feed_gen_blog_update", "trg_public_feed_gen_blog_disconnect", "trg_public_feed_gen_privacy_insert", "trg_public_feed_gen_privacy_update", "trg_public_feed_gen_privacy_delete"]) assert.ok(feedGenerationMigration.includes(trigger), "missing durable feed generation trigger: " + trigger);
   assert.ok(packageJson.scripts["test:public-feed-generation"].includes("tests.test_public_feed_generation_migration"));
   assert.ok(worker.includes("async function bumpPublicFeedGeneration"), "content mutations need an explicit batched generation update");
+  assert.ok(worker.includes("batchResults.some(result=>Number(result.meta?.changes||0)>0)"), "unchanged Blogger polls must not advance the feed generation or churn cache keys");
   assert.ok(deployWorkflow.includes("apply_public_feed_generation_migration") && deployWorkflow.includes("20261231_public_feed_generation.sql"), "production must have an isolated, explicit generation migration gate");
   assert.ok(!feedGenerationMigration.includes("trg_public_feed_gen_blogger_insert"), "bulk Blogger ingestion must not pay one extra D1 write per post");
 });
