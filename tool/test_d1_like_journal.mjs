@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { dispatchVpsWakeSignal, putPublicFeedSnapshot, getPublicFeedSnapshot, submitD1JournalCommand } from "../worker/d1-journal.ts";
+import { dispatchVpsWakeSignal, putPublicFeedSnapshot, getPublicFeedSnapshot, submitD1JournalCommand, leaseD1JournalCommands } from "../worker/d1-journal.ts";
 
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const client = readFileSync(new URL("../worker/d1-journal.ts", import.meta.url), "utf8");
@@ -85,6 +85,90 @@ test("Blogger reconciliation commands are signed, bounded and idempotency-ready"
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("owner-scoped Blogger sync commands pass client admission and lease validation", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push({ url: String(url), init, body });
+    if (String(url).endsWith("/v1/journal/lease")) {
+      const command = {
+        command_id: "blogsync_command_123456789",
+        operation: "blogger.blog.sync.v1",
+        actor_id: "user_1234567890",
+        google_sub: "google-subject-123456789",
+        blog_id: "123456789012345",
+        post_key: "",
+        liked: false,
+        created_at: Math.floor(Date.now() / 1000),
+        expires_at: Math.floor(Date.now() / 1000) + 86400,
+        payload_sha256: "a".repeat(64),
+        sequence: 1,
+        status: "leased",
+        lease_id: body.lease_id,
+        lease_until: Math.floor(Date.now() / 1000) + 60,
+        attempts: 1
+      };
+      return new Response(JSON.stringify({ lease_id: body.lease_id, commands: [command] }), {
+        status: 200, headers: { "content-type": "application/json" }
+      });
+    }
+    return new Response(JSON.stringify({ command_id: body.command_id, status: "pending", duplicate: false }), {
+      status: 202, headers: { "content-type": "application/json" }
+    });
+  };
+  try {
+    const env = {
+      D1_JOURNAL_ENABLED: "true",
+      D1_JOURNAL_URL: "https://ingest.blueski.top",
+      D1_JOURNAL_HMAC_KEY: "0123456789abcdef0123456789abcdef",
+      D1_JOURNAL_ACCESS_CLIENT_ID: "ci-client-id",
+      D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret"
+    };
+    const now = Math.floor(Date.now() / 1000);
+    const command = {
+      command_id: "blogsync_command_123456789",
+      operation: "blogger.blog.sync.v1",
+      actor_id: "user_1234567890",
+      google_sub: "google-subject-123456789",
+      blog_id: "123456789012345",
+      post_key: "",
+      liked: false,
+      created_at: now,
+      expires_at: now + 86400
+    };
+    const accepted = await submitD1JournalCommand(env, command);
+    assert.equal(accepted.status, "pending");
+    const lease = await leaseD1JournalCommands(env, 10);
+    assert.equal(lease.commands.length, 1);
+    assert.equal(lease.commands[0].operation, "blogger.blog.sync.v1");
+    assert.equal(lease.commands[0].blog_id, command.blog_id);
+    assert.equal(lease.commands[0].google_sub, command.google_sub);
+    assert.ok(calls.every(call => call.init.method === "POST" && call.init.redirect === "manual"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Blogger sync replay revalidates the verified grant, exact member ownership and public eligibility", () => {
+  const start = worker.indexOf('if(command.operation==="blogger.blog.sync.v1")');
+  const end = worker.indexOf('const applied=await e.DB.prepare("SELECT payload_sha256,notify_like', start);
+  assert.ok(start >= 0 && end > start, "Blogger sync replay branch must exist");
+  const replay = worker.slice(start, end);
+  for (const value of [
+    "command.google_sub",
+    "command.blog_id",
+    "blogger_onboarding b JOIN oauth_credentials c",
+    "b.google_identity_verified_at IS NOT NULL",
+    "c.encrypted_refresh_token IS NOT NULL",
+    "upper(cb.role) IN ('ADMIN','AUTHOR')",
+    "COALESCE(pc.is_private,0)",
+    "blogger_sync_replay_deferred",
+    'acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"applied")'
+  ]) has(replay, value);
+  has(client, '"blogger.blog.sync.v1"');
 });
 
 test("public feed reports exact D1 read exhaustion to the VPS without weakening feed privacy", () => {
