@@ -24,13 +24,13 @@ Keep these measurements separate:
 
 The current project resource-budget snapshot records Cloudflare Workers Free at 100,000 requests/day and D1 Free at 100,000 rows written/day and 5 million rows read/day. Verify current entitlements before every release; providers can change limits.
 
-At 100,000 DAU, one Worker invocation per active person already consumes the entire published daily Worker request allowance. If a person causes 12 API requests/day and every request reaches the Worker, that is 1.2 million Worker requests/day. No amount of D1 batching fixes the Worker request ceiling.
+Workers Free allows 100,000 requests/day and 10 ms CPU per invocation. Requests served from the Worker's Cache API are still billed as Worker requests; only static asset requests served by the static-assets path are free and unlimited. At 100,000 DAU, one Worker invocation per active person already consumes the entire published daily Worker request allowance. If a person causes 12 API requests/day and every request reaches the Worker, that is 1.2 million Worker requests/day. No amount of D1 batching fixes the Worker request ceiling.
 
 The governing equation is:
 
 `worker_requests = DAU × API_requests_per_DAU × worker_routed_fraction`
 
-To keep a 100,000-DAU / 12-request-per-person workload below a 70,000-request operating budget, at least 94.17% of those requests must avoid invoking the Worker. This is a required edge-bypass/cache measurement, not an assumed cache hit rate. A Cache API lookup performed inside a Worker still invokes that Worker.
+To keep a 100,000-DAU / 12-request-per-person workload below a 70,000-request operating budget, at least 94.17% of those requests must avoid invoking the Worker. This is a required edge-bypass/cache measurement, not an assumed cache hit rate. A Cache API lookup performed inside a Worker still invokes that Worker and counts against the daily request ceiling. Static app assets must be served by the direct static-assets/CDN path; public feed snapshots need a separately verified non-Worker route if they are to reduce Worker invocations.
 
 D1 writes have a separate constraint:
 
