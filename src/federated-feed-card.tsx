@@ -46,25 +46,17 @@ export function safeBloggerMediaUrl(value:string):string {
 type FederatedAttachment = {type?:string;mediaType?:string;name?:string;url:string;storage?:string};
 export function FederatedRemoteAttachment({attachment}:{attachment:FederatedAttachment}) {
   const [loaded,setLoaded]=React.useState(false);
-  const remoteVideoRef=React.useRef<HTMLVideoElement|null>(null);
-  const [remoteVideoActive,setRemoteVideoActive]=React.useState(false);
+  const [loaded,setLoaded]=React.useState(false);
   const bloggerUrl=attachment.storage==="blogger" ? safeBloggerMediaUrl(attachment.url) : "";
   const item={...attachment,url:bloggerUrl || safeFederatedMediaUrl(attachment.url)};
   const mediaType=String(item.mediaType||"").toLowerCase().split(";",1)[0].trim();
   const kind=item.type==="Image"||mediaType.startsWith("image/")?"image"
     :mediaType.startsWith("video/")?"video"
     :mediaType.startsWith("audio/")?"audio":"link";
-  React.useEffect(()=>{
-    const node=remoteVideoRef.current;
-    if(!node||!loaded||kind!=="video"||bloggerUrl){setRemoteVideoActive(false);return}
-    let visible=false;const sync=()=>{const active=visible&&document.visibilityState==="visible";setRemoteVideoActive(active);if(active){node.muted=true;node.defaultMuted=true;node.playsInline=true;void node.play().catch(()=>{})}else node.pause()};
-    if(typeof IntersectionObserver!=="undefined"){const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.target===node){visible=entry.isIntersecting&&entry.intersectionRatio>=0.5;sync()}},{threshold:[0,0.5,1]});observer.observe(node);const onVisibility=()=>sync();document.addEventListener("visibilitychange",onVisibility);return()=>{observer.disconnect();document.removeEventListener("visibilitychange",onVisibility);node.pause()}}
-    const measure=()=>{const rect=node.getBoundingClientRect();visible=rect.bottom>0&&rect.top<window.innerHeight&&Math.max(0,Math.min(rect.bottom,window.innerHeight)-Math.max(rect.top,0))/Math.max(1,Math.min(rect.height,window.innerHeight))>=0.5;sync()};measure();window.addEventListener("scroll",measure,{passive:true});window.addEventListener("resize",measure);document.addEventListener("visibilitychange",measure);return()=>{window.removeEventListener("scroll",measure);window.removeEventListener("resize",measure);document.removeEventListener("visibilitychange",measure);node.pause()};
-  },[loaded,kind,bloggerUrl,item.url]);
   if(!item.url)return <small>Remote attachment unavailable.</small>;
   if(bloggerUrl&&kind==="image")return <a href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" aria-label={item.name||"Open verified Blogger image"}><img src={item.url} alt={item.name||"Verified Blogger-hosted image"} loading="lazy" referrerPolicy="no-referrer"/></a>;
-  if(bloggerUrl&&kind==="video"&&isNativeBloggerVideoUrl(item.url))return <iframe src={item.url} title={item.name||"Verified Blogger video"} loading="lazy" referrerPolicy="no-referrer" allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen/>;
-  if(bloggerUrl&&kind==="video")return <video src={item.url} controls playsInline preload="metadata" aria-label={item.name||"Verified Blogger video"}/>;
+  if(kind==="video"&&!loaded)return <div className="federated-remote-media-consent"><button type="button" className="federated-remote-media-link" onClick={()=>setLoaded(true)}>Load remote video</button><a href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original ↗</a><small>Remote video is not loaded automatically for privacy. Loading requests it directly from the originating server; that host may see your network address. Blueski does not import, proxy, cache or re-host these bytes.</small></div>;
+  if(kind==="video")return <UnifiedVideoPlayer src={item.url} title={item.name||"Federated video"} muted/>;
   if(bloggerUrl&&kind==="audio")return <audio src={item.url} controls preload="none" aria-label={item.name||"Verified Blogger audio"}/>;
   if(!bloggerUrl&&["image","video","audio"].includes(kind)&&!loaded)return <div className="federated-remote-media-consent"><button type="button" className="federated-remote-media-link" onClick={()=>setLoaded(true)}>Load remote {kind}</button><a href={item.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original ↗</a><small>Remote media is not loaded automatically for privacy. Loading requests it directly from the originating server; that host may see your network address. Blueski does not import, proxy, cache or re-host these bytes.</small></div>;
   if(!bloggerUrl&&kind==="image")return <img src={item.url} alt={item.name||"Remote federated image"} loading="lazy" referrerPolicy="no-referrer"/>;
@@ -169,7 +161,7 @@ export function FederatedShortVideoCard({
   return (
     <article className="short-video-card federated-short-video-card" data-testagram-source="federation" data-video-card={post.objectId || post.url}>
       <div className="short-video-media">
-        {bloggerVideoUrl || remoteVideoLoaded ? <UnifiedVideoPlayer
+        {remoteVideoLoaded ? <UnifiedVideoPlayer
           immersive
           src={mediaUrl}
           title={post.title || "Federated video"}
@@ -178,7 +170,7 @@ export function FederatedShortVideoCard({
           onLoadedData={() => setFailed(false)}
           onPlayback={onPlayback}
           onDoubleClick={onLike}
-        /> : <div className="federated-remote-video-consent"><button type="button" onClick={()=>setRemoteVideoLoaded(true)}>Load remote video</button><a href={mediaUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original media ↗</a><small>Remote media is not loaded automatically for privacy. The originating host may see your network address.</small></div>}
+        /> : <div className="federated-remote-video-consent"><button type="button" onClick={()=>setRemoteVideoLoaded(true)}>Load federated video</button><a href={mediaUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original media ↗</a><small>Remote media is not loaded automatically for privacy. The originating host may see your network address.</small></div>}
         {failed && <div className="video-player-status" role="alert">
           <span>Video unavailable at its originating instance.</span>
           <a href={mediaUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Open original media ↗</a>
