@@ -31,3 +31,18 @@ Do not reuse MPESA_CALLBACK_TOKEN or MPESA_CALLBACK_URL; those remain dedicated 
 - Refunds, reversals, withdrawals or M-Pesa B2C payouts
 
 Campaign approval now requires the separate budget-reservation migration and atomically reserves the campaign's full approved budget from posted, unreserved advertiser funds. Pausing or ending a campaign releases the reservation; resuming must pass the available-funds check again. Reservations are commitments only and do not authorize delivery or record spend. The funding and budget D1 migrations are additive and must be provisioned separately after schema review. No production D1 migration was run for these changes. Do not enable advertiser funding in production until the merchant settlement account, payment-provider permissions, callback configuration, compliance obligations, reconciliation operations and sandbox tests have been reviewed.
+
+## Signed delivery and measurement — controlled activation
+
+The Worker also supports a separate signed delivery path, gated by AD_DELIVERY_ENABLED. Keep this flag unset or false until the signing keys and review controls are configured.
+
+Required secrets/configuration:
+- AD_DELIVERY_HMAC_KEYS: JSON object mapping key IDs to high-entropy secrets (each at least 32 characters)
+- AD_DELIVERY_ACTIVE_KEY_ID: key ID used for new tokens
+- AD_DELIVERY_ENABLED=true only after review and sandbox validation
+
+Placements are created paused. Activation requires the delivery flag, signing keys, an active verified advertiser, approved campaign and creative, a campaign inside its scheduled window, and a reserved budget. Releasing a campaign budget or changing campaign, creative or advertiser eligibility automatically pauses active placements.
+
+The server issues short-lived HMAC-signed, viewer-bound, one-use event tokens. Event ingestion checks signature, expiry, placement/asset state, viewability thresholds, replay uniqueness, self-traffic and per-viewer frequency. Views require a prior qualified impression; clicks are recorded through a signed server-side redirect and also require a prior qualified impression. Client-reported viewability values are still telemetry and are not cryptographic proof of human attention; these decisions must not be treated as final billable spend or creator earnings without the later independent fraud-review and settlement layers.
+
+This delivery layer records no advertiser charges, no creator attribution, no creator earnings and no payout. This work did not set or change any delivery flag or signing key, did not activate any placement, and did not run a production migration.

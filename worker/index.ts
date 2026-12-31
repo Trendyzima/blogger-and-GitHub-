@@ -1,6 +1,7 @@
 import { handleFederationRequest, handleFederationRelayRequest, dispatchFederationJobs, consumeFederationDeliveryQueueBatch, reconcilePrivateFederationAccounts, publishLocalReply, publishLocalActorProfileUpdate, deleteLocalReply, readBoundedRequestBody } from "./federation";
 import { handleAdvertisingRequest } from "./advertising";
 import { handleAdvertiserFundingRequest } from "./advertiser-funding";
+import { handleAdDeliveryRequest } from "./ad-delivery";
 import { deriveAppCryptoSecret } from "./app-crypto-secret";
 import { WORKER_BUILD_IDENTITY } from "./build-identity";
 import { handleEmailAuthRequest } from "./email-auth";
@@ -29,7 +30,7 @@ import { listPendingGitHubWebhookOutbox, processGitHubWebhookOutbox } from "./gi
 interface Env {
  DB:D1Database; BLOGGER_CLIENT_ID:string; BLOGGER_CLIENT_SECRET:string; APP_CRYPTO_SECRET:string;
  APP_ORIGIN:string; APP_BASE_PATH:string; EMAIL_AUTH_ENABLED?:string; AUTH_EMAIL_API_KEY?:string; AUTH_EMAIL_FROM?:string; TESTAGRAM_MODERATOR_EMAILS?:string; BLOGGER_PUBLIC_BLOG_URL?:string; BLOGGER_BLOG_ID?:string; CREATOR_PAYMENTS_ENABLED?:string;
- MPESA_CONSUMER_KEY?:string; MPESA_CONSUMER_SECRET?:string; MPESA_SHORTCODE?:string; MPESA_PASSKEY?:string; MPESA_CALLBACK_URL?:string; MPESA_CALLBACK_TOKEN?:string; MPESA_ENV?:string; ADVERTISER_FUNDING_ENABLED?:string; ADVERTISER_MPESA_CALLBACK_URL?:string; ADVERTISER_MPESA_CALLBACK_TOKEN?:string;
+ MPESA_CONSUMER_KEY?:string; MPESA_CONSUMER_SECRET?:string; MPESA_SHORTCODE?:string; MPESA_PASSKEY?:string; MPESA_CALLBACK_URL?:string; MPESA_CALLBACK_TOKEN?:string; MPESA_ENV?:string; ADVERTISER_FUNDING_ENABLED?:string; ADVERTISER_MPESA_CALLBACK_URL?:string; ADVERTISER_MPESA_CALLBACK_TOKEN?:string; AD_DELIVERY_ENABLED?:string; AD_DELIVERY_HMAC_KEYS?:string; AD_DELIVERY_ACTIVE_KEY_ID?:string;
  GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; YOUTUBE_PUBLIC_FEED_ENABLED?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; GITHUB_WEBHOOK_SECRET?:string; GITHUB_WEBHOOK_ENABLED?:string; GITHUB_WEBHOOK_CONTROLLED_TEST?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
  VIDEO_INGEST_URL?:string; VIDEO_INGEST_HMAC_KEY?:string; VIDEO_INGEST_ACCESS_CLIENT_ID?:string; VIDEO_INGEST_ACCESS_CLIENT_SECRET?:string;
@@ -1022,6 +1023,9 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const actor=await current(r,e);if(!actor)return json({error:"Sign in required"},401);
   const advertisingResponse=await handleAdvertisingRequest(r,e.DB,actor,isModerator(actor,e));if(advertisingResponse)return advertisingResponse;
   const fundingResponse=await handleAdvertiserFundingRequest(r,e.DB,actor,e,()=>rateLimited(r,e,"write:advertiser-funding",3,60,actor.id));if(fundingResponse)return fundingResponse;
+  const deliveryLimit=p.endsWith("/events")?60:p.endsWith("/token")?30:p.endsWith("/click")?30:12;
+  const deliveryBucket=p.endsWith("/events")?"write:ad-delivery-event":p.endsWith("/token")?"write:ad-delivery-token":p.endsWith("/click")?"write:ad-delivery-click":"write:ad-placement-control";
+  const deliveryResponse=await handleAdDeliveryRequest(r,e.DB,actor,e,()=>rateLimited(r,e,deliveryBucket,deliveryLimit,60,actor.id));if(deliveryResponse)return deliveryResponse;
  }
  if(p==="/api/internal/instabox/wake/pending"){
   if(r.method!=="GET")return json({error:"Method not allowed"},405);
