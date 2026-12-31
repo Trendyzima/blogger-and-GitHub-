@@ -85,3 +85,58 @@ test("missing advertising schema fails closed with 503",async()=>{
  assert.equal(response.status,503);
  assert.equal((await responseBody(response)).code,"advertising_schema_unavailable");
 });
+
+test("advertising review queue is restricted to moderators",async()=>{
+ const db=mockDb();
+ const response=await handleAdvertisingRequest(req("/api/advertising/review/queue","GET"),db,actor,false);
+ assert.equal(response.status,403);
+});
+
+test("advertiser approval requires evidence and records verified status",async()=>{
+ const db=mockDb({first(sql){if(sql.includes("SELECT id,status FROM advertiser_accounts"))return {id:"adv-1",status:"pending_review"};return null;}});
+ const missingEvidence=await handleAdvertisingRequest(req("/api/advertising/advertisers/adv-1/review","POST",{action:"approve",reasonCode:"identity_verified",policyVersion:"ads-policy-v1"}),db,actor,true);
+ assert.equal(missingEvidence.status,400);
+ const approved=await handleAdvertisingRequest(req("/api/advertising/advertisers/adv-1/review","POST",{action:"approve",reasonCode:"identity_verified",evidenceReference:"kyb-case-2026-01",policyVersion:"ads-policy-v1"}),db,actor,true);
+ assert.equal(approved.status,200);
+ assert.equal((await responseBody(approved)).status,"active");
+ const update=db.calls.find(x=>x.kind==="run"&&x.sql.startsWith("UPDATE advertiser_accounts"));
+ assert.ok(update);
+ assert.equal(update.values[0],"active");
+});
+
+test("campaign approval is blocked until advertiser verification is complete",async()=>{
+ const db=mockDb({first(sql){if(sql.includes("SELECT c.id,c.status,a.status AS advertiserStatus"))return {id:"camp-1",status:"pending_review",advertiserStatus:"pending_review"};return null;}});
+ const response=await handleAdvertisingRequest(req("/api/advertising/campaigns/camp-1/review","POST",{action:"approve",reasonCode:"campaign_policy_pass",evidenceReference:"review-case-1",policyVersion:"ads-policy-v1"}),db,actor,true);
+ assert.equal(response.status,409);
+ assert.equal(db.calls.filter(x=>x.kind==="run").length,0);
+});
+
+test("text creative submission remains pending review and creates an audit event",async()=>{
+ const db=mockDb({first(sql){
+  if(sql.includes("SELECT c.id,c.status,a.id AS advertiserId"))return {id:"camp-1",status:"draft",advertiserId:"adv-1",advertiserStatus:"active"};
+  if(sql.includes("SELECT id,campaign_id FROM ad_creatives"))return null;
+  if(sql.includes("SELECT id,campaign_id AS campaignId,format"))return {id:"creative-1",campaignId:"camp-1",format:"text",status:"pending_review"};
+  return null;
+ }});
+ const response=await handleAdvertisingRequest(req("/api/advertising/campaigns/camp-1/creatives","POST",{format:"text",headline:"A clear offer",bodyText:"Learn more about our product."},{"Idempotency-Key":"creative-draft-0000001"}),db,actor,false);
+ assert.equal(response.status,201);
+ assert.equal((await responseBody(response)).creative.status,"pending_review");
+ assert.equal(db.calls.filter(x=>x.kind==="run"&&x.sql.includes("INSERT INTO advertising_moderation_events")).length,1);
+});
+
+test("image and video creatives reject media without verified public Blogger ownership",async()=>{
+ const db=mockDb({first(sql){
+  if(sql.includes("SELECT c.id,c.status,a.id AS advertiserId"))return {id:"camp-1",status:"draft",advertiserId:"adv-1",advertiserStatus:"active"};
+  return null;
+ }});
+ const response=await handleAdvertisingRequest(req("/api/advertising/campaigns/camp-1/creatives","POST",{format:"image",headline:"A product image",mediaAssetId:"asset-foreign"},{"Idempotency-Key":"creative-media-0000001"}),db,actor,false);
+ assert.equal(response.status,403);
+ assert.equal(db.calls.filter(x=>x.kind==="run").length,0);
+});
+
+test("creative approval is blocked until its campaign and advertiser are approved",async()=>{
+ const db=mockDb({first(sql){if(sql.includes("SELECT cr.id,cr.status,c.status AS campaignStatus"))return {id:"creative-1",status:"pending_review",campaignStatus:"pending_review",advertiserStatus:"active"};return null;}});
+ const response=await handleAdvertisingRequest(req("/api/advertising/creatives/creative-1/review","POST",{action:"approve",reasonCode:"creative_policy_pass",evidenceReference:"creative-review-1",policyVersion:"ads-policy-v1"}),db,actor,true);
+ assert.equal(response.status,409);
+ assert.equal(db.calls.filter(x=>x.kind==="run").length,0);
+});
