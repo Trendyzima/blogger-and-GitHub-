@@ -189,9 +189,10 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
    return reply({reviewed:true,status});
   }
   if(targetType==="campaigns"){
-   const row=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.status,c.total_budget_minor AS totalBudgetMinor,c.currency,a.status AS advertiserStatus FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=?").bind(id).first();
+   const row=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.status,c.total_budget_minor AS totalBudgetMinor,c.currency,p.unit_rate_minor AS unitRateMinor,a.status AS advertiserStatus FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.id=?").bind(id).first();
    if(!row)return reply({error:"Campaign not found"},404);
    if(row.status!=="pending_review")return reply({error:"Campaign is not awaiting review"},409);
+   if(action==="approve"&&(!Number.isSafeInteger(Number(row.unitRateMinor))||Number(row.unitRateMinor)<=0))return reply({error:"Campaign pricing must be set before approval"},409);
    if(action==="approve"&&row.advertiserStatus!=="active")return reply({error:"Advertiser verification must complete before campaign approval"},409);
    const status=action==="approve"?"approved":"rejected";
    const eventId="mod_"+crypto.randomUUID();
@@ -277,10 +278,11 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
  const campaignMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/submit$/);
  if(campaignMatch&&method==="POST"){
   const id=campaignMatch[1];
-  const owned=await db.prepare("SELECT c.id,c.status FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=? AND a.owner_id=?").bind(id,actor.id).first();
+  const owned=await db.prepare("SELECT c.id,c.status,p.unit_rate_minor AS unitRateMinor FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id LEFT JOIN ad_campaign_pricing p ON p.campaign_id=c.id WHERE c.id=? AND a.owner_id=?").bind(id,actor.id).first();
   if(!owned)return reply({error:"Campaign not found"},404);
   if(owned.status==="pending_review")return reply({submitted:true,status:"pending_review",replayed:true});
   if(owned.status!=="draft"&&owned.status!=="rejected")return reply({error:"Only draft or rejected campaigns can be submitted"},409);
+  if(!Number.isSafeInteger(Number(owned.unitRateMinor))||Number(owned.unitRateMinor)<=0)return reply({error:"Set a positive campaign unit rate before submission"},409);
   const changed=await db.prepare("UPDATE ad_campaigns SET status='pending_review',reviewed_by=NULL,reviewed_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('draft','rejected')").bind(id).run();
   if(Number(changed.meta?.changes||0)!==1)return reply({error:"Campaign changed concurrently; reload and retry"},409);
   await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version) VALUES(?,?,?,?,?,?,?)").bind("mod_"+crypto.randomUUID(),"campaign",id,actor.id,"submitted","advertiser_campaign_submitted","ads-policy-v1").run();
