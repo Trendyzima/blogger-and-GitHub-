@@ -20,6 +20,7 @@ type WebSubSubscription = {
   hub_url: string;
   lease_expires_at: string | null;
   subscription_state: string;
+  updated_at?: string;
 };
 
 const HUB_HOSTS = new Set(["pubsubhubbub.appspot.com", "pubsubhubbub.com"]);
@@ -77,8 +78,9 @@ export async function ensureBloggerWebSubSubscription(
   blogId: string,
 ): Promise<{ supported: boolean; subscribed: boolean; reason?: string }> {
   if (!appCryptoSecret) return { supported: false, subscribed: false, reason: "crypto_unavailable" };
-  const prior = await db.prepare("SELECT user_id,blog_id,topic_url,hub_url,lease_expires_at,subscription_state FROM blogger_websub_subscriptions WHERE user_id=? AND blog_id=?").bind(userId, blogId).first<WebSubSubscription>();
+  const prior = await db.prepare("SELECT user_id,blog_id,topic_url,hub_url,lease_expires_at,subscription_state,updated_at FROM blogger_websub_subscriptions WHERE user_id=? AND blog_id=?").bind(userId, blogId).first<WebSubSubscription>();
   if (prior?.subscription_state === "active" && prior.lease_expires_at && Date.parse(prior.lease_expires_at) > Date.now() + 172800000) return { supported: true, subscribed: true };
+  if (prior?.subscription_state === "pending" && prior.updated_at && Date.parse(prior.updated_at.replace(" ", "T") + "Z") > Date.now() - 600000) return { supported: true, subscribed: false, reason: "verification_pending" };
   const feed = new URL("https://www.blogger.com/feeds/" + encodeURIComponent(blogId) + "/posts/default");
   feed.searchParams.set("alt", "atom");
   let response: Response;
@@ -153,6 +155,7 @@ export async function handleBloggerWebSubRequest(
   }
 
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { allow: "GET, POST" } });
+  if (row.subscription_state !== "active" || (row.lease_expires_at && Date.parse(row.lease_expires_at) <= Date.now())) return new Response("Subscription inactive", { status: 410 });
   const length = Number(request.headers.get("content-length") || 0);
   if (length > 1024 * 1024) return new Response("Notification too large", { status: 413 });
   const bytes = new Uint8Array(await request.arrayBuffer());
