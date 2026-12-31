@@ -84,7 +84,8 @@ assert.match(publicPostsRoute,/"cloudflare-cdn-cache-control":"no-store"/,"The C
 assert.match(publicPostsRoute,/"x-testagram-cache":"BYPASS"/,"Feed responses must expose cache-bypass diagnostics.");
 assert.match(client,/\/api\/public\/posts\?maxResults=.*cache:"no-store"/,"The web client must bypass its browser HTTP cache when reading the shared feed.");
 assert.match(app,/page!=="home"&&page!=="posts"\)\|\|posts\.length>0\|\|total>0\|\|error/,"Automatic empty-feed recovery must be limited to empty Home/Posts views.");
-assert.match(app,/setInterval\(\(\)=>\{if\(document\.visibilityState==="visible"\)void refresh\(\)\},15000\)/,"A visible empty Home/Posts feed must recheck background Blogger indexing without manual refresh.");
+assert.ok(app.includes("let active=true,delay=30000,timer:number|undefined;")&&app.includes("timer=window.setTimeout(poll,delay)")&&app.includes("Math.min(delay*2,300000)"),"empty Home/Posts recovery must use bounded exponential backoff instead of a fixed high-frequency Worker poll.");
+assert.ok(app.includes('bloggerOnboarding.status!=="connected"')&&app.includes("delayMs=changed?15000:Math.min(delayMs*2,300000)")&&app.includes('window.addEventListener("focus",wake)'),"Blogger revision polling must be limited to connected Blogger members, exponentially backed off, and refreshed immediately on focus/visibility.");
 assert.match(app,/The public feed index contains <b>\{total\.toLocaleString\(\)\}<\/b> posts/,"An empty rendered feed with a nonzero API total must disclose that entries were filtered after indexing.");
 assert.match(app,/No public posts are currently available in this feed\. Testagram is checking again/,"A zero eligible-feed result must not falsely claim the underlying public index is empty.");
 assert.match(app,/Reconnect the Google account that owns your blogs in Account settings/,"A revoked or authorization-required Blogger link must expose a recovery action in the empty Home state.");
