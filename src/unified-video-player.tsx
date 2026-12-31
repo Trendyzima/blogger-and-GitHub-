@@ -14,6 +14,8 @@ export type UnifiedVideoPlayerProps = {
   onLoadedData?: () => void;
   onDoubleClick?: () => void;
   className?: string;
+  postKey?: string;
+  apiBase?: string;
 };
 
 /**
@@ -26,7 +28,7 @@ export type UnifiedVideoPlayerProps = {
  */
 export function UnifiedVideoPlayer({
   src, title = "Community video", muted = true, poster, captions = [],
-  immersive = false, onPlayback, onError, onLoadedData, onDoubleClick, className = "",
+  immersive = false, onPlayback, onError, onLoadedData, onDoubleClick, className = "", postKey, apiBase,
 }: UnifiedVideoPlayerProps) {
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const frameRef = React.useRef<HTMLDivElement | null>(null);
@@ -38,7 +40,38 @@ export function UnifiedVideoPlayer({
   const [failed, setFailed] = React.useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = React.useState(false);
   const [pageVisible, setPageVisible] = React.useState(true);
-  const trustedEmbed = resolveTrustedVideoEmbed(src, muted, window.location.origin);
+  const [resolvedSrc, setResolvedSrc] = React.useState<string | undefined>(undefined);
+  const resolutionAttemptedRef = React.useRef("");
+  const playbackSrc = resolvedSrc || src;
+  const trustedEmbed = resolveTrustedVideoEmbed(playbackSrc, muted, window.location.origin);
+  React.useEffect(() => {
+    setResolvedSrc(undefined);
+    resolutionAttemptedRef.current = "";
+  }, [src]);
+  React.useEffect(() => {
+    if (!trustedEmbed || !near || !postKey || !apiBase || resolvedSrc) return;
+    const key = src + "|" + postKey;
+    if (resolutionAttemptedRef.current === key) return;
+    resolutionAttemptedRef.current = key;
+    const controller = new AbortController();
+    let live = true;
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    void fetch(apiBase.replace(/\\/+$/, "") + "/api/public/blogger-video?postKey=" + encodeURIComponent(postKey), {
+      credentials: "omit", headers: { accept: "application/json" }, cache: "no-store", signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok) return null;
+      return await response.json() as { videoUrl?: string; provider?: string; resolved?: boolean; playerMode?: string; rangeVerified?: boolean };
+    }).then(data => {
+      if (!live || !data || data.provider !== "blogger" || data.resolved !== true || data.playerMode !== "native" || data.rangeVerified !== true || typeof data.videoUrl !== "string") return;
+      try {
+        const url = new URL(data.videoUrl), host = url.hostname.toLowerCase();
+        const trustedHost = host === "blogger.googleusercontent.com" || host.endsWith(".blogger.googleusercontent.com") || host === "bp.blogspot.com" || host.endsWith(".bp.blogspot.com");
+        if (url.protocol === "https:" && trustedHost && !url.username && !url.password && !url.port && !url.hash && (/\\.(mp4|m4v|webm|ogg|ogv)$/i.test(url.pathname) || url.pathname.toLowerCase().includes("/video/"))) setResolvedSrc(url.href);
+      } catch { /* Retain Blogger native iframe on invalid resolution data. */ }
+    }).catch(() => { /* Retain Blogger native iframe when direct resolution is unavailable. */ })
+      .finally(() => window.clearTimeout(timeout));
+    return () => { live = false; controller.abort(); window.clearTimeout(timeout); };
+  }, [trustedEmbed, near, postKey, apiBase, src, resolvedSrc]);
 
   const handlePlay = () => {
     setAutoplayBlocked(false);
@@ -120,7 +153,7 @@ export function UnifiedVideoPlayer({
         videoRef.current.load();
       }
     };
-  }, [src, immersive, !!trustedEmbed]);
+  }, [playbackSrc, immersive, !!trustedEmbed]);
 
   React.useEffect(() => {
     const updateVisibility = () => setPageVisible(document.visibilityState === "visible");
@@ -204,7 +237,7 @@ export function UnifiedVideoPlayer({
       <video
         ref={videoRef}
         className={["unified-video-player", immersive ? "is-immersive" : "", className].filter(Boolean).join(" ")}
-        src={near ? src : undefined}
+        src={near ? playbackSrc : undefined}
         poster={poster}
         title={title}
         aria-label={title}
