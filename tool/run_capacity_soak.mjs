@@ -43,8 +43,8 @@ if (process.env.BLUESKI_CAPACITY_CONFIRM_STAGING !== "YES") {
 }
 
 const base = new URL(required("BLUESKI_CAPACITY_BASE_URL"));
-if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) {
-  throw new Error("Capacity target must be a clean HTTPS origin without credentials, query or fragment.");
+if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash || base.pathname !== "/") {
+  throw new Error("Capacity target must be a clean HTTPS origin without credentials, path, query or fragment.");
 }
 if (productionHosts.has(base.hostname) || base.hostname.endsWith(".blueski.top") || base.hostname.endsWith(".testagram.site")) {
   throw new Error("Production Blueski/Testagram domains are explicitly prohibited as load-test targets.");
@@ -59,19 +59,32 @@ if (!allowedHosts.includes(base.hostname)) {
 const buildSha = required("BLUESKI_CAPACITY_BUILD_SHA");
 if (!/^[0-9a-f]{40}$/i.test(buildSha)) throw new Error("BLUESKI_CAPACITY_BUILD_SHA must be a full immutable commit SHA.");
 
-const paths = JSON.parse(process.env.BLUESKI_CAPACITY_PATHS_JSON || '["/api/public/blogger-feed-revision"]');
-if (!Array.isArray(paths) || paths.length < 1 || paths.some(path =>
-  typeof path !== "string" || !path.startsWith("/") || path.startsWith("//") ||
-  path.includes("\\") || path.includes("#") || path.includes("@") || /^[a-z]+:/i.test(path)
+const paths = JSON.parse(process.env.BLUESKI_CAPACITY_PATHS_JSON ||
+  '[{"path":"/api/me","auth":true,"eligibleSharedEdge":false},{"path":"/api/public/blogger-feed-revision","auth":false,"eligibleSharedEdge":true}]');
+if (!Array.isArray(paths) || paths.length < 1 || paths.some(item =>
+  !item || typeof item !== "object" || typeof item.path !== "string" ||
+  !item.path.startsWith("/") || item.path.startsWith("//") ||
+  item.path.includes("\\") || item.path.includes("#") || item.path.includes("@") ||
+  /^[a-z]+:/i.test(item.path) || typeof item.auth !== "boolean" ||
+  typeof item.eligibleSharedEdge !== "boolean" || (item.auth && item.eligibleSharedEdge)
 )) {
-  throw new Error("BLUESKI_CAPACITY_PATHS_JSON must contain only same-origin absolute GET paths.");
+  throw new Error("BLUESKI_CAPACITY_PATHS_JSON must contain {path,auth,eligibleSharedEdge} same-origin GET definitions.");
 }
-for (const path of paths) {
-  const target = new URL(path, base);
+for (const item of paths) {
+  const target = new URL(item.path, base);
   if (target.origin !== base.origin) throw new Error("Capacity path escaped the approved staging origin.");
 }
 
 const sessions = positiveInteger("BLUESKI_CAPACITY_SESSIONS", 5000);
+const tokenPath = required("BLUESKI_CAPACITY_SESSION_TOKENS_JSON");
+const sessionTokens = JSON.parse(fs.readFileSync(tokenPath, "utf8"));
+if (!Array.isArray(sessionTokens) || sessionTokens.length < sessions ||
+    sessionTokens.slice(0, sessions).some(token => typeof token !== "string" || token.length < 24) ||
+    new Set(sessionTokens.slice(0, sessions)).size !== sessions) {
+  throw new Error("Session token file must contain at least 5,000 unique opaque staging-session tokens.");
+}
+const cookieName = process.env.BLUESKI_CAPACITY_COOKIE_NAME || "flixnet_session";
+if (!/^[A-Za-z0-9_-]{1,64}$/.test(cookieName)) throw new Error("Invalid staging session cookie name.");
 const durationSeconds = positiveInteger("BLUESKI_CAPACITY_DURATION_SECONDS", 86400);
 const intervalMs = positiveInteger("BLUESKI_CAPACITY_SESSION_INTERVAL_MS", 300000);
 const timeoutMs = positiveInteger("BLUESKI_CAPACITY_REQUEST_TIMEOUT_MS", 15000);
@@ -86,7 +99,8 @@ let requests = 0;
 let failedRequests = 0;
 let missingExecutionIds = 0;
 let workerCacheApiHits = 0;
-let upstreamEdgeReuseHits = 0;
+let eligiblePublicRequests = 0;
+let eligiblePublicEdgeHits = 0;
 let inFlight = 0;
 let peakInFlight = 0;
 
@@ -96,20 +110,22 @@ function recordLatency(ms) {
   latencyHistogram[index < 0 ? 7 : index]++;
 }
 
-async function requestOnce(sessionId) {
-  const path = paths[sessionId % paths.length];
+async function requestOnce(sessionId, sequence) {
+  const item = paths[(sessionId + sequence) % paths.length];
   const startedAt = Date.now();
   inFlight++;
   peakInFlight = Math.max(peakInFlight, inFlight);
   try {
-    const response = await fetch(new URL(path, base), {
+    const headers = {
+      accept: "application/json",
+      "user-agent": "Blueski-Isolated-Capacity-Soak/1",
+    };
+    if (item.auth) headers.cookie = cookieName + "=" + encodeURIComponent(sessionTokens[sessionId]);
+    const response = await fetch(new URL(item.path, base), {
       method: "GET",
       redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
-      headers: {
-        accept: "application/json",
-        "user-agent": "Blueski-Isolated-Capacity-Soak/1",
-      },
+      headers,
     });
     await response.arrayBuffer();
     const executionId = response.headers.get("x-blueski-worker-execution-id");
@@ -117,19 +133,24 @@ async function requestOnce(sessionId) {
     const workerCache = response.headers.get("x-testagram-cache") || "";
     statusCounts[response.status] = (statusCounts[response.status] || 0) + 1;
     cfCacheStatusCounts[cacheStatus] = (cfCacheStatusCounts[cacheStatus] || 0) + 1;
+    let repeatedExecutionId = false;
     if (executionId) {
-      const repeated = executionIds.has(executionId);
+      repeatedExecutionId = executionIds.has(executionId);
       executionIds.add(executionId);
-      if (repeated && cacheStatus === "HIT") upstreamEdgeReuseHits++;
     } else {
       // Missing IDs are conservatively counted as Worker invocations, never as bypass.
       missingExecutionIds++;
     }
     if (/(^|_)HIT$/.test(workerCache)) workerCacheApiHits++;
-    if (response.status >= 500 || response.status >= 300) failedRequests++;
+    if (item.eligibleSharedEdge) {
+      eligiblePublicRequests++;
+      if (cacheStatus === "HIT" && repeatedExecutionId) eligiblePublicEdgeHits++;
+    }
+    if (response.status >= 300) failedRequests++;
   } catch {
     failedRequests++;
     statusCounts["network_error"] = (statusCounts["network_error"] || 0) + 1;
+    if (item.eligibleSharedEdge) eligiblePublicRequests++;
   } finally {
     inFlight--;
     requests++;
@@ -145,17 +166,20 @@ console.log(JSON.stringify({
   targetHost: base.hostname,
   buildSha,
   virtualSessions: sessions,
+  authenticatedSessions: sessions,
   durationSeconds,
   intervalMs,
-  paths,
+  paths: paths.map(item => ({ path: item.path, auth: item.auth, eligibleSharedEdge: item.eligibleSharedEdge })),
 }));
 
 async function runVirtualSession(sessionId) {
-  // Deterministic phase spreading avoids a 5,000-request startup thundering herd.
+  // Each actor has a distinct staging session token. Phase spreading avoids a
+  // 5,000-request startup burst while keeping all virtual sessions active.
   const phaseMs = Math.floor(intervalMs * sessionId / sessions);
   await sleep(phaseMs);
+  let sequence = 0;
   while (Date.now() < deadline) {
-    await requestOnce(sessionId);
+    await requestOnce(sessionId, sequence++);
     const remaining = deadline - Date.now();
     if (remaining <= 0) break;
     await sleep(Math.min(intervalMs, remaining));
@@ -170,12 +194,13 @@ const external = externalPath ? JSON.parse(fs.readFileSync(externalPath, "utf8")
 const workerInvocations = executionIds.size + missingExecutionIds;
 const measurements = {
   apiRequests: requests,
+  authenticatedSessions: sessions,
   workerInvocations,
   workerCacheApiHits,
   d1RowsRead: Number.isFinite(external.d1RowsRead) ? external.d1RowsRead : null,
   d1RowsWritten: Number.isFinite(external.d1RowsWritten) ? external.d1RowsWritten : null,
-  eligiblePublicEdgeHits: upstreamEdgeReuseHits,
-  eligiblePublicEdgeMisses: Math.max(0, requests - upstreamEdgeReuseHits),
+  eligiblePublicEdgeHits,
+  eligiblePublicEdgeMisses: Math.max(0, eligiblePublicRequests - eligiblePublicEdgeHits),
   mediaBytes: Number.isFinite(external.mediaBytes) ? external.mediaBytes : null,
   bloggerRequests: Number.isFinite(external.bloggerRequests) ? external.bloggerRequests : null,
   p95LatencyMs: percentile(latencyHistogram, requests, 0.95),
@@ -185,20 +210,21 @@ const measurements = {
 const report = {
   schemaVersion: 1,
   environment: "isolated-staging",
+  sessionMode: "5000-unique-authenticated-staging-sessions",
   buildSha,
   startedAt: new Date(startedAt).toISOString(),
   endedAt: new Date(endedAt).toISOString(),
   durationSeconds: elapsedSeconds,
   peakConcurrentSessions: sessions,
   peakInFlightRequests: peakInFlight,
-  virtualSessionModel: "5000 active virtual sessions; each issues one public GET per configured interval with phase spreading",
+  virtualSessionModel: "5,000 distinct authenticated staging sessions; each cycles through configured public/private GETs at the configured interval",
   targetHost: base.hostname,
-  paths,
+  paths: paths.map(item => ({ path: item.path, auth: item.auth, eligibleSharedEdge: item.eligibleSharedEdge })),
   measurements,
   diagnostics: {
     uniqueWorkerExecutionIds: executionIds.size,
     missingWorkerExecutionIds: missingExecutionIds,
-    upstreamEdgeReuseHits,
+    eligiblePublicRequests,
     cfCacheStatusCounts,
     statusCounts,
     latencyHistogramUpperBoundsMs: [50, 100, 250, 500, 1000, 2500, 5000, 10000],
@@ -212,10 +238,12 @@ console.log(JSON.stringify({
   outputPath,
   durationSeconds: elapsedSeconds,
   virtualSessions: sessions,
+  authenticatedSessions: sessions,
   requests,
   workerInvocations,
   workerCacheApiHits,
-  upstreamEdgeReuseHits,
+  eligiblePublicEdgeHits,
+  eligiblePublicEdgeMisses: measurements.eligiblePublicEdgeMisses,
   peakInFlightRequests: peakInFlight,
   p95LatencyMs: measurements.p95LatencyMs,
   p99LatencyMs: measurements.p99LatencyMs,
