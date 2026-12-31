@@ -55,6 +55,7 @@ The Fusion mesh remains a metadata-only repository conformance mechanism. It can
 Report separately:
 
 1. Worker invocations/day (cache hits still count).
+   - Cross-check with Cloudflare analytics and `x-blueski-worker-execution-id`: the Worker response wrapper creates a fresh ID per execution. A repeated ID across requests may indicate an upstream edge response reuse; an internal Worker Cache API hit still executes the wrapper and gets a fresh ID.
 2. D1 rows read/day and query count per feed engagement request.
 3. Cache hit, stale-hit and miss ratios by colo.
 4. D1 aggregate refreshes per unique post-key set and per minute.
