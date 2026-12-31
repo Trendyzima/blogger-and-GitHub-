@@ -64,4 +64,8 @@ test("remote media is consent-gated while verified Blogger copies remain eligibl
   assert.match(feedCard, /src=\{item\.url\}/);
   assert.match(feedCard, /setRemoteVideoLoaded\(true\)/);
   assert.ok(feedCard.includes('attachment.storage==="blogger"'));
+  assert.ok(feedCard.includes('if(kind==="video"&&!loaded)'), "Blogger and non-Blogger federated videos must require explicit consent");
+  assert.ok(feedCard.indexOf('if(kind==="video"&&!loaded)')<feedCard.indexOf('if(bloggerUrl&&kind==="video"'), "consent must precede Blogger player branches");
+  assert.ok(feedCard.includes("remoteVideoLoaded ? <UnifiedVideoPlayer"));
+  assert.ok(!feedCard.includes("bloggerVideoUrl || remoteVideoLoaded"));
 });
