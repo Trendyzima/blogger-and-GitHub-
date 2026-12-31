@@ -773,7 +773,12 @@ async function encryptLegacyPushAuth(s:string,env:Env){const raw=await deriveSec
 function generalAudienceTextAllowed(value:string){return !/\b(porn(?:ography)?|nsfw|xxx|nudes?|naked|erotic|fetish|hentai|onlyfans|escorts?|prostitut(?:e|ion)|strip(?:per|tease)|explicit sexual content|adult content|sex tape|sex video|sex photos?)\b|18\s*\+/i.test(value)}
 function generalAudienceTopicAllowed(value:string){return generalAudienceTextAllowed(value)&&!/\b(horny|blowjobs?|handjobs?|puss(?:y|ies)|dicks?|cocks?|cum(?:shots?)?|orgasm(?:s)?|masturbat(?:e|ion)|sluts?|whores?|ass\s*ride|hardcore\s*f[\W_]*u?c?k)\b/i.test(value)}
 function getCookie(r:Request,n:string){return r.headers.get("Cookie")?.split(";").map(x=>x.trim()).find(x=>x.startsWith(n+"="))?.slice(n.length+1)}
-function response(r:Response,q:Request,e:Env){return withCorsResponse(r,q,e.APP_ORIGIN)}
+function response(r:Response,q:Request,e:Env){
+ const headers=new Headers(r.headers);
+ if(!headers.has("cache-control"))headers.set("cache-control","no-store");
+ if(!headers.has("cloudflare-cdn-cache-control"))headers.set("cloudflare-cdn-cache-control","no-store");
+ return withCorsResponse(new Response(r.body,{status:r.status,headers}),q,e.APP_ORIGIN);
+}
 async function ensureTestagramProfile(e:Env,userId:string){
  let profile=await e.DB.prepare("SELECT handle,bio FROM testagram_profiles WHERE user_id=?").bind(userId).first<{handle:string;bio:string}>();
  if(profile)return profile;
@@ -1306,7 +1311,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const row=await e.DB.prepare("SELECT slug,title,effective_date,version,content_html,updated_at FROM legal_documents WHERE slug=? AND published=1").bind(slug).first<{slug:string;title:string;effective_date:string;version:string;content_html:string;updated_at:string}>();
   if(!row)return json({error:"Policy document not found"},404);
   const etag='"'+row.version+":"+row.updated_at+'"';
-  const headers={"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=300, stale-while-revalidate=3600","etag":etag,"x-content-type-options":"nosniff"};
+  const headers={"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=0, s-maxage=300, stale-while-revalidate=3600","cloudflare-cdn-cache-control":"public, max-age=300, stale-while-revalidate=3600","etag":etag,"x-content-type-options":"nosniff"};
   if(r.headers.get("If-None-Match")===etag)return new Response(null,{status:304,headers});
   return new Response(JSON.stringify({slug:row.slug,title:row.title,effectiveDate:row.effective_date,version:row.version,contentHtml:row.content_html}),{status:200,headers});
  }
