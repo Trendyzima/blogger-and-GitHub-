@@ -301,3 +301,35 @@ test("account bootstrap and Blogger discovery report their actual failing stage"
   assert.doesNotMatch(app, /blogger_api_http_/,
     "a Testagram HTTP 500 must not be mislabeled as a Google Blogger API failure");
 });
+
+test("Blogger WebSub subscriptions are owner-bound and use verified HTTPS hub advertisements", () => {
+  const websub = read("worker/blogger-websub.ts");
+  assert.match(websub, /rel\?\.toLowerCase\(\) === "hub"/);
+  assert.match(websub, /rel\?\.toLowerCase\(\) === "self"/);
+  assert.match(websub, /HUB_HOSTS/);
+  assert.match(websub, /protocol !== "https:"/);
+  assert.match(websub, /hub\.secret/);
+  assert.match(websub, /hub\.verify_token/);
+  assert.match(websub, /x-hub-signature-256/);
+  assert.match(websub, /crypto\.subtle\.verify/);
+  assert.match(websub, /1024 \* 1024/);
+  assert.match(websub, /subscription_state !== "active"/);
+});
+
+test("Blogger WebSub notifications wake only the owning blog and preserve missed wake-ups", () => {
+  const websub = read("worker/blogger-websub.ts");
+  assert.match(websub, /wake_pending=1,last_notification_at=CURRENT_TIMESTAMP/);
+  assert.match(worker, /syncPublicCreatorContent\(e,userId,false,blogId,true\)/);
+  assert.match(worker, /AND ws\.wake_pending=1/);
+  assert.match(worker, /wake_pending=0,updated_at=CURRENT_TIMESTAMP WHERE user_id=\? AND blog_id=\?/);
+  assert.match(worker, /onlyBlogId\?:string,immediateWake=false/);
+  assert.match(worker, /(?=1 OR \?=1 OR EXISTS/);
+});
+
+test("Blogger WebSub is a fast path, while scheduled reconciliation remains the recovery path", () => {
+  const websub = read("worker/blogger-websub.ts");
+  assert.match(websub, /verification_pending/);
+  assert.match(worker, /ensureBloggerWebSubSubscription\(e\.DB,e\.APP_CRYPTO_SECRET,blog\.user_id,blog\.blog_id\)/);
+  assert.match(worker, /syncPublicCreatorContent\(e\)\.then\(result/);
+  assert.match(worker, /crons = \["\*\/5 \* \* \* \*"/);
+});
