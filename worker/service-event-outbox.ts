@@ -217,6 +217,7 @@ export async function dispatchServiceEventOutbox(db: D1Database, env: ServiceEve
       if (result === "idle") break;
     }
   }
+  await purgeAcknowledgedServiceEvents(db);
 }
 
 
