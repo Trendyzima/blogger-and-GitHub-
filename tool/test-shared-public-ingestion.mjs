@@ -76,14 +76,17 @@ const publicBackfill=worker.slice(worker.indexOf("const publicPostsBackfills=new
 assert.ok(publicBackfill.includes("publicPostsBackfills=new Map")&&publicBackfill.includes("ctx.waitUntil(task)")&&publicBackfill.includes("accessToken(row.owner_id,e)")&&publicBackfill.includes("undefined,8000"),"legacy per-member Blogger backfill remains bounded, coalesced and scheduled as background work");
 assert.ok(publicPostsRoute.includes("schedulePublicPostsBackfill(r,e,ctx)")&&!publicPostsRoute.includes("await accessToken(")&&!publicPostsRoute.includes("AbortSignal.timeout(8000)")&&!publicPostsRoute.includes("for(let offset="),"cold public timeline requests must not wait for OAuth refreshes or per-post Blogger API backfill");
 
-// The unified D1 feed is mutable independently of a page request. Its cache key
-// includes caller-selected pagination, so the bounded invalidator cannot safely
-// evict every variant. Both Worker and browser must therefore bypass stale caches.
-assert.doesNotMatch(publicPostsRoute,/cache\.match\(|cache\.put\(/,"The shared D1 feed route must not serve or persist stale cached pages.");
-assert.match(publicPostsRoute,/"cache-control":"no-store"/,"The Worker must prohibit browser/proxy caching of mutable feed pages.");
-assert.match(publicPostsRoute,/"cloudflare-cdn-cache-control":"no-store"/,"The CDN must not retain stale empty feed pages.");
-assert.match(publicPostsRoute,/"x-testagram-cache":"BYPASS"/,"Feed responses must expose cache-bypass diagnostics.");
-assert.match(client,/\/api\/public\/posts\?maxResults=.*cache:"no-store"/,"The web client must bypass its browser HTTP cache when reading the shared feed.");
+// The public feed now uses Cloudflare Workers Cache (tiered, request-collapsing)
+// for a bounded set of canonical public pages. Browser caching stays disabled;
+// privacy/source mutations purge the global cache tag before acknowledging.
+assert.match(publicPostsRoute,/canonicalPublicPage/,"Only allowlisted canonical page shapes may enter the shared edge cache.");
+assert.match(publicPostsRoute,/cacheablePublicPage/,"The public feed cache must be bounded by canonical pagination.");
+assert.match(publicPostsRoute,/"cache-control":"public, max-age=0, must-revalidate"/,"Browsers must revalidate rather than retain public feed pages locally.");
+assert.match(publicPostsRoute,/"cloudflare-cdn-cache-control":cacheablePublicPage\?"public, max-age=10":"no-store"/,"Cloudflare Workers Cache must share public feed pages for ten seconds only.");
+assert.match(publicPostsRoute,/cache-tag.*blueski-public-feed-v1/,"Every cacheable public feed page must carry the purge tag.");
+assert.match(worker,/cache\.purge\(\{tags:\["blueski-public-feed-v1"\]\}\)/,"Privacy and publication changes must purge all edge variants by tag.");
+assert.match(publicPostsRoute,/cacheablePublicPage\?\?"BYPASS"/,"Non-canonical feed pages must remain uncached.");
+assert.match(client,/\/api\/public\/posts\?maxResults=.*cache:"no-store"/,"The web client must bypass its browser HTTP cache; shared reuse happens at Cloudflare's edge.");
 assert.match(app,/page!=="home"&&page!=="posts"\)\|\|posts\.length>0\|\|total>0\|\|error/,"Automatic empty-feed recovery must be limited to empty Home/Posts views.");
 assert.ok(app.includes("let active=true,delay=30000,timer:number|undefined;")&&app.includes("timer=window.setTimeout(poll,delay)")&&app.includes("Math.min(delay*2,300000)"),"empty Home/Posts recovery must use bounded exponential backoff instead of a fixed high-frequency Worker poll.");
 assert.ok(app.includes('if(!API_BASE||(page!=="home"&&page!=="posts"))return;')&&app.includes("delayMs=changed?15000:Math.min(delayMs*2,300000)")&&app.includes('window.addEventListener("focus",wake)'),"Global Blogger feed revision polling must remain available to every Home/Posts viewer, run foreground-only, back off exponentially and refresh on focus/visibility.");
