@@ -1442,6 +1442,15 @@ jobs:
             echo "Cannot deploy federation routes without a successful read-only Cloudflare route ownership check."
             exit 1
           }
+      - name: Apply general service-event outbox schema
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
+        run: npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261231_platform_service_event_outbox.sql
+      - name: Verify general service-event outbox schema
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_d1_migrations && !inputs.audit_only }}
+        run: npx wrangler d1 execute blueski-core --remote --command="SELECT event_id,event_type,payload_sha256 FROM platform_service_events LIMIT 0"
+      - name: Require general service-event outbox schema before Worker deployment
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
+        run: npx wrangler d1 execute blueski-core --remote --command="SELECT event_id,event_type,payload_sha256 FROM platform_service_events LIMIT 0"
       - name: Require federation relay lease schema before Worker deployment
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
         shell: bash
