@@ -1,24 +1,31 @@
 import assert from "node:assert/strict";
-import { createHash, createHmac } from "node:crypto";
+
 import {
   acknowledgeVpsVideoManifest,
-  verifyVpsIngestRequestSignature,
+  verifyVpsIngestAccessToken,
   assertVpsVideoIngestReady,
   requestVpsVideoManifest,
-  signVpsIngestRequest,
   validateVpsVideoManifest
 } from "../worker/video-ingest-vps.ts";
 
-const secret = "ab".repeat(32);
 const nonce = "c".repeat(32);
-const body = JSON.stringify({ job_id: "job_1234567890123456", blog_id: "123456789012345" });
-const timestamp = 1_800_000_000_000;
-const signed = await signVpsIngestRequest(secret, "POST", "/v1/jobs", body, timestamp, nonce);
-const digest = createHash("sha256").update(body).digest("hex");
-const canonical = ["POST", "/v1/jobs", String(Math.floor(timestamp / 1000)), nonce, digest].join("\n");
-assert.equal(signed["X-Testagram-Signature"], createHmac("sha256", secret).update(canonical).digest("hex"));
-assert.equal(signed["X-Testagram-Timestamp"], String(Math.floor(timestamp / 1000)));
-assert.equal(signed["X-Testagram-Nonce"], nonce);
+const accessEnv = {
+  VIDEO_INGEST_ACCESS_CLIENT_ID: "access-client-id",
+  VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret"
+};
+const timestamp = String(Math.floor(Date.now() / 1000));
+const accessHeaders = new Headers({
+  "CF-Access-Client-Id": accessEnv.VIDEO_INGEST_ACCESS_CLIENT_ID,
+  "CF-Access-Client-Secret": accessEnv.VIDEO_INGEST_ACCESS_CLIENT_SECRET,
+  "X-Testagram-Timestamp": timestamp,
+  "X-Testagram-Nonce": nonce
+});
+assert.equal(verifyVpsIngestAccessToken(accessEnv, accessHeaders), true);
+const wrongAccessHeaders = new Headers(accessHeaders);
+wrongAccessHeaders.set("CF-Access-Client-Secret", "wrong-secret");
+assert.equal(verifyVpsIngestAccessToken(accessEnv, wrongAccessHeaders), false);
+assert.equal(verifyVpsIngestAccessToken(accessEnv, accessHeaders, Date.now() + 301_000), false);
+assert.equal(verifyVpsIngestAccessToken(accessEnv, new Headers()), false);
 
 const now = Date.now();
 const manifest = {
@@ -51,19 +58,19 @@ assert.throws(() => validateVpsVideoManifest({ ...manifest, candidates: [{ ...ma
 
 const env = {
   VIDEO_INGEST_URL: "https://ingest.blueski.top",
-  VIDEO_INGEST_HMAC_KEY: secret,
   VIDEO_INGEST_ACCESS_CLIENT_ID: "access-client-id",
   VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret"
 };
 const ackBody = JSON.stringify({ request_id: "wake_1800000000", requested_at: new Date(1_800_000_000_000).toISOString() });
-const ackPath = "/api/internal/instabox/wake/ack";
-const ackTime = Date.now();
-const ackNonce = "d".repeat(32);
-const ackHeaders = new Headers(await signVpsIngestRequest(secret, "POST", ackPath, ackBody, ackTime, ackNonce));
-assert.equal(await verifyVpsIngestRequestSignature(secret, "POST", ackPath, ackBody, ackHeaders, ackTime), true);
-assert.equal(await verifyVpsIngestRequestSignature(secret, "POST", ackPath, ackBody + " ", ackHeaders, ackTime), false);
-assert.equal(await verifyVpsIngestRequestSignature(secret, "POST", ackPath + "/wrong", ackBody, ackHeaders, ackTime), false);
-assert.equal(await verifyVpsIngestRequestSignature(secret, "POST", ackPath, ackBody, ackHeaders, ackTime + 301_000), false);
+const ackHeaders = new Headers({
+  "CF-Access-Client-Id": env.VIDEO_INGEST_ACCESS_CLIENT_ID,
+  "CF-Access-Client-Secret": env.VIDEO_INGEST_ACCESS_CLIENT_SECRET,
+  "X-Testagram-Timestamp": String(Math.floor(Date.now() / 1000)),
+  "X-Testagram-Nonce": "d".repeat(32)
+});
+assert.equal(verifyVpsIngestAccessToken(env, ackHeaders), true);
+assert.equal(verifyVpsIngestAccessToken(env, new Headers()), false);
+
 
 const originalFetch = globalThis.fetch;
 let captured;
@@ -137,7 +144,9 @@ try {
   await acknowledgeVpsVideoManifest(env, manifest.job_id);
   assert.equal(captured.url.pathname, "/v1/jobs/" + manifest.job_id);
   assert.equal(captured.init.method, "DELETE");
-  assert.equal(captured.init.headers["X-Testagram-Signature"].length, 64);
+  assert.equal(captured.init.headers["CF-Access-Client-Id"], "access-client-id");
+  assert.equal(captured.init.headers["CF-Access-Client-Secret"], "access-client-secret");
+  assert.ok(captured.init.headers["X-Testagram-Nonce"]);
   globalThis.fetch = async () => new Response(JSON.stringify({ ready: false, role: "metadata-ingest" }), { status: 503 });
   await assert.rejects(assertVpsVideoIngestReady(env), /not_ready/);
   await assert.rejects(requestVpsVideoManifest(env, {
@@ -165,4 +174,4 @@ await assert.rejects(
   /not_configured/
 );
 
-process.stdout.write("PASS signed VPS ingestion protocol, manifest TTL/quota validation, Blogger candidate bounds, Access headers, conditional validators and authenticated acknowledgment.\n");
+process.stdout.write("PASS Access-authenticated VPS ingestion protocol, manifest TTL/quota validation, Blogger candidate bounds, Access headers, conditional validators and authenticated acknowledgment.\n");
