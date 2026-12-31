@@ -1939,13 +1939,15 @@ if(p==="/api/public/blogger-video"&&r.method==="GET"){
 }
 
 if(p==="/api/public/posts"&&r.method==="GET"){
- const maxResults=Math.max(1,Math.min(500,Number(u.searchParams.get("maxResults")||500)||500));
- const startIndex=Math.max(1,Math.min(100000,Number(u.searchParams.get("startIndex")||1)||1));
- // The unified feed is backed by mutable D1 indexes. Do not cache this response
- // in the Worker Cache API or browser/CDN caches: Blogger synchronization and
- // publishing can update D1 independently of this request, and cache-key
- // invalidation cannot enumerate every maxResults/startIndex combination.
- // A stale empty page here masks successfully indexed posts from every client.
+ const rawMaxResults=u.searchParams.get("maxResults")||"500",rawStartIndex=u.searchParams.get("startIndex")||"1";
+ const maxResults=Math.max(1,Math.min(500,Number(rawMaxResults)||500));
+ const startIndex=Math.max(1,Math.min(100000,Number(rawStartIndex)||1));
+ // Cache only the small, canonical page shapes used by the shared public
+ // timeline. Arbitrary page sizes and offsets remain no-store to prevent cache
+ // key explosion. The cache tag is purged after Blogger sync, native publishing,
+ // public-source removal and profile-privacy changes.
+ const canonicalPublicPage=(maxResults===12&&startIndex===1)||(maxResults===30&&startIndex>=13&&(startIndex-13)%30===0)||(maxResults===50&&startIndex>=1&&(startIndex-1)%50===0)||(maxResults===100&&startIndex>=1&&(startIndex-1)%100===0);
+ const cacheablePublicPage=canonicalPublicPage&&startIndex<=1513&&rawMaxResults===String(maxResults)&&rawStartIndex===String(startIndex);
  schedulePublicPostsBackfill(r,e,ctx);
  let rows:any,count:{total:number}|null;
  try{
@@ -1981,7 +1983,9 @@ if(p==="/api/public/posts"&&r.method==="GET"){
  const snapshotKey="public-posts:v1:"+maxResults+":"+startIndex;
  const saveSnapshot=()=>putPublicFeedSnapshot(e,snapshotKey,payload).catch(error=>console.warn("VPS public feed snapshot write deferred",error instanceof Error?error.message:"unknown"));
  if(entries.length<=100){if(ctx)ctx.waitUntil(saveSnapshot());else await saveSnapshot()}
- return new Response(JSON.stringify(payload),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-testagram-cache":"BYPASS","x-content-type-options":"nosniff"}});
+ const responseHeaders=new Headers({"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=0, must-revalidate","cloudflare-cdn-cache-control":cacheablePublicPage?"public, max-age=10, stale-while-revalidate=10":"no-store","pragma":"no-cache","vary":"Origin","x-testagram-cache-policy":cacheablePublicPage?"SHARED_PUBLIC_FEED_V1":"BYPASS","x-content-type-options":"nosniff"});
+ if(cacheablePublicPage)responseHeaders.set("cache-tag","blueski-public-feed-v1");
+ return new Response(JSON.stringify(payload),{status:200,headers:responseHeaders});
 }
 
 if(p==="/api/public/feed"&&r.method==="GET"){
