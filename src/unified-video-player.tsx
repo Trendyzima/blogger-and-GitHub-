@@ -57,7 +57,7 @@ export function UnifiedVideoPlayer({
     if (!trustedEmbed || !active || !postKey || !apiBase || resolutionAttemptRef.current === postKey) return;
     let live = true;
     const controller = new AbortController();
-    void fetch(apiBase.replace(/\\/+$/, "") + "/api/public/blogger-video?postKey=" + encodeURIComponent(postKey), {
+    void fetch(apiBase.replace(/\/+$/, "") + "/api/public/blogger-video?postKey=" + encodeURIComponent(postKey), {
       credentials: "omit", headers: { accept: "application/json" }, cache: "no-store", signal: controller.signal,
     }).then(async response => response.ok ? await response.json() as {
       provider?:string; resolved?:boolean; playerMode?:string; rangeVerified?:boolean; videoUrl?:string;
@@ -69,7 +69,7 @@ export function UnifiedVideoPlayer({
         const url = new URL(data.videoUrl), host = url.hostname.toLowerCase();
         const bloggerHost = host === "blogger.googleusercontent.com" || host.endsWith(".blogger.googleusercontent.com") ||
           host === "bp.blogspot.com" || host.endsWith(".bp.blogspot.com");
-        const directPath = /\\.(mp4|m4v|webm|ogg|ogv)$/i.test(url.pathname) || url.pathname.toLowerCase().includes("/video/");
+        const directPath = /\.(mp4|m4v|webm|ogg|ogv)$/i.test(url.pathname) || url.pathname.toLowerCase().includes("/video/");
         if (url.protocol === "https:" && bloggerHost && !url.username && !url.password && !url.port && !url.hash && directPath) {
           setResolvedMedia({ postKey, url: url.href });
         }
