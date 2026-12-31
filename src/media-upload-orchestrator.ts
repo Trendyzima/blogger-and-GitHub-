@@ -26,6 +26,7 @@ export type PreparedBloggerMediaUpload = {
   file?: File;
   fileMetadata?: BloggerMediaFileMetadata;
   altText?: string;
+  indexingStatus?: "indexed" | "pending";
 };
 export type PrepareBloggerMediaOptions = {
   apiBase: string;
@@ -37,7 +38,7 @@ export type PrepareBloggerMediaOptions = {
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]);
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/ogg"]);
 const IMAGE_LIMIT = 12 * 1024 * 1024;
-type ApiPayload = { error?: string; errorCode?: string; uploadId?: string; uploadStatus?: string; postId?: string | null; dashboardUrl?: string; media?: BloggerMediaAsset | null; retryable?: boolean };
+type ApiPayload = { error?: string; errorCode?: string; diagnosticCode?: string; indexingStatus?: "indexed" | "pending"; uploadId?: string; uploadStatus?: string; postId?: string | null; dashboardUrl?: string; media?: BloggerMediaAsset | null; retryable?: boolean };
 export function validateLocalFile(file: File): "image" | "video" {
   const mediaType = IMAGE_TYPES.has(file.type.toLowerCase()) ? "image" : VIDEO_TYPES.has(file.type.toLowerCase()) ? "video" : null;
   if (!mediaType) throw new TypeError("Choose a JPEG, PNG, GIF, WebP or AVIF photo, or an MP4, WebM or Ogg video.");
@@ -248,7 +249,7 @@ async function prepareBloggerEditorImageUpload(
   for (let attempt = 0; !postId && attempt < 5; attempt++) {
     options.onProgress?.({ phase: "awaiting_blogger", message: "Blogger is confirming your image draft without creating a duplicate…" });
     if (attempt > 0) await new Promise(resolve => setTimeout(resolve, Math.min(1500 * attempt, 5000)));
-    const statusResponse = await fetch(base + "/api/media/upload-status?key=" + encodeURIComponent(key), {
+    const statusResponse = await fetch(base + "/api/media/upload-status?key=" + encodeURIComponent(key) + "&blogId=" + encodeURIComponent(options.blogId), {
       credentials: "include", cache: "no-store",
     });
     const status = await readJson(statusResponse);
@@ -277,6 +278,7 @@ async function prepareBloggerEditorImageUpload(
     file,
     fileMetadata: { name: file.name, size: file.size, lastModified: file.lastModified, type: file.type },
     altText: options.altText || "",
+    indexingStatus: data.indexingStatus === "pending" ? "pending" : "indexed",
   };
 }
 
@@ -360,7 +362,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
   for (let attempt = 0; !postId && attempt < 5; attempt++) {
     options.onProgress?.({ phase: "awaiting_blogger", message: "Blogger is confirming your exact draft. Checking safely without creating a duplicate…" });
     if (attempt > 0) await new Promise(resolve => setTimeout(resolve, Math.min(1500 * attempt, 5000)));
-    const statusResponse = await fetch(base + "/api/media/upload-status?key=" + encodeURIComponent(key), {
+    const statusResponse = await fetch(base + "/api/media/upload-status?key=" + encodeURIComponent(key) + "&blogId=" + encodeURIComponent(options.blogId), {
       credentials: "include", cache: "no-store",
     });
     const status = await readJson(statusResponse);
@@ -375,7 +377,7 @@ export async function prepareBloggerMediaUpload(options: PrepareBloggerMediaOpti
     filename: options.file.name, mediaType,
     editUrl: "https://www.blogger.com/blog/post/edit/" + encodeURIComponent(options.blogId) + "/" + encodeURIComponent(postId),
     dashboardUrl: data.dashboardUrl,
-    deliveryMode: "blogger_editor", file: options.file, fileMetadata:{name:options.file.name,size:options.file.size,lastModified:options.file.lastModified,type:options.file.type}, altText: options.altText || "",
+    deliveryMode: "blogger_editor", indexingStatus: data.indexingStatus === "pending" ? "pending" : "indexed", file: options.file, fileMetadata:{name:options.file.name,size:options.file.size,lastModified:options.file.lastModified,type:options.file.type}, altText: options.altText || "",
   };
 }
 /**
@@ -393,7 +395,7 @@ export async function verifyBloggerMediaUpload(
   if (pending.deliveryMode === "mail2blogger" || !pending.postId) {
     let verified: BloggerMediaAsset | null = null;
     for (let attempt = 0; attempt < 12; attempt++) {
-      const response = await fetch(base + "/api/media/upload-status?key=" + encodeURIComponent(pending.key), {
+      const response = await fetch(base + "/api/media/upload-status?key=" + encodeURIComponent(pending.key) + "&blogId=" + encodeURIComponent(pending.blogId), {
         credentials: "include", cache: "no-store",
       });
       const data = await readJson(response);
@@ -426,12 +428,18 @@ export async function verifyBloggerMediaUpload(
     body: JSON.stringify({ blogId: pending.blogId, postId: pending.postId, status: "DRAFT" }),
   });
   const syncData = await readJson(syncResponse);
-  if (!syncResponse.ok) throw new Error(syncData.error || "Blogger media synchronization failed.");
-  const statusResponse = await fetch(base + "/api/media/upload-status?key=" + encodeURIComponent(pending.key), {
-    credentials: "include", cache: "no-store",
-  });
-  const statusData = await readJson(statusResponse);
-  if (!statusResponse.ok || statusData.uploadStatus !== "verified" || !statusData.media?.id) {
+  if (!syncResponse.ok) {
+    if (syncData.diagnosticCode === "d1_daily_row_write_limit") {
+      throw new Error("Blogger has your media in your own blog, but Testagram cannot finish indexing it because D1 has exhausted today's row writes. Do not upload it again. Keep the Blogger draft, publish directly in Blogger if needed, and retry verification after D1 capacity renews.");
+    }
+    throw new Error(syncData.error || "Blogger media synchronization failed.");
+  }
+  const syncMedia = (syncData as any).media || {};
+  const registered = pending.mediaType === "image" ? syncMedia.registeredImages : syncMedia.registeredVideos;
+  const verified = Array.isArray(registered) ? registered.find((item: any) =>
+    item.blog_id === pending.blogId && String(item.mime_type || "").startsWith(pending.mediaType + "/") &&
+    /^https:\/\//i.test(String(item.media_url || ""))) : null;
+  if (!verified?.id) {
     throw new Error("No verified Blogger-hosted " + pending.mediaType + " was found in this saved draft. Insert the file in Blogger, save the draft, and try verification again.");
   }
   const libraryResponse = await fetch(base + "/api/media?blogId=" + encodeURIComponent(pending.blogId), {
@@ -440,7 +448,7 @@ export async function verifyBloggerMediaUpload(
   const libraryData = await readJson(libraryResponse);
   if (!libraryResponse.ok) throw new Error(libraryData.error || "The verified Blogger media library could not be refreshed.");
   const library = Array.isArray((libraryData as any).media) ? (libraryData as any).media as BloggerMediaAsset[] : [];
-  const asset = library.find(item => item.id === statusData.media?.id &&
+  const asset = library.find(item => item.id === verified.id &&
     item.blog_id === pending.blogId && item.mime_type.startsWith(pending.mediaType + "/") &&
     /^https:\/\//i.test(item.media_url));
   if (!asset) throw new Error("The upload is verified, but the exact owned Blogger asset is not visible in this blog's media library yet.");
