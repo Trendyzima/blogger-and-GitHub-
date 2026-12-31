@@ -69,6 +69,9 @@ class AdDeliveryReservationGuardTests(unittest.TestCase):
         self.db.close()
 
     def test_active_placement_requires_approved_assets_and_reserved_budget(self):
+        self.db.execute(
+            "UPDATE ad_campaign_budget_reservations SET status='released',release_reason='test_release',released_at=CURRENT_TIMESTAMP WHERE campaign_id='camp-1'"
+        )
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
                 "INSERT INTO ad_placements(id,campaign_id,creative_id,placement_kind,status) "
@@ -77,6 +80,11 @@ class AdDeliveryReservationGuardTests(unittest.TestCase):
         self.db.execute(
             "INSERT INTO ad_placements(id,campaign_id,creative_id,placement_kind,status) "
             "VALUES('placement-1','camp-1','creative-1','feed','paused')"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("UPDATE ad_placements SET status='active' WHERE id='placement-1'")
+        self.db.execute(
+            "UPDATE ad_campaign_budget_reservations SET status='reserved',release_reason='',released_at=NULL WHERE campaign_id='camp-1'"
         )
         self.db.execute("UPDATE ad_placements SET status='active' WHERE id='placement-1'")
         self.assertEqual(
@@ -93,15 +101,19 @@ class AdDeliveryReservationGuardTests(unittest.TestCase):
         self.db.execute(
             "UPDATE ad_campaign_budget_reservations SET status='released',release_reason='campaign_paused',released_at=CURRENT_TIMESTAMP WHERE campaign_id='camp-1'"
         )
+        self.assertEqual(
+            self.db.execute("SELECT status FROM ad_placements WHERE id='placement-1'").fetchone()[0],
+            "paused",
+        )
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("UPDATE ad_placements SET status='active' WHERE id='placement-1'")
 
     def test_budget_guard_migration_is_repeatable(self):
         self.db.executescript(MIGRATIONS[-1].read_text())
         count = self.db.execute(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('ad_placement_active_requires_reserved_budget','ad_placement_update_active_requires_reserved_budget')"
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('ad_placement_active_requires_reserved_budget','ad_placement_update_active_requires_reserved_budget','ad_campaign_budget_release_pauses_placements')"
         ).fetchone()[0]
-        self.assertEqual(count, 2)
+        self.assertEqual(count, 3)
 
 
 if __name__ == "__main__":
