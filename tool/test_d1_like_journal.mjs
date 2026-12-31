@@ -69,6 +69,8 @@ test("Blogger reconciliation commands are signed, bounded and idempotency-ready"
       blogs: [{ ...command.blogs[0], role: "READER" }]
     }), /d1_journal_command_invalid/);
     assert.equal(calls.length, 1, "invalid ownership claims must be rejected before reaching the VPS");
+    await assert.rejects(() => submitD1JournalCommand(env, { ...command, command_id: "blogger_command_111111111", google_sub: "" }), /d1_journal_command_invalid/);
+    assert.equal(calls.length, 1, "commands without verified Google identity must never reach the VPS");
   } finally {
     globalThis.fetch = originalFetch;
   }
