@@ -546,12 +546,15 @@ async function replayD1Journal(e:Env){
      const ownedReadback=await e.DB.prepare("SELECT COUNT(*) AS count FROM connected_blogs WHERE user_id=? AND blog_id IN (SELECT value FROM json_each(?)) AND upper(role) IN ('ADMIN','AUTHOR')").bind(command.actor_id,JSON.stringify(normalized.map(blog=>blog.id))).first<{count:number}>();
      if(Number(ownedReadback?.count||0)!==normalized.length)throw new Error("blogger_blog_ownership_conflict");
      const resourceRef=await digest("blogger-owner:"+command.actor_id);
-     const eventId="evt_"+crypto.randomUUID().replace(/-/g,"");
-     await admitServiceEvent(e.DB,[
+     const replayStatements=[
       e.DB.prepare("UPDATE connected_blogs SET role='REVOKED' WHERE user_id=? AND blog_id<>? AND blog_id NOT IN (SELECT value FROM json_each(?))").bind(command.actor_id,platformId,JSON.stringify(normalized.map(blog=>blog.id))),
       e.DB.prepare("INSERT INTO d1_journal_applied_commands(command_id,payload_sha256,actor_id,post_key,liked,notify_like,applied_at) VALUES(?,?,?,'blogger:connected_blogs',0,0,?)").bind(command.command_id,command.payload_sha256,command.actor_id,now),
       e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code,updated_at) VALUES(?,CASE WHEN EXISTS(SELECT 1 FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR')) THEN 'connected' ELSE 'blogger_setup_required' END,NULL,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(command.actor_id,command.actor_id,platformId)
-     ],{version:1,id:eventId,producer:"main",type:"blogger.blogs.reconcile.applied",created_at:new Date(now*1000).toISOString(),correlation_id:"blogger-reconcile:"+eventId,data:{resource_ref:resourceRef,reason_code:"verified_owner_reconciliation",count:normalized.length}},["data-centre"],now);
+     ];
+     if(hasConfiguredServiceEventConsumer(e,"data-centre")){
+      const eventId="evt_"+crypto.randomUUID().replace(/-/g,"");
+      await admitServiceEvent(e.DB,replayStatements,{version:1,id:eventId,producer:"main",type:"blogger.blogs.reconcile.applied",created_at:new Date(now*1000).toISOString(),correlation_id:"blogger-reconcile:"+eventId,data:{resource_ref:resourceRef,reason_code:"verified_owner_reconciliation",count:normalized.length}},["data-centre"],now);
+     }else await e.DB.batch(replayStatements);
     }
     const appliedAfter=await e.DB.prepare("SELECT payload_sha256 FROM d1_journal_applied_commands WHERE command_id=?").bind(command.command_id).first<{payload_sha256:string}>();
     if(!appliedAfter||appliedAfter.payload_sha256!==command.payload_sha256)throw new Error("d1_journal_blogger_apply_ledger_missing");
