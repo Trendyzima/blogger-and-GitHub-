@@ -37,7 +37,7 @@ export type PrepareBloggerMediaOptions = {
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]);
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/ogg"]);
 const IMAGE_LIMIT = 12 * 1024 * 1024;
-type ApiPayload = { error?: string; errorCode?: string; uploadId?: string; uploadStatus?: string; postId?: string | null; dashboardUrl?: string; media?: BloggerMediaAsset | null; retryable?: boolean };
+type ApiPayload = { error?: string; errorCode?: string; diagnosticCode?: string; uploadId?: string; uploadStatus?: string; postId?: string | null; dashboardUrl?: string; media?: BloggerMediaAsset | null; retryable?: boolean };
 export function validateLocalFile(file: File): "image" | "video" {
   const mediaType = IMAGE_TYPES.has(file.type.toLowerCase()) ? "image" : VIDEO_TYPES.has(file.type.toLowerCase()) ? "video" : null;
   if (!mediaType) throw new TypeError("Choose a JPEG, PNG, GIF, WebP or AVIF photo, or an MP4, WebM or Ogg video.");
@@ -432,7 +432,7 @@ export async function verifyBloggerMediaUpload(
     }
     throw new Error(syncData.error || "Blogger media synchronization failed.");
   }
-  const syncMedia = syncData.media || {};
+  const syncMedia = (syncData as any).media || {};
   const registered = pending.mediaType === "image" ? syncMedia.registeredImages : syncMedia.registeredVideos;
   const verified = Array.isArray(registered) ? registered.find((item: any) =>
     item.blog_id === pending.blogId && String(item.mime_type || "").startsWith(pending.mediaType + "/") &&
