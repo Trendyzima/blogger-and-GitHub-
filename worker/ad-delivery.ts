@@ -44,6 +44,10 @@ async function readToken(token:string,ring:KeyRing,actorId:string){
 async function loadPlacement(db:Db,id:string){
  return await db.prepare("SELECT p.id AS placementId,p.campaign_id AS campaignId,p.creative_id AS creativeId,p.placement_kind AS placementKind,p.status AS placementStatus,c.status AS campaignStatus,c.starts_at AS startsAt,c.ends_at AS endsAt,a.id AS advertiserId,a.owner_id AS advertiserOwnerId,a.status AS advertiserStatus,cr.status AS creativeStatus,cr.format,cr.headline,cr.body_text AS bodyText,cr.landing_url AS landingUrl,cr.media_source AS mediaSource,ma.media_url AS mediaUrl,r.status AS reservationStatus FROM ad_placements p JOIN ad_campaigns c ON c.id=p.campaign_id JOIN advertiser_accounts a ON a.id=c.advertiser_id JOIN ad_creatives cr ON cr.id=p.creative_id LEFT JOIN media_assets ma ON ma.id=cr.media_reference AND cr.media_source='blogger_owned' JOIN ad_campaign_budget_reservations r ON r.campaign_id=c.id AND r.advertiser_id=a.id WHERE p.id=?").bind(id).first();
 }
+function campaignInWindow(row:any,at=Date.now()){
+ const start=row?.startsAt?Date.parse(String(row.startsAt)):NaN,end=row?.endsAt?Date.parse(String(row.endsAt)):NaN;
+ return (!Number.isFinite(start)||at>=start)&&(!Number.isFinite(end)||at<=end);
+}
 async function schemaReady(db:Db){
  const rows=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('ad_placements','ad_campaigns','ad_creatives','advertiser_accounts','ad_campaign_budget_reservations','ad_delivery_events','ad_delivery_decisions')").all();
  const names=new Set((rows.results||[]).map((x:any)=>String(x.name)));
@@ -85,6 +89,7 @@ async function controlPlacement(request:Request,db:Db,actor:Actor,env:Env){
  if(action==="activate"){
   if(env.AD_DELIVERY_ENABLED!=="true"||!keyRing(env))return reply({error:"Ad delivery activation is disabled or signing keys are not configured"},503);
   if(row.campaignStatus!=="approved"||row.creativeStatus!=="approved"||row.advertiserStatus!=="active"||row.reservationStatus!=="reserved")return reply({error:"Activation requires an active advertiser, approved assets and reserved campaign budget"},409);
+  if(!campaignInWindow(row))return reply({error:"Campaign is outside its scheduled delivery window"},409);
   if(row.placementStatus!=="paused")return reply({error:"Only paused placements can be activated"},409);
   try{await db.prepare("UPDATE ad_placements SET status='active',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='paused'").bind(id).run();}catch{return reply({error:"Placement activation was rejected by delivery safeguards"},409);}
   return reply({placementId:id,status:"active"});
@@ -107,7 +112,7 @@ async function issueToken(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:R
  const placementId=str(body?.placementId,128),eventType=str(body?.eventType,16);
  if(!placementId||!["impression","view","click"].includes(eventType))return reply({error:"Placement and supported event type are required"},400);
  const placement=await loadPlacement(db,placementId);
- if(!placement||placement.placementStatus!=="active"||placement.campaignStatus!=="approved"||placement.creativeStatus!=="approved"||placement.advertiserStatus!=="active"||placement.reservationStatus!=="reserved")return reply({error:"No eligible active ad placement is available"},404);
+ if(!placement||placement.placementStatus!=="active"||placement.campaignStatus!=="approved"||placement.creativeStatus!=="approved"||placement.advertiserStatus!=="active"||placement.reservationStatus!=="reserved"||!campaignInWindow(placement))return reply({error:"No eligible active ad placement is available"},404);
  if(placement.advertiserOwnerId===actor.id)return reply({error:"Advertiser self-traffic is not eligible"},403);
  const now=Date.now(),day=new Date(now).toISOString().slice(0,10),nonce=b64url(crypto.getRandomValues(new Uint8Array(24)));
  const payload={v:1,kid:ring.active,nonce,placementId,campaignId:placement.campaignId,creativeId:placement.creativeId,eventType,viewerDay:day,viewerSessionHash:await viewerHash(ring.keys[ring.active],actor.id,day),issuedAt:now,expiresAt:now+120000,policyVersion:"ads-delivery-v1"};
@@ -122,7 +127,7 @@ async function recordEvent(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:
  let body:any;try{const raw=await request.text();if(raw.length>4096)return reply({error:"Delivery event payload too large"},413);body=JSON.parse(raw)}catch{return reply({error:"Invalid JSON body"},400)}
  let verified:any;try{verified=await readToken(str(body?.token,8192),ring,actor.id)}catch(error){return reply({error:error instanceof Error?error.message:"Invalid delivery token"},401)}
  const payload=verified.payload,placement=await loadPlacement(db,String(payload.placementId));
- if(!placement||placement.placementStatus!=="active"||placement.campaignStatus!=="approved"||placement.creativeStatus!=="approved"||placement.advertiserStatus!=="active"||placement.reservationStatus!=="reserved"||placement.campaignId!==payload.campaignId||placement.creativeId!==payload.creativeId)return reply({error:"Placement is no longer eligible for this signed delivery token"},409);
+ if(!placement||placement.placementStatus!=="active"||placement.campaignStatus!=="approved"||placement.creativeStatus!=="approved"||placement.advertiserStatus!=="active"||placement.reservationStatus!=="reserved"||placement.campaignId!==payload.campaignId||placement.creativeId!==payload.creativeId||!campaignInWindow(placement))return reply({error:"Placement is no longer eligible for this signed delivery token"},409);
  const occurredAt=str(body?.occurredAt,64),occurredMs=Date.parse(occurredAt),now=Date.now();
  if(!Number.isFinite(occurredMs)||occurredMs<payload.issuedAt-1000||occurredMs>now+30000||occurredMs>payload.expiresAt)return reply({error:"Event time is outside the signed delivery window"},400);
  const viewableMs=Number(body?.viewableMs??0),visibleRatioBp=Number(body?.visibleRatioBp??0);
