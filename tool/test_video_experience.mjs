@@ -9,6 +9,7 @@ const css=readFileSync("src/video-experience.css","utf8");
 const worker=readFileSync("worker/index.ts","utf8");
 const blogger=readFileSync("src/blogger.ts","utf8");
 const fed=readFileSync("src/federated-feed-card.tsx","utf8");
+const unifiedPlayer=readFileSync("src/unified-video-player.tsx","utf8");
 const workflow=readFileSync(".github/workflows/test-blogger-media-ingestion.yml","utf8");
 const mediaDocs=readFileSync("docs/blogger-media-ingestion-validation.md","utf8");
 const mediaProbe=readFileSync("scripts/test_blogger_media_ingestion.py","utf8");
@@ -160,10 +161,14 @@ test("token-protected Blogger videos are resolved lazily to direct media only af
  assert.ok(main.includes("isVerifiedBloggerDirectVideo")&&main.includes("resolutionAttemptedRef.current===key"),"resolution must validate the CDN origin and avoid repeated requests");
  assert.ok(blogger.includes("if(isBloggerDirectVideoUrl(post.video))return"),"tokenized video.g URLs must not be skipped by the dedicated-feed resolver");
 });
-test("federated remote video autoplay starts only after explicit consent and only while visible",()=>{
- assert.ok(fed.includes("if(!node||!loaded||kind!==\"video\"||bloggerUrl)"),"remote autoplay must remain gated behind the explicit load action");
- assert.ok(fed.includes("entry.intersectionRatio>=0.5")&&fed.includes("node.muted=true")&&fed.includes("void node.play().catch(()=>{})"),"consented remote videos should autoplay muted while visible");
- assert.ok(fed.includes("node.pause()")&&fed.includes("document.visibilityState===\"visible\""),"remote playback must pause offscreen and while the page is hidden");
+test("federated remote video autoplay requires consent and delegates visibility policy to the shared player",()=>{
+ assert.ok(fed.includes('if(kind==="video"&&!loaded)'),"Blogger and non-Blogger federated video attachments must not request media before consent");
+ assert.ok(fed.includes('if(kind==="video")return <UnifiedVideoPlayer src={item.url}'),"consented federated attachments must use the shared visibility-aware player");
+ assert.ok(fed.includes('{remoteVideoLoaded ? <UnifiedVideoPlayer'),"federated Shorts must wait for the explicit load action even for Blogger-hosted media");
+ assert.ok(!fed.includes('{bloggerVideoUrl || remoteVideoLoaded ? <UnifiedVideoPlayer'),"Blogger-hosted federation must not bypass consent");
+ assert.ok(unifiedPlayer.includes("new IntersectionObserver")&&unifiedPlayer.includes("entry.intersectionRatio >= 0.5"),"shared player must gate autoplay on visibility");
+ assert.ok(unifiedPlayer.includes("node.muted = muted")&&unifiedPlayer.includes("void node.play()")&&unifiedPlayer.includes("node.pause()"),"shared player must autoplay muted and pause offscreen");
+ assert.ok(unifiedPlayer.includes('document.visibilityState === "visible"'),"shared player must pause while the page is hidden");
 });
 test("Blogger native video.g embeds preserve the signed token and use Blogger's documented native controls",()=>{
  assert.ok(videoEmbed.includes('host!=="www.blogger.com"'));
