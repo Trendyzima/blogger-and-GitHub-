@@ -179,7 +179,7 @@ test("public feed reports exact D1 read exhaustion to the VPS without weakening 
   has(worker, "upper(cb.role) IN ('ADMIN','AUTHOR')");
 });
 
-test("public feed snapshots are separate, short-lived, exact-page and public-only", () => {
+test("bounded public snapshot transport is not wired to mutable feed serving", () => {
   for (const value of [
     '"/v1/continuity/public-snapshots/put"',
     '"/v1/continuity/public-snapshots/get"',
@@ -188,13 +188,11 @@ test("public feed snapshots are separate, short-lived, exact-page and public-onl
     'public_feed_snapshot_too_large',
     '300 * 1024'
   ]) has(client, value);
-  has(worker, 'const snapshotKey="public-posts:v1:"+maxResults+":"+startIndex');
-  has(worker, 'D1_PUBLIC_SNAPSHOT_READ_ENABLED?:string');
-  has(worker, 'e.D1_PUBLIC_SNAPSHOT_READ_ENABLED==="true"&&isD1JournalConfigured(e)');
-  has(worker, 'getPublicFeedSnapshot(e,snapshotKey)');
-  has(worker, 'putPublicFeedSnapshot(e,snapshotKey,payload)');
-  has(worker, 'entries.length<=100');
-  has(worker, 'x-testagram-cache":"VPS_PUBLIC_SNAPSHOT"');
+  not(worker, "getPublicFeedSnapshot");
+  not(worker, "putPublicFeedSnapshot");
+  not(worker, "VPS_PUBLIC_SNAPSHOT");
+  not(worker, "D1_PUBLIC_SNAPSHOT_READ_ENABLED");
+  has(worker, '"cloudflare-cdn-cache-control":"no-store"');
 });
 
 test("public snapshot client uses Access-authenticated private journal requests and treats misses as misses", async () => {
