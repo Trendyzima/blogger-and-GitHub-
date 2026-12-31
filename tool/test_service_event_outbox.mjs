@@ -47,6 +47,14 @@ test("retry, dead-letter and operational metrics are bounded", () => {
   assert.match(migration, /idx_platform_service_event_delivery_due/);
 });
 
+test("Blogger publication and reconciliation stay operational before webhook activation", () => {
+  const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+  assert.match(source, /export function hasConfiguredServiceEventConsumer/);
+  assert.match(worker, /if\(!hasConfiguredServiceEventConsumer\(e,"data-centre"\)\)\{await e\.DB\.batch\(statements\);return;\}/);
+  assert.match(worker, /else await e\.DB\.batch\(replayStatements\)/);
+  assert.match(worker, /else await revokeStatement\.run\(\)/);
+});
+
 test("verified Blogger publication and both recovery paths use transactional event admission", () => {
   const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
   assert.match(worker, /type:"blogger\.post\.published"/);
