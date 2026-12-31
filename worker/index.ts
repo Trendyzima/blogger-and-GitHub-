@@ -1231,7 +1231,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const store=cache.put(cacheKey,result.clone()).catch(()=>{});if(ctx)ctx.waitUntil(store);else await store;
   return result;
  }
- if(p==="/api/blogger/websub")return handleBloggerWebSubRequest(r,e.DB,e.APP_CRYPTO_SECRET,async(userId,blogId)=>{const task=syncPublicCreatorContent(e,userId,false,blogId,true);if(ctx)ctx.waitUntil(task.then(async result=>{console.log("Blogger WebSub immediate sync",JSON.stringify({userId,blogId,...result}))}).catch(error=>console.warn("Blogger WebSub sync deferred",error instanceof Error?error.name:"unknown")));else{await task;await purgeSharedPublicFeedCache(ctx)}});
+ if(p==="/api/blogger/websub")return handleBloggerWebSubRequest(r,e.DB,e.APP_CRYPTO_SECRET,async(userId,blogId)=>{const task=syncPublicCreatorContent(e,userId,false,blogId,true);if(ctx)ctx.waitUntil(task.then(async result=>{console.log("Blogger WebSub immediate sync",JSON.stringify({userId,blogId,...result}))}).catch(error=>console.warn("Blogger WebSub sync deferred",error instanceof Error?error.name:"unknown")));else{await task}});
  if(p==="/api/advertising/funding/callback"){
   const fundingCallbackResponse=await handleAdvertiserFundingRequest(r,e.DB,null,e);if(fundingCallbackResponse)return fundingCallbackResponse;
  }
