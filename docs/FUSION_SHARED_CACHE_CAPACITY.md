@@ -140,3 +140,18 @@ The 100K DAU target must pass a 24-hour workload model and a peak-concurrency te
 - CDN, Worker, browser and service-worker hit ratios are reported separately.
 - 24-hour 100K-DAU simulation remains within the declared operating reserve for Worker, D1 and Blogger quotas.
 - No production claim until the deployed configuration and real response headers/metrics verify it.
+
+
+## Secret-minimized invalidation and trust
+
+Caching must not introduce another fleet of long-lived credentials.
+
+- Do not add a cache-purge API token, shared cache HMAC key, static inter-service bearer token, or secret embedded in a cache key.
+- Public cache keys contain only public representation identity and schema/generation versions. They never contain credentials or user identifiers.
+- Cache-policy and key construction are deterministic code shared through the API contract; Actions Rank validates the contract in CI using repository-scoped GitHub permissions, not a runtime cache secret.
+- Mutation-side invalidation must be recorded atomically with the authoritative D1 mutation using a durable outbox/generation record. A retryable event is not considered delivered until its consumer acknowledges the matching generation.
+- A future global purge consumer must use short-lived workload identity if the platform supports it. Do not substitute a permanent shared secret merely to automate purge.
+- Worker Cache API deletion is local to the executing cache location and is not proof of global CDN invalidation.
+- Until a global, authenticated, secret-minimized revocation mechanism is available and tested, mutable unified posts stay no-store. Do not weaken privacy to achieve a headline cache-hit target.
+
+The public Blogger feed revision endpoint now supports weak ETags and If-None-Match/304 responses. This reduces response bytes for unchanged revisions; it does not claim that conditional requests bypass Worker invocation or D1 reads on a cold Worker cache. Its CDN hit ratio must be measured independently.
