@@ -169,6 +169,7 @@ test("federated remote video autoplay requires consent and delegates visibility 
  assert.ok(unifiedPlayer.includes("new IntersectionObserver")&&unifiedPlayer.includes("entry.intersectionRatio >= 0.5"),"shared player must gate autoplay on visibility");
  assert.ok(unifiedPlayer.includes("node.muted = muted")&&unifiedPlayer.includes("void node.play()")&&unifiedPlayer.includes("node.pause()"),"shared player must autoplay muted and pause offscreen");
  assert.ok(unifiedPlayer.includes('document.visibilityState === "visible"'),"shared player must pause while the page is hidden");
+ assert.ok(fed.includes('referrerPolicy="no-referrer"')&&unifiedPlayer.includes("referrerPolicy={referrerPolicy}"),"consented remote media must not disclose the embedding page as a referrer");
 });
 test("Blogger native video.g embeds preserve the signed token and use Blogger's documented native controls",()=>{
  assert.ok(videoEmbed.includes('host!=="www.blogger.com"'));
