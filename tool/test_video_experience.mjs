@@ -150,6 +150,17 @@ test("general feed uses the Blogger-only player and never embeds external video 
  assert.ok(main.includes('<AutoplayVideo immersive src={p.video||""}'));
 });
 
+test("token-protected Blogger videos are resolved lazily to direct media only after verified owner-scoped byte-range checks",()=>{
+ assert.ok(main.includes("postKey={p.url} apiBase={API_BASE}"),"ordinary posts and Reels must pass their canonical Blogger post key to the lazy resolver");
+ assert.ok(main.includes("/api/public/blogger-video?postKey=")&&main.includes("data.playerMode!==\"native\"")&&main.includes("data.rangeVerified!==true"),"only range-verified direct playback may replace the native iframe");
+ assert.ok(main.includes("isVerifiedBloggerDirectVideo")&&main.includes("resolutionAttemptedRef.current===key"),"resolution must validate the CDN origin and avoid repeated requests");
+ assert.ok(blogger.includes("if(isBloggerDirectVideoUrl(post.video))return"),"tokenized video.g URLs must not be skipped by the dedicated-feed resolver");
+});
+test("federated remote video autoplay starts only after explicit consent and only while visible",()=>{
+ assert.ok(fed.includes("if(!node||!loaded||kind!==\"video\"||bloggerUrl)"),"remote autoplay must remain gated behind the explicit load action");
+ assert.ok(fed.includes("entry.intersectionRatio>=0.5")&&fed.includes("node.muted=true")&&fed.includes("void node.play().catch(()=>{})"),"consented remote videos should autoplay muted while visible");
+ assert.ok(fed.includes("node.pause()")&&fed.includes("document.visibilityState===\"visible\""),"remote playback must pause offscreen and while the page is hidden");
+});
 test("Blogger native video.g embeds preserve the signed token and use Blogger's documented native controls",()=>{
  assert.ok(videoEmbed.includes('host!=="www.blogger.com"'));
  assert.ok(videoEmbed.includes('url.pathname!=="/video.g"'));
