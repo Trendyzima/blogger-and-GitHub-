@@ -250,9 +250,7 @@ export async function acknowledgeVpsVideoManifest(env: VpsVideoIngestEnv, jobId:
     method: "DELETE",
     headers: {
       accept: "application/json",
-      ...signed,
-      "CF-Access-Client-Id": env.VIDEO_INGEST_ACCESS_CLIENT_ID!,
-      "CF-Access-Client-Secret": env.VIDEO_INGEST_ACCESS_CLIENT_SECRET!
+      ...access
     },
     redirect: "manual",
     cache: "no-store",
