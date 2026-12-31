@@ -21,12 +21,22 @@ function validTargeting(value:unknown){
  * This module deliberately has no funding, moderation approval, placement activation,
  * delivery, billing, settlement, or payout path.
  */
-export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor):Promise<Response|null>{
+export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor,moderator=false):Promise<Response|null>{
  const url=new URL(request.url),path=url.pathname,method=request.method;
  const requiredTables=["advertiser_accounts","ad_campaigns","advertising_moderation_events"];
  const schema=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN (?,?,?)").bind(...requiredTables).all();
  const present=new Set((schema.results||[]).map((row:any)=>String(row.name)));
  if(requiredTables.some(name=>!present.has(name)))return reply({error:"Advertising setup is not provisioned yet",code:"advertising_schema_unavailable"},503);
+ if(path==="/api/advertising/review/queue"){
+  if(method!=="GET")return reply({error:"Method not allowed"},405);
+  if(!moderator)return reply({error:"Moderator access required"},403);
+  const [advertisers,campaigns,creatives]=await Promise.all([
+   db.prepare("SELECT id,legal_name AS legalName,display_name AS displayName,region_code AS regionCode,currency,created_at AS createdAt FROM advertiser_accounts WHERE status='pending_review' ORDER BY created_at ASC LIMIT 50").all(),
+   db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.name,c.objective,c.billing_model AS billingModel,c.currency,c.total_budget_minor AS totalBudgetMinor,c.daily_budget_minor AS dailyBudgetMinor,c.created_at AS createdAt,a.display_name AS advertiserName FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.status='pending_review' ORDER BY c.created_at ASC LIMIT 50").all(),
+   db.prepare("SELECT cr.id,cr.campaign_id AS campaignId,cr.format,cr.headline,cr.body_text AS bodyText,cr.media_source AS mediaSource,cr.media_reference AS mediaReference,cr.created_at AS createdAt,c.name AS campaignName,a.display_name AS advertiserName FROM ad_creatives cr JOIN ad_campaigns c ON c.id=cr.campaign_id JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE cr.status='pending_review' ORDER BY cr.created_at ASC LIMIT 50").all()
+  ]);
+  return reply({advertisers:advertisers.results||[],campaigns:campaigns.results||[],creatives:creatives.results||[]});
+ }
  if(path==="/api/advertising/advertisers"){
   if(method==="GET"){
    const rows=await db.prepare("SELECT id,legal_name AS legalName,display_name AS displayName,region_code AS regionCode,currency,status,verified_at AS verifiedAt,created_at AS createdAt FROM advertiser_accounts WHERE owner_id=? ORDER BY created_at DESC LIMIT 20").bind(actor.id).all();
@@ -89,6 +99,88 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
   const campaign=await db.prepare("SELECT id,advertiser_id AS advertiserId,name,objective,billing_model AS billingModel,currency,total_budget_minor AS totalBudgetMinor,daily_budget_minor AS dailyBudgetMinor,status,starts_at AS startsAt,ends_at AS endsAt,targeting_json AS targeting,created_at AS createdAt,updated_at AS updatedAt FROM ad_campaigns WHERE id=?").bind(id).first();
   if(!campaign||campaign.advertiserId!==advertiserId)return reply({error:"Idempotency key conflict"},409);
   return reply({campaign,replayed:Number(created.meta?.changes||0)!==1},Number(created.meta?.changes||0)===1?201:200);
+ }
+ const creativesMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/creatives$/);
+ if(creativesMatch){
+  const campaignId=creativesMatch[1];
+  const campaign=await db.prepare("SELECT c.id,c.status,a.id AS advertiserId,a.status AS advertiserStatus FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=? AND a.owner_id=?").bind(campaignId,actor.id).first();
+  if(!campaign)return reply({error:"Campaign not found"},404);
+  if(method==="GET"){
+   const rows=await db.prepare("SELECT id,campaign_id AS campaignId,format,headline,body_text AS bodyText,media_source AS mediaSource,media_reference AS mediaReference,landing_url AS landingUrl,status,created_at AS createdAt FROM ad_creatives WHERE campaign_id=? ORDER BY created_at DESC LIMIT 100").bind(campaignId).all();
+   return reply({creatives:rows.results||[]});
+  }
+  if(method!=="POST")return reply({error:"Method not allowed"},405);
+  if(["rejected","ended"].includes(String(campaign.status)))return reply({error:"This campaign cannot accept new creatives"},409);
+  if(["restricted","suspended","rejected"].includes(String(campaign.advertiserStatus)))return reply({error:"This advertiser account cannot submit creatives"},403);
+  const key=text(request.headers.get("Idempotency-Key"),128);
+  if(key.length<16||key.length>128)return reply({error:"A 16–128 character Idempotency-Key is required"},400);
+  let body:any;try{body=await request.json()}catch{return reply({error:"Invalid JSON body"},400)}
+  const format=text(body?.format,16),headline=text(body?.headline,120),bodyText=text(body?.bodyText,5000);
+  const assetId=text(body?.mediaAssetId,128),landingUrl=text(body?.landingUrl,2048);
+  if(!["text","image","video"].includes(format)||headline.length<2||headline.length>120||bodyText.length>5000)return reply({error:"Creative format, headline or body text is invalid"},400);
+  if(format==="text"&&!bodyText)return reply({error:"Text creatives require body text"},400);
+  let mediaSource="advertiser_upload",mediaReference="";
+  if(format==="image"||format==="video"){
+   if(!assetId)return reply({error:"Image and video creatives require a verified Blogger media asset"},400);
+   const asset=await db.prepare("SELECT ma.id,ma.mime_type FROM media_assets ma JOIN connected_blogs cb ON cb.blog_id=ma.blog_id AND cb.user_id=ma.owner_id JOIN blogger_media_sources bms ON bms.owner_id=ma.owner_id AND bms.blog_id=ma.blog_id AND bms.media_asset_id=ma.id AND bms.source_status='active' JOIN blogger_public_posts bp ON bp.owner_id=bms.owner_id AND bp.blog_id=bms.blog_id AND bp.blogger_post_id=bms.blogger_post_id LEFT JOIN member_profile_controls pc ON pc.user_id=ma.owner_id WHERE ma.id=? AND ma.owner_id=? AND upper(cb.role) IN ('ADMIN','AUTHOR') AND COALESCE(pc.is_private,0)=0 LIMIT 1").bind(assetId,actor.id).first();
+   const mime=String(asset?.mime_type||"").toLowerCase();
+   if(!asset||(format==="image"&&!mime.startsWith("image/"))||(format==="video"&&!mime.startsWith("video/")))return reply({error:"Creative media must be a public, verified asset owned by your connected Blogger account and match the selected format"},403);
+   mediaSource="blogger_owned";mediaReference=assetId;
+  }
+  if(landingUrl){
+   try{const parsed=new URL(landingUrl);if(parsed.protocol!=="https:"||parsed.username||parsed.password||!parsed.hostname.includes("."))throw Error();}catch{return reply({error:"Landing URL must be a valid HTTPS URL"},400)}
+  }
+  const id=await stableId("creative_",actor.id,key+"\n"+campaignId);
+  const existing=await db.prepare("SELECT id,campaign_id FROM ad_creatives WHERE id=?").bind(id).first();
+  if(existing){
+   if(existing.campaign_id!==campaignId)return reply({error:"Idempotency key conflict"},409);
+   const creative=await db.prepare("SELECT id,campaign_id AS campaignId,format,headline,body_text AS bodyText,media_source AS mediaSource,media_reference AS mediaReference,landing_url AS landingUrl,status,created_at AS createdAt FROM ad_creatives WHERE id=?").bind(id).first();
+   return reply({creative,replayed:true});
+  }
+  const created=await db.prepare("INSERT INTO ad_creatives(id,campaign_id,format,headline,body_text,media_source,media_reference,landing_url,status) VALUES(?,?,?,?,?,?,?,?,'pending_review') ON CONFLICT(id) DO NOTHING").bind(id,campaignId,format,headline,bodyText,mediaSource,mediaReference,landingUrl||null).run();
+  const creative=await db.prepare("SELECT id,campaign_id AS campaignId,format,headline,body_text AS bodyText,media_source AS mediaSource,media_reference AS mediaReference,landing_url AS landingUrl,status,created_at AS createdAt FROM ad_creatives WHERE id=? AND campaign_id=?").bind(id,campaignId).first();
+  if(!creative)return reply({error:"Idempotency key conflict"},409);
+  if(Number(created.meta?.changes||0)===1)await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING").bind("mod_"+id,"creative",id,actor.id,"submitted","advertiser_creative_submitted","ads-policy-v1").run();
+  return reply({creative,replayed:Number(created.meta?.changes||0)!==1},Number(created.meta?.changes||0)===1?201:200);
+ }
+ const reviewMatch=path.match(/^\/api\/advertising\/(advertisers|campaigns|creatives)\/([A-Za-z0-9_-]+)\/review$/);
+ if(reviewMatch&&method==="POST"){
+  if(!moderator)return reply({error:"Moderator access required"},403);
+  let body:any;try{body=await request.json()}catch{return reply({error:"Invalid JSON body"},400)}
+  const targetType=reviewMatch[1],id=reviewMatch[2],action=text(body?.action,16);
+  const reasonCode=text(body?.reasonCode,80),evidenceReference=text(body?.evidenceReference,512),policyVersion=text(body?.policyVersion,64);
+  if(!["approve","reject"].includes(action)||!/^[-a-zA-Z0-9_:]{3,80}$/.test(reasonCode))return reply({error:"A supported review action and reason code are required"},400);
+  if(action==="approve"&&(!evidenceReference||policyVersion.length<2))return reply({error:"Approval requires an evidence reference and policy version"},400);
+  if(targetType==="advertisers"){
+   const row=await db.prepare("SELECT id,status FROM advertiser_accounts WHERE id=?").bind(id).first();
+   if(!row)return reply({error:"Advertiser account not found"},404);
+   if(row.status!=="pending_review")return reply({error:"Advertiser is not awaiting review"},409);
+   const status=action==="approve"?"active":"rejected";
+   const changed=await db.prepare("UPDATE advertiser_accounts SET status=?,verified_at=?,verification_policy_version=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'").bind(status,action==="approve"?new Date().toISOString():null,action==="approve"?policyVersion:"",id).run();
+   if(Number(changed.meta?.changes||0)!==1)return reply({error:"Advertiser review changed concurrently"},409);
+   await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version,evidence_reference) VALUES(?,?,?,?,?,?,?,?)").bind("mod_"+crypto.randomUUID(),"advertiser",id,actor.id,action==="approve"?"approved":"rejected",reasonCode,policyVersion||"ads-review-v1",evidenceReference).run();
+   return reply({reviewed:true,status});
+  }
+  if(targetType==="campaigns"){
+   const row=await db.prepare("SELECT c.id,c.status,a.status AS advertiserStatus FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=?").bind(id).first();
+   if(!row)return reply({error:"Campaign not found"},404);
+   if(row.status!=="pending_review")return reply({error:"Campaign is not awaiting review"},409);
+   if(action==="approve"&&row.advertiserStatus!=="active")return reply({error:"Advertiser verification must complete before campaign approval"},409);
+   const status=action==="approve"?"approved":"rejected";
+   const changed=await db.prepare("UPDATE ad_campaigns SET status=?,reviewed_by=?,reviewed_at=?,policy_version=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'").bind(status,actor.id,new Date().toISOString(),policyVersion||"ads-review-v1",id).run();
+   if(Number(changed.meta?.changes||0)!==1)return reply({error:"Campaign review changed concurrently"},409);
+   await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version,evidence_reference) VALUES(?,?,?,?,?,?,?,?)").bind("mod_"+crypto.randomUUID(),"campaign",id,actor.id,action==="approve"?"approved":"rejected",reasonCode,policyVersion||"ads-review-v1",evidenceReference).run();
+   return reply({reviewed:true,status});
+  }
+  const row=await db.prepare("SELECT cr.id,cr.status,c.status AS campaignStatus,a.status AS advertiserStatus FROM ad_creatives cr JOIN ad_campaigns c ON c.id=cr.campaign_id JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE cr.id=?").bind(id).first();
+  if(!row)return reply({error:"Creative not found"},404);
+  if(row.status!=="pending_review")return reply({error:"Creative is not awaiting review"},409);
+  if(action==="approve"&&(row.advertiserStatus!=="active"||row.campaignStatus!=="approved"))return reply({error:"Advertiser and campaign must be approved before creative approval"},409);
+  const status=action==="approve"?"approved":"rejected";
+  const changed=await db.prepare("UPDATE ad_creatives SET status=?,reviewed_by=?,reviewed_at=?,policy_version=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'").bind(status,actor.id,new Date().toISOString(),policyVersion||"ads-review-v1",id).run();
+  if(Number(changed.meta?.changes||0)!==1)return reply({error:"Creative review changed concurrently"},409);
+  await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version,evidence_reference) VALUES(?,?,?,?,?,?,?,?)").bind("mod_"+crypto.randomUUID(),"creative",id,actor.id,action==="approve"?"approved":"rejected",reasonCode,policyVersion||"ads-review-v1",evidenceReference).run();
+  return reply({reviewed:true,status});
  }
  const campaignMatch=path.match(/^\/api\/advertising\/campaigns\/([A-Za-z0-9_-]+)\/submit$/);
  if(campaignMatch&&method==="POST"){
