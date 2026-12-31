@@ -155,8 +155,23 @@ export async function deliverOneServiceEvent(db: D1Database, env: ServiceEventEn
         "X-Testagram-Key-Id":keyId,"X-Testagram-Lease-Generation":String(row.lease_generation),"X-Testagram-Signature":signature},
       body:event.canonical_payload
     });
-    const text = await response.text();
-    if (text.length > MAX_ACK_BYTES) throw new Error("ack_too_large");
+    const reader = response.body?.getReader();
+    let text = "";
+    if (reader) {
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        size += part.value.byteLength;
+        if (size > MAX_ACK_BYTES) { await reader.cancel().catch(() => {}); throw new Error("ack_too_large"); }
+        chunks.push(part.value);
+      }
+      const bytes = new Uint8Array(size);
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    }
     const ack = JSON.parse(text) as {event_id?:string;payload_sha256?:string;lease_generation?:number;timestamp?:number};
     const ackKeyId = response.headers.get("X-Testagram-Ack-Key-Id") || "";
     const ackSignature = response.headers.get("X-Testagram-Ack-Signature") || "";
@@ -202,4 +217,10 @@ export async function dispatchServiceEventOutbox(db: D1Database, env: ServiceEve
       if (result === "idle") break;
     }
   }
+}
+
+
+export async function purgeAcknowledgedServiceEvents(db: D1Database, now = Math.floor(Date.now()/1000)): Promise<number> {
+  const result = await db.prepare("DELETE FROM platform_service_events WHERE expires_at<=? AND NOT EXISTS(SELECT 1 FROM platform_service_event_deliveries d WHERE d.event_id=platform_service_events.event_id AND d.state<>'acknowledged')").bind(now).run();
+  return Number(result.meta.changes || 0);
 }
