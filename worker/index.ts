@@ -443,13 +443,18 @@ async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSecon
  const ip=r.headers.get("CF-Connecting-IP")||"unknown",subject=identity||getCookie(r,"flixnet_session")||ip,now=Math.floor(Date.now()/1000);
  // Most write and inbox checks use Cloudflare's low-latency edge limiter rather
  // than spending multiple D1 operations on every incoming request.
- const edge=scope.startsWith("oauth:")||scope.startsWith("write:")||scope.startsWith("unified-search")?e.API_RATE_LIMITER:scope.startsWith("federation")?e.FEDERATION_RATE_LIMITER:scope.startsWith("blogger:")?e.BLOGGER_RATE_LIMITER:undefined;
+ const edge=scope.startsWith("federation")?e.FEDERATION_RATE_LIMITER:scope.startsWith("blogger:")?e.BLOGGER_RATE_LIMITER:e.API_RATE_LIMITER;
  if(edge&&windowSeconds===60){
-  const capacity=scope.startsWith("oauth:")||scope.startsWith("write:")||scope.startsWith("unified-search")?90:scope.startsWith("federation")?60:20;
+  // Every short-window admission check uses the already-provisioned edge
+  // limiter. Persisting a D1 rate_limits row for ordinary reads/actions would
+  // multiply writes by request volume and make the free-tier ceiling arrive
+  // long before actual product data needs it.
+  const capacity=scope.startsWith("federation")?60:scope.startsWith("blogger:")?20:90;
   const delta=Math.max(1,Math.ceil(capacity/limit));
   try{const result=await edge.limit({key:await digest(scope+"|"+subject),delta});return !result.success}
   catch(error){
-   if(scope.startsWith("oauth:")||scope.startsWith("blogger:")||scope.startsWith("mobile:")||scope.startsWith("write:/api/auth/"))return localAuthQuotaRateLimit(scope,subject,limit,windowSeconds,now);
+   console.warn("Edge rate limiter unavailable; using bounded local throttle",error instanceof Error?error.name:"unknown");
+   return localAuthQuotaRateLimit(scope,subject,limit,windowSeconds,now);
   }
  }
  const bucket=await digest(scope+"|"+subject),windowStart=Math.floor(now/windowSeconds)*windowSeconds;
