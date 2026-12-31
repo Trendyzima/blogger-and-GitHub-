@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   parseBloggerMediaUrl,
+  extractBloggerNativeVideoStreamUrls,
   parseBloggerNativeVideoEmbedUrl,
   BLOGGER_NATIVE_VIDEO_MIME,
   bloggerMediaSignatureMatches,
@@ -176,4 +177,17 @@ test("Mail2Blogger image ingestion and Blogger editor video use the shared picke
   assert.ok(worker.includes("mediaUnavailable:mediaUnavailable?true:undefined"));
   assert.ok(worker.includes("media:mediaUnavailable?[]:parsed"));
   assert.ok(composer.includes("p.mediaUnavailable"));
+});
+
+test("Blogger native player VIDEO_CONFIG streams are parsed without executing JavaScript",()=>{
+  const html='<script>var VIDEO_CONFIG = {"streams":[{"play_url":"https://blogger.googleusercontent.com/video/clip.mp4"},{"play_url":"https://1.bp.blogspot.com/video/clip.webm"},{"play_url":"https://evil.example/clip.mp4"}]};</script>';
+  assert.deepEqual(extractBloggerNativeVideoStreamUrls(html),[
+    "https://blogger.googleusercontent.com/video/clip.mp4",
+    "https://1.bp.blogspot.com/video/clip.webm",
+    "https://evil.example/clip.mp4",
+  ]);
+  assert.deepEqual(extractBloggerNativeVideoStreamUrls('<script>var VIDEO_CONFIG = {"streams":[{"play_url":"x"}]};</script>'),["x"]);
+  assert.deepEqual(extractBloggerNativeVideoStreamUrls('<script>var VIDEO_CONFIG = {"streams":[{"play_url":"x"}];</script>'),[]);
+  assert.deepEqual(extractBloggerNativeVideoStreamUrls("window.location='https://evil.example';"),[]);
+  assert.deepEqual(extractBloggerNativeVideoStreamUrls("x".repeat(3*1024*1024+1)),[]);
 });
