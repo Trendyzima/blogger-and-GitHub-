@@ -117,7 +117,8 @@
     "db:migrate:story-replies": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261229_story_replies.sql",
     "db:migrate:bookmark-collections": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261229_private_bookmark_collections.sql",
     "test:social-screen-system": "node --test tool/test_social_screen_system.mjs",
-    "db:migrate-creator-monetization-catalogue": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261230_creator_monetization_catalogue.sql"
+    "db:migrate-creator-monetization-catalogue": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261230_creator_monetization_catalogue.sql",
+    "db:migrate-creator-ads-preference-audit": "wrangler d1 execute blueski-core --remote --file=worker/migrations/20261231_creator_ads_preference_audit.sql"
   },
   "dependencies": {
     "@testagram/federation": "https://github.com/Trendyzima/federation/archive/2029e9f90b5f6f3f39cececf1650f2f8622a1786.tar.gz",
