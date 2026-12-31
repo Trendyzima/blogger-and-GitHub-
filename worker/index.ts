@@ -2123,11 +2123,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    }
    const nativeId="tn_"+rnd(18),postKey=new URL("/#/post?key="+encodeURIComponent(nativeId),(e.APP_ORIGIN||"https://blueski.top").replace(/\/+$/,"")+"/").href;
    const publishedAt=new Date().toISOString();
-   const nativeWriteResults=await e.DB.batch([
-    e.DB.prepare("INSERT OR IGNORE INTO testagram_native_posts(id,post_key,owner_id,title,content_html,labels_json,published_at,updated_at,status,idempotency_key,payload_hash) VALUES(?,?,?,?,?,?,?,?,'published',?,?)").bind(nativeId,postKey,me.id,native.title,native.content,JSON.stringify(native.labels),publishedAt,publishedAt,idempotencyKey,payloadHash),
-    e.DB.prepare("UPDATE blogger_public_feed_revision SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=1")
-   ]);
-   const inserted=nativeWriteResults[0];
+   const inserted=await e.DB.prepare("INSERT OR IGNORE INTO testagram_native_posts(id,post_key,owner_id,title,content_html,labels_json,published_at,updated_at,status,idempotency_key,payload_hash) VALUES(?,?,?,?,?,?,?,?,'published',?,?)").bind(nativeId,postKey,me.id,native.title,native.content,JSON.stringify(native.labels),publishedAt,publishedAt,idempotencyKey,payloadHash).run();
    if(Number(inserted.meta?.changes||0)!==1){
     const raced=await e.DB.prepare("SELECT id,post_key,title,payload_hash FROM testagram_native_posts WHERE owner_id=? AND idempotency_key=?").bind(me.id,idempotencyKey).first<{id:string;post_key:string;title:string;payload_hash:string}>();
     if(!raced||raced.payload_hash!==payloadHash)return json({error:"Native publishing could not reserve this request safely. Retry with the same key."},409);
