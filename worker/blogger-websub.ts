@@ -49,7 +49,7 @@ function safeHub(value: string): string | null {
 function atomLinks(xml: string): { topic: string; hub: string } | null {
   const links = [...xml.matchAll(/<link\b([^>]*)\/?\s*>/gi)].map(match => {
     const attrs: Record<string, string> = {};
-    for (const attr of match[1].matchAll(/([\w:-]+)\s*=\s*("[^"]*"|'[^']*')/g)) attrs[attr[1].toLowerCase()] = attr[2].slice(1, -1);
+    for (const attr of match[1].matchAll(/([\w:-]+)\s*=\s*("[^"]*"|'[^']*')/g)) attrs[attr[1].toLowerCase()] = attr[2].slice(1, -1).replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
     return attrs;
   });
   const hub = links.find(link => link.rel?.toLowerCase() === "hub")?.href;
