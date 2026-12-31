@@ -265,9 +265,8 @@ export async function acknowledgeVpsVideoManifest(env: VpsVideoIngestEnv, jobId:
 }
 
 /**
- * Verify a Main-to-Instabox control-plane acknowledgment.
- * The shared VIDEO_INGEST_HMAC_KEY already protects the private ingest API;
- * no GitHub Personal Access Token or repository-dispatch credential is used.
+ * Verify a Main-to-Instabox control-plane acknowledgment using the dedicated
+ * Cloudflare Access service token and a fresh timestamp/nonce pair.
  */
 function constantTimeEqual(left: string, right: string): boolean {
   const a = new TextEncoder().encode(left);
