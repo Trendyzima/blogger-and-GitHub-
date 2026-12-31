@@ -7,8 +7,11 @@ CREATE TABLE IF NOT EXISTS blogger_public_feed_revision (
   revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-INSERT OR IGNORE INTO blogger_public_feed_revision(id, revision, updated_at)
-VALUES (1, 1, CURRENT_TIMESTAMP);
+INSERT INTO blogger_public_feed_revision(id, revision, updated_at)
+VALUES (1, 1, CURRENT_TIMESTAMP)
+ON CONFLICT(id) DO UPDATE SET
+  revision=MAX(blogger_public_feed_revision.revision, excluded.revision),
+  updated_at=CURRENT_TIMESTAMP;
 
 -- Content ingestion advances the generation once per successful bounded batch in
 -- Main, avoiding one extra D1 row write for every post in a large Blogger crawl.
