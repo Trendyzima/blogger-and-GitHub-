@@ -9,8 +9,8 @@ const quota = readFileSync(new URL("../worker/d1-quota.ts", import.meta.url), "u
 const migration = readFileSync(new URL("../worker/migrations/20261227_d1_like_journal.sql", import.meta.url), "utf8");
 const has = (source, fragment) => assert.ok(source.includes(fragment), "missing expected source fragment: " + fragment);
 
-test("journal client signs exact requests and pins its private ingress host", () => {
-  for (const value of ['D1_JOURNAL_ENABLED !== "true"', 'JOURNAL_HOST = "ingest.blueski.top"', "X-Testagram-Timestamp", "X-Testagram-Nonce", "X-Testagram-Signature", 'crypto.subtle.sign("HMAC"', 'redirect: "manual"', "AbortSignal.timeout(4000)", "verifyD1JournalPayloadDigest", "previousSequence = 0", "command.sequence <= previousSequence", "commandIds.has(command.command_id)"]) has(client, value);
+test("journal client uses Cloudflare Access service-token auth and pins its private ingress host", () => {
+  for (const value of ['D1_JOURNAL_ENABLED !== "true"', 'JOURNAL_HOST = "ingest.blueski.top"', "X-Testagram-Timestamp", "X-Testagram-Nonce", "CF-Access-Client-Id", "CF-Access-Client-Secret", 'redirect: "manual"', "AbortSignal.timeout(4000)", "verifyD1JournalPayloadDigest", "previousSequence = 0", "command.sequence <= previousSequence", "commandIds.has(command.command_id)"]) has(client, value);
 });
 
 test("only classified D1 quota/capacity failures may queue Like or Unlike", () => {
@@ -24,7 +24,7 @@ test("D1 write exhaustion is reported to the VPS independently of durable comman
   has(worker, "Promise.allSettled([");
 });
 
-test("Blogger reconciliation commands are signed, bounded and idempotency-ready", async () => {
+test("Blogger reconciliation commands are Access-authenticated, bounded and idempotency-ready", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url, init) => {
@@ -37,7 +37,6 @@ test("Blogger reconciliation commands are signed, bounded and idempotency-ready"
     const env = {
       D1_JOURNAL_ENABLED: "true",
       D1_JOURNAL_URL: "https://ingest.blueski.top",
-      D1_JOURNAL_HMAC_KEY: "0123456789abcdef0123456789abcdef",
       D1_JOURNAL_ACCESS_CLIENT_ID: "ci-client-id",
       D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret"
     };
@@ -62,7 +61,9 @@ test("Blogger reconciliation commands are signed, bounded and idempotency-ready"
     assert.deepEqual(calls[0].body.blogs, command.blogs);
     assert.equal(calls[0].init.method, "POST");
     assert.equal(calls[0].init.redirect, "manual");
-    assert.ok(calls[0].init.headers["X-Testagram-Signature"]);
+    assert.equal(calls[0].init.headers["CF-Access-Client-Id"], "ci-client-id");
+    assert.equal(calls[0].init.headers["CF-Access-Client-Secret"], "ci-client-secret");
+    assert.ok(calls[0].init.headers["X-Testagram-Nonce"]);
     await assert.rejects(() => submitD1JournalCommand(env, {
       ...command,
       command_id: "blogger_command_987654321",
@@ -123,7 +124,6 @@ test("owner-scoped Blogger sync commands pass client admission and lease validat
     const env = {
       D1_JOURNAL_ENABLED: "true",
       D1_JOURNAL_URL: "https://ingest.blueski.top",
-      D1_JOURNAL_HMAC_KEY: "0123456789abcdef0123456789abcdef",
       D1_JOURNAL_ACCESS_CLIENT_ID: "ci-client-id",
       D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret"
     };
@@ -197,7 +197,7 @@ test("public feed snapshots are separate, short-lived, exact-page and public-onl
   has(worker, 'x-testagram-cache":"VPS_PUBLIC_SNAPSHOT"');
 });
 
-test("public snapshot client uses signed private journal requests and treats misses as misses", async () => {
+test("public snapshot client uses Access-authenticated private journal requests and treats misses as misses", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url, init) => {
@@ -221,7 +221,6 @@ test("public snapshot client uses signed private journal requests and treats mis
     const env = {
       D1_JOURNAL_ENABLED: "true",
       D1_JOURNAL_URL: "https://ingest.blueski.top",
-      D1_JOURNAL_HMAC_KEY: "0123456789abcdef0123456789abcdef",
       D1_JOURNAL_ACCESS_CLIENT_ID: "ci-client-id",
       D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret"
     };
@@ -234,7 +233,7 @@ test("public snapshot client uses signed private journal requests and treats mis
     assert.equal(await getPublicFeedSnapshot(env, "public-posts:v1:20:1", 1001000), null);
     assert.equal(calls.length, 3);
     assert.ok(calls.every(call => call.init.method === "POST" && call.init.redirect === "manual"));
-    assert.ok(calls.every(call => call.init.headers["X-Testagram-Signature"]));
+    assert.ok(calls.every(call => call.init.headers["CF-Access-Client-Id"] === "ci-client-id" && call.init.headers["CF-Access-Client-Secret"] === "ci-client-secret"));
   } finally {
     globalThis.fetch = originalFetch;
   }
