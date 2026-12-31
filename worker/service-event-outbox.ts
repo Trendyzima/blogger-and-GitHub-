@@ -125,6 +125,10 @@ function parseConsumers(env: ServiceEventEnv): Record<string, ConsumerConfig> {
   return result;
 }
 
+export function hasConfiguredServiceEventConsumer(env: ServiceEventEnv, consumerId: string): boolean {
+  return Object.prototype.hasOwnProperty.call(parseConsumers(env), consumerId);
+}
+
 async function hmac(secret: string, message: string): Promise<string> {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message)));
