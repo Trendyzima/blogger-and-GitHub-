@@ -209,3 +209,16 @@ An exact D1 daily row-read or row-write hard-limit classification must trigger a
 ## 12. 100,000 genuine DAU capacity gate
 
 The 100K DAU target is defined and mathematically budgeted in [`docs/capacity/100k-dau-free-tier-capacity-gate.md`](../capacity/100k-dau-free-tier-capacity-gate.md). The model is part of `npm run test:cloudflare-free-tier`. It is a quota-planning guard, not proof of live capacity: the required Worker-bypass fraction, per-DAU D1 read/write rates, peak concurrency, latency and fault recovery must be measured on isolated staging before the target can be certified. The current Free Worker request ceiling is the first likely constraint; D1 batching alone cannot remove it. Do not enable public snapshot reads until privacy, deletion and moderation invalidation are implemented and verified.
+
+
+## Fusion shared-cache optimisation (31 December 2026)
+
+The Main Worker now coalesces public feed-engagement aggregates across viewers in the same Cloudflare edge location. The cache key is a SHA-256 fingerprint of the sorted post-key set; raw post keys, account IDs, cookies and bearer tokens are not part of the cache URL. Shared values include public aggregate reaction, repost, comment, bookmark, quote and view counts, public community activity totals and poll totals. The viewer's own liked/reposted/voted state is queried separately and is never shared.
+
+The cache has a 10-second fresh window and a 60-second stale fallback. Same-isolate concurrent misses are coalesced. View totals are included in the aggregate snapshot so the cache hit avoids a separate D1 view-count query. The former per-request D1 feed_engagement_versions read and per-mutation version-row writes are removed; public aggregate counters are deliberately eventually consistent for up to the short TTL. Durable mutations remain immediate and authoritative.
+
+**Accounting caveat:** this is a Worker Cache API cache. Every HTTP request still invokes the Main Worker and counts against the Worker request allowance. It reduces D1 reads, query fan-out, D1 write amplification and duplicate calculations; it does not create a Worker-request bypass. Cache locality is per Cloudflare data centre, not globally coherent. Measure hit/miss/stale ratios by colo.
+
+The unified /api/public/posts route remains no-store because public feed membership can change when Blogger sync, account privacy, deletion or moderation changes. Do not turn on public feed response caching or the optional VPS snapshot read path until a verified revocation index and privacy/deletion/moderation invalidation tests are in place. Never cache authenticated or personalized responses, private-community data, private messages, OAuth tokens or tokenized Blogger player URLs.
+
+The CDN compatibility repository remains a conformance/test toolkit, not a production media cache or byte proxy. Direct verified Blogger-hosted media continues to stream from Blogger. The Fusion mesh validates versioned contracts and repository receipts; it is not a live request or invalidation bus.
