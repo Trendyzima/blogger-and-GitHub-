@@ -880,7 +880,15 @@ async function findBloggerUploadDrafts(e:Env,userId:string,token:string,blogId:s
  const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(result.response,512*1024));
  const payload=JSON.parse(raw);
  const posts=Array.isArray(payload?.items)?payload.items.filter((post:any)=>String(post?.blog?.id||blogId)===blogId&&String(post?.id||"").match(/^[0-9]{5,30}$/)&&Array.isArray(post?.labels)&&post.labels.includes(marker)): [];
- return {posts,token:result.token};
+ let currentToken=result.token;
+ if(posts.length===1&&typeof posts[0].customMetaData!=="string"){
+  const detailUrl=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(String(posts[0].id)),userId);
+  const detail=await fetchBloggerApiForUser(detailUrl,userId,e,currentToken);currentToken=detail.token;
+  if(!detail.response.ok){const status=detail.response.status;await detail.response.body?.cancel();throw new Error("blogger_upload_marker_detail_http_"+status)}
+  const detailRaw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(detail.response,512*1024));
+  posts[0]=JSON.parse(detailRaw);
+ }
+ return {posts,token:currentToken};
 }
 function isUnpublishedBloggerDraft(post:any){const status=String(post?.status||"").toUpperCase();return status==="DRAFT"||(!status&&(post?.published===undefined||post?.published===null));}
 async function resolveCanonicalBloggerMediaDraft(e:Env,userId:string,blogId:string,assetId:string,token:string,requireDraft=true){
