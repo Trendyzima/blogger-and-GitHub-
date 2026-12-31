@@ -100,3 +100,12 @@ test("personalized engagement response inherits no-store even when shared aggreg
   assert.match(route, /result\.headers\.set\("x-testagram-engagement-cache"/);
   assert.doesNotMatch(route, /result\.headers\.set\(["'](?:cache-control|cloudflare-cdn-cache-control)["']\s*,\s*["']public/);
 });
+
+test("Worker execution diagnostics distinguish Worker Cache API hits from upstream edge reuse", () => {
+  const start = worker.indexOf("function response(");
+  const end = worker.indexOf("async function ensureTestagramProfile", start);
+  const wrapper = worker.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(wrapper, /x-blueski-worker-execution-id/);
+  assert.match(wrapper, /crypto\.randomUUID\(\)/);
+});
