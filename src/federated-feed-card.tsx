@@ -32,13 +32,6 @@ function safeHttpsUrl(value: string): string {
   }
 }
 
-function isNativeBloggerVideoUrl(value:string):boolean {
-  try {
-    const url=new URL(value);
-    return url.protocol==="https:" && url.hostname.toLowerCase()==="www.blogger.com" &&
-      url.pathname==="/video.g" && (url.searchParams.get("token")||"").length>=8;
-  } catch { return false; }
-}
 export function safeBloggerMediaUrl(value:string):string {
   return safeBloggerMediaOriginUrl(value);
 }
