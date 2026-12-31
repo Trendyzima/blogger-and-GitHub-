@@ -162,14 +162,27 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
    return reply({reviewed:true,status});
   }
   if(targetType==="campaigns"){
-   const row=await db.prepare("SELECT c.id,c.status,a.status AS advertiserStatus FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=?").bind(id).first();
+   const row=await db.prepare("SELECT c.id,c.advertiser_id AS advertiserId,c.status,c.total_budget_minor AS totalBudgetMinor,c.currency,a.status AS advertiserStatus FROM ad_campaigns c JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE c.id=?").bind(id).first();
    if(!row)return reply({error:"Campaign not found"},404);
    if(row.status!=="pending_review")return reply({error:"Campaign is not awaiting review"},409);
    if(action==="approve"&&row.advertiserStatus!=="active")return reply({error:"Advertiser verification must complete before campaign approval"},409);
    const status=action==="approve"?"approved":"rejected";
-   const changed=await db.prepare("UPDATE ad_campaigns SET status=?,reviewed_by=?,reviewed_at=?,policy_version=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'").bind(status,actor.id,new Date().toISOString(),policyVersion||"ads-review-v1",id).run();
+   const eventId="mod_"+crypto.randomUUID();
+   if(action==="approve"){
+    const budgetSchema=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='ad_campaign_budget_reservations'").first();
+    if(!budgetSchema)return reply({error:"Campaign budget reservation schema is not provisioned",code:"campaign_budget_schema_unavailable"},503);
+    try{
+     await db.batch([
+      db.prepare("UPDATE ad_campaigns SET status='approved',reviewed_by=?,reviewed_at=?,policy_version=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'").bind(actor.id,new Date().toISOString(),policyVersion||"ads-review-v1",id),
+      db.prepare("INSERT INTO ad_campaign_budget_reservations(id,campaign_id,advertiser_id,amount_minor,currency,idempotency_key) VALUES(?,?,?,?,?,?)").bind("budget_"+id,id,row.advertiserId,Number(row.totalBudgetMinor),row.currency,"campaign-budget-reservation:"+id),
+      db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version,evidence_reference) VALUES(?,?,?,?,?,?,?,?)").bind(eventId,"campaign",id,actor.id,"approved",reasonCode,policyVersion||"ads-review-v1",evidenceReference)
+     ]);
+    }catch{return reply({error:"Campaign approval could not reserve its full budget from verified, unreserved advertiser funds",code:"campaign_budget_reservation_failed"},409);}
+    return reply({reviewed:true,status,budgetReservedMinor:Number(row.totalBudgetMinor),currency:row.currency});
+   }
+   const changed=await db.prepare("UPDATE ad_campaigns SET status='rejected',reviewed_by=?,reviewed_at=?,policy_version=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'").bind(actor.id,new Date().toISOString(),policyVersion||"ads-review-v1",id).run();
    if(Number(changed.meta?.changes||0)!==1)return reply({error:"Campaign review changed concurrently"},409);
-   await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version,evidence_reference) VALUES(?,?,?,?,?,?,?,?)").bind("mod_"+crypto.randomUUID(),"campaign",id,actor.id,action==="approve"?"approved":"rejected",reasonCode,policyVersion||"ads-review-v1",evidenceReference).run();
+   await db.prepare("INSERT INTO advertising_moderation_events(id,target_type,target_id,actor_id,action,reason_code,policy_version,evidence_reference) VALUES(?,?,?,?,?,?,?,?)").bind(eventId,"campaign",id,actor.id,"rejected",reasonCode,policyVersion||"ads-review-v1",evidenceReference).run();
    return reply({reviewed:true,status});
   }
   const row=await db.prepare("SELECT cr.id,cr.status,c.status AS campaignStatus,a.status AS advertiserStatus FROM ad_creatives cr JOIN ad_campaigns c ON c.id=cr.campaign_id JOIN advertiser_accounts a ON a.id=c.advertiser_id WHERE cr.id=?").bind(id).first();
