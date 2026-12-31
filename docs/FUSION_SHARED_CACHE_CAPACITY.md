@@ -45,7 +45,7 @@ Eligible only when the complete response is independent of cookies, Authorizatio
 - Coalesce same-isolate cold misses; do not mistake this for global single-flight.
 
 ### C. Unified public posts
-The current `/api/public/posts` route deliberately returns no-store because it combines mutable D1 rows with account privacy and connected-blog ownership. Its current invalidator only deletes known Worker Cache API keys; that does not prove global CDN eviction. Do not turn on shared CDN caching for this route until all of the following are true:
+The `/api/public/posts` route now reuses a generation-keyed Worker Cache API representation after reading the durable D1 generation. It deliberately remains `no-store` to browsers and the shared CDN because it combines mutable D1 rows with account privacy and connected-blog ownership. Local Worker cache reuse reduces feed-query work, but does not bypass Worker invocation and does not prove global CDN eviction. Do not turn on shared CDN caching for this route until all of the following are true:
 1. Every publish, edit, delete, unpublish, blog disconnect/revocation, privacy change, moderation change and ownership change advances a durable public-feed generation.
 2. The generation update is atomic with the authoritative mutation, or a durable outbox makes invalidation retryable.
 3. Every cache key includes that generation and normalized pagination/feature flags.
@@ -53,7 +53,7 @@ The current `/api/public/posts` route deliberately returns no-store because it c
 5. A negative/empty response cannot mask a new post after indexing.
 6. Tests prove a private/delete transition cannot be served from an old public cache entry.
 
-Until these gates pass, keep this endpoint no-store. This is an intentional security and correctness boundary, not an oversight.
+Until these gates pass, keep browser/CDN response caching disabled. The generation-keyed Worker cache is an internal optimization only. This is an intentional security and correctness boundary, not an oversight.
 
 ### D. Personalized and private data
 Always private/no-store:
@@ -152,7 +152,7 @@ Caching must not introduce another fleet of long-lived credentials.
 - Mutation-side invalidation must be recorded atomically with the authoritative D1 mutation using a durable outbox/generation record. A retryable event is not considered delivered until its consumer acknowledges the matching generation.
 - A future global purge consumer must use short-lived workload identity if the platform supports it. Do not substitute a permanent shared secret merely to automate purge.
 - Worker Cache API deletion is local to the executing cache location and is not proof of global CDN invalidation.
-- Until a global, authenticated, secret-minimized revocation mechanism is available and tested, mutable unified posts stay no-store. Do not weaken privacy to achieve a headline cache-hit target.
+- Until a global, authenticated, secret-minimized revocation mechanism is available and tested, mutable unified posts remain no-store at the browser/CDN layer. Do not weaken privacy to achieve a headline cache-hit target.
 
 The public Blogger feed revision endpoint now supports weak ETags and If-None-Match/304 responses. This reduces response bytes for unchanged revisions; it does not claim that conditional requests bypass Worker invocation or D1 reads on a cold Worker cache. Its CDN hit ratio must be measured independently.
 
@@ -163,7 +163,7 @@ The Main runtime now includes `worker/migrations/20261231_public_feed_generation
 
 The migration is wired into the documented `db:init` chain and exposed separately as `npm run db:migrate:public-feed-generation`. The migration test uses SQLite to exercise ownership/privacy, native-post and YouTube representation insert/update/delete, rollback-on-generation-failure, concurrent monotonic increments, and no-op metadata refresh behaviour. The capacity test invokes this regression suite.
 
-**Important safety boundary:** a durable generation is necessary but not sufficient to cache mutable unified posts at a global CDN. The current unified posts endpoint remains `no-store`. The revision endpoint's short cache window is a discovery optimization only; it must not be treated as immediate privacy revocation. Global shared caching of post bodies remains blocked until cross-POP invalidation or a rigorously safe revocation design is proven, and until actual CDN HITs are measured.
+**Important safety boundary:** a durable generation is necessary but not sufficient to cache mutable unified posts at a global CDN. The unified posts endpoint remains externally `no-store`, while its internal Worker cache is keyed by the durable generation and all representation-changing flags. The revision endpoint's short shared-edge cache window is a discovery optimization only; it must not be treated as immediate privacy revocation. Global shared caching of post bodies remains blocked until cross-POP invalidation or a rigorously safe revocation design is proven, and until actual CDN HITs are measured.
 
 
 ## Main public-read route policy inventory
@@ -175,7 +175,7 @@ The Main runtime's current public-read inventory is explicitly classified:
 | `/api/public/feed` | Shared edge + Worker cache with bounded freshness and stale fallback | Public, identity-independent Blogger discovery response |
 | `/api/public/topics` | Shared edge + Worker cache, five-minute freshness | Public aggregate topic discovery |
 | `/api/public/blogger-feed-revision` | Shared edge, five-second freshness, ETag | Small generation-discovery representation |
-| `/api/public/posts` | `no-store` | Mutable unified content and privacy-sensitive eligibility |
+| `/api/public/posts` | Worker-local generation-keyed reuse; externally `no-store` | Mutable unified content and privacy-sensitive eligibility; no global CDN body cache until revocation is proven |
 | `/api/public/videos` | `no-store` | Mutable inventory must reflect newly indexed video content |
 | `/api/public/blogger-video` | `no-store` | Re-resolves current public ownership and opaque Blogger-native player state |
 
