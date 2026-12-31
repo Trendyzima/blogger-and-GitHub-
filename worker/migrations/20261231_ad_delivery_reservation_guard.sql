@@ -14,3 +14,11 @@ CREATE TRIGGER IF NOT EXISTS ad_placement_update_active_requires_reserved_budget
     WHERE r.campaign_id=NEW.campaign_id AND r.status='reserved'
   )
   BEGIN SELECT RAISE(ABORT,'active ad placement requires a reserved campaign budget'); END;
+
+CREATE TRIGGER IF NOT EXISTS ad_campaign_budget_release_pauses_placements
+  AFTER UPDATE OF status ON ad_campaign_budget_reservations
+  WHEN NEW.status='released' AND OLD.status='reserved'
+  BEGIN
+    UPDATE ad_placements SET status='paused',updated_at=CURRENT_TIMESTAMP
+    WHERE campaign_id=NEW.campaign_id AND status='active';
+  END;
