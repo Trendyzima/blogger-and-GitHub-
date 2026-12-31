@@ -1803,6 +1803,26 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    await e.DB.prepare("INSERT INTO blogger_onboarding(user_id,status,last_error_code) VALUES(?,?,NULL) ON CONFLICT(user_id) DO UPDATE SET status=excluded.status,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP").bind(me.id,status).run();
   }catch(error){
    const diagnosticCode=safeDiagnosticCode(error);
+   if(isD1WriteCapacityError(error)&&isD1JournalConfigured(e)){
+    const journalBlogs=discovered.filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&blog.id!==platformBloggerBlogId(e)&&typeof blog.url==="string"&&normalizeBloggerBlogUrl(blog.url)!==null&&(String(blog.role).toUpperCase()==="ADMIN"||String(blog.role).toUpperCase()==="AUTHOR")).map(blog=>({id:String(blog.id),name:String(blog.name||"My blog").slice(0,200),url:normalizeBloggerBlogUrl(blog.url)!,role:String(blog.role).toUpperCase() as "ADMIN"|"AUTHOR"}));
+    if(journalBlogs.length>0&&journalBlogs.length<=100){
+     const created=Math.floor(Date.now()/1000);
+     const command={command_id:crypto.randomUUID(),operation:"blogger.blogs.reconcile.v1" as const,actor_id:me.id,post_key:"",liked:false,blogs:journalBlogs,created_at:created,expires_at:created+86400};
+     const [wakeResult,signalResult,journalResult]=await Promise.allSettled([
+      dispatchVpsWakeSignal(e,"d1.rows_written"),
+      reportD1QuotaFailure(e,"d1.rows_written"),
+      submitD1JournalCommand(e,command)
+     ]);
+     if(wakeResult.status==="rejected")console.error("Blogger continuity VPS wake failed",wakeResult.reason instanceof Error?wakeResult.reason.message:"unknown");
+     if(signalResult.status==="rejected")console.warn("Blogger continuity quota signal failed",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
+     if(journalResult.status==="fulfilled"){
+      if(ctx)ctx.waitUntil(replayD1Journal(e));
+      console.warn("Blogger connection reconciliation durably queued",JSON.stringify({userId:me.id,commandId:command.command_id,blogCount:journalBlogs.length,stage:persistenceStage}));
+      return json({error:"Your Blogger blogs were verified and safely queued for connection reconciliation. Existing connections remain available while D1 recovers.",onboardingStatus:"reconciliation_pending",reconciliationQueued:true,discoveredBlogCount:journalBlogs.length,requestId:r.headers.get("cf-ray")||crypto.randomUUID(),retryable:true},202);
+     }
+     console.error("Blogger continuity journal submission failed",journalResult.reason instanceof Error?journalResult.reason.message:"unknown");
+    }
+   }
    console.error("Blogger refresh core persistence failed",JSON.stringify({stage:persistenceStage,diagnosticCode,userId:me.id}));
    return json({error:"Blogger blogs were discovered, but Testagram could not safely finish saving and reconciling the connection. Existing connections were preserved where the database operation had not committed.",onboardingStatus:"persistence_error",diagnosticCode:"blogger_persistence_failed",failureStage:persistenceStage,retryable:true},503);
   }
