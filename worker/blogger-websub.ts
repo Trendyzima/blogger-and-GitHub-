@@ -162,7 +162,7 @@ export async function handleBloggerWebSubRequest(
   if (bytes.length > 1024 * 1024) return new Response("Notification too large", { status: 413 });
   const signature = request.headers.get("x-hub-signature-256") || request.headers.get("x-hub-signature") || "";
   if (!(await signatureMatches(signatureSecret, bytes, signature))) return new Response("Invalid notification signature", { status: 401 });
-  await db.prepare("UPDATE blogger_websub_subscriptions SET last_notification_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE topic_url=? AND user_id=? AND blog_id=? AND subscription_state='active'").bind(row.topic_url, row.user_id, row.blog_id).run();
+  await db.prepare("UPDATE blogger_websub_subscriptions SET wake_pending=1,last_notification_at=CURRENT_TIMESTAMP,last_error_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE topic_url=? AND user_id=? AND blog_id=? AND subscription_state='active'").bind(row.topic_url, row.user_id, row.blog_id).run();
   await notify(row.user_id, row.blog_id);
   return new Response("Accepted", { status: 202, headers: { "cache-control": "no-store" } });
 }
