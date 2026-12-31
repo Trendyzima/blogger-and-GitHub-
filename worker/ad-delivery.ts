@@ -136,18 +136,18 @@ async function recordClickRedirect(request:Request,db:Db,actor:Actor,env:Env,rat
  if(payload.eventType!=="click")return reply({error:"A signed click token is required"},400);
  const placement=await loadPlacement(db,String(payload.placementId));
  if(!placement||placement.placementStatus!=="active"||placement.campaignStatus!=="approved"||placement.creativeStatus!=="approved"||placement.advertiserStatus!=="active"||placement.reservationStatus!=="reserved"||placement.campaignId!==payload.campaignId||placement.creativeId!==payload.creativeId||!campaignInWindow(placement))return reply({error:"Placement is no longer eligible for this signed click"},409);
- if(placement.advertiserOwnerId===actor.id)return reply({error:"Advertiser self-traffic is not eligible"},403);
+ const selfTraffic=placement.advertiserOwnerId===actor.id;
  const prior=await db.prepare("SELECT e.id FROM ad_delivery_events e JOIN ad_delivery_decisions d ON d.delivery_event_id=e.id WHERE e.viewer_session_hash=? AND e.placement_id=? AND e.event_type='impression' AND d.decision='qualified' AND e.received_at>=datetime('now','-30 minutes') LIMIT 1").bind(payload.viewerSessionHash,placement.placementId).first();
- if(!prior)return reply({error:"A qualified impression is required before a click"},403);
  const repeated=await db.prepare("SELECT e.id FROM ad_delivery_events e JOIN ad_delivery_decisions d ON d.delivery_event_id=e.id WHERE e.viewer_session_hash=? AND e.placement_id=? AND e.event_type='click' AND d.decision='qualified' AND e.received_at>=datetime('now','-10 minutes') LIMIT 1").bind(payload.viewerSessionHash,placement.placementId).first();
- if(repeated)return reply({error:"Repeated ad click is rate limited"},429);
  if(!placement.landingUrl||!String(placement.landingUrl).startsWith("https://"))return reply({error:"Creative landing URL is unavailable"},409);
+ const decision=selfTraffic||!prior||repeated?"rejected":"qualified";
+ const reason=selfTraffic?"advertiser_self_traffic":!prior?"click_without_qualified_impression":repeated?"repeated_click_frequency":"signed_click_redirect";
  const nonceHash=await sha(payload.nonce),eventKeyHash=await sha(payload.nonce+":click:"+payload.placementId),eventId="ade_"+eventKeyHash.slice(0,40),now=new Date().toISOString();
  try{
   await db.batch([
    db.prepare("INSERT INTO ad_delivery_events(id,event_key_hash,event_nonce_hash,campaign_id,creative_id,placement_id,creator_id,content_key,event_type,viewable_ms,visible_ratio_bp,viewer_session_hash,signature_key_id,signature_verified_at,occurred_at,policy_version) VALUES(?,?,?,?,?,?,NULL,NULL,'click',0,0,?,?,?,?,?)")
     .bind(eventId,eventKeyHash,nonceHash,placement.campaignId,placement.creativeId,placement.placementId,payload.viewerSessionHash,payload.kid,now,now,payload.policyVersion),
-   db.prepare("INSERT INTO ad_delivery_decisions(id,delivery_event_id,decision,reason_code,verifier_version) VALUES(?,?,?,?,?)").bind("add_"+eventKeyHash.slice(0,40),eventId,"qualified","signed_click_redirect","ads-verifier-v1")
+   db.prepare("INSERT INTO ad_delivery_decisions(id,delivery_event_id,decision,reason_code,verifier_version) VALUES(?,?,?,?,?)").bind("add_"+eventKeyHash.slice(0,40),eventId,decision,reason,"ads-verifier-v1")
   ]);
  }catch(error){const message=String(error);return /unique|constraint/i.test(message)?reply({error:"Ad click was already recorded or failed integrity checks"},409):reply({error:"Ad click could not be durably recorded"},503);}
  return new Response(null,{status:302,headers:{location:String(placement.landingUrl), "cache-control":"no-store","referrer-policy":"no-referrer"}});
