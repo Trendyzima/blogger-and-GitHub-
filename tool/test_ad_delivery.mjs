@@ -239,7 +239,7 @@ assert.match(adSlotSource,/autoPlay=\{visible\}/);
 assert.match(adSlotSource,/muted playsInline/);
 assert.match(adSlotSource,/delivery\/token/);
 assert.match(adSlotSource,/delivery\/events/);
-assert.match(adSlotSource,/delivery\/click/);
+assert.match(adSlotSource,/eventType:"click"/);\nassert.match(adSlotSource,/data\.clickUrl/);
 assert.match(mainSource,/import \{ AdSlot \} from "\.\/ad-slot"/);
 assert.match(mainSource,/kind=\{page==="videos"\?"short_video"/);
 console.log("PASS: sponsored content screens use viewability-aware signed ad events and muted viewport-gated video ads");
