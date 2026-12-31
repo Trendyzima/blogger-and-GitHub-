@@ -105,6 +105,10 @@ function journalEndpoint(env: D1JournalEnv, path: string): URL {
   return new URL(path, base);
 }
 
+function hex(bytes: ArrayBuffer): string {
+  return Array.from(new Uint8Array(bytes), (value) => value.toString(16).padStart(2, "0")).join("");
+}
+
 async function journalAccessHeaders(env: D1JournalEnv): Promise<Record<string, string>> {
   const clientId = env.D1_JOURNAL_ACCESS_CLIENT_ID || "";
   const clientSecret = env.D1_JOURNAL_ACCESS_CLIENT_SECRET || "";
