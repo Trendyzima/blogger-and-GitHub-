@@ -54,6 +54,20 @@ test("Worker and active-client polling stay on the low-traffic cadence", () => {
 
 
 test("Fusion shared-edge cache covers safe public reads and keeps private unified feeds uncached", () => {
+  const publicReadRoutes = ["/api/public/blogger-feed-revision", "/api/public/videos", "/api/public/topics", "/api/public/blogger-video", "/api/public/posts", "/api/public/feed"];
+  for (const path of publicReadRoutes) {
+    const start = worker.indexOf('if(p==="' + path + '"');
+    assert.ok(start >= 0, "public route is registered: " + path);
+    const nextRoute = worker.indexOf("if(p===", start + 1);
+    const route = worker.slice(start, nextRoute > start ? nextRoute : worker.length);
+    assert.ok(route.includes("cache-control") && route.includes("cloudflare-cdn-cache-control"), "every public read route must declare both browser and shared-edge policy: " + path);
+  }
+  for (const path of ["/api/public/videos", "/api/public/blogger-video", "/api/public/posts"]) {
+    const start = worker.indexOf('if(p==="' + path + '"');
+    const nextRoute = worker.indexOf("if(p===", start + 1);
+    const route = worker.slice(start, nextRoute > start ? nextRoute : worker.length);
+    assert.ok(route.includes('"cache-control":"no-store"') && route.includes('"cloudflare-cdn-cache-control":"no-store"'), "sensitive or highly mutable public data must be explicitly uncached: " + path);
+  }
   const revisionStart = worker.indexOf('if(p==="/api/public/blogger-feed-revision"');
   const revisionEnd = worker.indexOf('if(p==="/api/blogger/websub"', revisionStart);
   const revisionRoute = worker.slice(revisionStart, revisionEnd);
