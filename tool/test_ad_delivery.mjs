@@ -158,6 +158,48 @@ test("qualified clicks are recorded by the signed redirect endpoint",async()=>{
  assert.equal(db.calls.find(x=>x.kind==="batch").statements[1].values[2],"qualified");
 });
 
+test("creator attribution token binds only currently eligible, verified creator-owned content",async()=>{
+ const attribution={creatorId:"creator-1",contentKey:"blogger:post-1"};
+ const db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();if(sql.includes("FROM creator_monetization_content mc"))return attribution;return null;}});
+ const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"impression",contentKey:attribution.contentKey}),db,viewer,env);
+ assert.equal(response.status,200);
+ const body=await response.json();
+ const payload=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(body.token.split(".")[0].replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-body.token.split(".")[0].length%4)%4)),x=>x.charCodeAt(0))));
+ assert.equal(payload.creatorId,attribution.creatorId);
+ assert.equal(payload.contentKey,attribution.contentKey);
+});
+
+test("creator attribution fails closed for ineligible or stale content",async()=>{
+ const db=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();if(sql.includes("FROM creator_monetization_content mc"))return null;return null;}});
+ const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"impression",contentKey:"blogger:private-post"}),db,viewer,env);
+ assert.equal(response.status,409);
+ assert.equal(db.calls.some(x=>x.kind==="batch"),false);
+});
+
+test("qualified ad events persist server-derived creator and content attribution",async()=>{
+ const attribution={creatorId:"creator-1",contentKey:"blogger:post-1"};
+ const issueDb=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();if(sql.includes("FROM creator_monetization_content mc"))return attribution;return null;}});
+ const issued=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"impression",contentKey:attribution.contentKey}),issueDb,viewer,env);
+ const token=(await issued.json()).token;
+ const eventDb=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();if(sql.includes("FROM creator_monetization_content mc"))return attribution;return null;}});
+ const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/events","POST",{token,occurredAt:new Date().toISOString(),viewableMs:1200,visibleRatioBp:6000}),eventDb,viewer,env);
+ assert.equal(response.status,201);
+ const insert=eventDb.calls.find(x=>x.kind==="batch").statements[0];
+ assert.equal(insert.values[6],attribution.creatorId);
+ assert.equal(insert.values[7],attribution.contentKey);
+});
+
+test("creator attribution is revalidated before recording and stale content is rejected",async()=>{
+ const attribution={creatorId:"creator-1",contentKey:"blogger:post-1"};
+ const issueDb=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();if(sql.includes("FROM creator_monetization_content mc"))return attribution;return null;}});
+ const issued=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"impression",contentKey:attribution.contentKey}),issueDb,viewer,env);
+ const token=(await issued.json()).token;
+ const eventDb=dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();if(sql.includes("FROM creator_monetization_content mc"))return null;return null;}});
+ const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/events","POST",{token,occurredAt:new Date().toISOString(),viewableMs:1200,visibleRatioBp:6000}),eventDb,viewer,env);
+ assert.equal(response.status,409);
+ assert.equal(eventDb.calls.some(x=>x.kind==="batch"),false);
+});
+
 test("client event submission cannot fabricate a click",async()=>{
  const issued=await handleAdDeliveryRequest(req("/api/advertising/delivery/token","POST",{placementId:"placement-1",eventType:"click"}),dbMock({first(sql){if(sql.includes("FROM ad_placements p"))return placement();return null;}}),viewer,env);
  const token=(await issued.json()).token;
