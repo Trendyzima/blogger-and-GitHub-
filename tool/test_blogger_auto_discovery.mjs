@@ -79,7 +79,9 @@ test("first Blogger post synchronization exposes readiness and refreshes web fee
 });
 
 test("the profile presents safe recovery guidance without exposing internal Blogger diagnostics", () => {
-  assert.match(app, /bloggerOnboarding\.status==="discovery_error"&&<>\s*<p className="account-footnote" role="status">Your Google sign-in is complete, but we couldn't finish loading your Blogger blogs just yet/);
+  assert.match(app, /bloggerOnboarding\.status==="discovery_error"&&<>\s*<p className="account-footnote" role="status">\{bloggerOnboarding\.last_error_code==="d1_daily_row_write_limit"\?/);
+  assert.match(app, /Testagram reached its temporary database write allowance while saving your Blogger connection/);
+  assert.match(app, /Your Google sign-in is complete, but we couldn't finish loading your Blogger blogs just yet/);
   assert.doesNotMatch(app, /Error reference: <b>\{bloggerOnboarding\.last_error_code/);
   assert.match(app, /last_error_code:diagnostic/);
   assert.match(app, /Retry Blogger discovery/);
