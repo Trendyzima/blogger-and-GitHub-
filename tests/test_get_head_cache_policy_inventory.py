@@ -129,5 +129,20 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
         self.assertRegex(headers, r"""["']cache-control["']\s*:\s*["']no-store["']""")
         self.assertNotRegex(headers, r"public|max-age\s*=")
 
+
+    def test_effective_media_get_head_redirect_and_error_headers_are_no_store(self):
+        proxy_start = self.worker.index("if(p===\"/media/proxy\"")
+        asset_start = self.worker.index("if(p.startsWith(\"/media/\")", proxy_start)
+        upload_start = self.worker.index("if(p===\"/api/upload\"", asset_start)
+        proxy_route = self.worker[proxy_start:asset_start]
+        asset_route = self.worker[asset_start:upload_start]
+        self.assertIn('r.method==="GET"||r.method==="HEAD"', proxy_route)
+        self.assertIn('r.method==="GET"||r.method==="HEAD"', asset_route)
+        self.assertIn('"cache-control":"no-store"', proxy_route)
+        self.assertIn('"cache-control":"no-store"', asset_route)
+        self.assertIn('"cloudflare-cdn-cache-control":"no-store"', asset_route)
+        self.assertIn('headers.set("cloudflare-cdn-cache-control","no-store")', self.worker)
+        self.assertIn('headers.set("x-blueski-worker-execution-id",crypto.randomUUID())', self.worker)
+
 if __name__ == "__main__":
     unittest.main()
