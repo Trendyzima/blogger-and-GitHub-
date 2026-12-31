@@ -34,3 +34,12 @@ test("retry, dead-letter and operational metrics are bounded", () => {
   assert.match(source, /serviceEventOutboxMetrics/);
   assert.match(migration, /idx_platform_service_event_delivery_due/);
 });
+
+test("verified Blogger publication and both recovery paths use transactional event admission", () => {
+  const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+  assert.match(worker, /type:"blogger\.post\.published"/);
+  assert.match(worker, /async function admitBloggerPublicationEvent/);
+  assert.match(worker, /admitBloggerPublicationEvent\(e,statements/);
+  assert.match(worker, /admitBloggerPublicationEvent\(e,recoveredStatements/);
+  assert.match(worker, /blogger\.blogs\.reconcile\.applied/);
+});
