@@ -137,6 +137,19 @@ test("Blogger D1 write-quota continuity journals verified blog ownership without
   assert.match(worker, /dispatchVpsWakeSignal\(e,"d1\.rows_written"\)/);
 });
 
+test("Blogger continuity replay revalidates identity, ownership and durable completion", () => {
+  const replay = worker.slice(worker.indexOf('if(command.operation==="blogger.blogs.reconcile.v1")'), worker.indexOf('const applied=await e.DB.prepare("SELECT payload_sha256,notify_like'));
+  assert.match(replay, /verifiedGrantUnavailable|verified_blogger_grant_unavailable/);
+  assert.match(replay, /google_identity_verified_at IS NOT NULL/);
+  assert.match(replay, /encrypted_refresh_token IS NOT NULL/);
+  assert.match(replay, /foreignOwnership/);
+  assert.match(replay, /connected_blogs\.user_id=excluded\.user_id/);
+  assert.match(replay, /ownedReadback/);
+  assert.match(replay, /d1_journal_applied_commands/);
+  assert.match(replay, /d1_journal_blogger_apply_ledger_missing/);
+  assert.doesNotMatch(client.slice(client.indexOf("export type D1JournalBlog"), client.indexOf("export type D1JournalCommand")), /token|secret|credential/i);
+});
+
 test("publishing, media, profile identity, video sync and public ingestion enforce writable roles", () => {
   assert.match(worker, /connected_blogs WHERE blog_id=\? AND user_id=\? AND blog_id<>\? AND upper\(role\) IN \('ADMIN','AUTHOR'\)/);
   assert.match(worker, /upper\(cb\.role\) IN \('ADMIN','AUTHOR'\)/);
