@@ -1,5 +1,7 @@
 import sqlite3
+import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 
@@ -118,6 +120,45 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
         self.assertIsNone(self.db.execute(
             "SELECT id FROM testagram_native_posts WHERE id='n-fail'"
         ).fetchone(), "post insertion must roll back when generation advancement fails")
+
+    def test_concurrent_native_mutations_preserve_monotonic_generation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database_path = Path(directory) / "generation-concurrency.sqlite3"
+            disk = sqlite3.connect(database_path)
+            self.db.backup(disk)
+            disk.close()
+            start = self.revision()
+
+            def publish(index):
+                connection = sqlite3.connect(database_path, timeout=15)
+                try:
+                    connection.execute("PRAGMA busy_timeout=15000")
+                    connection.execute("BEGIN IMMEDIATE")
+                    connection.execute(
+                        "INSERT INTO testagram_native_posts VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                        (f"n-{index}", f"https://blueski.top/#/post?key=n-{index}", "u1",
+                         f"Title {index}", "Body", "[]", "2026-12-31T00:00:00Z",
+                         "2026-12-31T00:00:00Z", "published", f"idem-{index:016d}", f"hash-{index}"),
+                    )
+                    connection.commit()
+                finally:
+                    connection.close()
+
+            with ThreadPoolExecutor(max_workers=8) as executor:
+                list(executor.map(publish, range(16)))
+
+            check = sqlite3.connect(database_path)
+            try:
+                revision = check.execute(
+                    "SELECT revision FROM blogger_public_feed_revision WHERE id=1"
+                ).fetchone()[0]
+                count = check.execute(
+                    "SELECT COUNT(*) FROM testagram_native_posts WHERE status='published'"
+                ).fetchone()[0]
+            finally:
+                check.close()
+            self.assertEqual(count, 16)
+            self.assertEqual(revision, start + 16, "concurrent writes must not lose generation increments")
 
     def test_generation_migration_is_idempotent_after_existing_websub_schema(self):
         before = self.revision()
