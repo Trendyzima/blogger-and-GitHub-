@@ -95,6 +95,22 @@ assert.doesNotMatch(catalogueRoute,/youtube_public_videos|source_type='youtube'|
 assert.match(catalogueMigration,/creator_monetization_content/);
 assert.match(catalogueMigration,/creator_monetization_audit_no_update/);
 assert.match(catalogueMigration,/creator_monetization_audit_no_delete/);
+assert.match(catalogueMigration,/ads_enabled INTEGER NOT NULL DEFAULT 0 CHECK\(ads_enabled IN \(0,1\)\)/);
+assert.match(worker,/adsEnabled\?:boolean/);
+assert.match(worker,/SELECT terms_accepted_at,enabled,ads_enabled FROM creator_monetization_settings/);
+assert.match(worker,/Verified creator programme, age, identity and payee checks are required before enabling advertising/);
+assert.match(worker,/creator_ads_preference_audit/);
+assert.match(worker,/Creator ads audit migration is not provisioned; advertising opt-in is unavailable/);
+assert.match(worker,/adsEnabled,termsAccepted:true,monetizationLive:false,adDeliveryLive:false/);
+assert.match(ui,/catalogueAdsEnabled/);
+assert.match(ui,/Opt in to ads/);
+assert.match(ui,/Turn ads off/);
+assert.match(ui,/Advertising remains separately opt-in/);
+const adsAuditMigration=readFileSync(new URL('../worker/migrations/20261231_creator_ads_preference_audit.sql',import.meta.url),'utf8');
+assert.match(adsAuditMigration,/action TEXT NOT NULL CHECK\(action IN \('ads_enabled','ads_disabled'\)\)/);
+assert.match(adsAuditMigration,/creator_ads_preference_audit_no_update/);
+assert.match(adsAuditMigration,/creator_ads_preference_audit_no_delete/);
+
 assert.match(worker,/if\(p===\"\/api\/creator\/monetization\/catalogue\"&&r\.method===\"GET\"\)/);
 assert.match(worker,/if\(p===\"\/api\/creator\/monetization\/settings\"&&r\.method===\"PATCH\"\)/);
 assert.match(worker,/api\/creator\/monetization\/content\//);
