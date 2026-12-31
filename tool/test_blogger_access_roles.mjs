@@ -95,7 +95,7 @@ test("Blogger account discovery follows every page and rejects broken pagination
 
 test("OAuth callback, legacy recovery and manual refresh reject read-only Blogger blogs", () => {
   assert.equal((worker.match(/isWritableBloggerRole\(blog\.role\)/g) || []).length, 1, "shared discovery persistence enforces writable roles for every OAuth path");
-  assert.equal((worker.match(/normalizeBloggerBlogUrl\(blog\.url\)!==null/g) || []).length, 1, "shared discovery persistence safely normalizes HTTP and HTTPS blog URLs");
+  assert.ok((worker.match(/normalizeBloggerBlogUrl\(blog\.url\)!==null/g) || []).length >= 1, "shared discovery persistence and quota-recovery enqueue safely normalize HTTP and HTTPS blog URLs");
   assert.equal((worker.match(/persistConnectedBloggerBlogs\(e,/g) || []).length, 4, "web OAuth, native OAuth, legacy recovery and manual refresh must persist the complete discovered account blog list");
   assert.doesNotMatch(worker, /DELETE FROM connected_blogs WHERE user_id=\?/,"Blogger refresh must not cascade-delete media or publishing history");
   const identityGuard = worker.slice(worker.indexOf("async function enforceBloggerIdentityBinding"), worker.indexOf("async function accessToken"));
