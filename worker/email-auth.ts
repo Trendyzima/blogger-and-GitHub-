@@ -4,6 +4,7 @@ import { createStatelessAuthToken } from "./auth-session";
 
 interface EmailAuthEnv {
   DB: D1Database;
+  API_RATE_LIMITER?: { limit(input: { key: string; delta?: number }): Promise<{ success: boolean }>;
   APP_CRYPTO_SECRET: string;
   APP_ORIGIN: string;
   APP_BASE_PATH: string;
@@ -210,6 +211,13 @@ async function sendPasswordResetEmail(env: EmailAuthEnv, userId: string, email: 
 async function rateLimited(env: EmailAuthEnv, scope: string, subject: string, limit: number, seconds: number) {
   const bucket = await digest(scope + "|" + subject);
   const now = Math.floor(Date.now() / 1000);
+  // Use the configured edge limiter for every authentication attempt. A small
+  // isolate-local window adds the longer login/signup policy without D1 writes.
+  if (env.API_RATE_LIMITER) {
+    const edge = await env.API_RATE_LIMITER.limit({ key: bucket, delta: 1 });
+    if (!edge.success) return true;
+    return localAuthRateLimited(scope, subject, limit, seconds, now);
+  }
   const start = Math.floor(now / seconds) * seconds;
   try {
     await env.DB.prepare(
