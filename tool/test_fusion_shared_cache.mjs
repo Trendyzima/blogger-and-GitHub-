@@ -64,3 +64,39 @@ test("Worker Cache and Cache API quota accounting are not conflated", () => {
   assert.ok(design.includes("Do not certify 100,000 genuine DAU"));
   assert.ok(design.includes("metadata-only repository conformance mechanism"));
 });
+
+test("shared aggregate cache payload excludes all viewer-specific engagement state", () => {
+  const start = worker.indexOf("type CachedFeedEngagementCounts");
+  const end = worker.indexOf("async function feedEngagementCacheKeys", start);
+  const typeBlock = worker.slice(start, end);
+  assert.ok(start >= 0 && end > start, "aggregate cache type must be discoverable");
+  for (const forbidden of ["liked", "reposted", "myVote", "viewerId", "userId", "voted"]) {
+    assert.doesNotMatch(typeBlock, new RegExp("\\b" + forbidden + "\\b", "i"));
+  }
+  const routeStart = worker.indexOf('if(p==="/api/feed/engagement"&&r.method==="GET")');
+  const routeEnd = worker.indexOf('if(p==="/api/comment-replies"&&r.method==="GET")', routeStart);
+  const route = worker.slice(routeStart, routeEnd);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart);
+  const aggregateRead = route.indexOf("getCachedFeedEngagementCounts");
+  const sessionRead = route.indexOf("current(r,e)");
+  const personalQuery = route.indexOf("FROM reactions WHERE user_id=?");
+  assert.ok(aggregateRead >= 0 && sessionRead > aggregateRead && personalQuery > sessionRead,
+    "shared aggregates must be loaded independently before authenticated viewer overlay");
+  assert.match(route, /liked:liked\.has\(key\)/);
+  assert.match(route, /reposted:reposted\.has\(key\)/);
+  assert.match(route, /myVote/);
+  assert.doesNotMatch(route, /cloudflare-cdn-cache-control["']\s*:\s*["']public/);
+});
+
+test("personalized engagement response inherits no-store even when shared aggregates hit", () => {
+  const helper = worker.match(/const json=\(x:unknown,status=200\)=>new Response\(JSON\.stringify\(x\),\{status,headers:\{([^}]+)\}\}\)/);
+  assert.ok(helper, "response helper must be present");
+  assert.match(helper[1], /cache-control["']\s*:\s*["']no-store/);
+  const routeStart = worker.indexOf('if(p==="/api/feed/engagement"&&r.method==="GET")');
+  const routeEnd = worker.indexOf('if(p==="/api/comment-replies"&&r.method==="GET")', routeStart);
+  const route = worker.slice(routeStart, routeEnd);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart);
+  assert.match(route, /const result=json\(/);
+  assert.match(route, /result\.headers\.set\("x-testagram-engagement-cache"/);
+  assert.doesNotMatch(route, /result\.headers\.set\(["'](?:cache-control|cloudflare-cdn-cache-control)["']\s*,\s*["']public/);
+});
