@@ -14,6 +14,7 @@ type RateLimit=()=>Promise<boolean>;
 
 function reply(body:unknown,status=200){return new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}})}
 function str(value:unknown,max:number){return typeof value==="string"?value.trim().slice(0,max):""}
+function constantTimeEqual(a:string,b:string){if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;}
 function normalizePhone(value:string){
  const raw=value.replace(/[\s()+-]/g,"");
  const phone=raw.startsWith("0")?"254"+raw.slice(1):raw.startsWith("254")?raw:/^[17]/.test(raw)?"254"+raw:"";
@@ -79,7 +80,7 @@ async function postFundingJournal(db:Db,request:any,eventId:string,receipt:strin
 async function callback(request:Request,db:Db,env:Env){
  if(request.method!=="POST")return reply({ResultCode:1,ResultDesc:"Method not allowed"},405);
  const token=new URL(request.url).searchParams.get("token")||"";
- if(!env.ADVERTISER_MPESA_CALLBACK_TOKEN||token!==env.ADVERTISER_MPESA_CALLBACK_TOKEN)return reply({ResultCode:1,ResultDesc:"Callback authorization failed"},403);
+ if(!env.ADVERTISER_MPESA_CALLBACK_TOKEN||!constantTimeEqual(token,env.ADVERTISER_MPESA_CALLBACK_TOKEN))return reply({ResultCode:1,ResultDesc:"Callback authorization failed"},403);
  const raw=await request.text();
  if(raw.length>12000)return reply({ResultCode:1,ResultDesc:"Callback payload too large"},413);
  let body:any;try{body=JSON.parse(raw)}catch{return reply({ResultCode:1,ResultDesc:"Invalid callback payload"},400)}
