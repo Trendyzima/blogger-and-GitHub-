@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { handleAdDeliveryRequest } from "../worker/ad-delivery.ts";
 
 const viewer={id:"viewer-user"};
@@ -229,3 +230,16 @@ test("client event submission cannot fabricate a click",async()=>{
  const response=await handleAdDeliveryRequest(req("/api/advertising/delivery/events","POST",{token,occurredAt:new Date().toISOString(),viewableMs:0,visibleRatioBp:0}),db,viewer,env);
  assert.equal(response.status,400);
 });
+
+const adSlotSource=readFileSync(new URL('../src/ad-slot.tsx',import.meta.url),'utf8');
+const mainSource=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
+assert.match(adSlotSource,/IntersectionObserver/);
+assert.match(adSlotSource,/eventType==="impression"\?1200:2500/);
+assert.match(adSlotSource,/autoPlay=\{visible\}/);
+assert.match(adSlotSource,/muted playsInline/);
+assert.match(adSlotSource,/delivery\/token/);
+assert.match(adSlotSource,/delivery\/events/);
+assert.match(adSlotSource,/delivery\/click/);
+assert.match(mainSource,/import \{ AdSlot \} from "\.\/ad-slot"/);
+assert.match(mainSource,/kind=\{page==="videos"\?"short_video"/);
+console.log("PASS: sponsored content screens use viewability-aware signed ad events and muted viewport-gated video ads");
