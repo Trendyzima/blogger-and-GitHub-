@@ -256,8 +256,8 @@ export async function deliverOneServiceEvent(db: D1Database, env: ServiceEventEn
       ack.lease_generation===row.lease_generation && Number.isSafeInteger(ackTimestamp) && Math.abs(now-ackTimestamp)<=300 &&
       !!ackSecret && constantTimeEqual(ackSignature,await hmac(ackSecret,ackCanonical));
     if (!validAck) throw new Error("ack_invalid");
-    const updated = await db.prepare("UPDATE platform_service_event_deliveries SET state='acknowledged',ack_digest=?,ack_key_id=?,lease_until=NULL,last_error_code=NULL,updated_at=? WHERE event_id=? AND consumer_id=? AND state='leased' AND lease_generation=? AND lease_until>=?")
-      .bind(event.payload_sha256,ackKeyId,now,row.event_id,consumerId,row.lease_generation,now).run();
+    const updated = await db.prepare("UPDATE platform_service_event_deliveries SET state='acknowledged',ack_digest=?,ack_key_id=?,lease_until=NULL,last_error_code=NULL,terminal_at=?,updated_at=? WHERE event_id=? AND consumer_id=? AND state='leased' AND lease_generation=? AND lease_until>=?")
+      .bind(event.payload_sha256,ackKeyId,now,now,row.event_id,consumerId,row.lease_generation,now).run();
     if (!updated.meta.changes) return "retry";
     return "delivered";
   } catch (error) {
@@ -266,8 +266,8 @@ export async function deliverOneServiceEvent(db: D1Database, env: ServiceEventEn
     const baseDelay = Math.min(3600, 5 * (2 ** Math.min(Math.max(0, row.attempt - 1), 9)));
     const jitter = (parseInt(row.event_id.replace(/-/g, "").slice(0, 6), 16) + row.attempt * 17 || 0) % Math.max(1, Math.ceil(baseDelay * 0.2));
     const delay = Math.max(retryAfterSeconds, baseDelay + jitter);
-    await db.prepare("UPDATE platform_service_event_deliveries SET state=?,next_attempt_at=?,lease_until=NULL,last_error_code=?,updated_at=? WHERE event_id=? AND consumer_id=? AND state='leased' AND lease_generation=?")
-      .bind(nextState,now+delay,permanent?"ack_invalid":"delivery_retryable",now,row.event_id,consumerId,row.lease_generation).run();
+    await db.prepare("UPDATE platform_service_event_deliveries SET state=?,next_attempt_at=?,lease_until=NULL,last_error_code=?,terminal_at=CASE WHEN ?='dead_letter' THEN ? ELSE NULL END,updated_at=? WHERE event_id=? AND consumer_id=? AND state='leased' AND lease_generation=?")
+      .bind(nextState,now+delay,permanent?"ack_invalid":"delivery_retryable",nextState,now,now,row.event_id,consumerId,row.lease_generation).run();
     return nextState;
   } finally { clearTimeout(timer); }
 }
@@ -302,6 +302,7 @@ export async function dispatchServiceEventOutbox(db: D1Database, env: ServiceEve
 
 
 export async function purgeAcknowledgedServiceEvents(db: D1Database, now = Math.floor(Date.now()/1000)): Promise<number> {
+  await db.prepare("DELETE FROM platform_service_event_deliveries WHERE state='dead_letter' AND terminal_at IS NOT NULL AND terminal_at<=?").bind(now - 30 * 86400).run();
   const result = await db.prepare("DELETE FROM platform_service_events WHERE expires_at<=? AND NOT EXISTS(SELECT 1 FROM platform_service_event_deliveries d WHERE d.event_id=platform_service_events.event_id AND d.state<>'acknowledged')").bind(now).run();
   return Number(result.meta.changes || 0);
 }
