@@ -147,7 +147,8 @@ async function recordEvent(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:
 }
 export async function handleAdDeliveryRequest(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:RateLimit):Promise<Response|null>{
  const path=new URL(request.url).pathname;
- if(!path.startsWith("/api/advertising/"))return null;
+ const supported=path==="/api/advertising/delivery/token"||path==="/api/advertising/delivery/events"||/^\/api\/advertising\/campaigns\/[A-Za-z0-9_-]+\/placements$/.test(path)||/^\/api\/advertising\/placements\/[A-Za-z0-9_-]+\/(activate|pause|end)$/.test(path);
+ if(!supported)return null;
  if(!await schemaReady(db))return reply({error:"Ad delivery schema is not provisioned",code:"ad_delivery_schema_unavailable"},503);
  const placementCreate=await createPlacement(request,db,actor);if(placementCreate)return placementCreate;
  const placementControl=await controlPlacement(request,db,actor,env);if(placementControl)return placementControl;
