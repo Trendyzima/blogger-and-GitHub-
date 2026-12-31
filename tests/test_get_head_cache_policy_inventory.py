@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKER = ROOT / "worker" / "index.ts"
-INVENTORY = ROOT / "docs" / "FUSION_GET_HEAD_CACHE_POLICY_INVENTORY.md"
+INVENTORY = ROOT / "docs" / "FUSION_GET_HEAD_CACHE_POLICY_INVENTORY.md"\nDELEGATED = {\n    "worker/federation.ts": ["/api/federation/instances", "/api/federation/resolve", "/.well-known/nodeinfo", "/nodeinfo/2.0", "/.well-known/webfinger", "/api/federation/settings", "/api/federation/media/import-status", "/api/federation/discovery", "/api/federation/follow-requests", "/api/federation/published", "/api/federation/feed"],\n    "worker/advertising.ts": ["/api/advertising/review/queue", "/api/advertising/advertisers", "/api/advertising/campaigns"],\n    "worker/advertiser-funding.ts": ["/api/advertising/funding"],\n    "worker/ad-delivery.ts": ["/api/advertising/delivery/slot", "/api/advertising/delivery/click"],\n    "worker/email-auth.ts": ["/api/auth/capabilities"],\n}
 
 ROUTE_ROW = re.compile(
     r"^\|\s*\x60(?P<route>[^\x60]+)\x60\s*\|\s*(?P<method>GET(?:, HEAD)?)\s*\|\s*"
@@ -42,6 +42,34 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
                     policy,
                     {"Shared-cacheable", "Conditionally cacheable", "Private / no-store"},
                 )
+
+    def test_delegated_get_routes_are_in_inventory(self):
+        for relative, routes in DELEGATED.items():
+            source = (ROOT / relative).read_text(encoding="utf-8")
+            for route in routes:
+                with self.subTest(source=relative, route=route):
+                    self.assertIn(route, source, "delegated route disappeared or moved")
+                    self.assertIn(route, self.documented_routes, "delegated GET route lacks cache policy")
+
+    def test_dynamic_delegated_regex_routes_are_classified(self):
+        required = {
+            "/ap/actors/{id}[/{collection}]",
+            "/api/advertising/campaigns/{id}/creatives",
+            "/api/advertising/campaigns/{id}/budget",
+            "/api/advertising/campaigns/{id}/billing-preview",
+            "/api/advertising/campaigns/{id}/placements",
+        }
+        self.assertTrue(required.issubset(self.documented_routes),
+                        "dynamic delegated routes missing: " + ", ".join(sorted(required - self.documented_routes)))
+
+    def test_head_media_routes_have_explicit_no_store_policy(self):
+        self.assertIn('r.method==="HEAD"', self.worker)
+        for route in ("/media/{assetId}", "/media/proxy?url=..."):
+            with self.subTest(route=route):
+                self.assertIn(route, self.documented_routes)
+                row = next(row for row in self.rows if row[0] == route)
+                self.assertEqual(row[1], "GET, HEAD")
+                self.assertEqual(row[2], "Private / no-store")
 
     def test_dynamic_story_and_media_routes_are_explicitly_classified(self):
         required = {
