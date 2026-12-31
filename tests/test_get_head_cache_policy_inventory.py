@@ -205,5 +205,20 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
                 self.assertIn(get_guard, source[start:start + 1800], "GET handler no longer follows this regex route")
                 self.assertIn(route, self.documented_routes, "source-derived dynamic GET route lacks a policy row")
 
+
+    def test_delegated_json_helpers_and_outer_wrapper_keep_effective_no_store_defaults(self):
+        for relative, helper in (
+            ("worker/advertising.ts", 'function reply(body:unknown,status=200)'),
+            ("worker/ad-delivery.ts", 'function reply(body:unknown,status=200)'),
+        ):
+            source = (ROOT / relative).read_text(encoding="utf-8")
+            start = source.index(helper)
+            self.assertIn('"cache-control":"no-store"', source[start:start + 500])
+        federation = (ROOT / "worker/federation.ts").read_text(encoding="utf-8")
+        json_start = federation.index("const json = (value: unknown")
+        self.assertIn('"cache-control": "no-store"', federation[json_start:json_start + 400])
+        self.assertIn('headers.set("cloudflare-cdn-cache-control","no-store")', self.worker)
+        self.assertIn('headers.set("x-blueski-worker-execution-id",crypto.randomUUID())', self.worker)
+
 if __name__ == "__main__":
     unittest.main()
