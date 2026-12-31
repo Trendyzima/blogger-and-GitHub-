@@ -220,6 +220,14 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
             self.assertIn(trigger, migration)
         self.assertNotIn("Native post generation update deferred", worker)
 
+    def test_vps_candidate_post_write_and_generation_share_one_d1_batch(self):
+        worker = WORKER.read_text(encoding="utf-8")
+        self.assertIn("const write=e.DB.prepare(`INSERT INTO blogger_public_posts(", worker)
+        self.assertIn("const writeOutcomes=results.filter", worker)
+        self.assertIn("...writeOutcomes.map(result=>result.write)", worker)
+        self.assertIn('e.DB.prepare("UPDATE blogger_public_feed_revision SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=1")', worker)
+        self.assertNotIn("Queued Blogger feed generation update deferred", worker)
+
     def test_youtube_public_representation_changes_advance_generation(self):
         start = self.revision()
         values = ("v1", "u1", "channel1", "https://youtube.com/watch?v=v1", "Title", "Description",
