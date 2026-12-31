@@ -49,6 +49,9 @@ if (base.protocol !== "https:" || base.username || base.password || base.search 
 if (productionHosts.has(base.hostname) || base.hostname.endsWith(".blueski.top") || base.hostname.endsWith(".testagram.site")) {
   throw new Error("Production Blueski/Testagram domains are explicitly prohibited as load-test targets.");
 }
+if (!/(?:^|[.-])(staging|preview|sandbox|test)(?:[.-]|$)/i.test(base.hostname)) {
+  throw new Error("Target hostname must visibly identify an isolated staging, preview, sandbox or test environment.");
+}
 const allowedHosts = required("BLUESKI_CAPACITY_ALLOWED_HOSTS").split(",").map(x => x.trim()).filter(Boolean);
 if (!allowedHosts.includes(base.hostname)) {
   throw new Error("Target host is not in BLUESKI_CAPACITY_ALLOWED_HOSTS.");
