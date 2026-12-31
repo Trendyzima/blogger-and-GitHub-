@@ -68,13 +68,13 @@ test("Google sign-in remains safely throttled when D1 daily row reads are exhaus
 });
 
 test("mobile OAuth codes are short-lived and PKCE-bound; durable codes remain one-time", () => {
-  assert.match(worker, /createStatelessAuthToken\\(e,\\{typ:"mobile_code"/);
-  assert.match(worker, /verifyStatelessAuthToken\\(e,code,"mobile_code"/);
-  assert.match(worker, /claims\\.challenge!==challenge/);
-  assert.match(worker, /claims\\.redirect_uri!==redirectUri/);
-  assert.match(worker, /now\\+90/);
-  assert.match(worker, /DELETE FROM mobile_auth_codes WHERE code_hash=\\? AND code_challenge=\\? AND redirect_uri=\\? AND expires_at>\\?/);
-  assert.match(worker, /Mobile authorization code has already been used/);
+  assert.ok(worker.includes('createStatelessAuthToken(e,{typ:"mobile_code"'));
+  assert.ok(worker.includes('verifyStatelessAuthToken(e,code,"mobile_code"'));
+  assert.ok(worker.includes('claims.redirect_uri!==redirectUri'));
+  assert.ok(worker.includes('claims.challenge!==challenge'));
+  assert.ok(worker.includes('now+90'));
+  assert.ok(worker.includes('DELETE FROM mobile_auth_codes WHERE code_hash=? AND code_challenge=? AND redirect_uri=? AND expires_at>?'));
+  assert.ok(worker.includes('Mobile authorization code has already been used'));
   assert.match(migration, /code_hash TEXT PRIMARY KEY/);
   assert.match(migration, /code_challenge TEXT NOT NULL/);
 });
