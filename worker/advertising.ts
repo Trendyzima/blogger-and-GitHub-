@@ -83,7 +83,7 @@ export async function handleAdvertisingRequest(request:Request,db:Db,actor:Actor
    const campaign=await db.prepare("SELECT id,advertiser_id AS advertiserId,name,objective,billing_model AS billingModel,currency,total_budget_minor AS totalBudgetMinor,daily_budget_minor AS dailyBudgetMinor,status,starts_at AS startsAt,ends_at AS endsAt,targeting_json AS targeting,created_at AS createdAt,updated_at AS updatedAt FROM ad_campaigns WHERE id=?").bind(id).first();
    return reply({campaign,replayed:true});
   }
-  await db.prepare("INSERT INTO ad_campaigns(id,advertiser_id,name,objective,billing_model,currency,total_budget_minor,daily_budget_minor,status,starts_at,ends_at,targeting_json) VALUES(?,?,?,?,?,?,?,?,'draft',?,?,?)")
+  const created=await db.prepare("INSERT INTO ad_campaigns(id,advertiser_id,name,objective,billing_model,currency,total_budget_minor,daily_budget_minor,status,starts_at,ends_at,targeting_json) VALUES(?,?,?,?,?,?,?,?,'draft',?,?,?) ON CONFLICT(id) DO NOTHING")
    .bind(id,advertiserId,name,objective,billingModel,advertiser.currency,total,daily,startsAt||null,endsAt||null,targeting).run();
   const campaign=await db.prepare("SELECT id,advertiser_id AS advertiserId,name,objective,billing_model AS billingModel,currency,total_budget_minor AS totalBudgetMinor,daily_budget_minor AS dailyBudgetMinor,status,starts_at AS startsAt,ends_at AS endsAt,targeting_json AS targeting,created_at AS createdAt,updated_at AS updatedAt FROM ad_campaigns WHERE id=?").bind(id).first();
   if(!campaign||campaign.advertiserId!==advertiserId)return reply({error:"Idempotency key conflict"},409);
