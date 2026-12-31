@@ -865,6 +865,8 @@ jobs:
           npx wrangler d1 execute blueski-core --remote --command="SELECT creator_id,terms_version,terms_accepted_at,enabled FROM creator_monetization_settings LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="SELECT content_key,owner_id,source_type,content_type,eligibility_state,creator_enabled FROM creator_monetization_content LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,creator_id,action,created_at FROM creator_monetization_audit LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261231_creator_ads_preference_audit.sql
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,creator_id,action,created_at FROM creator_ads_preference_audit LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,creator_id,period_start,period_end,reconciliation_status FROM creator_ad_revenue_statements LIMIT 0"
       - name: Apply isolated advertising engine and accounting foundation migration
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_advertising_engine_foundation_migration && !inputs.audit_only }}
