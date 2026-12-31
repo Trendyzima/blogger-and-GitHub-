@@ -70,6 +70,7 @@ Do not mark the target achieved until all of the following are evidenced on an i
 - A 100,000-virtual-user workload model with realistic session lengths, feed browsing, video starts, auth refreshes, follows, reactions, comments, publishing, Blogger sync and notification reads. Virtual users are load-test actors, not evidence of genuine human DAU.
 - At least 5,000 peak concurrent sessions as an initial engineering test point, then revise this from observed usage rather than assuming DAU equals concurrency.
 - Worker invocations, D1 reads/writes, cache bypass/hit rates, CPU time, response sizes, media egress, Blogger API calls and journal occupancy measured independently.
+- Cross-check Worker invocation counts with Cloudflare analytics and the per-execution `x-blueski-worker-execution-id` diagnostic. Repeated IDs across independent requests may indicate an upstream edge response reuse; a Worker Cache API hit still executes the Worker wrapper and receives a fresh ID. Validate this behavior on isolated staging before using it for certification.
 - A sustained 24-hour test and burst tests at peak concurrency; p95/p99 latency, error rate and queue age recorded.
 - Fault injection for D1 write exhaustion, D1 read exhaustion, VPS pause/unavailability, journal full, replay interruption, duplicated webhook delivery and recovery/failback.
 - Existing-account web and Android login, refresh, logout and account bootstrap verified during D1 write exhaustion.
