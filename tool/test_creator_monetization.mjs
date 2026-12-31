@@ -100,6 +100,7 @@ assert.match(worker,/adsEnabled\?:boolean/);
 assert.match(worker,/SELECT terms_accepted_at,enabled,ads_enabled FROM creator_monetization_settings/);
 assert.match(worker,/Verified creator programme, age, identity and payee checks are required before enabling advertising/);
 assert.match(worker,/creator_ads_preference_audit/);
+assert.match(worker,/Creator ads audit migration is not provisioned; advertising opt-in is unavailable/);
 assert.match(worker,/adsEnabled,termsAccepted:true,monetizationLive:false,adDeliveryLive:false/);
 assert.match(ui,/catalogueAdsEnabled/);
 assert.match(ui,/Opt in to ads/);
