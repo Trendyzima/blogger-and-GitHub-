@@ -33,6 +33,10 @@ export function classifyD1QuotaFailure(error: unknown): D1QuotaResource | null {
   return null;
 }
 
+export function isD1ReadCapacityError(error: unknown): boolean {
+  return classifyD1QuotaFailure(error) === "rows_read";
+}
+
 export function isD1WriteCapacityError(error: unknown): boolean {
   return classifyD1QuotaFailure(error) === "rows_written";
 }
