@@ -66,7 +66,7 @@ export function UnifiedVideoPlayer({
     if (resolutionAttemptedRef.current === key) return;
     resolutionAttemptedRef.current = key;
     const controller = new AbortController();
-    let live = true;
+    let live = true, settled = false;
     const timeout = window.setTimeout(() => controller.abort(), 12000);
     void fetch(apiBase.replace(/\/+$/, "") + "/api/public/blogger-video?postKey=" + encodeURIComponent(postKey), {
       credentials: "omit", headers: { accept: "application/json" }, cache: "no-store", signal: controller.signal,
@@ -74,15 +74,16 @@ export function UnifiedVideoPlayer({
       if (!response.ok) return null;
       return await response.json() as { videoUrl?: string; provider?: string; resolved?: boolean; playerMode?: string; rangeVerified?: boolean };
     }).then(data => {
+      settled = true;
       if (!live || !data || data.provider !== "blogger" || data.resolved !== true || data.playerMode !== "native" || data.rangeVerified !== true || typeof data.videoUrl !== "string") return;
       try {
         const url = new URL(data.videoUrl), host = url.hostname.toLowerCase();
         const trustedHost = host === "blogger.googleusercontent.com" || host.endsWith(".blogger.googleusercontent.com") || host === "bp.blogspot.com" || host.endsWith(".bp.blogspot.com");
         if (url.protocol === "https:" && trustedHost && !url.username && !url.password && !url.port && !url.hash && ([".mp4", ".m4v", ".webm", ".ogg", ".ogv"].some(extension => url.pathname.toLowerCase().endsWith(extension)) || url.pathname.toLowerCase().includes("/video/"))) setResolvedSrc(url.href);
       } catch { /* Retain Blogger native iframe on invalid resolution data. */ }
-    }).catch(() => { /* Retain Blogger native iframe when direct resolution is unavailable. */ })
+    }).catch(() => { if (live) settled = true; /* Retain Blogger native iframe when direct resolution is unavailable. */ })
       .finally(() => window.clearTimeout(timeout));
-    return () => { live = false; controller.abort(); window.clearTimeout(timeout); };
+    return () => { live = false; controller.abort(); window.clearTimeout(timeout); if (!settled && resolutionAttemptedRef.current === key) resolutionAttemptedRef.current = ""; };
   }, [!!trustedEmbed, near, postKey, apiBase, src, resolvedSrc]);
 
   const handlePlay = () => {
