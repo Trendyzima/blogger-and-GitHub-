@@ -226,6 +226,52 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
         self.db.execute("DELETE FROM youtube_public_videos WHERE video_id='v1'")
         self.assertEqual(self.revision(), start + 1, "bulk delete generation is advanced by the Main batch")
 
+    def test_public_feed_cache_is_keyed_by_current_durable_generation(self):
+        worker = WORKER.read_text(encoding="utf-8")
+        route_start = worker.index('if(p==="/api/public/posts"&&r.method==="GET"){')
+        route_end = worker.index('if(p==="/api/public/feed"&&r.method==="GET"){', route_start)
+        route = worker[route_start:route_end]
+        generation_read = route.index("SELECT revision FROM blogger_public_feed_revision WHERE id=1")
+        cache_lookup = route.index("caches.default.match(generationCacheKey)")
+        self.assertLess(generation_read, cache_lookup, "the durable generation must be checked before any shared cache hit")
+        self.assertIn("/__testagram_cache/public-posts/generation-v1", route)
+        self.assertIn('cacheUrl.searchParams.set("generation",String(generation))', route)
+        self.assertIn('cacheUrl.searchParams.set("maxResults",String(maxResults))', route)
+        self.assertIn('cacheUrl.searchParams.set("startIndex",String(startIndex))', route)
+        self.assertIn('cacheUrl.searchParams.set("youtube"', route)
+        self.assertIn('"x-testagram-cache":"GENERATION_HIT"', route)
+        self.assertIn("caches.default.put(generationCacheKey", route)
+
+    def test_mutable_unified_feed_remains_no_store_on_every_cache_path(self):
+        worker = WORKER.read_text(encoding="utf-8")
+        route_start = worker.index('if(p==="/api/public/posts"&&r.method==="GET"){')
+        route_end = worker.index('if(p==="/api/public/feed"&&r.method==="GET"){', route_start)
+        route = worker[route_start:route_end]
+        self.assertIn('"cache-control":"no-store"', route)
+        self.assertIn('"cloudflare-cdn-cache-control":"no-store"', route)
+        self.assertIn('"pragma":"no-cache"', route)
+        self.assertIn('"cache-control":"public, max-age=60"', route, "only the internal Worker Cache API representation may be cached")
+
+    def test_public_feed_cache_key_contains_no_viewer_or_secret_material(self):
+        worker = WORKER.read_text(encoding="utf-8")
+        route_start = worker.index('if(p==="/api/public/posts"&&r.method==="GET"){')
+        route_end = worker.index('if(p==="/api/public/feed"&&r.method==="GET"){', route_start)
+        route = worker[route_start:route_end]
+        key_start = route.index('const cacheUrl=new URL(')
+        key_end = route.index("generationCacheKey=new Request", key_start)
+        key = route[key_start:key_end].lower()
+        for forbidden in ("authorization", "cookie", "session", "user_id", "owner_id", "token"):
+            self.assertNotIn(forbidden, key)
+
+    def test_generation_read_failure_never_serves_an_unvalidated_cached_snapshot(self):
+        worker = WORKER.read_text(encoding="utf-8")
+        route_start = worker.index('if(p==="/api/public/posts"&&r.method==="GET"){')
+        route_end = worker.index('if(p==="/api/public/feed"&&r.method==="GET"){', route_start)
+        route = worker[route_start:route_end]
+        self.assertIn("if(classifyD1QuotaFailure(error)==="rows_read")return readQuotaUnavailable()", route)
+        self.assertNotIn("getPublicFeedSnapshot", route)
+        self.assertNotIn("VPS_PUBLIC_SNAPSHOT", route)
+
     def test_generation_migration_is_idempotent_after_existing_websub_schema(self):
         before = self.revision()
         self.assertGreaterEqual(before, 1, "the pre-existing WebSub revision row must be upgraded to a valid generation")
