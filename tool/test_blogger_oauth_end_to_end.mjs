@@ -134,6 +134,8 @@ test("queued Blogger continuity preserves existing frontend blog state", () => {
   assert.match(frontend, /if\(data\.reconciliationQueued\)\{setBloggerOnboarding/);
   assert.match(frontend, /if\(result\.reconciliationQueued\)\{setBloggerOnboarding/);
   assert.match(frontend, /Your verified Blogger blogs are safely queued for connection recovery/);
+  assert.match(bloggerSettings, /status.status==="reconciliation_pending"/);
+  assert.match(bloggerSettings, /Keep your Google authorization connected/);
 });
 
 test("non-critical onboarding notice failures cannot turn successful Blogger discovery into HTTP 500", () => {
