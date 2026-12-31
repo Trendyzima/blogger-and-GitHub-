@@ -24,7 +24,7 @@ function mockDb(overrides={}){
 function req(path,method="POST",body={},headers={}){
  return new Request("https://api.blueski.top"+path,{method,headers:{"content-type":"application/json",...headers},body:method==="GET"?undefined:JSON.stringify(body)});
 }
-const env={ADVERTISER_FUNDING_ENABLED:"true",ADVERTISER_MPESA_CALLBACK_URL:"https://api.blueski.top/api/advertising/funding/callback?token=callback-secret",ADVERTISER_MPESA_CALLBACK_TOKEN:"callback-secret",MPESA_CONSUMER_KEY:"consumer",MPESA_CONSUMER_SECRET:"secret",MPESA_SHORTCODE:"123456",MPESA_PASSKEY:"passkey",MPESA_ENV:"sandbox"};
+const env={ADVERTISER_FUNDING_ENABLED:"true",ADVERTISER_MPESA_CALLBACK_URL:"https://api.blueski.top/api/advertising/funding/callback?token=callback-secret-0123456789abcdef0123456789",ADVERTISER_MPESA_CALLBACK_TOKEN:"callback-secret-0123456789abcdef0123456789",MPESA_CONSUMER_KEY:"consumer",MPESA_CONSUMER_SECRET:"secret",MPESA_SHORTCODE:"123456",MPESA_PASSKEY:"passkey",MPESA_ENV:"sandbox"};
 
 test("advertiser funding is closed unless explicitly enabled",async()=>{
  const db=mockDb();
@@ -86,7 +86,7 @@ test("advertiser funding callback requires its dedicated secret",async()=>{
 test("callback metadata mismatch is held without crediting funds",async()=>{
  const db=mockDb({first(sql){if(sql.includes("WHERE checkout_request_id=?"))return {id:"fund-1",advertiser_id:"adv-1",amount_minor:10000,phone:"254712345678",status:"pending"};return null;}});
  const callback={Body:{stkCallback:{CheckoutRequestID:"ws_CO_123",ResultCode:0,CallbackMetadata:{Item:[{Name:"Amount",Value:90},{Name:"MpesaReceiptNumber",Value:"QAB1234567"},{Name:"PhoneNumber",Value:254712345678}]}}}};
- const response=await handleAdvertiserFundingRequest(req("/api/advertising/funding/callback?token=callback-secret","POST",callback),db,null,env);
+ const response=await handleAdvertiserFundingRequest(req("/api/advertising/funding/callback?token=callback-secret-0123456789abcdef0123456789","POST",callback),db,null,env);
  assert.equal(response.status,200);
  assert.match((await response.json()).ResultDesc,/retained for reconciliation/);
  assert.ok(db.calls.some(x=>x.kind==="run"&&x.sql.includes("status='reconciliation_hold'")));
@@ -119,7 +119,7 @@ test("Safaricom-confirmed advertiser funding posts a balanced economic journal",
  };
  const callback={Body:{stkCallback:{CheckoutRequestID:"ws_CO_456",ResultCode:0,CallbackMetadata:{Item:[{Name:"Amount",Value:100},{Name:"MpesaReceiptNumber",Value:"QAB7654321"},{Name:"PhoneNumber",Value:254712345678}]}}}};
  try{
-  const response=await handleAdvertiserFundingRequest(req("/api/advertising/funding/callback?token=callback-secret","POST",callback),db,null,env);
+  const response=await handleAdvertiserFundingRequest(req("/api/advertising/funding/callback?token=callback-secret-0123456789abcdef0123456789","POST",callback),db,null,env);
   assert.equal(response.status,200);
   assert.match((await response.json()).ResultDesc,/reconciled and posted/);
   assert.equal(calls.length,2);
@@ -136,7 +136,7 @@ test("confirmed funding callbacks are idempotent and do not query Safaricom agai
  globalThis.fetch=async()=>{throw new Error("No provider call expected");};
  try{
   const callback={Body:{stkCallback:{CheckoutRequestID:"ws_CO_done",ResultCode:0}}};
-  const response=await handleAdvertiserFundingRequest(req("/api/advertising/funding/callback?token=callback-secret","POST",callback),db,null,env);
+  const response=await handleAdvertiserFundingRequest(req("/api/advertising/funding/callback?token=callback-secret-0123456789abcdef0123456789","POST",callback),db,null,env);
   assert.equal(response.status,200);
   assert.match((await response.json()).ResultDesc,/Already reconciled/);
  }finally{globalThis.fetch=originalFetch;}
