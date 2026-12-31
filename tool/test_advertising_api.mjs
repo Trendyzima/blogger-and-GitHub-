@@ -58,7 +58,7 @@ test("campaign drafts inherit advertiser currency and cannot exceed their total 
  const db=mockDb({first(sql){
   if(sql.includes("SELECT id,currency,status FROM advertiser_accounts"))return {id:"adv-1",currency:"KES",status:"pending_review"};
   if(sql.includes("SELECT id,advertiser_id FROM ad_campaigns"))return null;
-  if(sql.includes("SELECT id,advertiser_id AS advertiserId,name"))return {id:"camp_123",currency:"KES",status:"draft"};
+  if(sql.includes("SELECT id,advertiser_id AS advertiserId,name"))return {id:"camp_123",advertiserId:"adv-1",currency:"KES",status:"draft"};
   return null;
  }});
  const invalid=await handleAdvertisingRequest(req("/api/advertising/campaigns","POST",{advertiserId:"adv-1",name:"Campaign",objective:"reach",billingModel:"CPM",totalBudgetMinor:100,dailyBudgetMinor:101},{"Idempotency-Key":"campaign-draft-0000001"}),db,actor);
