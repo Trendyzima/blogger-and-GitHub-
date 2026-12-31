@@ -4867,6 +4867,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    jobDiagnosticCode=safeDiagnosticCode(error);
    console.warn("Blogger media upload will continue without D1 job indexing",JSON.stringify({actor:me.id,blogId,uploadId,diagnosticCode:jobDiagnosticCode}));
   }
+  const title=("Testagram media upload · "+filename).slice(0,300);
   let priorDraft:any=null;
   try{
    const discovered=await findBloggerUploadDrafts(e,me.id,token,blogId,marker);token=discovered.token;
@@ -4884,7 +4885,6 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
    return json({uploadId,uploadStatus:"awaiting_blogger_editor_upload",postId:String(priorDraft.id),postTitle:typeof priorDraft.title==="string"?priorDraft.title:title,providerMarker:marker,dashboardUrl:"https://draft.blogger.com/blog/posts/"+encodeURIComponent(blogId),binaryUploaded:false,provider:"blogger",storage:"blogger",indexingStatus:indexed?"indexed":"pending",idempotent:true,...(jobDiagnosticCode?{diagnosticCode:jobDiagnosticCode}:{})},202);
   }
   const api=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",me.id);api.searchParams.set("isDraft","true");
-  const title=("Testagram media upload · "+filename).slice(0,300);
   try{
    const upstream=await fetch(api.href,{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({kind:"blogger#post",title,content:"<p>Upload the selected media using Blogger's Insert image or Insert video control, then save this post as a draft. Return to Testagram and synchronize this draft to verify the Blogger-hosted media.</p>",labels:[marker],customMetaData:mergeTestagramBloggerMetadata(null,"mediaUpload",{version:1,marker,idempotencyKey,requestFingerprint:fingerprint,mediaKind,mimeType,filename,bytes,altText,storageProvider:"blogger",ingestionMethod:"blogger-editor"})}),redirect:"manual",signal:AbortSignal.timeout(12000)});
    if(!upstream.ok){
