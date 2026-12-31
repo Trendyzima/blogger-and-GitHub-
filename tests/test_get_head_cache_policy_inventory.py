@@ -5,7 +5,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKER = ROOT / "worker" / "index.ts"
-INVENTORY = ROOT / "docs" / "FUSION_GET_HEAD_CACHE_POLICY_INVENTORY.md"\nDELEGATED = {\n    "worker/federation.ts": ["/api/federation/instances", "/api/federation/resolve", "/.well-known/nodeinfo", "/nodeinfo/2.0", "/.well-known/webfinger", "/api/federation/settings", "/api/federation/media/import-status", "/api/federation/discovery", "/api/federation/follow-requests", "/api/federation/published", "/api/federation/feed"],\n    "worker/advertising.ts": ["/api/advertising/review/queue", "/api/advertising/advertisers", "/api/advertising/campaigns"],\n    "worker/advertiser-funding.ts": ["/api/advertising/funding"],\n    "worker/ad-delivery.ts": ["/api/advertising/delivery/slot", "/api/advertising/delivery/click"],\n    "worker/email-auth.ts": ["/api/auth/capabilities"],\n}
+INVENTORY = ROOT / "docs" / "FUSION_GET_HEAD_CACHE_POLICY_INVENTORY.md"
+DELEGATED = {
+    "worker/federation.ts": ["/api/federation/instances", "/api/federation/resolve", "/.well-known/nodeinfo", "/nodeinfo/2.0", "/.well-known/webfinger", "/api/federation/settings", "/api/federation/media/import-status", "/api/federation/discovery", "/api/federation/follow-requests", "/api/federation/published", "/api/federation/feed"],
+    "worker/advertising.ts": ["/api/advertising/review/queue", "/api/advertising/advertisers", "/api/advertising/campaigns"],
+    "worker/advertiser-funding.ts": ["/api/advertising/funding"],
+    "worker/ad-delivery.ts": ["/api/advertising/delivery/slot", "/api/advertising/delivery/click"],
+    "worker/email-auth.ts": ["/api/auth/capabilities"],
+}
 
 ROUTE_ROW = re.compile(
     r"^\|\s*\x60(?P<route>[^\x60]+)\x60\s*\|\s*(?P<method>GET(?:, HEAD)?)\s*\|\s*"
