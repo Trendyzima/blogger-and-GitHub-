@@ -34,6 +34,53 @@ const MAX_ACK_BYTES = 8192;
 const ID = /^evt_[a-f0-9]{32}$/;
 const CORRELATION = /^[A-Za-z0-9._:-]{1,128}$/;
 const DATA_KEYS = new Set(["resource_ref","resource_url","owner_ref","status","reason_code","count","duration_ms","trace_id","source_revision","visibility","attempt","expires_at","instance_domain_hash","media_kind"]);
+const EVENT_TYPES = new Set([
+  "identity.profile.updated","identity.relationship.changed","blogger.post.published","blogger.post.deleted",
+  "media.video.indexed","media.origin.verified","federation.activity.accepted","federation.delivery.updated",
+  "cdn.compatibility.verified","feed.ranking.completed","community.note.published","notification.delivery.updated",
+  "commerce.order.updated","search.index.updated","automation.job.completed","lifecycle.retention.completed",
+  "client.sync.completed","blogger.blogs.reconcile.queued","blogger.blogs.reconcile.applied",
+  "blogger.blogs.reconcile.rejected","continuity.d1.quota.observed","continuity.vps.job.accepted",
+  "continuity.vps.job.acknowledged","continuity.vps.job.expired","continuity.replay.completed",
+  "continuity.failback.verified"
+]);
+
+function validEventData(data: Record<string, string | number>): boolean {
+  const entries = Object.entries(data);
+  if (entries.length < 1 || entries.length > 14) return false;
+  return entries.every(([key, value]) => {
+    switch (key) {
+      case "resource_ref":
+      case "owner_ref":
+      case "trace_id":
+        return typeof value === "string" && value.length >= 1 && value.length <= 128 && /^[a-zA-Z0-9._:-]+$/.test(value);
+      case "resource_url":
+        return typeof value === "string" && value.length <= 2048 && /^https:\/\//.test(value);
+      case "status":
+        return typeof value === "string" && ["pending","accepted","queued","processing","published","verified","delivered","completed","deleted","rejected","failed","dead_letter"].includes(value);
+      case "reason_code":
+        return typeof value === "string" && /^[a-z0-9._-]{1,128}$/.test(value);
+      case "count":
+        return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 1000000;
+      case "duration_ms":
+        return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 600000;
+      case "source_revision":
+        return typeof value === "string" && /^[a-f0-9]{40}$/.test(value);
+      case "visibility":
+        return typeof value === "string" && ["public","unlisted","private","unknown"].includes(value);
+      case "attempt":
+        return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 32;
+      case "expires_at":
+        return typeof value === "string" && Number.isFinite(Date.parse(value));
+      case "instance_domain_hash":
+        return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+      case "media_kind":
+        return typeof value === "string" && ["image","video","audio","document"].includes(value);
+      default:
+        return false;
+    }
+  });
+}
 const SHA256 = /^[a-f0-9]{64}$/;
 const SAFE_CONSUMER = /^[a-z][a-z0-9-]{1,47}$/;
 
@@ -104,12 +151,8 @@ export async function admitServiceEvent(
   const dataEntries = event.data && typeof event.data === "object" && !Array.isArray(event.data) ? Object.entries(event.data) : [];
   if (eventKeys !== "correlation_id,created_at,data,id,producer,type,version" ||
       event.version !== 1 || !ID.test(event.id) || event.producer !== "main" ||
-      !/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+){1,7}$/.test(event.type) ||
-      !CORRELATION.test(event.correlation_id) || !Number.isFinite(createdAt) ||
-      Math.abs(now - Math.floor(createdAt / 1000)) > 300 ||
-      dataEntries.length < 1 || dataEntries.length > 14 ||
-      dataEntries.some(([key,value]) => !DATA_KEYS.has(key) ||
-        !(typeof value === "string" || (typeof value === "number" && Number.isFinite(value)))) ||
+      !EVENT_TYPES.has(event.type) || !CORRELATION.test(event.correlation_id) || !Number.isFinite(createdAt) ||
+      Math.abs(now - Math.floor(createdAt / 1000)) > 300 || !validEventData(event.data) ||
       new TextEncoder().encode(stable(event)).length > 16 * 1024) {
     throw new Error("service_event_invalid");
   }
