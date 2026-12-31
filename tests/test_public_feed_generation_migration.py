@@ -7,6 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "worker" / "migrations" / "20261231_public_feed_generation.sql"
+WORKER = ROOT / "worker" / "index.ts"
 PREVIOUS_MIGRATION = ROOT / "worker" / "migrations" / "20261231_blogger_websub_subscriptions.sql"
 
 
@@ -172,6 +173,33 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
                 check.close()
             self.assertEqual(count, 16)
             self.assertEqual(revision, start + 16, "concurrent writes must not lose generation increments")
+
+    def test_blogger_ingestion_content_and_generation_share_each_d1_batch(self):
+        worker = WORKER.read_text(encoding="utf-8")
+        self.assertIn(
+            'await e.DB.batch([...chunk,e.DB.prepare("INSERT INTO blogger_public_feed_revision',
+            worker,
+        )
+        self.assertIn("const removalResults=await e.DB.batch([", worker)
+        self.assertNotIn("Blogger public feed revision update deferred", worker)
+
+    def test_blogger_publication_generation_is_in_the_publication_batch(self):
+        worker = WORKER.read_text(encoding="utf-8")
+        generation = worker.index('if(!b.draft)statements.push(e.DB.prepare("INSERT INTO blogger_public_feed_revision')
+        publication = worker.index("admitBloggerPublicationEvent(e,statements")
+        self.assertLess(generation, publication)
+        self.assertNotIn("Public feed generation update deferred", worker)
+
+    def test_native_post_generation_is_triggered_not_best_effort(self):
+        worker = WORKER.read_text(encoding="utf-8")
+        migration = MIGRATION.read_text(encoding="utf-8")
+        for trigger in (
+            "trg_public_feed_gen_native_insert",
+            "trg_public_feed_gen_native_update",
+            "trg_public_feed_gen_native_delete",
+        ):
+            self.assertIn(trigger, migration)
+        self.assertNotIn("Native post generation update deferred", worker)
 
     def test_generation_migration_is_idempotent_after_existing_websub_schema(self):
         before = self.revision()
