@@ -452,7 +452,7 @@ async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSecon
  }catch(error){
   // Auth availability is preserved only for explicit D1 daily write exhaustion.
   // The fallback is a bounded isolate-local abuse guard, not a distributed limiter.
-  if(isD1WriteCapacityError(error)&&(scope.startsWith("oauth:")||scope.startsWith("write:/api/auth/")))return localAuthQuotaRateLimit(scope,subject,limit,windowSeconds,now);
+  if(isD1WriteCapacityError(error))return localAuthQuotaRateLimit(scope,subject,limit,windowSeconds,now);
   const fallback=await oauthD1ReadQuotaFallback({scope,error,subject,now,limiter:scope.startsWith("blogger:")?(e.BLOGGER_RATE_LIMITER||e.API_RATE_LIMITER):e.API_RATE_LIMITER,digest});
   if(fallback!==null)return fallback;
   throw error;
