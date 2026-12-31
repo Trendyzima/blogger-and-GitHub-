@@ -9,28 +9,26 @@ const migration = await readFile(new URL("../worker/migrations/20261227_account_
 const bloggerIdentityMigration = await readFile(new URL("../worker/migrations/20261227_blogger_onboarding_google_identity_columns.sql", import.meta.url), "utf8");
 const repairWorkflow = await readFile(new URL("../.github/workflows/apply-account-session-schema-repair.yml", import.meta.url), "utf8");
 
-test("account bootstrap reports a privacy-safe failure stage for each persistence boundary", () => {
+test("account bootstrap is read-only and remains available when D1 writes are exhausted", () => {
+  const start = worker.indexOf('if(p==="/api/me")');
+  const end = worker.indexOf('if(p==="/api/videos/sync"', start);
+  assert.ok(start >= 0 && end > start, "account bootstrap route boundaries found");
+  const route = worker.slice(start, end);
   for (const stage of [
     "session_lookup",
-    "email_identity_write",
-    "media_identity_write",
     "email_identity_read",
     "media_identity_read",
     "blogger_grant_read",
-    "blogger_identity_binding",
     "connected_blogs_read",
     "blogger_onboarding_read",
-    "permanent_profile_ensure",
     "member_profile_read",
     "account_response",
-  ]) assert.ok(worker.includes('accountStage="' + stage + '"'), "missing stage " + stage);
-  for (const stage of ["oauth_rate_limit","oauth_pkce_verifier_encryption","oauth_transaction_insert","oauth_redirect_construction"]) {
-    assert.ok(worker.includes('stage="'+stage+'"') || worker.includes('stage:"'+stage+'"') || worker.includes('failureStage:"'+stage+'"'), "missing OAuth stage " + stage);
-  }
-  assert.match(worker, /bloggerOnboarding\?\.status\|\|\(bloggerGrant\?"blogger_setup_required":"authorization_required"\)/);
-  assert.match(worker, /Account session persistence failed/);
-  assert.match(worker, /failureStage:accountStage/);
-  assert.doesNotMatch(worker, /console\.error\("Account session persistence failed",JSON\.stringify\(\{[^}]*userId/);
+  ]) assert.ok(route.includes('accountStage="'+stage+'"'), "missing read stage " + stage);
+  assert.doesNotMatch(route, /\\.run\\s*\\(|\\.batch\\s*\\(/, "GET /api/me must not issue D1 writes");
+  assert.doesNotMatch(route, /ensureTestagramProfile|enforceBloggerIdentityBinding/, "bootstrap must not provision or reverify by writing");
+  assert.match(route, /failureStage:accountStage/);
+  assert.match(route, /Account session persistence failed/);
+  assert.doesNotMatch(route, /console\\.error\\([^;]*userId/);
 });
 
 test("production D1 audit checks schema only and does not select member records", () => {
