@@ -270,7 +270,7 @@ export function UnifiedVideoPlayer({
   return (
     <div className={["unified-video-surface", immersive ? "is-immersive" : ""].join(" ")}>
       <video
-        ref={videoRef}
+        ref={node => { videoRef.current = node; if (node) node.setAttribute("referrerpolicy", referrerPolicy); }}
         className={["unified-video-player", immersive ? "is-immersive" : "", className].filter(Boolean).join(" ")}
         src={near ? playbackSrc : undefined}
         poster={poster}
@@ -279,7 +279,6 @@ export function UnifiedVideoPlayer({
         style={{ width: "100%", height: "100%", objectFit: "cover" }}
         autoPlay={active && near && !failed}
         muted={muted}
-        referrerPolicy={referrerPolicy}
         playsInline
         loop
         controls
