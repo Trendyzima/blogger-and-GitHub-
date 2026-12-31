@@ -9,7 +9,7 @@ function mockDb(overrides={}){
  return {
   calls,
   async batch(statements){
-   calls.push({kind:"batch",count:statements.length});
+   calls.push({kind:"batch",count:statements.length,statements:statements.map(x=>({sql:x.sql,values:x.values}))});
    if(overrides.batch)return overrides.batch(statements);
    return statements.map(()=>({meta:{changes:1}}));
   },
@@ -19,7 +19,8 @@ function mockDb(overrides={}){
     bind(...args){values=args;return statement;},
     async all(){
      calls.push({kind:"all",sql,values});
-     if(sql.includes("sqlite_master"))return {results:["advertiser_accounts","ad_campaigns","ad_creatives","advertising_moderation_events"].map(name=>({name}))};
+     if(sql.includes("sqlite_master")&&sql.includes("ad_delivery_events"))return {results:[{name:"ad_delivery_events"},{name:"ad_delivery_decisions"}]};
+      if(sql.includes("sqlite_master"))return {results:["advertiser_accounts","ad_campaigns","ad_creatives","advertising_moderation_events","ad_campaign_pricing","ad_campaign_budget_reservations"].map(name=>({name}))};
      return {results:[]};
     },
     async first(){
