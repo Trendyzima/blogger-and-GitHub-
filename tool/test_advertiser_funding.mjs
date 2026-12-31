@@ -141,3 +141,26 @@ test("confirmed funding callbacks are idempotent and do not query Safaricom agai
   assert.match((await response.json()).ResultDesc,/Already reconciled/);
  }finally{globalThis.fetch=originalFetch;}
 });
+
+test("ambiguous Safaricom network failure is held instead of marked rejected or retried",async()=>{
+ const db=mockDb({first(sql){
+  if(sql.includes("SELECT id,currency,status FROM advertiser_accounts"))return {id:"adv-1",currency:"KES",status:"active"};
+  if(sql.includes("WHERE idempotency_key=?"))return null;
+  if(sql.includes("WHERE advertiser_id=? AND status IN"))return null;
+  if(sql.includes("SELECT id,status,amount_minor AS amountMinor FROM advertiser_funding_requests"))return {id:"fund-ambiguous",status:"initiated",amountMinor:10000};
+  return null;
+ }});
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async(url)=>{
+  if(String(url).includes("/oauth/v1/generate"))return new Response(JSON.stringify({access_token:"test-token"}),{status:200,headers:{"content-type":"application/json"}});
+  throw new Error("network timeout after request dispatch");
+ };
+ try{
+  const response=await handleAdvertiserFundingRequest(req("/api/advertising/funding/stk","POST",{advertiserId:"adv-1",amountMinor:10000,phone:"0712345678"},{"Idempotency-Key":"advertiser-funding-key-0004"}),db,actor,env);
+  assert.equal(response.status,503);
+  assert.match((await response.json()).error,/may have reached Safaricom/);
+  const hold=db.calls.find(x=>x.kind==="run"&&x.sql.includes("SET status=?,merchant_request_id"));
+  assert.equal(hold.values[0],"reconciliation_hold");
+  assert.equal(db.calls.filter(x=>x.kind==="run"&&x.sql.includes("funds_rejected")).length,0);
+ }finally{globalThis.fetch=originalFetch;}
+});
