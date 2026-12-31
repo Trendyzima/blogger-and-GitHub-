@@ -126,6 +126,17 @@ test("OAuth callback, legacy recovery and manual refresh reject read-only Blogge
   assert.match(worker, /String\(blog\.role\)\.trim\(\)\.toUpperCase\(\)/);
 });
 
+test("Blogger D1 write-quota continuity journals verified blog ownership without OAuth secrets", () => {
+  assert.match(worker, /operation:"blogger\.blogs\.reconcile\.v1"/);
+  assert.match(worker, /submitD1JournalCommand\(e,command\)/);
+  assert.match(worker, /d1_journal_blogger_apply_ledger_missing/);
+  assert.match(worker, /blogger_blog_ownership_conflict/);
+  assert.match(worker, /!tok\.refresh_token&&existingBloggerLink\?\.encrypted_refresh_token/);
+  assert.match(worker, /existingBloggerLink\.google_sub===identity\.sub/);
+  assert.match(worker, /onboardingStatus:"reconciliation_pending"/);
+  assert.match(worker, /dispatchVpsWakeSignal\(e,"d1\.rows_written"\)/);
+});
+
 test("publishing, media, profile identity, video sync and public ingestion enforce writable roles", () => {
   assert.match(worker, /connected_blogs WHERE blog_id=\? AND user_id=\? AND blog_id<>\? AND upper\(role\) IN \('ADMIN','AUTHOR'\)/);
   assert.match(worker, /upper\(cb\.role\) IN \('ADMIN','AUTHOR'\)/);
