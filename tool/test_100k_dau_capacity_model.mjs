@@ -86,22 +86,22 @@ export function evaluateCapacityEvidence(evidence) {
   if (!Number.isFinite(evidence?.peakConcurrentSessions) || evidence.peakConcurrentSessions < 5_000) failures.push("5000_peak_concurrent_sessions_required");
   const m = evidence?.measurements || {};
   for (const key of [
-    "totalRequests", "workerInvocations", "workerCacheApiHits",
-    "d1RowsRead", "d1RowsWritten", "sharedEdgeHits", "sharedEdgeMisses",
+    "apiRequests", "workerInvocations", "workerCacheApiHits",
+    "d1RowsRead", "d1RowsWritten", "eligiblePublicEdgeHits", "eligiblePublicEdgeMisses",
     "mediaBytes", "bloggerRequests", "p95LatencyMs", "p99LatencyMs",
     "errorRate",
   ]) {
     if (!Number.isFinite(m[key]) || m[key] < 0) failures.push("measurement_missing:" + key);
   }
-  if (Number.isFinite(m.totalRequests) && Number.isFinite(m.workerInvocations)) {
-    if (m.workerInvocations > m.totalRequests) failures.push("worker_invocations_exceed_requests");
-    const measuredBypass = m.totalRequests > 0 ? 1 - m.workerInvocations / m.totalRequests : 0;
+  if (Number.isFinite(m.apiRequests) && Number.isFinite(m.workerInvocations)) {
+    if (m.workerInvocations > m.apiRequests) failures.push("worker_invocations_exceed_requests");
+    const measuredBypass = m.apiRequests > 0 ? 1 - m.workerInvocations / m.apiRequests : 0;
     if (measuredBypass < 0.95) failures.push("verified_worker_bypass_below_95_percent");
     // Worker Cache API hits are reported separately and never subtracted from invocations.
     if (m.workerCacheApiHits > m.workerInvocations) failures.push("worker_cache_hits_exceed_worker_invocations");
   }
-  const sharedTotal = Number(m.sharedEdgeHits) + Number(m.sharedEdgeMisses);
-  if (sharedTotal > 0 && m.sharedEdgeHits / sharedTotal < 0.95) failures.push("shared_edge_hit_ratio_below_95_percent");
+  const sharedTotal = Number(m.eligiblePublicEdgeHits) + Number(m.eligiblePublicEdgeMisses);
+  if (sharedTotal > 0 && m.eligiblePublicEdgeHits / sharedTotal < 0.95) failures.push("shared_edge_hit_ratio_below_95_percent");
   if (m.d1RowsWritten > 70_000) failures.push("d1_write_operating_budget_exceeded");
   if (m.d1RowsRead > 3_500_000) failures.push("d1_read_operating_budget_exceeded");
   if (m.p95LatencyMs > 1_000 || m.p99LatencyMs > 2_500) failures.push("latency_acceptance_exceeded");
@@ -136,13 +136,13 @@ test("Worker Cache API hits never count as non-Worker bypass", () => {
     durationSeconds: 86_400,
     peakConcurrentSessions: 5_000,
     measurements: {
-      totalRequests: 100_000,
+      apiRequests: 100_000,
       workerInvocations: 100_000,
       workerCacheApiHits: 99_000,
       d1RowsRead: 1_000_000,
       d1RowsWritten: 10_000,
-      sharedEdgeHits: 95_000,
-      sharedEdgeMisses: 5_000,
+      eligiblePublicEdgeHits: 95_000,
+      eligiblePublicEdgeMisses: 5_000,
       mediaBytes: 1_000_000,
       bloggerRequests: 100,
       p95LatencyMs: 100,
