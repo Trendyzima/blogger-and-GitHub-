@@ -75,8 +75,12 @@ class TestagramUniversalIdentityTests(unittest.TestCase):
         self.assertIn("emailIdentity:emailIdentity||null", worker)
         self.assertIn("mediaIdentity:mediaIdentity||null", worker)
         account_route = worker.split('if(p==="/api/me")', 1)[1].split('if(p==="/api/', 1)[0]
-        self.assertIn("INSERT OR IGNORE INTO testagram_media_identities", account_route)
+        self.assertNotIn("INSERT INTO testagram_media_identities", account_route)
         self.assertIn("SELECT id,identity_key,status,created_at FROM testagram_media_identities", account_route)
+        callback_start = worker.index("if(!existingUser){", worker.index("const existingUser"))
+        callback_end = worker.index("if(mobileCookie){", callback_start)
+        account_creation = worker[callback_start:callback_end]
+        self.assertIn("INSERT INTO testagram_media_identities", account_creation)
         upload_route = worker.split('if(p==="/api/media/upload"', 1)[1].split('if(p==="/api/media/upload-status"', 1)[0]
         self.assertIn("mail2bloggerAccessToken", upload_route)
         self.assertIn("gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media", upload_route)
