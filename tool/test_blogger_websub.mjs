@@ -51,7 +51,7 @@ class FakeDb {
     return {
       bind(...values) { args = values; return this; },
       async first() {
-        if (sql.includes("WHERE topic_url=?")) return db.row.topic_url === args[0] ? { ...db.row } : null;
+        if (sql.includes("WHERE topic_url=?")) return db.row.topic_url === args[0] && db.row.user_id === args[1] && db.row.blog_id === args[2] ? { ...db.row } : null;
         if (sql.includes("WHERE user_id=? AND blog_id=?")) return db.row.user_id === args[0] && db.row.blog_id === args[1] ? { ...db.row } : null;
         return null;
       },
