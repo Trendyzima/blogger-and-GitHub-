@@ -238,11 +238,12 @@ const adSlotSource=readFileSync(new URL('../src/ad-slot.tsx',import.meta.url),'u
 const mainSource=readFileSync(new URL('../src/main.tsx',import.meta.url),'utf8');
 assert.match(adSlotSource,/IntersectionObserver/);
 assert.match(adSlotSource,/eventType==="impression"\?1200:2500/);
-assert.match(adSlotSource,/autoPlay=\{visible\}/);
+assert.match(adSlotSource,/autoPlay=\{visible&&pageVisible\}/);
 assert.match(adSlotSource,/muted playsInline/);
 assert.match(adSlotSource,/delivery\/token/);
 assert.match(adSlotSource,/delivery\/events/);
-assert.match(adSlotSource,/eventType:"click"/);\nassert.match(adSlotSource,/data\.clickUrl/);
+assert.match(adSlotSource,/eventType:"click"/);
+assert.match(adSlotSource,/data\.clickUrl/);
 assert.match(mainSource,/import \{ AdSlot \} from "\.\/ad-slot"/);
 assert.match(mainSource,/kind=\{page==="videos"\?"short_video"/);
 console.log("PASS: sponsored content screens use viewability-aware signed ad events and muted viewport-gated video ads");
