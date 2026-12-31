@@ -17,7 +17,8 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
             CREATE TABLE users(id TEXT PRIMARY KEY, display_name TEXT, avatar_url TEXT);
             CREATE TABLE member_profile_branding(user_id TEXT PRIMARY KEY, avatar_url TEXT);
             CREATE TABLE testagram_profiles(user_id TEXT PRIMARY KEY, handle TEXT, bio TEXT);
-            CREATE TABLE social_profiles(user_id TEXT PRIMARY KEY, blogger_profile_url TEXT);\n            CREATE TABLE testagram_native_posts(id TEXT PRIMARY KEY, post_key TEXT UNIQUE, owner_id TEXT, title TEXT, content_html TEXT, labels_json TEXT, published_at TEXT, updated_at TEXT, status TEXT, idempotency_key TEXT, payload_hash TEXT, UNIQUE(owner_id,idempotency_key));
+            CREATE TABLE social_profiles(user_id TEXT PRIMARY KEY, blogger_profile_url TEXT);
+            CREATE TABLE testagram_native_posts(id TEXT PRIMARY KEY, post_key TEXT UNIQUE, owner_id TEXT, title TEXT, content_html TEXT, labels_json TEXT, published_at TEXT, updated_at TEXT, status TEXT, idempotency_key TEXT, payload_hash TEXT, UNIQUE(owner_id,idempotency_key));
         """)
         # The WebSub migration already creates the singleton revision row.
         # Generation triggers must safely extend that existing schema.
@@ -128,7 +129,8 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
                 "SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_public_feed_gen_%'"
             )
         }
-        self.assertGreaterEqual(len(names), 13)\n        self.assertTrue({"trg_public_feed_gen_native_insert", "trg_public_feed_gen_native_update", "trg_public_feed_gen_native_delete"}.issubset(names))
+        self.assertGreaterEqual(len(names), 13)
+        self.assertTrue({"trg_public_feed_gen_native_insert", "trg_public_feed_gen_native_update", "trg_public_feed_gen_native_delete"}.issubset(names))
 
 
 if __name__ == "__main__":
