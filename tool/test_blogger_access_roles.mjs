@@ -128,16 +128,18 @@ test("OAuth callback, legacy recovery and manual refresh reject read-only Blogge
 });
 
 test("Blogger D1 write-quota continuity journals first-time grants without exposing plaintext OAuth secrets", () => {
-  assert.match(worker, /operation:"blogger\\.blogs\\.reconcile\\.v1"/);
-  assert.match(worker, /submitD1JournalCommand\\(e,command\\)/);
-  assert.match(worker, /d1_journal_blogger_apply_ledger_missing/);
-  assert.match(worker, /d1_journal_blogger_grant_apply_ledger_missing/);
-  assert.match(worker, /blogger_blog_ownership_conflict/);
-  assert.match(worker, /encrypted_refresh_token:encryptedRefreshToken/);
-  assert.match(worker, /await encrypt\\(refreshToken,e\\)/);
-  assert.match(worker, /google_sub:identity\\.sub/);
-  assert.match(worker, /blogger=reconciliation_pending/);
-  assert.match(worker, /dispatchVpsWakeSignal\\(e,"d1\\.rows_written"\\)/);
+  for (const expected of [
+    'operation:"blogger.blogs.reconcile.v1"',
+    "submitD1JournalCommand(e,command)",
+    "d1_journal_blogger_apply_ledger_missing",
+    "d1_journal_blogger_grant_apply_ledger_missing",
+    "blogger_blog_ownership_conflict",
+    "encrypted_refresh_token:encryptedRefreshToken",
+    "await encrypt(refreshToken,e)",
+    "google_sub:identity.sub",
+    "blogger=reconciliation_pending",
+    'dispatchVpsWakeSignal(e,"d1.rows_written")',
+  ]) assert.ok(worker.includes(expected), "missing Blogger continuity contract: " + expected);
   const callbackStart=worker.indexOf("const encryptedRefreshToken=await encrypt(refreshToken,e)");
   const callbackEnd=worker.indexOf('if(status==="connected"||status==="blogger_setup_required")',callbackStart);
   const callback=worker.slice(callbackStart,callbackEnd);
