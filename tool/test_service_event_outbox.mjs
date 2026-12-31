@@ -44,6 +44,8 @@ test("retry, dead-letter and operational metrics are bounded", () => {
   assert.match(source, /catch \{ throw new Error\("ack_invalid"\); \}/);
   assert.match(source, /state='dead_letter'/);
   assert.match(source, /serviceEventOutboxMetrics/);
+  assert.match(source, /terminal_at<=\?/);
+  assert.match(source, /now - 30 \* 86400/);
   assert.match(migration, /idx_platform_service_event_delivery_due/);
 });
 
