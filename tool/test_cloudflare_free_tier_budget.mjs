@@ -59,6 +59,7 @@ test("Fusion shared-edge cache covers safe public reads and keeps private unifie
   const publicPostsRoute = worker.slice(publicPostsStart, publicPostsEnd);
   assert.ok(publicPostsRoute.includes('cacheUrl.searchParams.set("generation",String(generation))'), "unified feed Worker cache keys must include the durable D1 generation");
   assert.ok(publicPostsRoute.includes("caches.default.match(generationCacheKey)"), "same-generation public feed representations should be reused inside a POP");
+  assert.ok(publicPostsRoute.includes("SELECT revision FROM blogger_public_feed_revision WHERE id=1") && publicPostsRoute.includes("public, max-age=60"), "generation reuse must validate one indexed D1 revision and keep its Worker cache TTL bounded to 60 seconds");
   assert.ok(publicPostsRoute.includes('"x-testagram-cache":"GENERATION_HIT"'), "generation-cache hits must be observable separately from CDN edge hits");
   assert.ok(publicPostsRoute.indexOf("schedulePublicPostsBackfill(r,e,ctx)") > publicPostsRoute.indexOf("if(cached)return new Response"), "cache hits must skip Blogger backfill scheduling and its extra work");
   assert.ok(publicPostsRoute.includes('"cloudflare-cdn-cache-control":"no-store"'), "generation-keyed Worker reuse must not silently become a stale shared CDN cache");
