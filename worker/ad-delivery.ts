@@ -121,6 +121,32 @@ async function issueToken(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:R
  const token=await makeToken(payload,ring.keys[ring.active]);
  return reply({token,expiresAt:new Date(payload.expiresAt).toISOString(),eventType,placement:{id:placement.placementId,kind:placement.placementKind},creative:{format:placement.format,headline:placement.headline,bodyText:placement.bodyText,mediaUrl:placement.mediaUrl||null,landingUrl:placement.landingUrl||null}});
 }
+async function recordClickRedirect(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:RateLimit){
+ if(request.method!=="GET")return reply({error:"Method not allowed"},405);
+ if(env.AD_DELIVERY_ENABLED!=="true")return reply({error:"Ad delivery is not activated"},503);
+ if(rateLimit&&await rateLimit())return reply({error:"Ad click rate limit reached"},429);
+ const ring=keyRing(env);if(!ring)return reply({error:"Ad delivery signing keys are not configured"},503);
+ let verified:any;try{verified=await readToken(str(new URL(request.url).searchParams.get("token"),8192),ring,actor.id)}catch(error){return reply({error:error instanceof Error?error.message:"Invalid delivery token"},401)}
+ const payload=verified.payload;
+ if(payload.eventType!=="click")return reply({error:"A signed click token is required"},400);
+ const placement=await loadPlacement(db,String(payload.placementId));
+ if(!placement||placement.placementStatus!=="active"||placement.campaignStatus!=="approved"||placement.creativeStatus!=="approved"||placement.advertiserStatus!=="active"||placement.reservationStatus!=="reserved"||placement.campaignId!==payload.campaignId||placement.creativeId!==payload.creativeId||!campaignInWindow(placement))return reply({error:"Placement is no longer eligible for this signed click"},409);
+ if(placement.advertiserOwnerId===actor.id)return reply({error:"Advertiser self-traffic is not eligible"},403);
+ const prior=await db.prepare("SELECT e.id FROM ad_delivery_events e JOIN ad_delivery_decisions d ON d.delivery_event_id=e.id WHERE e.viewer_session_hash=? AND e.placement_id=? AND e.event_type='impression' AND d.decision='qualified' AND e.received_at>=datetime('now','-30 minutes') LIMIT 1").bind(payload.viewerSessionHash,placement.placementId).first();
+ if(!prior)return reply({error:"A qualified impression is required before a click"},403);
+ const repeated=await db.prepare("SELECT e.id FROM ad_delivery_events e JOIN ad_delivery_decisions d ON d.delivery_event_id=e.id WHERE e.viewer_session_hash=? AND e.placement_id=? AND e.event_type='click' AND d.decision='qualified' AND e.received_at>=datetime('now','-10 minutes') LIMIT 1").bind(payload.viewerSessionHash,placement.placementId).first();
+ if(repeated)return reply({error:"Repeated ad click is rate limited"},429);
+ if(!placement.landingUrl||!String(placement.landingUrl).startsWith("https://"))return reply({error:"Creative landing URL is unavailable"},409);
+ const nonceHash=await sha(payload.nonce),eventKeyHash=await sha(payload.nonce+":click:"+payload.placementId),eventId="ade_"+eventKeyHash.slice(0,40),now=new Date().toISOString();
+ try{
+  await db.batch([
+   db.prepare("INSERT INTO ad_delivery_events(id,event_key_hash,event_nonce_hash,campaign_id,creative_id,placement_id,creator_id,content_key,event_type,viewable_ms,visible_ratio_bp,viewer_session_hash,signature_key_id,signature_verified_at,occurred_at,policy_version) VALUES(?,?,?,?,?,?,NULL,NULL,'click',0,0,?,?,?,?,?)")
+    .bind(eventId,eventKeyHash,nonceHash,placement.campaignId,placement.creativeId,placement.placementId,payload.viewerSessionHash,payload.kid,now,now,payload.policyVersion),
+   db.prepare("INSERT INTO ad_delivery_decisions(id,delivery_event_id,decision,reason_code,verifier_version) VALUES(?,?,?,?,?)").bind("add_"+eventKeyHash.slice(0,40),eventId,"qualified","signed_click_redirect","ads-verifier-v1")
+  ]);
+ }catch{return reply({error:"Ad click was already recorded or failed integrity checks"},409);}
+ return new Response(null,{status:302,headers:{location:String(placement.landingUrl), "cache-control":"no-store","referrer-policy":"no-referrer"}});
+}
 async function recordEvent(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:RateLimit){
  if(request.method!=="POST")return reply({error:"Method not allowed"},405);
  if(env.AD_DELIVERY_ENABLED!=="true")return reply({error:"Ad delivery is not activated"},503);
@@ -128,7 +154,9 @@ async function recordEvent(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:
  const ring=keyRing(env);if(!ring)return reply({error:"Ad delivery signing keys are not configured"},503);
  let body:any;try{const raw=await request.text();if(raw.length>4096)return reply({error:"Delivery event payload too large"},413);body=JSON.parse(raw)}catch{return reply({error:"Invalid JSON body"},400)}
  let verified:any;try{verified=await readToken(str(body?.token,8192),ring,actor.id)}catch(error){return reply({error:error instanceof Error?error.message:"Invalid delivery token"},401)}
- const payload=verified.payload,placement=await loadPlacement(db,String(payload.placementId));
+ const payload=verified.payload;
+ if(payload.eventType==="click")return reply({error:"Clicks must use the signed server redirect endpoint"},400);
+ const placement=await loadPlacement(db,String(payload.placementId));
  if(!placement||placement.placementStatus!=="active"||placement.campaignStatus!=="approved"||placement.creativeStatus!=="approved"||placement.advertiserStatus!=="active"||placement.reservationStatus!=="reserved"||placement.campaignId!==payload.campaignId||placement.creativeId!==payload.creativeId||!campaignInWindow(placement))return reply({error:"Placement is no longer eligible for this signed delivery token"},409);
  const occurredAt=str(body?.occurredAt,64),occurredMs=Date.parse(occurredAt),now=Date.now();
  if(!Number.isFinite(occurredMs)||occurredMs<payload.issuedAt-1000||occurredMs>now+30000||occurredMs>payload.expiresAt)return reply({error:"Event time is outside the signed delivery window"},400);
@@ -156,7 +184,7 @@ async function recordEvent(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:
 }
 export async function handleAdDeliveryRequest(request:Request,db:Db,actor:Actor,env:Env,rateLimit?:RateLimit):Promise<Response|null>{
  const path=new URL(request.url).pathname;
- const supported=path==="/api/advertising/delivery/token"||path==="/api/advertising/delivery/events"||/^\/api\/advertising\/campaigns\/[A-Za-z0-9_-]+\/placements$/.test(path)||/^\/api\/advertising\/placements\/[A-Za-z0-9_-]+\/(activate|pause|end)$/.test(path);
+ const supported=path==="/api/advertising/delivery/token"||path==="/api/advertising/delivery/events"||path==="/api/advertising/delivery/click"||/^\/api\/advertising\/campaigns\/[A-Za-z0-9_-]+\/placements$/.test(path)||/^\/api\/advertising\/placements\/[A-Za-z0-9_-]+\/(activate|pause|end)$/.test(path);
  if(!supported)return null;
  if(!await schemaReady(db))return reply({error:"Ad delivery schema is not provisioned",code:"ad_delivery_schema_unavailable"},503);
  if(request.method==="POST"&&(/^\/api\/advertising\/campaigns\/[A-Za-z0-9_-]+\/placements$/.test(path)||/^\/api\/advertising\/placements\/[A-Za-z0-9_-]+\/(activate|pause|end)$/.test(path))&&rateLimit&&await rateLimit())return reply({error:"Ad placement control rate limit reached"},429);
@@ -164,5 +192,6 @@ export async function handleAdDeliveryRequest(request:Request,db:Db,actor:Actor,
  const placementControl=await controlPlacement(request,db,actor,env);if(placementControl)return placementControl;
  if(path==="/api/advertising/delivery/token")return issueToken(request,db,actor,env,rateLimit);
  if(path==="/api/advertising/delivery/events")return recordEvent(request,db,actor,env,rateLimit);
+ if(path==="/api/advertising/delivery/click")return recordClickRedirect(request,db,actor,env,rateLimit);
  return null;
 }
