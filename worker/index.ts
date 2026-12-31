@@ -520,6 +520,8 @@ async function replayD1Journal(e:Env){
      if(command.expires_at<=now){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","command_expired");continue}
      const actor=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(command.actor_id).first<{id:string}>();
      if(!actor){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","actor_unavailable");continue}
+     const verifiedGrant=await e.DB.prepare("SELECT b.user_id FROM blogger_onboarding b JOIN oauth_credentials c ON c.user_id=b.user_id WHERE b.user_id=? AND b.google_sub IS NOT NULL AND b.google_identity_verified_at IS NOT NULL AND c.encrypted_refresh_token IS NOT NULL").bind(command.actor_id).first<{user_id:string}>();
+     if(!verifiedGrant){await acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"rejected","verified_blogger_grant_unavailable");continue}
      const platformId=platformBloggerBlogId(e),blogs=command.blogs||[];
      const normalized=blogs.map(blog=>({id:String(blog.id||""),name:String(blog.name||"My blog").replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,200)||"My blog",url:normalizeBloggerBlogUrl(String(blog.url||"")),role:String(blog.role||"").trim().toUpperCase()}));
      if(!normalized.length||normalized.length>100||normalized.some(blog=>!/^[0-9]{5,30}$/.test(blog.id)||blog.id===platformId||!blog.url||(blog.role!=="ADMIN"&&blog.role!=="AUTHOR"))||new Set(normalized.map(blog=>blog.id)).size!==normalized.length){
