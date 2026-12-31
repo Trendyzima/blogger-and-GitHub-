@@ -454,7 +454,6 @@ jobs:
           D1_JOURNAL_ACCESS_CLIENT_ID: ${{ secrets.D1_JOURNAL_ACCESS_CLIENT_ID }}
           D1_JOURNAL_ACCESS_CLIENT_SECRET: ${{ secrets.D1_JOURNAL_ACCESS_CLIENT_SECRET }}
           VIDEO_INGEST_URL: ${{ secrets.VIDEO_INGEST_URL }}
-          VIDEO_INGEST_HMAC_KEY: ${{ secrets.VIDEO_INGEST_HMAC_KEY }}
           VIDEO_INGEST_ACCESS_CLIENT_ID: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_ID }}
           VIDEO_INGEST_ACCESS_CLIENT_SECRET: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_SECRET }}
           FEDERATION_RELAY_URL: ${{ secrets.FEDERATION_RELAY_URL }}
@@ -517,7 +516,7 @@ jobs:
           else
             echo "Explicit secret synchronization was requested; mandatory Blogger credentials and any supplied optional AI/push credentials will be validated and staged."
           fi
-          VPS_SECRET_NAMES=(VIDEO_INGEST_URL VIDEO_INGEST_HMAC_KEY VIDEO_INGEST_ACCESS_CLIENT_ID VIDEO_INGEST_ACCESS_CLIENT_SECRET)
+          VPS_SECRET_NAMES=(VIDEO_INGEST_URL VIDEO_INGEST_ACCESS_CLIENT_ID VIDEO_INGEST_ACCESS_CLIENT_SECRET)
           VPS_SECRET_COUNT=0
           for name in "${VPS_SECRET_NAMES[@]}"; do
             if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets.json >/dev/null; then
@@ -557,7 +556,7 @@ jobs:
                 echo "VPS secrets are configured but the D1 candidate migration is missing. Apply the dedicated VPS migration before enabling the lane."
                 exit 1
               }
-              echo "All VPS ingestion endpoint, HMAC and Cloudflare Access service-token secrets and D1 queue tables are present."
+              echo "All VPS ingestion endpoint and Cloudflare Access service-token secrets and D1 queue tables are present."
             fi
           fi
           RELAY_SECRET_NAMES=(FEDERATION_RELAY_URL FEDERATION_RELAY_HMAC_KEY FEDERATION_RELAY_ACCESS_CLIENT_ID FEDERATION_RELAY_ACCESS_CLIENT_SECRET)
@@ -584,8 +583,7 @@ jobs:
               echo "Federation relay URL or HMAC key failed validation."
               exit 1
             fi
-            if [[ "$FEDERATION_RELAY_HMAC_KEY" == "$VIDEO_INGEST_HMAC_KEY" ||
-                  "$FEDERATION_RELAY_ACCESS_CLIENT_ID" == "$VIDEO_INGEST_ACCESS_CLIENT_ID" ||
+            if [[ "$FEDERATION_RELAY_ACCESS_CLIENT_ID" == "$VIDEO_INGEST_ACCESS_CLIENT_ID" ||
                   "$FEDERATION_RELAY_ACCESS_CLIENT_SECRET" == "$VIDEO_INGEST_ACCESS_CLIENT_SECRET" ]]; then
               echo "Federation relay credentials must be distinct from video-ingest credentials."
               exit 1
@@ -654,7 +652,6 @@ jobs:
           TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
           ACTIONS_RANK_DISPATCH_TOKEN: ${{ secrets.ACTIONS_RANK_DISPATCH_TOKEN }}
           VIDEO_INGEST_URL: ${{ secrets.VIDEO_INGEST_URL }}
-          VIDEO_INGEST_HMAC_KEY: ${{ secrets.VIDEO_INGEST_HMAC_KEY }}
           VIDEO_INGEST_ACCESS_CLIENT_ID: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_ID }}
           VIDEO_INGEST_ACCESS_CLIENT_SECRET: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_SECRET }}
           FEDERATION_RELAY_URL: ${{ secrets.FEDERATION_RELAY_URL }}
@@ -1626,7 +1623,7 @@ jobs:
           HAS_VAPID_PUBLIC=$(jq -r 'any(.[]; .name == "VAPID_PUBLIC_KEY")' /tmp/flixnet-worker-secrets-after-deploy.json)
           HAS_VAPID_PRIVATE=$(jq -r 'any(.[]; .name == "VAPID_PRIVATE_KEY")' /tmp/flixnet-worker-secrets-after-deploy.json)
           [[ "$HAS_VAPID_PUBLIC" == "$HAS_VAPID_PRIVATE" ]] || { echo "VAPID public/private secret pair is incomplete after deployment."; exit 1; }
-          VPS_SECRET_NAMES=(VIDEO_INGEST_URL VIDEO_INGEST_HMAC_KEY VIDEO_INGEST_ACCESS_CLIENT_ID VIDEO_INGEST_ACCESS_CLIENT_SECRET)
+          VPS_SECRET_NAMES=(VIDEO_INGEST_URL VIDEO_INGEST_ACCESS_CLIENT_ID VIDEO_INGEST_ACCESS_CLIENT_SECRET)
           VPS_SECRET_COUNT=0
           for name in "${VPS_SECRET_NAMES[@]}"; do
             if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null; then
