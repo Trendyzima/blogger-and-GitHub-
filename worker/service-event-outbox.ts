@@ -126,7 +126,11 @@ function parseConsumers(env: ServiceEventEnv): Record<string, ConsumerConfig> {
 }
 
 export function hasConfiguredServiceEventConsumer(env: ServiceEventEnv, consumerId: string): boolean {
-  return Object.prototype.hasOwnProperty.call(parseConsumers(env), consumerId);
+  try { return Object.prototype.hasOwnProperty.call(parseConsumers(env), consumerId); }
+  catch (error) {
+    console.error("Service event consumer configuration invalid; lifecycle delivery disabled", error instanceof Error ? error.message : "unknown");
+    return false;
+  }
 }
 
 async function hmac(secret: string, message: string): Promise<string> {
