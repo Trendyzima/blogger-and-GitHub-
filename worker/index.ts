@@ -444,7 +444,14 @@ async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSecon
  // Most write and inbox checks use Cloudflare's low-latency edge limiter rather
  // than spending multiple D1 operations on every incoming request.
  const edge=scope.startsWith("oauth:")||scope.startsWith("write:")||scope.startsWith("unified-search")?e.API_RATE_LIMITER:scope.startsWith("federation")?e.FEDERATION_RATE_LIMITER:scope.startsWith("blogger:")?e.BLOGGER_RATE_LIMITER:undefined;
- if(edge&&windowSeconds===60){const capacity=scope.startsWith("oauth:")||scope.startsWith("write:")||scope.startsWith("unified-search")?90:scope.startsWith("federation")?60:20;const delta=Math.max(1,Math.ceil(capacity/limit));const result=await edge.limit({key:await digest(scope+"|"+subject),delta});return !result.success}
+ if(edge&&windowSeconds===60){
+  const capacity=scope.startsWith("oauth:")||scope.startsWith("write:")||scope.startsWith("unified-search")?90:scope.startsWith("federation")?60:20;
+  const delta=Math.max(1,Math.ceil(capacity/limit));
+  try{const result=await edge.limit({key:await digest(scope+"|"+subject),delta});return !result.success}
+  catch(error){
+   if(scope.startsWith("oauth:")||scope.startsWith("blogger:")||scope.startsWith("mobile:")||scope.startsWith("write:/api/auth/"))return localAuthQuotaRateLimit(scope,subject,limit,windowSeconds,now);
+  }
+ }
  const bucket=await digest(scope+"|"+subject),now=Math.floor(Date.now()/1000),windowStart=Math.floor(now/windowSeconds)*windowSeconds;
  try{
   await e.DB.prepare("INSERT INTO rate_limits(bucket_key,window_start,hits) VALUES(?,?,1) ON CONFLICT(bucket_key) DO UPDATE SET window_start=CASE WHEN rate_limits.window_start<? THEN excluded.window_start ELSE rate_limits.window_start END,hits=CASE WHEN rate_limits.window_start<? THEN 1 ELSE rate_limits.hits+1 END").bind(bucket,windowStart,windowStart,windowStart).run();
