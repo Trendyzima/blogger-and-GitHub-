@@ -880,7 +880,7 @@ jobs:
         run: |
           set -euo pipefail
           npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261231_blogger_websub_subscriptions.sql
-          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,blog_id,topic_url,subscription_state,wake_pending,wake_sequence FROM blogger_websub_subscriptions LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,blog_id,topic_url,subscription_state,wake_pending,wake_sequence FROM blogger_websub_subscriptions LIMIT 0; SELECT id,revision FROM blogger_public_feed_revision LIMIT 0"
       - name: Apply isolated advertising engine and accounting foundation migration
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_advertising_engine_foundation_migration && !inputs.audit_only }}
         shell: bash
