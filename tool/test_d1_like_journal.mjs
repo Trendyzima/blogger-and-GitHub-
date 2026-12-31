@@ -152,6 +152,19 @@ test("replay verifies payload, actor, visibility, idempotency and commits before
   assert.ok(replay.indexOf("await e.DB.batch([") < replay.indexOf('"applied"'));
 });
 
+test("Blogger journal replay requires the same user's previously verified Google grant", () => {
+  const start = worker.indexOf('if(command.operation==="blogger.blogs.reconcile.v1")');
+  const end = worker.indexOf('const applied=await e.DB.prepare("SELECT payload_sha256,notify_like', start);
+  const replay = worker.slice(start, end);
+  for (const value of [
+    "JOIN oauth_credentials c ON c.user_id=b.user_id",
+    "b.google_sub IS NOT NULL",
+    "b.google_identity_verified_at IS NOT NULL",
+    "c.encrypted_refresh_token IS NOT NULL",
+    '"verified_blogger_grant_unavailable"'
+  ]) has(replay, value);
+});
+
 test("D1 journal ledger is metadata-only and command ID is unique", () => {
   for (const value of ["command_id TEXT PRIMARY KEY", "payload_sha256 TEXT NOT NULL", "liked INTEGER NOT NULL CHECK(liked IN (0,1))"]) has(migration, value);
   assert.doesNotMatch(migration, /CREATE TABLE.*reactions/i);
