@@ -30,7 +30,7 @@ The governing equation is:
 
 `worker_requests = DAU × API_requests_per_DAU × worker_routed_fraction`
 
-To keep a 100,000-DAU / 12-request-per-person workload below a 70,000-request operating budget, at least 94.17% of those requests must avoid invoking the Worker. This is a required edge-bypass/cache measurement, not an assumed cache hit rate. A Cache API lookup performed inside a Worker still invokes that Worker and counts against the daily request ceiling. Static app assets must be served by the direct static-assets/CDN path; public feed snapshots need a separately verified non-Worker route if they are to reduce Worker invocations.
+To keep a 100,000-DAU / 12-request-per-person workload below a 70,000-request operating budget, at least 94.17% of those requests must avoid invoking the Worker. This is a required edge-bypass/cache measurement, not an assumed cache hit rate. A Cache API lookup performed inside a Worker still invokes that Worker and counts against the daily request ceiling. Static app assets must be served by the direct static-assets/CDN path; public feed snapshots need a separately verified non-Worker route if they are to reduce Worker invocations. The current `wrangler.toml` binds `api.blueski.top` as a Worker custom domain and enables Workers Cache; it does not define a separate public-feed origin or direct non-Worker API route. Therefore the required bypass fraction is currently unimplemented. The existing Worker cache can reduce CPU and backend work, but cannot be counted toward the 100,000-request daily allowance.
 
 D1 writes have a separate constraint:
 
