@@ -8,7 +8,7 @@ WORKER = ROOT / "worker" / "index.ts"
 INVENTORY = ROOT / "docs" / "FUSION_GET_HEAD_CACHE_POLICY_INVENTORY.md"
 
 ROUTE_ROW = re.compile(
-    r"^\\|\\s*`(?P<route>[^\\`]+)`\\s*\\|\\s*(?P<method>GET(?:, HEAD)?)\\s*\\|\\s*"
+    r"^\|\s*\x60(?P<route>[^\x60]+)\x60\s*\|\s*(?P<method>GET(?:, HEAD)?)\s*\|\s*"
     r"(?P<policy>Shared-cacheable|Conditionally cacheable|Private / no-store)",
     re.MULTILINE,
 )
@@ -25,8 +25,8 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
     def test_every_literal_get_guard_is_classified(self):
         guarded_routes = set()
         for line in self.worker.splitlines():
-            if re.search(r'\\b(?:r|request)\\.method\\s*===?\\s*["\\']GET["\\']', line):
-                guarded_routes.update(re.findall(r'\\bp\\s*===\\s*"([^"]+)"', line))
+            if re.search(r'\b(?:r|request)\.method\s*===?\s*["\x27]GET["\x27]', line):
+                guarded_routes.update(re.findall(r'\bp\s*===\s*"([^"]+)"', line))
         missing = sorted(guarded_routes - self.documented_routes)
         self.assertFalse(
             missing,
