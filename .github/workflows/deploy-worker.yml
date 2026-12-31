@@ -1477,6 +1477,15 @@ jobs:
             echo "The signed federation relay nonce ledger is missing. Apply and verify the isolated migration before deploying this Worker revision."
             exit 1
           }
+      - name: Require Blogger WebSub schema before Worker deployment
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,blog_id,topic_url,subscription_state,wake_pending,wake_sequence FROM blogger_websub_subscriptions LIMIT 0" >/dev/null || {
+            echo "The additive Blogger WebSub subscription ledger is missing. Apply and verify the isolated Blogger WebSub migration before deploying this Worker revision."
+            exit 1
+          }
       - name: Deploy Cloudflare Worker
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
         shell: bash
