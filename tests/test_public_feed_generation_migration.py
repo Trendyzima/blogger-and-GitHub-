@@ -3,7 +3,9 @@ import unittest
 from pathlib import Path
 
 
-MIGRATION = Path(__file__).resolve().parents[1] / "worker" / "migrations" / "20261231_public_feed_generation.sql"
+ROOT = Path(__file__).resolve().parents[1]
+MIGRATION = ROOT / "worker" / "migrations" / "20261231_public_feed_generation.sql"
+PREVIOUS_MIGRATION = ROOT / "worker" / "migrations" / "20261231_blogger_websub_subscriptions.sql"
 
 
 class PublicFeedGenerationMigrationTests(unittest.TestCase):
@@ -17,6 +19,9 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
             CREATE TABLE testagram_profiles(user_id TEXT PRIMARY KEY, handle TEXT, bio TEXT);
             CREATE TABLE social_profiles(user_id TEXT PRIMARY KEY, blogger_profile_url TEXT);
         """)
+        # The WebSub migration already creates the singleton revision row.
+        # Generation triggers must safely extend that existing schema.
+        self.db.executescript(PREVIOUS_MIGRATION.read_text(encoding="utf-8"))
         self.db.executescript(MIGRATION.read_text(encoding="utf-8"))
 
     def revision(self):
@@ -56,6 +61,31 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
         self.assertEqual(self.revision(), start + 2)
         self.db.execute("UPDATE member_profile_branding SET avatar_url='avatar-b' WHERE user_id='u1'")
         self.assertEqual(self.revision(), start + 3)
+        self.db.execute("DELETE FROM member_profile_branding WHERE user_id='u1'")
+        self.assertEqual(self.revision(), start + 4)
+
+    def test_handle_bio_and_blogger_profile_url_changes_advance_generation(self):
+        start = self.revision()
+        self.db.execute("INSERT INTO testagram_profiles VALUES('u1','before','bio')")
+        self.db.execute("INSERT INTO social_profiles VALUES('u1','https://example.com/old')")
+        self.db.execute("UPDATE testagram_profiles SET handle='after' WHERE user_id='u1'")
+        self.assertEqual(self.revision(), start + 1)
+        self.db.execute("UPDATE testagram_profiles SET bio='new bio' WHERE user_id='u1'")
+        self.assertEqual(self.revision(), start + 2)
+        self.db.execute("UPDATE social_profiles SET blogger_profile_url='https://example.com/new' WHERE user_id='u1'")
+        self.assertEqual(self.revision(), start + 3)
+
+    def test_generation_migration_is_idempotent_after_existing_websub_schema(self):
+        before = self.revision()
+        self.db.executescript(MIGRATION.read_text(encoding="utf-8"))
+        self.assertEqual(self.revision(), before)
+        names = {
+            row[0]
+            for row in self.db.execute(
+                "SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_public_feed_gen_%'"
+            )
+        }
+        self.assertGreaterEqual(len(names), 10)
 
 
 if __name__ == "__main__":
