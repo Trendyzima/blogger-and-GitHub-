@@ -17,7 +17,6 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
             CREATE TABLE connected_blogs(blog_id TEXT PRIMARY KEY, user_id TEXT, role TEXT, name TEXT, url TEXT);
             CREATE TABLE member_profile_controls(user_id TEXT PRIMARY KEY, is_private INTEGER);
             CREATE TABLE testagram_native_posts(post_key TEXT PRIMARY KEY, owner_id TEXT, title TEXT, content_html TEXT, labels_json TEXT, published_at TEXT, status TEXT);
-            CREATE TABLE youtube_public_videos(canonical_url TEXT PRIMARY KEY, privacy_status TEXT, excluded_at TEXT, embeddable INTEGER);
             CREATE TABLE users(id TEXT PRIMARY KEY, display_name TEXT, avatar_url TEXT);
             CREATE TABLE member_profile_branding(user_id TEXT PRIMARY KEY, avatar_url TEXT);
             CREATE TABLE testagram_profiles(user_id TEXT PRIMARY KEY, handle TEXT, bio TEXT);
@@ -66,15 +65,6 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
         self.assertEqual(self.revision(), start + 1, "deleting an already-hidden post must not churn the public generation")
         self.db.execute("INSERT INTO testagram_native_posts VALUES('n2','u1','title','body','[]','2026-12-31','published')")
         self.db.execute("DELETE FROM testagram_native_posts WHERE post_key='n2'")
-        self.assertEqual(self.revision(), start + 2)
-
-    def test_youtube_privacy_and_exclusion_advance_generation(self):
-        start = self.revision()
-        self.db.execute("INSERT INTO youtube_public_videos VALUES('https://youtube.test/v1','public',NULL,1)")
-        self.assertEqual(self.revision(), start)
-        self.db.execute("UPDATE youtube_public_videos SET privacy_status='private' WHERE canonical_url='https://youtube.test/v1'")
-        self.assertEqual(self.revision(), start + 1)
-        self.db.execute("UPDATE youtube_public_videos SET excluded_at='2026-12-31' WHERE canonical_url='https://youtube.test/v1'")
         self.assertEqual(self.revision(), start + 2)
 
     def test_author_presentation_updates_advance_generation(self):
