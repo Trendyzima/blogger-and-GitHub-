@@ -133,7 +133,13 @@ async function invalidatePublicFeedCache(request:Request){
  }
  await Promise.all(keys.map(key=>caches.default.delete(key)));
 }
-async function invalidateBloggerPublicPostsCache(request:Request){
+async function purgeSharedPublicFeedCache(ctx?:ExecutionContext){
+ const cache=(ctx as (ExecutionContext&{cache?:{purge?:(options:{tags:string[]})=>Promise<unknown>}})|undefined)?.cache;
+ if(typeof cache?.purge!=="function")return;
+ try{await cache.purge({tags:["blueski-public-feed-v1"]})}
+ catch(error){console.warn("Shared public-feed cache purge deferred",error instanceof Error?error.name:"unknown")}
+}
+async function invalidateBloggerPublicPostsCache(request:Request,ctx?:ExecutionContext){
  const url=new URL(request.url);url.pathname="/__testagram_cache/public-posts";url.search="";
  const keys:Request[]=[];
  for(let page=0;page<10;page++){
@@ -141,6 +147,7 @@ async function invalidateBloggerPublicPostsCache(request:Request){
   keys.push(new Request(url.toString(),{method:"GET"}));
  }
  await Promise.all(keys.map(key=>caches.default.delete(key)));
+ await purgeSharedPublicFeedCache(ctx);
 }
 
 const publicPostsBackfills=new Map<string,Promise<void>>();
@@ -1682,7 +1689,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   await e.DB.prepare("UPDATE youtube_sync_state SET next_page_token=?,crawl_started_at=?,last_synced_at=CURRENT_TIMESTAMP,last_error_code=NULL,lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(discovered.nextPageToken,discovered.nextPageToken?crawlStartedAt:null,me.id).run();
   if(!discovered.nextPageToken)await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND channel_id=? AND datetime(metadata_refreshed_at)<datetime(?)").bind(me.id,discovered.channelId,crawlStartedAt).run();
   await e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=? AND metadata_refreshed_at<datetime('now','-30 days')").bind(me.id).run();
-  await invalidateBloggerPublicPostsCache(r);
+  await invalidateBloggerPublicPostsCache(r,ctx);
   return json({ok:true,channelId:discovered.channelId,scanned:discovered.checkedVideoIds.length,eligible:discovered.videos.length,unavailableRemoved:unavailableIds.length,nextPagePending:!!discovered.nextPageToken});
   }finally{await e.DB.prepare("UPDATE youtube_sync_state SET lease_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(me.id).run().catch(()=>{});}
  }
@@ -1697,7 +1704,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const grant=await e.DB.prepare("SELECT encrypted_refresh_token FROM youtube_connections WHERE user_id=?").bind(me.id).first<{encrypted_refresh_token:string}>();
   if(grant){try{const token=await decrypt(grant.encrypted_refresh_token,e);await fetch("https://oauth2.googleapis.com/revoke",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({token}),signal:AbortSignal.timeout(8000)})}catch(error){console.warn("YouTube token revocation deferred",error instanceof Error?error.name:"unknown")}}
   await e.DB.batch([e.DB.prepare("DELETE FROM youtube_public_videos WHERE owner_id=?").bind(me.id),e.DB.prepare("DELETE FROM youtube_sync_state WHERE user_id=?").bind(me.id),e.DB.prepare("DELETE FROM youtube_connections WHERE user_id=?").bind(me.id)]);
-  await invalidateBloggerPublicPostsCache(r);
+  await invalidateBloggerPublicPostsCache(r,ctx);
   return json({ok:true,disconnected:true});
  }
  if(p.startsWith("/api/youtube/videos/")&&p.endsWith("/exclude")&&r.method==="POST"){
@@ -1706,7 +1713,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(!/^[A-Za-z0-9_-]{11}$/.test(videoId))return json({error:"Invalid YouTube video ID"},400);
   const changed=await e.DB.prepare("UPDATE youtube_public_videos SET excluded_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE video_id=? AND owner_id=?").bind(videoId,me.id).run();
   if(!Number(changed.meta?.changes||0))return json({error:"Video not found"},404);
-  await invalidateBloggerPublicPostsCache(r);
+  await invalidateBloggerPublicPostsCache(r,ctx);
   return json({ok:true,excluded:true});
  }
  if(p==="/api/mobile/blogger/authorization/start"&&r.method==="POST"){
@@ -2121,7 +2128,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
     if(!raced||raced.payload_hash!==payloadHash)return json({error:"Native publishing could not reserve this request safely. Retry with the same key."},409);
     return json({id:raced.id,url:raced.post_key,title:raced.title,draft:false,published:true,publishStatus:"succeeded",replayed:true});
    }
-   await invalidateBloggerPublicPostsCache(r);
+   await invalidateBloggerPublicPostsCache(r,ctx);
    return json({id:nativeId,url:postKey,title:native.title,draft:false,published:true,publishStatus:"succeeded",provider:"testagram"});
   }
   const checked=validateBloggerPostInput(payload);if(!checked.ok)return json({error:checked.error},400);const b=checked.value;
@@ -2207,7 +2214,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
     if(!b.draft)recoveredStatements.push(e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,has_video,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,source_updated_at=excluded.source_updated_at,has_video=excluded.has_video,updated_at=CURRENT_TIMESTAMP").bind(recovered.url,me.id,b.blogId,String(recovered.id),recovered.title||b.title,String(recovered.content||b.content),JSON.stringify(b.labels),String(recovered.published||new Date().toISOString()),String(recovered.updated||recovered.published||new Date().toISOString()),isBloggerVideoPost(recovered)?1:0));
     recoveredStatements.push(e.DB.prepare("UPDATE publish_requests SET status='succeeded',blogger_post_id=?,post_url=?,response_json=?,updated_at=? WHERE idempotency_key=? AND owner_id=? AND status='unknown'").bind(String(recovered.id),recovered.url||null,JSON.stringify(recoveredBody),Math.floor(Date.now()/1000),idempotencyKey,me.id));
     try{if(!b.draft)await admitBloggerPublicationEvent(e,recoveredStatements,me.id,b.blogId,String(recovered.url));else await e.DB.batch(recoveredStatements)}catch(error){console.error("Canonical Blogger media post reconciliation persistence failed",error instanceof Error?error.name:"unknown");return json({error:"Blogger confirmed the canonical post, but Testagram could not persist the publishing receipt. Retry the same key.",publishStatus:"unknown"},503)}
-    const invalidations=[invalidatePublicFeedCache(r).catch(error=>console.warn("Public feed invalidation after canonical media reconciliation failed",error instanceof Error?error.name:"unknown")),invalidateBloggerPublicPostsCache(r).catch(error=>console.warn("Blogger media post cache invalidation after reconciliation failed",error instanceof Error?error.name:"unknown"))];
+    const invalidations=[invalidatePublicFeedCache(r).catch(error=>console.warn("Public feed invalidation after canonical media reconciliation failed",error instanceof Error?error.name:"unknown")),invalidateBloggerPublicPostsCache(r,ctx).catch(error=>console.warn("Blogger media post cache invalidation after reconciliation failed",error instanceof Error?error.name:"unknown"))];
     await Promise.all(invalidations);
     return json(recoveredBody,200);
    }
@@ -2236,7 +2243,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
     if(!b.draft)recoveredStatements.push(e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,has_video,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,source_updated_at=excluded.source_updated_at,has_video=excluded.has_video,updated_at=CURRENT_TIMESTAMP").bind(recovered.url,me.id,b.blogId,String(recovered.id),recovered.title||b.title,String(recovered.content||b.content),JSON.stringify(b.labels),String(recovered.published||new Date().toISOString()),String(recovered.updated||recovered.published||new Date().toISOString()),isBloggerVideoPost(recovered)?1:0));
     recoveredStatements.push(e.DB.prepare("UPDATE publish_requests SET status='succeeded',blogger_post_id=?,post_url=?,response_json=?,updated_at=? WHERE idempotency_key=? AND owner_id=? AND status='unknown'").bind(String(recovered.id),recovered.url||null,JSON.stringify(recoveredBody),Math.floor(Date.now()/1000),idempotencyKey,me.id));
     try{if(!b.draft)await admitBloggerPublicationEvent(e,recoveredStatements,me.id,b.blogId,String(recovered.url));else await e.DB.batch(recoveredStatements)}catch(error){console.error("Reconciled Blogger post ledger persistence failed",error instanceof Error?error.name:"unknown");return json({error:"Testagram found your Blogger post but could not save its confirmation. Retry this same request and key.",publishStatus:"unknown"},503)}
-    const invalidations=[invalidatePublicFeedCache(r).catch(error=>console.warn("Public feed invalidation after publish reconciliation failed",error instanceof Error?error.name:"unknown")),invalidateBloggerPublicPostsCache(r).catch(error=>console.warn("Blogger post cache invalidation after reconciliation failed",error instanceof Error?error.name:"unknown"))];
+    const invalidations=[invalidatePublicFeedCache(r).catch(error=>console.warn("Public feed invalidation after publish reconciliation failed",error instanceof Error?error.name:"unknown")),invalidateBloggerPublicPostsCache(r,ctx).catch(error=>console.warn("Blogger post cache invalidation after reconciliation failed",error instanceof Error?error.name:"unknown"))];
     await Promise.all(invalidations);
     return json(recoveredBody,200);
    }
@@ -2304,7 +2311,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   if(!b.draft&&b.quoteOf)await invalidateFeedEngagementCounts(e,[b.quoteOf]).catch(error=>console.warn("Quote engagement cache invalidation failed",error instanceof Error?error.message:"unknown"));
   const cacheInvalidation=invalidatePublicFeedCache(r).catch(error=>console.warn("Public Blogger feed cache invalidation failed",error instanceof Error?error.message:"unknown"));
   if(ctx)ctx.waitUntil(cacheInvalidation);else await cacheInvalidation;
-  const publicPostsInvalidation=invalidateBloggerPublicPostsCache(r).catch(error=>console.warn("Testagram public-post cache invalidation failed",error instanceof Error?error.message:"unknown"));
+  const publicPostsInvalidation=invalidateBloggerPublicPostsCache(r,ctx).catch(error=>console.warn("Testagram public-post cache invalidation failed",error instanceof Error?error.message:"unknown"));
   await publicPostsInvalidation;
   return json(responseBody,posted.status);
  }
@@ -2742,7 +2749,7 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
   const pinned=(b.pinnedPostKey||"").trim().slice(0,2048);
   if(pinned){const own=await e.DB.prepare("SELECT 1 FROM blogger_post_owners WHERE post_key=? AND owner_id=?").bind(pinned,me.id).first();if(!own)return json({error:"You can only pin a post published by your account"},403)}
   await e.DB.prepare("INSERT INTO member_profile_controls(user_id,is_private,pinned_post_key) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET is_private=excluded.is_private,pinned_post_key=excluded.pinned_post_key,updated_at=CURRENT_TIMESTAMP").bind(me.id,b.isPrivate?1:0,pinned).run();
-  const privacyFeedInvalidation=invalidateBloggerPublicPostsCache(r).catch(error=>console.warn("Public-post privacy cache invalidation failed",error instanceof Error?error.message:"unknown"));
+  const privacyFeedInvalidation=invalidateBloggerPublicPostsCache(r,ctx).catch(error=>console.warn("Public-post privacy cache invalidation failed",error instanceof Error?error.message:"unknown"));
   await privacyFeedInvalidation;
   return json({saved:true,isPrivate:!!b.isPrivate,pinnedPostKey:pinned});
  }
