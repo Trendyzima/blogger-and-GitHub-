@@ -199,11 +199,13 @@ export async function deliverOneServiceEvent(db: D1Database, env: ServiceEventEn
 
 export async function serviceEventOutboxMetrics(db: D1Database): Promise<{pending:number;retrying:number;leased:number;dead_letter:number;acknowledged:number;oldest_pending_age_seconds:number}> {
   const rows = await db.prepare("SELECT state,COUNT(*) AS count,MIN(created_at) AS oldest FROM platform_service_event_deliveries GROUP BY state").all<{state:string;count:number;oldest:number|null}>();
-  const result = {pending:0,retrying:0,leased:0,dead_letter:0,acknowledged:0,oldest_pending_age_seconds:0};
+  const result = {pending:0,retrying:0,leased:0,dead_letter:0,acknowledged:0,queued:0,oldest_pending_age_seconds:0};
   const now = Math.floor(Date.now()/1000);
   for (const row of rows.results || []) {
-    if (row.state in result) (result as any)[row.state] = Number(row.count||0);
-    if (["pending","retry","leased"].includes(row.state) && row.oldest) result.oldest_pending_age_seconds=Math.max(result.oldest_pending_age_seconds,now-Number(row.oldest));
+    const count = Number(row.count||0);
+    if (row.state === "retry") result.retrying = count;
+    else if (row.state in result) (result as any)[row.state] = count;
+    if (["pending","retry","leased"].includes(row.state)) { result.queued += count; if (row.oldest) result.oldest_pending_age_seconds=Math.max(result.oldest_pending_age_seconds,now-Number(row.oldest)); }
   }
   return result;
 }
@@ -219,6 +221,8 @@ export async function dispatchServiceEventOutbox(db: D1Database, env: ServiceEve
     }
   }
   await purgeAcknowledgedServiceEvents(db);
+  const metrics = await serviceEventOutboxMetrics(db);
+  console.info("Service event outbox metrics", JSON.stringify(metrics));
 }
 
 
