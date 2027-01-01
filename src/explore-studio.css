@@ -236,3 +236,40 @@
   .explore-studio-topics>.explore-studio-subhead h3{font-size:15px}
   .explore-studio-topics>.explore-studio-subhead>button{padding-inline:9px;font-size:11px}
 }
+
+
+/* Explore mobile regression guard: keep topic headings and chips in normal
+   horizontal flow even when an ancestor supplies narrow grid tracks. */
+.app-shell .explore-studio .explore-studio-topics{
+  display:flex;flex:0 0 100%;flex-direction:column;align-self:stretch;
+  width:100%;min-width:0;max-width:100%;grid-column:1 / -1;
+  writing-mode:horizontal-tb;
+}
+.app-shell .explore-studio .explore-studio-topics>.explore-studio-subhead{
+  display:flex;flex:0 0 auto;flex-direction:row;align-items:center;
+  justify-content:space-between;width:100%;min-width:0;max-width:100%;
+  writing-mode:horizontal-tb;
+}
+.app-shell .explore-studio .explore-studio-topics>.explore-studio-subhead>div{
+  display:block;flex:1 1 auto;min-width:0;width:auto;
+}
+.app-shell .explore-studio .explore-studio-topics>.explore-studio-subhead h3{
+  display:block;width:auto;max-width:100%;white-space:normal;
+  overflow-wrap:normal;word-break:normal;writing-mode:horizontal-tb;
+}
+.app-shell .explore-studio .explore-studio-topic-list{
+  display:flex;flex:0 0 auto;flex-direction:row;flex-wrap:nowrap;
+  align-items:center;width:100%;min-width:0;max-width:100%;
+  min-height:0;height:auto;overflow-x:auto;overflow-y:hidden;
+  writing-mode:horizontal-tb;
+}
+.app-shell .explore-studio .explore-studio-topic-list>button{
+  display:inline-flex;flex:0 0 auto;width:auto;height:auto;
+  min-width:max-content;min-height:36px;max-height:44px;aspect-ratio:auto;
+  align-items:center;justify-content:center;white-space:nowrap;
+  writing-mode:horizontal-tb;
+}
+@media(max-width:760px){
+  .app-shell .explore-studio .explore-studio-topics{grid-column:1 / -1;width:100%}
+  .app-shell .explore-studio .explore-studio-topic-list>button{min-height:36px;max-height:44px}
+}
