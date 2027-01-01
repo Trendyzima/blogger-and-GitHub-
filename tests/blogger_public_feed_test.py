@@ -24,7 +24,7 @@ class BloggerPublicFeedTests(unittest.TestCase):
     def test_testagram_published_posts_are_indexed_and_feed_cache_invalidated(self):
         self.assertIn("INSERT INTO blogger_public_posts", self.worker)
         self.assertIn("String(result.content||b.content)", self.worker)
-        self.assertIn("invalidateBloggerPublicPostsCache(r)", self.worker)
+        self.assertIn("invalidateBloggerPublicPostsCache(r,ctx)", self.worker)
         self.assertIn('p==="/api/public/posts"', self.worker)
 
     def test_old_testagram_posts_are_backfilled_from_their_own_blogger_blog(self):
