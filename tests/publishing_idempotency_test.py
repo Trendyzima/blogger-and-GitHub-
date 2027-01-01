@@ -150,17 +150,17 @@ class PublishingIdempotencyTests(unittest.TestCase):
                 revision INTEGER NOT NULL
             );
             INSERT INTO publish_requests VALUES(
-                'publish-operation-0001','publisher','12345678901','failed','{"route":"hybrid","failureStage":"hybrid_admission"}'
+                'publish-operation-0001','publisher','12345678901','processing','{"route":"direct","failureStage":"direct_admission","receiptHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
             );
         """)
         receipt = '{"id":"post-1","url":"https://test.blogspot.com/post-1"}'
         for _ in range(2):
             db.execute(
                 "UPDATE publish_requests SET status='succeeded',response_json=? "
-                "WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='failed' "
+                "WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status=? "
                 "AND response_json=?",
-                (receipt, "publish-operation-0001", "publisher", "12345678901",
-                 '{"route":"hybrid","failureStage":"hybrid_admission"}'),
+                (receipt, "publish-operation-0001", "publisher", "12345678901", "processing",
+                 '{"route":"direct","failureStage":"direct_admission","receiptHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'),
             )
             db.execute(
                 "INSERT INTO blogger_post_owners SELECT ?,?,?,?,? "
