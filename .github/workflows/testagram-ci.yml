@@ -22,14 +22,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: e50cf4cc5b68b7194dc397c6c117dc70c570893c
+          ref: eeafdcdb2e28ae2020ee9e7e86f3726ce92d9860
           path: api-contracts
           persist-credentials: false
       - name: Verify immutable API contract candidate
         run: |
           actual="$(git -C api-contracts rev-parse HEAD)"
-          echo "API contract checkout: actual=$actual expected=e50cf4cc5b68b7194dc397c6c117dc70c570893c"
-          test "$actual" = "e50cf4cc5b68b7194dc397c6c117dc70c570893c"
+          echo "API contract checkout: actual=$actual expected=eeafdcdb2e28ae2020ee9e7e86f3726ce92d9860"
+          test "$actual" = "eeafdcdb2e28ae2020ee9e7e86f3726ce92d9860"
       - name: Checkout pinned federation protocol tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,7 +62,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-data-centre-
-          ref: fc73d58f4a2ad676ba96c5d68a514a177126e0cf
+          ref: 46d0982506ee888f06cc6fb62c071312d98c3bcb
           path: data-centre
           persist-credentials: false
       - name: Checkout pinned Algorithm offline evaluation source
