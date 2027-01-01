@@ -60,7 +60,7 @@ test("stateless Google web sessions are checked against the shared revocation le
   const current = worker.slice(start, end);
   assert.match(current, /verifyStatelessAuthToken\(e,token,"access"\)/);
   assert.match(current, /verifyStatelessAuthToken\(e,raw,"web"\)/);
-  assert.match(current, /NOT EXISTS\(SELECT 1 FROM auth_session_revocations sr WHERE sr\.revocation_key=\? AND sr\.expires_at>\?\)/);
+  assert.match(current, /sr\.revocation_key=\? OR \(sr\.revocation_key=/);\n  assert.match(current, /sr\.revoked_at>=\?/);
   assert.match(worker, /CREATE TABLE IF NOT EXISTS auth_session_revocations/);
   assert.match(schema, /CREATE TABLE IF NOT EXISTS auth_session_revocations/);
   assert.match(migration, /revocation_key TEXT PRIMARY KEY/);
@@ -124,6 +124,16 @@ test("revocation ledger is bounded by token expiry and does not alter member or 
   assert.match(worker, /DELETE FROM auth_session_revocations WHERE revocation_key IN \(SELECT revocation_key FROM auth_session_revocations WHERE expires_at<=\? ORDER BY expires_at LIMIT 25\)/);
   assert.match(worker, /LIMIT 25\)\)\.bind\(now\)\.run\(\)\.catch\(\(\)=>\{\}\)/);
   assert.doesNotMatch(migration, /^\s*(INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|DROP\s+)/im);
+});
+
+test("password reset invalidates every signed session for the account", () => {
+  const start = emailAuth.indexOf("async function handleReset(");
+  const end = emailAuth.indexOf("async function handleLogin(", start);
+  const reset = emailAuth.slice(start, end);
+  assert.match(reset, /INSERT INTO auth_session_revocations/);
+  assert.match(reset, /"user:" \+ pending\.user_id/);
+  assert.match(reset, /now \+ 30 \* 24 \* 60 \* 60/);
+  assert.match(worker, /sr\.revocation_key='user:'\|\|u\.id AND sr\.revoked_at>=\?/);
 });
 
 test("email authentication rate limiting remains outside D1", () => {
