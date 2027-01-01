@@ -198,18 +198,20 @@ test("web logout clears private client state and retains a retry action when the
   assert.match(app, /account-signout-primary/);
 });
 
-test("web logout always clears the HttpOnly cookie even when D1 revocation is deferred", () => {
-  const start = worker.indexOf('if(p==="/auth/logout"&&r.method==="POST")');
-  const end = worker.indexOf('if(p==="/api/me")', start);
+test("web logout requires durable server revocation before clearing the HttpOnly cookie", () => {
+  const start = worker.indexOf('if(p==="\\/auth\\/logout"&&r.method==="POST")');
+  const end = worker.indexOf('if(p==="\\/api\\/me")', start);
   assert.ok(start >= 0 && end > start);
   const route = worker.slice(start, end);
-  assert.match(route, /set-cookie.*Max-Age=0/);
-  assert.match(route, /catch\(error\)/);
-  assert.match(route, /Web session server revocation deferred after local logout/);
-  assert.ok(route.indexOf("DELETE FROM sessions") < route.indexOf("set-cookie"), "revocation is attempted before the browser cookie is cleared");
-  assert.doesNotMatch(route, /status:503/);
+  assert.match(route, /verifyStatelessAuthToken\\(e,raw,"web"\\)/);
+  assert.match(route, /revokeAuthSession\\(e,claims\\.sub,claims\\)/);
+  assert.match(route, /DELETE FROM sessions WHERE id_hash=\\?/);
+  assert.match(route, /catch\\(error\\)/);
+  assert.match(route, /status:503/);
   assert.match(route, /status:204/);
-  assert.match(route, /deferred-until-expiry/);
+  assert.ok(route.indexOf("revokeAuthSession") < route.indexOf("set-cookie"), "signed session-family revocation must be persisted before clearing the browser cookie");
+  assert.ok(route.indexOf("DELETE FROM sessions") < route.indexOf("set-cookie"), "legacy session revocation must be persisted before clearing the browser cookie");
+  assert.doesNotMatch(route, /deferred-until-expiry/);
 });
 
 test("web Blogger refresh converts uncaught route failures into safe stage-specific diagnostics", () => {
