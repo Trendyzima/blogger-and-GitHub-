@@ -22,6 +22,12 @@ const journal = {
   D1_JOURNAL_ACCESS_CLIENT_SECRET: "journal-access-client-secret",
   D1_JOURNAL_HMAC_KEY: "j".repeat(64)
 };
+const bloggerPublish = {
+  ENABLE_BLOGGER_PUBLISH_RELAY: "true",
+  BLOGGER_PUBLISH_ACCESS_CLIENT_ID: "blogger-publish-access-id",
+  BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET: "blogger-publish-access-secret",
+  BLOGGER_PUBLISH_HMAC_KEY: "b".repeat(64)
+};
 const relay = {
   FEDERATION_RELAY_URL: "https://ingest.blueski.top",
   FEDERATION_RELAY_HMAC_KEY: "r".repeat(64),
@@ -159,5 +165,41 @@ await assert.rejects(
   prepareWorkerSecrets([], { ...base, ...vps, ...journal, VIDEO_INGEST_HMAC_KEY: journal.D1_JOURNAL_HMAC_KEY }),
   /HMAC keys must be distinct/
 );
+
+{
+  const secrets = await prepareWorkerSecrets([], { ...base, ...vps, ...journal, ...relay, ...bloggerPublish });
+  assert.equal(secrets.BLOGGER_PUBLISH_RELAY_ENABLED, "true");
+  assert.equal(secrets.BLOGGER_PUBLISH_VPS_URL, "https://ingest.blueski.top");
+  assert.equal(secrets.BLOGGER_PUBLISH_ACCESS_CLIENT_ID, bloggerPublish.BLOGGER_PUBLISH_ACCESS_CLIENT_ID);
+  assert.equal(secrets.BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET, bloggerPublish.BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET);
+  assert.equal(secrets.BLOGGER_PUBLISH_HMAC_KEY, bloggerPublish.BLOGGER_PUBLISH_HMAC_KEY);
+}
+{
+  const names = ["BLOGGER_PUBLISH_RELAY_ENABLED", "BLOGGER_PUBLISH_VPS_URL", "BLOGGER_PUBLISH_ACCESS_CLIENT_ID", "BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET", "BLOGGER_PUBLISH_HMAC_KEY"];
+  const secrets = await prepareWorkerSecrets(names, { ...base, ...bloggerPublish, BLOGGER_PUBLISH_HMAC_KEY: "must-not-overwrite" });
+  assert.equal(Object.keys(secrets).some((name) => name.startsWith("BLOGGER_PUBLISH_")), false, "existing Blogger relay bindings must never be overwritten");
+}
+await assert.rejects(prepareWorkerSecrets([], { ...base, ENABLE_BLOGGER_PUBLISH_RELAY: "true", BLOGGER_PUBLISH_ACCESS_CLIENT_ID: bloggerPublish.BLOGGER_PUBLISH_ACCESS_CLIENT_ID }), /requires all three dedicated/);
+await assert.rejects(prepareWorkerSecrets(["BLOGGER_PUBLISH_ACCESS_CLIENT_ID"], { ...base, ...bloggerPublish }), /partial Blogger publishing relay secret set/);
+await assert.rejects(prepareWorkerSecrets([], { ...base, ...vps, ...bloggerPublish, BLOGGER_PUBLISH_HMAC_KEY: vps.VIDEO_INGEST_HMAC_KEY }), /must be distinct from video-ingest/);
+await assert.rejects(prepareWorkerSecrets([], { ...base, ...vps, ...bloggerPublish, BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET: "invalid secret with spaces" }), /failed validation/);
+const duplicateAccessId = "video-ingest-access-client-id";
+await assert.rejects(prepareWorkerSecrets([], {
+  ...base,
+  VIDEO_INGEST_URL: "https://ingest.blueski.top",
+  VIDEO_INGEST_ACCESS_CLIENT_ID: duplicateAccessId,
+  VIDEO_INGEST_ACCESS_CLIENT_SECRET: vps.VIDEO_INGEST_ACCESS_CLIENT_SECRET,
+  VIDEO_INGEST_HMAC_KEY: vps.VIDEO_INGEST_HMAC_KEY,
+  ENABLE_BLOGGER_PUBLISH_RELAY: "true",
+  BLOGGER_PUBLISH_ACCESS_CLIENT_ID: duplicateAccessId,
+  BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET: bloggerPublish.BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET,
+  BLOGGER_PUBLISH_HMAC_KEY: bloggerPublish.BLOGGER_PUBLISH_HMAC_KEY
+}), /must be distinct from video-ingest/);
+{
+  const warnings = [];
+  const secrets = await prepareWorkerSecrets([], base, undefined, warnings);
+  assert.equal(Object.keys(secrets).some((name) => name.startsWith("BLOGGER_PUBLISH_")), false);
+  assert.ok(warnings.some((warning) => warning.includes("Blogger VPS publishing relay remains disabled")));
+}
 
 process.stdout.write("PASS optional VPS/federation secrets, authenticated wake and D1 journal staging, all-or-none validation and immutable existing secrets.\n");

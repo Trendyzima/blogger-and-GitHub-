@@ -104,6 +104,11 @@ on:
         required: false
         default: false
         type: boolean
+      enable_blogger_publish_relay:
+        description: "Explicitly enable the member-owned Blogger VPS publish relay. Requires three dedicated, distinct Access/HMAC repository secrets; never reuses video-ingest, D1-journal or Federation credentials."
+        required: false
+        default: false
+        type: boolean
 permissions:
   actions: read
   contents: read
@@ -488,6 +493,10 @@ jobs:
           FEDERATION_RELAY_HMAC_KEY: ${{ secrets.FEDERATION_RELAY_HMAC_KEY }}
           FEDERATION_RELAY_ACCESS_CLIENT_ID: ${{ secrets.FEDERATION_RELAY_ACCESS_CLIENT_ID }}
           FEDERATION_RELAY_ACCESS_CLIENT_SECRET: ${{ secrets.FEDERATION_RELAY_ACCESS_CLIENT_SECRET }}
+          ENABLE_BLOGGER_PUBLISH_RELAY: ${{ inputs.enable_blogger_publish_relay }}
+          BLOGGER_PUBLISH_ACCESS_CLIENT_ID: ${{ secrets.BLOGGER_PUBLISH_ACCESS_CLIENT_ID }}
+          BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET: ${{ secrets.BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET }}
+          BLOGGER_PUBLISH_HMAC_KEY: ${{ secrets.BLOGGER_PUBLISH_HMAC_KEY }}
         run: |
           set -euo pipefail
           API="https://api.cloudflare.com/client/v4"
@@ -662,6 +671,53 @@ jobs:
             echo "federation_relay_enabled=false" >> "$GITHUB_OUTPUT"
             echo "Optional Instabox federation relay remains disabled; Main direct federation delivery remains authoritative."
           fi
+          BLOGGER_PUBLISH_NAMES=(BLOGGER_PUBLISH_RELAY_ENABLED BLOGGER_PUBLISH_VPS_URL BLOGGER_PUBLISH_ACCESS_CLIENT_ID BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET BLOGGER_PUBLISH_HMAC_KEY)
+          BLOGGER_PUBLISH_EXISTING_COUNT=0
+          for name in "${BLOGGER_PUBLISH_NAMES[@]}"; do
+            if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets.json >/dev/null; then
+              BLOGGER_PUBLISH_EXISTING_COUNT=$((BLOGGER_PUBLISH_EXISTING_COUNT+1))
+            fi
+          done
+          if [[ "$BLOGGER_PUBLISH_EXISTING_COUNT" != "0" && "$BLOGGER_PUBLISH_EXISTING_COUNT" != "${#BLOGGER_PUBLISH_NAMES[@]}" ]]; then
+            echo "Blogger publishing relay Worker bindings are partial; refusing to change the incumbent Worker."
+            exit 1
+          fi
+          BLOGGER_PUBLISH_SOURCE_COUNT=0
+          for name in BLOGGER_PUBLISH_ACCESS_CLIENT_ID BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET BLOGGER_PUBLISH_HMAC_KEY; do
+            if [[ -n "$(printenv "$name")" ]]; then BLOGGER_PUBLISH_SOURCE_COUNT=$((BLOGGER_PUBLISH_SOURCE_COUNT+1)); fi
+          done
+          if [[ "$BLOGGER_PUBLISH_SOURCE_COUNT" != "0" && "$BLOGGER_PUBLISH_SOURCE_COUNT" != "3" ]]; then
+            echo "Dedicated Blogger publishing relay source secrets are incomplete; all three or none are required."
+            exit 1
+          fi
+          if [[ "$BLOGGER_PUBLISH_EXISTING_COUNT" == "5" ]]; then
+            echo "blogger_publish_relay_enabled=true" >> "$GITHUB_OUTPUT"
+            echo "All five Blogger publishing relay bindings already exist and will be preserved."
+          elif [[ "${{ inputs.enable_blogger_publish_relay }}" == "true" ]]; then
+            if [[ "$BLOGGER_PUBLISH_SOURCE_COUNT" != "3" || "$SYNC_WORKER_SECRETS" != "true" ]]; then
+              echo "Enabling the Blogger publishing relay requires all three dedicated repository secrets and sync_worker_secrets=true."
+              exit 1
+            fi
+            if [[ ${#BLOGGER_PUBLISH_HMAC_KEY} -lt 32 || "$BLOGGER_PUBLISH_ACCESS_CLIENT_ID" == "$VIDEO_INGEST_ACCESS_CLIENT_ID" ||
+                  "$BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET" == "$VIDEO_INGEST_ACCESS_CLIENT_SECRET" ||
+                  "$BLOGGER_PUBLISH_ACCESS_CLIENT_ID" == "$D1_JOURNAL_ACCESS_CLIENT_ID" ||
+                  "$BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET" == "$D1_JOURNAL_ACCESS_CLIENT_SECRET" ||
+                  "$BLOGGER_PUBLISH_ACCESS_CLIENT_ID" == "$FEDERATION_RELAY_ACCESS_CLIENT_ID" ||
+                  "$BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET" == "$FEDERATION_RELAY_ACCESS_CLIENT_SECRET" ]]; then
+              echo "Blogger relay credentials failed minimum-length or distinct-service-token validation."
+              exit 1
+            fi
+            if [[ "$BLOGGER_PUBLISH_HMAC_KEY" == "$VIDEO_INGEST_HMAC_KEY" || "$BLOGGER_PUBLISH_HMAC_KEY" == "$D1_JOURNAL_HMAC_KEY" ||
+                  "$BLOGGER_PUBLISH_HMAC_KEY" == "$FEDERATION_RELAY_HMAC_KEY" ]]; then
+              echo "Blogger publishing HMAC key must be distinct from video-ingest, D1 journal and Federation keys."
+              exit 1
+            fi
+            echo "blogger_publish_relay_enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Complete dedicated Blogger relay credentials are ready for explicit Worker secret synchronization."
+          else
+            echo "blogger_publish_relay_enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Member-owned Blogger VPS relay remains disabled; the direct Blogger route is not altered."
+          fi
           VPS_LANE_CONFIGURED=false
           if [[ "$VPS_SECRET_COUNT" == "${#VPS_SECRET_NAMES[@]}" ]] || \
              [[ "$VPS_SECRET_COUNT" == "0" && "$VPS_SOURCE_COUNT" == "${#VPS_SECRET_NAMES[@]}" && "$SYNC_WORKER_SECRETS" == "true" ]]; then
@@ -723,6 +779,10 @@ jobs:
           FEDERATION_RELAY_HMAC_KEY: ${{ secrets.FEDERATION_RELAY_HMAC_KEY }}
           FEDERATION_RELAY_ACCESS_CLIENT_ID: ${{ secrets.FEDERATION_RELAY_ACCESS_CLIENT_ID }}
           FEDERATION_RELAY_ACCESS_CLIENT_SECRET: ${{ secrets.FEDERATION_RELAY_ACCESS_CLIENT_SECRET }}
+          ENABLE_BLOGGER_PUBLISH_RELAY: ${{ inputs.enable_blogger_publish_relay }}
+          BLOGGER_PUBLISH_ACCESS_CLIENT_ID: ${{ secrets.BLOGGER_PUBLISH_ACCESS_CLIENT_ID }}
+          BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET: ${{ secrets.BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET }}
+          BLOGGER_PUBLISH_HMAC_KEY: ${{ secrets.BLOGGER_PUBLISH_HMAC_KEY }}
         run: |
           set -euo pipefail
           umask 077
@@ -1776,6 +1836,21 @@ jobs:
             exit 1
           else
             echo "Complete D1 journal Worker secret set is present."
+          fi
+          BLOGGER_PUBLISH_NAMES=(BLOGGER_PUBLISH_RELAY_ENABLED BLOGGER_PUBLISH_VPS_URL BLOGGER_PUBLISH_ACCESS_CLIENT_ID BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET BLOGGER_PUBLISH_HMAC_KEY)
+          BLOGGER_PUBLISH_COUNT=0
+          for name in "${BLOGGER_PUBLISH_NAMES[@]}"; do
+            if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null; then
+              BLOGGER_PUBLISH_COUNT=$((BLOGGER_PUBLISH_COUNT+1))
+            fi
+          done
+          if [[ "$BLOGGER_PUBLISH_COUNT" == "0" ]]; then
+            echo "Blogger VPS publish relay remains disabled; direct Blogger route is unchanged."
+          elif [[ "$BLOGGER_PUBLISH_COUNT" != "${#BLOGGER_PUBLISH_NAMES[@]}" ]]; then
+            echo "Blogger publishing relay binding set is partial after deployment; refusing to certify the route."
+            exit 1
+          else
+            echo "All five dedicated Blogger publishing relay bindings are present; existing values were not read or rotated."
           fi
       - name: Verify deployed D1 binding and Cron Trigger from Cloudflare control plane
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
