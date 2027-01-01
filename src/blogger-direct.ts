@@ -136,7 +136,7 @@ async function publishDirectToBloggerOnce(token: string, input: DirectPublishInp
   const post = await bloggerRequest<BloggerPost>("/blogs/" + encodeURIComponent(blogId) + "/posts" + (input.draft ? "?isDraft=true" : ""), token, BLOGGER_API_BASE, {
     method: "POST", body: JSON.stringify(body),
   });
-  if (!post.id || (post.blog?.id && post.blog.id !== blogId)) throw new Error("Blogger returned an invalid post identity. Check Blogger before retrying.");
+  if (!post.id || !post.url || (post.blog?.id && post.blog.id !== blogId)) throw new Error("Blogger returned an incomplete post identity or URL. Check Blogger before retrying.");
   return { post, duplicate: false };
 }
 
@@ -226,9 +226,11 @@ export function dedupeBloggerPosts<T extends { id?: string; blogId?: string; sou
     const identity = blogId && post.id ? "blogger:" + blogId + ":" + post.id : "";
     let url = "";
     try { if (post.url) { const parsed = new URL(post.url); parsed.hash = ""; url = parsed.href.replace(/\/$/, ""); } } catch { /* invalid URLs do not form a canonical key */ }
-    const key = identity || (url ? "url:" + url : "");
-    if (key && seen.has(key)) continue;
-    if (key) seen.add(key);
+    const identityKey = identity ? "blogger:" + identity : "";
+    const urlKey = url ? "url:" + url : "";
+    if ((identityKey && seen.has(identityKey)) || (urlKey && seen.has(urlKey))) continue;
+    if (identityKey) seen.add(identityKey);
+    if (urlKey) seen.add(urlKey);
     result.push(post);
   }
   return result;
