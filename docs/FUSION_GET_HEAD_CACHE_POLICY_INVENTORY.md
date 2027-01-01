@@ -174,6 +174,7 @@ These handlers are dispatched from the Main Worker but register their own routes
 
 - `/api/public/blogger-feed-revision`: conditionally cacheable revision metadata. Its current Worker Cache API lookup is **not** a Worker-bypassing CDN HIT. The CDN directive and actual HIT must be verified at the deployed edge.
 - `/api/public/feed`: browser and CDN responses remain `no-store`. Worker Cache API reuse is internal only and does not bypass Worker execution. It must not be counted as shared-edge bypass.
+- WebFinger and ActivityPub actor documents may use a short-lived local Worker Cache API copy only after the current account's D1 public/enabled state is checked. Returned responses are externally `no-store`; POP-local deletion is best-effort and is not the revocation guarantee. Worker Cache API hits do not bypass Worker invocations.
 - `/api/public/posts`: remains **private/no-store**. Durable generation is not enough to guarantee cross-POP privacy revocation or deletion; no VPS snapshot fallback is served without current generation/privacy validation.
 - `/api/public/topics`: current local Worker Cache API reuse is not a shared-edge bypass. Promote only after measuring and proving global public-only semantics.
 - `/api/public/videos` and `/api/public/blogger-video`: remain no-store until generation invalidation, ownership disconnect, privacy, moderation and media-origin behavior are proven.
