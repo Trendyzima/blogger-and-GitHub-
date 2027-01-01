@@ -137,13 +137,13 @@ test("web and mobile logout persist server-side revocation before returning succ
   assert.match(mobile, /status:204/);
   assert.match(worker, /async function isAuthSessionRevoked/);
   assert.match(worker, /async function revokeAuthSession/);
-  assert.match(worker, /Math\.max\(claims\.exp,now\+30\*24\*60\*60\)/, "session-family revocations must outlive every short-lived refresh credential");
+  assert.match(worker, /Math\.max\(unique\.get\(key\)\|\|0,claims\.exp,now\+30\*24\*60\*60\)/, "session-family revocations must outlive every short-lived refresh credential");
 });
 
 test("revocation ledger is bounded by token expiry and does not alter member or Blogger records", () => {
   assert.match(migration, /expires_at INTEGER NOT NULL/);
   assert.match(migration, /CREATE INDEX IF NOT EXISTS idx_auth_session_revocations_expiry/);
-  assert.match(worker, /DELETE FROM auth_session_revocations WHERE revocation_key IN \(SELECT revocation_key FROM auth_session_revocations WHERE expires_at<=\? ORDER BY expires_at LIMIT 25"\)\.bind\(now\)/);
+  assert.match(worker, /DELETE FROM auth_session_revocations WHERE revocation_key IN \(SELECT revocation_key FROM auth_session_revocations WHERE expires_at<=\? ORDER BY expires_at LIMIT 25\)"\)\.bind\(now\)/);
   assert.ok(worker.includes(".bind(now).run().catch(()=>{})"));
   assert.equal(migration.split("\n").some(line => /^\s*(INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|DROP\s+)/i.test(line)), false);
 });
