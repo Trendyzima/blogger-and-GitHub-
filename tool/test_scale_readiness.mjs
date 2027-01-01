@@ -29,13 +29,13 @@ test("Cloudflare Worker preview checks follow the current PR branch and deployab
 });
 
 test("Main ten-node orchestrator pins current immutable Actions Rank and API revisions", () => {
-  assert.ok(eventOrchestrator.includes("ref: f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f"));
-  assert.ok(eventOrchestrator.includes("ref: 6a7c8624e4c7f7da3f24b29dfb2c915ab4fa7ddc"));
+  assert.ok(eventOrchestrator.includes("ref: 68d0df9df6811b34bb85cac00b67c68a1da402a0"));
+  assert.ok(eventOrchestrator.includes("ref: 22f1c58bdaee0ccd705cce83cf90e6b2c1c2cedd"));
   assert.ok(eventOrchestrator.includes("inputs.source_commit"));
   assert.ok(eventOrchestrator.includes("cancel-in-progress: false"));
   assert.ok(!eventOrchestrator.includes("26d908dc6847866c2f74544be9cb34950b9da9f5"));
   assert.ok(!eventOrchestrator.includes("c271b06df4b2903973ffde45ea03c43fc22b5f89"));
-  assert.ok(fusionAdapter.includes("reusable-fusion-check.yml@4f0ada0970813bb1d8b291406e1994e549404f58"));
+  assert.ok(fusionAdapter.includes("reusable-fusion-check.yml@68d0df9df6811b34bb85cac00b67c68a1da402a0"));
 });
 
 test("production Worker cutover is separately approved and uses fail-closed optional secret staging", () => {
@@ -91,8 +91,8 @@ test("Main owns the bounded, read-only ten-node GitHub webhook orchestrator", ()
   assert.ok(webhook.includes("Producer commit mismatch"));
   assert.ok(webhook.includes("push producer mismatch"));
   assert.ok(webhook.includes("repository.replace('/', ':')"), "correlation IDs must satisfy the canonical schema character allowlist");
-  assert.ok(webhook.includes("ref: f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f"), "the mesh must use the immutable verifier with payload-size and media-reference validation");
-  assert.equal((webhook.match(/repository: Trendyzima\/testagram-api\n\s+ref: 6a7c8624e4c7f7da3f24b29dfb2c915ab4fa7ddc/g) || []).length, 2, "validation and matrix jobs must use the same immutable API registry revision");
+  assert.ok(webhook.includes("ref: 68d0df9df6811b34bb85cac00b67c68a1da402a0"), "the mesh must use the immutable verifier with payload-size and media-reference validation");
+  assert.equal((webhook.match(/repository: Trendyzima\/testagram-api\n\s+ref: 22f1c58bdaee0ccd705cce83cf90e6b2c1c2cedd/g) || []).length, 2, "validation and matrix jobs must use the same immutable API registry revision");
   assert.ok(!webhook.includes("repository: Trendyzima/testagram-api\n          ref: main"), "the matrix must not drift to a mutable API registry");
   assert.ok(webhook.includes("cancel-in-progress: false"), "in-flight producer checks must not be cancelled");
   assert.ok(webhook.includes("Checked commit: $actual_commit"), "each node's actual checked revision must be recorded");

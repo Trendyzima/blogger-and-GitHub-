@@ -64,14 +64,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f
+          ref: 68d0df9df6811b34bb85cac00b67c68a1da402a0
           path: actions-rank
           persist-credentials: false
       - name: Checkout canonical API event schema
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: 6a7c8624e4c7f7da3f24b29dfb2c915ab4fa7ddc
+          ref: 22f1c58bdaee0ccd705cce83cf90e6b2c1c2cedd
           path: api-contracts
           persist-credentials: false
       - name: Build and validate event envelope
@@ -83,7 +83,7 @@ jobs:
           PRODUCER_SOURCE_COMMIT: ${{ inputs.source_commit || github.sha }}
           CONTRACT_VERSION: ${{ inputs.contract_version || '1' }}
           DISPATCH_ACTION: ${{ github.event.action || 'repository.changed' }}
-          VERIFIER_COMMIT: f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f
+          VERIFIER_COMMIT: 68d0df9df6811b34bb85cac00b67c68a1da402a0
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == "repository_dispatch" ]]; then
@@ -167,14 +167,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: f97f1d2ed96b6f9cd45894b1198729e8bcb5c99f
+          ref: 68d0df9df6811b34bb85cac00b67c68a1da402a0
           path: actions-rank
           persist-credentials: false
       - name: Checkout canonical API registry and schema
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: 6a7c8624e4c7f7da3f24b29dfb2c915ab4fa7ddc
+          ref: 22f1c58bdaee0ccd705cce83cf90e6b2c1c2cedd
           path: api-contracts
           persist-credentials: false
       - name: Checkout registered repository at producer SHA or current main
