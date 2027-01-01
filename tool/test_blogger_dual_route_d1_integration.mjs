@@ -778,7 +778,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     assert.equal(successRaceClaim.status,200);
     const successRaceClaimBody = await successRaceClaim.json();
     providerPosts.set(successRacePostId,{
-      id:successRacePostId,blog:{id:blogId},title,content:body,
+      id:successRacePostId,blog:{id:successRaceBlogId},title,content:body,
       url:successRaceUrl,published:"2027-01-01T19:20:00.000Z",updated:"2027-01-01T19:20:00.000Z",
       status:"LIVE",customMetaData:JSON.stringify({blueskiPublishKey:successRaceKey,blueskiPublisher:"blueski-direct-v1"}),
       labels:[successRaceMarker,...labels],
@@ -820,7 +820,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
       });
       await delayedFailureUpdateReached;
       const winningSuccessReconcile = await callWorker("/api/posts/direct-reconcile",{
-        blogId,postId:successRacePostId,idempotencyKey:successRaceKey,
+        blogId:successRaceBlogId,postId:successRacePostId,idempotencyKey:successRaceKey,
       });
       assert.equal(winningSuccessReconcile.status,200,await winningSuccessReconcile.text());
       releaseDelayedFailureUpdate();
