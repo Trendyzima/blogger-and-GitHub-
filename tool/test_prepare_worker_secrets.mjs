@@ -181,8 +181,8 @@ await assert.rejects(
 }
 await assert.rejects(prepareWorkerSecrets([], { ...base, ENABLE_BLOGGER_PUBLISH_RELAY: "true", BLOGGER_PUBLISH_ACCESS_CLIENT_ID: bloggerPublish.BLOGGER_PUBLISH_ACCESS_CLIENT_ID }), /requires all three dedicated/);
 await assert.rejects(prepareWorkerSecrets(["BLOGGER_PUBLISH_ACCESS_CLIENT_ID"], { ...base, ...bloggerPublish }), /partial Blogger publishing relay secret set/);
-await assert.rejects(prepareWorkerSecrets([], { ...base, ...vps, ...journal, ...relay, ...bloggerPublish, BLOGGER_PUBLISH_HMAC_KEY: vps.VIDEO_INGEST_HMAC_KEY }), /must be distinct from video-ingest/);
-await assert.rejects(prepareWorkerSecrets([], { ...base, ...vps, ...journal, ...relay, ...bloggerPublish, BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET: "invalid secret with spaces" }), /failed validation/);
+await assert.rejects(prepareWorkerSecrets([], { ...base, ...vps, ...bloggerPublish, BLOGGER_PUBLISH_HMAC_KEY: vps.VIDEO_INGEST_HMAC_KEY }), /must be distinct from video-ingest/);
+await assert.rejects(prepareWorkerSecrets([], { ...base, ...vps, ...bloggerPublish, BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET: "invalid secret with spaces" }), /failed validation/);
 const duplicateAccessId = "video-ingest-access-client-id";
 await assert.rejects(prepareWorkerSecrets([], { ...base, ...vps, ...bloggerPublish, BLOGGER_PUBLISH_ACCESS_CLIENT_ID: duplicateAccessId, VIDEO_INGEST_ACCESS_CLIENT_ID: duplicateAccessId }), /must be distinct from video-ingest/);
 {
