@@ -126,7 +126,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.equal(sourceLock.repositories["community-notes"].ref, communityNotesPin, "Community Notes CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["video-worker"].ref, videoWorkerPin, "Video worker CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["video-worker"].candidateRef, null, "Merged Backend worker must not remain in a candidate source slot");
-  assert.equal(sourceLock.repositories.main.ref, "19eec9619d0150bafefee72688d65cf6a5749cc4", "API source lock must pin the accepted Main mainline snapshot");
+  assert.equal(sourceLock.repositories.main.ref, "b0d3194d6b6f16caf8bec00bf67c278f12df2006", "API source lock must pin the currently deployed Main Worker source snapshot");
   for (const path of ["tool/test-live-content-mosaic.mjs", "tool/test_d1_quota_classifier.mjs", "tool/test_scale_readiness.mjs"]) {
     assert.ok(sourceLock.repositories.main.sourcePaths.includes(path), "Main source lock must include newly merged contract-critical test source: " + path);
   }
@@ -191,7 +191,7 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(server, /leaseDuration\s*=\s*2\s*\*\s*time\.Minute/);
   assert.match(server, /commandRetention\s*=\s*7\s*\*\s*24\s*\*\s*time\.Hour/);
   assert.match(server, /nonceRetention\s*=\s*10\s*\*\s*time\.Minute/);
-  assert.match(server, /loopbackAddress\(addr\)/);
+  assert.match(server, /safeListenAddress\(value string, allowPrivateNetwork bool\)/);\n  assert.match(server, /D1_JOURNAL_ALLOW_PRIVATE_NETWORK_BIND/);\n  assert.match(server, /allowPrivateNetworkBind/);\n  assert.match(server, /ip.IsLoopback\(\) \|\| \(allowPrivateNetwork && ip.Equal\(net.IPv4\(0, 0, 0, 0\)\)\)/);
   assert.match(server, /addr\s*=\s*"127\.0\.0\.1:8791"/);
   assert.doesNotMatch(server, /database\/sql|sql\.Open|postgres/i);
   assert.match(readme, /allowlisted operations/);
