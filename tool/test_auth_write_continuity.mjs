@@ -10,6 +10,7 @@ const [authSession, emailAuth, worker, schema, migration] = await Promise.all([
   read("worker/index.ts"),
   read("worker/schema.sql"),
   read("worker/migrations/20270101_auth_session_revocations.sql"),
+  read("worker/blogger-websub.ts"),
 ]);
 
 test("signed session credentials are typed, expiring and carry a shared session-family identifier", async () => {
@@ -134,6 +135,34 @@ test("password reset invalidates every signed session for the account", () => {
   assert.match(reset, /"user:" \+ pending\.user_id/);
   assert.match(reset, /now \+ 30 \* 24 \* 60 \* 60/);
   assert.match(worker, /sr\.revocation_key='user:'\|\|u\.id AND sr\.revoked_at>=\?/);
+});
+
+test("both Blogger synchronization routes resolve the same canonical Testagram owner", () => {
+  const directStart = worker.indexOf('if(p==="/api/blogs/sync"&&r.method==="POST"){');
+  const directEnd = worker.indexOf('if(p==="/api/blogs/sync-status"', directStart);
+  const direct = worker.slice(directStart, directEnd);
+  assert.ok(directStart >= 0 && directEnd > directStart);
+  assert.match(direct, /const me=await current\(r,e\)/);
+  assert.match(direct, /WHERE user_id=\? AND blog_id<>\?/);
+  assert.match(direct, /syncPublicCreatorContent\(e,me\.id,true\)/);
+
+  const journalStart = worker.indexOf('if(command.operation==="blogger.blog.sync.v1"){');
+  const journalEnd = worker.indexOf('const applied=await e.DB.prepare', journalStart);
+  const journal = worker.slice(journalStart, journalEnd);
+  assert.ok(journalStart >= 0 && journalEnd > journalStart);
+  assert.match(journal, /command\.actor_id/);
+  assert.match(journal, /google_identity_verified_at IS NOT NULL/);
+  assert.match(journal, /WHERE cb\.user_id=\? AND cb\.blog_id=\?/);
+  assert.match(journal, /syncPublicCreatorContent\(e,command\.actor_id,true,command\.blog_id,true,false\)/);
+});
+
+test("Blogger WebSub is only a signed wake-up and revalidates the member-owned blog", () => {
+  assert.match(bloggerWebSub, /WHERE topic_url=\? AND user_id=\? AND blog_id=\?/);
+  assert.match(bloggerWebSub, /signatureMatches\(signatureSecret, bytes, signature\)/);
+  assert.match(bloggerWebSub, /row\.subscription_state !== "active"/);
+  assert.match(bloggerWebSub, /notify\(row\.user_id, row\.blog_id\)/);
+  assert.match(worker, /handleBloggerWebSubRequest\(r,e\.DB,e\.APP_CRYPTO_SECRET/);
+  assert.match(worker, /syncPublicCreatorContent\(e,userId,false,blogId,true\)/);
 });
 
 test("email authentication rate limiting remains outside D1", () => {
