@@ -115,7 +115,7 @@ async function publishDirectToBloggerOnce(token: string, input: DirectPublishInp
   const blogId = input.blogId.trim(), key = input.idempotencyKey.trim();
   if (!token || !blogId || !key || key.length > 160) throw new Error("A valid Blogger token, destination blog and idempotency key are required.");
   if (!input.title.trim() || !input.content.trim() || input.title.length > 300 || input.content.length > 500000) throw new Error("The post needs a title and content within Blogger's supported limits.");
-  let pageToken = "", pages = 0;
+  let pageToken = "", pages = 0, duplicate: BloggerPost | null = null;
   do {
     const query = new URLSearchParams({ maxResults: "100", fetchBodies: "false" });
     query.append("status", "LIVE");
@@ -123,12 +123,18 @@ async function publishDirectToBloggerOnce(token: string, input: DirectPublishInp
     query.append("status", "SCHEDULED");
     if (pageToken) query.set("pageToken", pageToken);
     const page = await bloggerRequest<BloggerListResponse>("/blogs/" + encodeURIComponent(blogId) + "/posts?" + query.toString(), token);
-    const duplicate = (page.items || []).find(post => parseMeta(post).blueskiPublishKey === key);
-    if (duplicate) return { post: duplicate, duplicate: true };
+    for (const candidate of page.items || []) {
+      if (parseMeta(candidate).blueskiPublishKey !== key) continue;
+      if (duplicate && duplicate.id !== candidate.id) {
+        throw new Error("Blogger contains multiple posts with this Blueski operation key. Publication is paused for manual reconciliation to prevent further duplicates.");
+      }
+      duplicate = candidate;
+    }
     pageToken = page.nextPageToken || "";
     pages++;
     if (pages >= 100 && pageToken) throw new Error("Blogger returned more than 10,000 posts. Retry from Blogger after checking the post list; Blueski stopped to avoid duplicate publication.");
   } while (pageToken);
+  if (duplicate) return { post: duplicate, duplicate: true };
 
   const customMetaData = JSON.stringify({ blueskiPublishKey: key, blueskiPublisher: "blueski-direct-v1" });
   const body = { kind: "blogger#post", blog: { id: blogId }, title: input.title.trim(), content: input.content,
