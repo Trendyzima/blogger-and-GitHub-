@@ -92,7 +92,8 @@ test("Fusion shared-edge cache covers safe public reads and keeps private unifie
   const revisionStart = worker.indexOf('if(p==="/api/public/blogger-feed-revision"');
   const revisionEnd = worker.indexOf('if(p==="/api/blogger/websub"', revisionStart);
   const revisionRoute = worker.slice(revisionStart, revisionEnd);
-  assert.ok(revisionRoute.includes('"cloudflare-cdn-cache-control":"public, max-age=5, stale-while-revalidate=5"'));
+  assert.ok(revisionRoute.includes('"cache-control":"public, max-age=15, s-maxage=30, stale-while-revalidate=30"'));
+  assert.ok(revisionRoute.includes('"cloudflare-cdn-cache-control":"public, max-age=30, stale-while-revalidate=30"'));
   assert.ok(revisionRoute.includes('etag'));
   assert.ok(revisionRoute.includes('if-none-match') && revisionRoute.includes('status:304'), "public revision supports conditional requests without returning a body");
   assert.ok(revisionRoute.includes('cache.put(cacheKey,result.clone())'), "the shared revision representation is stored independently of conditional responses");

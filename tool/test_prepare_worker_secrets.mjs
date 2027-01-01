@@ -9,7 +9,8 @@ const base = {
 const vps = {
   VIDEO_INGEST_URL: "https://ingest.blueski.top",
   VIDEO_INGEST_ACCESS_CLIENT_ID: "access-client-id",
-  VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret"
+  VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret",
+  VIDEO_INGEST_HMAC_KEY: "v".repeat(64)
 };
 const wake = {
   BLUESKI_ACTIONS_WEBHOOK_TOKEN: "fine-grained-test-token-with-enough-length"
@@ -18,7 +19,8 @@ const journal = {
   D1_JOURNAL_ENABLED: "true",
   D1_JOURNAL_URL: "https://ingest.blueski.top",
   D1_JOURNAL_ACCESS_CLIENT_ID: "journal-access-client-id",
-  D1_JOURNAL_ACCESS_CLIENT_SECRET: "journal-access-client-secret"
+  D1_JOURNAL_ACCESS_CLIENT_SECRET: "journal-access-client-secret",
+  D1_JOURNAL_HMAC_KEY: "j".repeat(64)
 };
 const relay = {
   FEDERATION_RELAY_URL: "https://ingest.blueski.top",
@@ -32,8 +34,7 @@ const relay = {
   assert.equal(secrets.VIDEO_INGEST_URL, "https://ingest.blueski.top");
   assert.equal(secrets.VIDEO_INGEST_ACCESS_CLIENT_ID, vps.VIDEO_INGEST_ACCESS_CLIENT_ID);
   assert.equal(secrets.VIDEO_INGEST_ACCESS_CLIENT_SECRET, vps.VIDEO_INGEST_ACCESS_CLIENT_SECRET);
-  assert.equal(Object.hasOwn(secrets, "VIDEO_INGEST_HMAC_KEY"), false);
-  assert.equal(Object.hasOwn(secrets, "D1_JOURNAL_HMAC_KEY"), false);
+  assert.equal(secrets.VIDEO_INGEST_HMAC_KEY, vps.VIDEO_INGEST_HMAC_KEY);
   assert.equal(Object.hasOwn(secrets, "ACTIONS_RANK_DISPATCH_TOKEN"), false);
   assert.equal(Object.hasOwn(secrets, "BLUESKI_ACTIONS_WEBHOOK_TOKEN"), false);
 }
@@ -53,7 +54,7 @@ const relay = {
 
 {
   const secrets = await prepareWorkerSecrets(
-    ["VIDEO_INGEST_URL", "VIDEO_INGEST_ACCESS_CLIENT_ID", "VIDEO_INGEST_ACCESS_CLIENT_SECRET"],
+    ["VIDEO_INGEST_URL", "VIDEO_INGEST_ACCESS_CLIENT_ID", "VIDEO_INGEST_ACCESS_CLIENT_SECRET", "VIDEO_INGEST_HMAC_KEY"],
     { ...base, ...vps }
   );
   assert.equal(Object.keys(secrets).some((key) => key.startsWith("VIDEO_INGEST_")), false);
@@ -149,6 +150,14 @@ await assert.rejects(
 await assert.rejects(
   prepareWorkerSecrets([], { ...base, ...wake, BLUESKI_ACTIONS_WEBHOOK_TOKEN: "token with whitespace" }),
   /BLUESKI_ACTIONS_WEBHOOK_TOKEN/
+);
+await assert.rejects(
+  prepareWorkerSecrets([], { ...base, ...vps, VIDEO_INGEST_HMAC_KEY: "short" }),
+  /VIDEO_INGEST_HMAC_KEY must contain at least 32 UTF-8 bytes/
+);
+await assert.rejects(
+  prepareWorkerSecrets([], { ...base, ...vps, ...journal, VIDEO_INGEST_HMAC_KEY: journal.D1_JOURNAL_HMAC_KEY }),
+  /HMAC keys must be distinct/
 );
 
 process.stdout.write("PASS optional VPS/federation secrets, authenticated wake and D1 journal staging, all-or-none validation and immutable existing secrets.\n");

@@ -106,7 +106,8 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
     "D1_JOURNAL_ENABLED",
     "D1_JOURNAL_URL",
     "D1_JOURNAL_ACCESS_CLIENT_ID",
-    "D1_JOURNAL_ACCESS_CLIENT_SECRET"
+    "D1_JOURNAL_ACCESS_CLIENT_SECRET",
+    "D1_JOURNAL_HMAC_KEY"
   ];
   const existingJournalCount = journalNames.filter((name) => names.has(name)).length;
   if (existingJournalCount !== 0 && existingJournalCount !== journalNames.length) {
@@ -116,14 +117,18 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
     const journalValues = Object.fromEntries(journalNames.map((name) => [name, clean(source[name])]));
     const suppliedJournalCount = journalNames.filter((name) => journalValues[name]).length;
     if (suppliedJournalCount !== 0 && suppliedJournalCount !== journalNames.length) {
-      throw new Error("The D1 journal source secret set is incomplete; provide all four values or none.");
+      throw new Error("The D1 journal source secret set is incomplete; provide all five values or none.");
     }
     if (suppliedJournalCount === journalNames.length) {
       if (journalValues.D1_JOURNAL_ENABLED !== "true" ||
           journalValues.D1_JOURNAL_URL !== "https://ingest.blueski.top" ||
           /\s/.test(journalValues.D1_JOURNAL_ACCESS_CLIENT_ID) ||
-          /\s/.test(journalValues.D1_JOURNAL_ACCESS_CLIENT_SECRET)) {
+          /\s/.test(journalValues.D1_JOURNAL_ACCESS_CLIENT_SECRET) ||
+          Buffer.byteLength(journalValues.D1_JOURNAL_HMAC_KEY, "utf8") < 32) {
         throw new Error("The D1 journal source configuration is invalid; refusing to stage it.");
+      }
+      if (clean(source.VIDEO_INGEST_HMAC_KEY) && journalValues.D1_JOURNAL_HMAC_KEY === clean(source.VIDEO_INGEST_HMAC_KEY)) {
+        throw new Error("D1 journal and video-ingest HMAC keys must be distinct.");
       }
       for (const name of journalNames) secrets[name] = journalValues[name];
     } else {
@@ -132,11 +137,12 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
   }
 
   // Optional on-demand VPS video lane uses its dedicated Access service token.
-  // Never replace an existing Worker secret; require the complete three-secret set.
+  // Never replace an existing Worker secret; require the complete four-secret set.
   const vpsNames = [
     "VIDEO_INGEST_URL",
     "VIDEO_INGEST_ACCESS_CLIENT_ID",
-    "VIDEO_INGEST_ACCESS_CLIENT_SECRET"
+    "VIDEO_INGEST_ACCESS_CLIENT_SECRET",
+    "VIDEO_INGEST_HMAC_KEY"
   ];
   const existingVpsCount = vpsNames.filter((name) => names.has(name)).length;
   if (existingVpsCount !== 0 && existingVpsCount !== vpsNames.length) {
@@ -146,7 +152,7 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
     const vpsValues = Object.fromEntries(vpsNames.map((name) => [name, clean(source[name])]));
     const suppliedVpsCount = vpsNames.filter((name) => vpsValues[name]).length;
     if (suppliedVpsCount !== 0 && suppliedVpsCount !== vpsNames.length) {
-      throw new Error("The VPS ingestion source secret set is incomplete; provide all three values or none.");
+      throw new Error("The VPS ingestion source secret set is incomplete; provide all four values or none.");
     }
     if (suppliedVpsCount === vpsNames.length) {
       if (vpsValues.VIDEO_INGEST_URL !== "https://ingest.blueski.top") {
@@ -156,9 +162,16 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
           /\s/.test(vpsValues.VIDEO_INGEST_ACCESS_CLIENT_SECRET)) {
         throw new Error("Video-ingest Access credentials must not contain whitespace.");
       }
+      if (Buffer.byteLength(vpsValues.VIDEO_INGEST_HMAC_KEY, "utf8") < 32) {
+        throw new Error("VIDEO_INGEST_HMAC_KEY must contain at least 32 UTF-8 bytes.");
+      }
       secrets.VIDEO_INGEST_URL = vpsValues.VIDEO_INGEST_URL;
       secrets.VIDEO_INGEST_ACCESS_CLIENT_ID = vpsValues.VIDEO_INGEST_ACCESS_CLIENT_ID;
+      if (clean(source.D1_JOURNAL_HMAC_KEY) && vpsValues.VIDEO_INGEST_HMAC_KEY === clean(source.D1_JOURNAL_HMAC_KEY)) {
+        throw new Error("Video-ingest and D1 journal HMAC keys must be distinct.");
+      }
       secrets.VIDEO_INGEST_ACCESS_CLIENT_SECRET = vpsValues.VIDEO_INGEST_ACCESS_CLIENT_SECRET;
+      secrets.VIDEO_INGEST_HMAC_KEY = vpsValues.VIDEO_INGEST_HMAC_KEY;
     }
   }
 
@@ -186,6 +199,10 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
       if (relayValues.FEDERATION_RELAY_ACCESS_CLIENT_ID === clean(source.VIDEO_INGEST_ACCESS_CLIENT_ID) ||
           relayValues.FEDERATION_RELAY_ACCESS_CLIENT_SECRET === clean(source.VIDEO_INGEST_ACCESS_CLIENT_SECRET)) {
         throw new Error("Federation relay Access credentials must be distinct from video-ingest Access credentials.");
+      }
+      if (relayValues.FEDERATION_RELAY_HMAC_KEY === clean(source.VIDEO_INGEST_HMAC_KEY) ||
+          relayValues.FEDERATION_RELAY_HMAC_KEY === clean(source.D1_JOURNAL_HMAC_KEY)) {
+        throw new Error("Federation relay HMAC key must be distinct from video-ingest and D1 journal HMAC keys.");
       }
       if (/\s/.test(relayValues.FEDERATION_RELAY_ACCESS_CLIENT_ID) ||
           /\s/.test(relayValues.FEDERATION_RELAY_ACCESS_CLIENT_SECRET)) {

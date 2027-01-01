@@ -10,7 +10,7 @@ const migration = readFileSync(new URL("../worker/migrations/20261227_d1_like_jo
 const has = (source, fragment) => assert.ok(source.includes(fragment), "missing expected source fragment: " + fragment);
 
 test("journal client uses Cloudflare Access service-token auth and pins its private ingress host", () => {
-  for (const value of ['D1_JOURNAL_ENABLED !== "true"', 'JOURNAL_HOST = "ingest.blueski.top"', "X-Testagram-Timestamp", "X-Testagram-Nonce", "CF-Access-Client-Id", "CF-Access-Client-Secret", 'redirect: "manual"', "AbortSignal.timeout(4000)", "verifyD1JournalPayloadDigest", "previousSequence = 0", "command.sequence <= previousSequence", "commandIds.has(command.command_id)"]) has(client, value);
+  for (const value of ['D1_JOURNAL_ENABLED !== "true"', 'JOURNAL_HOST = "ingest.blueski.top"', "X-Testagram-Timestamp", "X-Testagram-Nonce", "X-Testagram-Signature", "D1_JOURNAL_HMAC_KEY", "CF-Access-Client-Id", "CF-Access-Client-Secret", 'redirect: "manual"', "AbortSignal.timeout(4000)", "verifyD1JournalPayloadDigest", "previousSequence = 0", "command.sequence <= previousSequence", "commandIds.has(command.command_id)"]) has(client, value);
 });
 
 test("only classified D1 quota/capacity failures may queue Like or Unlike", () => {
@@ -38,7 +38,8 @@ test("Blogger reconciliation commands are Access-authenticated, bounded and idem
       D1_JOURNAL_ENABLED: "true",
       D1_JOURNAL_URL: "https://ingest.blueski.top",
       D1_JOURNAL_ACCESS_CLIENT_ID: "ci-client-id",
-      D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret"
+      D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret",
+      D1_JOURNAL_HMAC_KEY: "j".repeat(64)
     };
     const createdAt = Math.floor(Date.now() / 1000);
     const command = {
@@ -64,6 +65,7 @@ test("Blogger reconciliation commands are Access-authenticated, bounded and idem
     assert.equal(calls[0].init.headers["CF-Access-Client-Id"], "ci-client-id");
     assert.equal(calls[0].init.headers["CF-Access-Client-Secret"], "ci-client-secret");
     assert.ok(calls[0].init.headers["X-Testagram-Nonce"]);
+    assert.match(calls[0].init.headers["X-Testagram-Signature"], /^[a-f0-9]{64}$/);
     await assert.rejects(() => submitD1JournalCommand(env, {
       ...command,
       command_id: "blogger_command_987654321",
@@ -125,7 +127,8 @@ test("owner-scoped Blogger sync commands pass client admission and lease validat
       D1_JOURNAL_ENABLED: "true",
       D1_JOURNAL_URL: "https://ingest.blueski.top",
       D1_JOURNAL_ACCESS_CLIENT_ID: "ci-client-id",
-      D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret"
+      D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret",
+      D1_JOURNAL_HMAC_KEY: "j".repeat(64)
     };
     const now = Math.floor(Date.now() / 1000);
     const command = {
@@ -222,7 +225,8 @@ test("public snapshot client uses Access-authenticated private journal requests 
       D1_JOURNAL_ENABLED: "true",
       D1_JOURNAL_URL: "https://ingest.blueski.top",
       D1_JOURNAL_ACCESS_CLIENT_ID: "ci-client-id",
-      D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret"
+      D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret",
+      D1_JOURNAL_HMAC_KEY: "j".repeat(64)
     };
     const payload = { feed: { entry: [] } };
     await putPublicFeedSnapshot(env, "public-posts:v1:20:1", payload, 1000000);

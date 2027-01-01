@@ -62,12 +62,15 @@ test("production edge admission limiters are bound for API writes, federation an
   assert.ok(worker.includes(`edge.limit({key:await digest(scope+"|"+subject),delta})`));
 });
 
-test("D1 fallback rate-limit buckets are hashed, indexed and bounded by scheduled cleanup", () => {
-  assert.ok(worker.includes(`const bucket=await digest(scope+"|"+subject)`));
-  assert.match(schema, /CREATE TABLE IF NOT EXISTS rate_limits\(bucket_key TEXT PRIMARY KEY/);
-  assert.match(schema, /idx_rate_limits_window ON rate_limits\(window_start\)/);
-  assert.match(worker, /DELETE FROM rate_limits WHERE window_start</);
-  assert.match(worker, /now-172800/);
+test("rate-limit admission uses shared edge bindings and a bounded isolate fallback without per-request D1 writes", () => {
+  assert.ok(worker.includes("const authQuotaFallbackBuckets=new Map<string,{windowStart:number;hits:number}>()"));
+  assert.ok(worker.includes("const windowStart=Math.floor(now/windowSeconds)*windowSeconds"));
+  assert.ok(worker.includes("if(authQuotaFallbackBuckets.size>5000)"));
+  assert.ok(worker.includes("while(authQuotaFallbackBuckets.size>5000)"));
+  assert.ok(worker.includes(`edge.limit({key:await digest(scope+"|"+subject),delta})`));
+  assert.ok(worker.includes("return localAuthQuotaRateLimit(scope,subject,limit,windowSeconds,now)"));
+  const rateLimitedBody = worker.slice(worker.indexOf("async function rateLimited("), worker.indexOf("async function reconcileMediaUploadJobs("));
+  assert.doesNotMatch(rateLimitedBody, /INSERT INTO rate_limits|UPDATE rate_limits/);
 });
 
 test("capacity contract explicitly separates a target from measured production capacity", () => {

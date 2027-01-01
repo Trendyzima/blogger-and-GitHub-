@@ -95,7 +95,7 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
 
 
     def test_source_scan_covers_compound_get_head_guards_across_worker_modules(self):
-        source_files = sorted((ROOT / "worker").glob("*.ts"))
+        source_files = sorted((ROOT / "worker").rglob("*.ts"))
         discovered = set()
         for source_path in source_files:
             lines = source_path.read_text(encoding="utf-8").splitlines()

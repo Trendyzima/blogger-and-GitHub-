@@ -32,7 +32,7 @@ for (const endpoint of ["/api/profile/settings", "/api/mutes", "/api/mutes/keywo
 const profileRoute = worker.slice(worker.indexOf('if(p==="/api/profile/settings"&&r.method==="GET")'), worker.indexOf('if(p==="/api/follow-requests"&&r.method==="GET")'));
 assert.ok(profileRoute.includes('const me=await current(r,e)'), "Profile settings reads and writes must require the authenticated member");
 assert.ok(profileRoute.includes('WHERE post_key=? AND owner_id=?'), "Only a member’s own Blogger post may be pinned");
-assert.ok(profileRoute.includes('invalidateBloggerPublicPostsCache(r)'), "Profile privacy changes must invalidate the public Blogger feed cache");
+assert.ok(profileRoute.includes('invalidateBloggerPublicPostsCache(r,ctx)'), "Profile privacy changes must invalidate the public Blogger feed cache");
 
 const muteRoute = worker.slice(worker.indexOf('if(p==="/api/mutes"&&r.method==="GET")'), worker.indexOf('if(p==="/api/polls"&&r.method==="GET")'));
 assert.ok(muteRoute.includes('mu.user_id=?'), "Muted accounts must be isolated by owner");

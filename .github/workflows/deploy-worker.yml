@@ -467,9 +467,11 @@ jobs:
           D1_JOURNAL_URL: ${{ secrets.D1_JOURNAL_URL }}
           D1_JOURNAL_ACCESS_CLIENT_ID: ${{ secrets.D1_JOURNAL_ACCESS_CLIENT_ID }}
           D1_JOURNAL_ACCESS_CLIENT_SECRET: ${{ secrets.D1_JOURNAL_ACCESS_CLIENT_SECRET }}
+          D1_JOURNAL_HMAC_KEY: ${{ secrets.D1_JOURNAL_HMAC_KEY }}
           VIDEO_INGEST_URL: ${{ secrets.VIDEO_INGEST_URL }}
           VIDEO_INGEST_ACCESS_CLIENT_ID: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_ID }}
           VIDEO_INGEST_ACCESS_CLIENT_SECRET: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_SECRET }}
+          VIDEO_INGEST_HMAC_KEY: ${{ secrets.VIDEO_INGEST_HMAC_KEY }}
           FEDERATION_RELAY_URL: ${{ secrets.FEDERATION_RELAY_URL }}
           FEDERATION_RELAY_HMAC_KEY: ${{ secrets.FEDERATION_RELAY_HMAC_KEY }}
           FEDERATION_RELAY_ACCESS_CLIENT_ID: ${{ secrets.FEDERATION_RELAY_ACCESS_CLIENT_ID }}
@@ -530,7 +532,7 @@ jobs:
           else
             echo "Explicit secret synchronization was requested; mandatory Blogger credentials and any supplied optional AI/push credentials will be validated and staged."
           fi
-          VPS_SECRET_NAMES=(VIDEO_INGEST_URL VIDEO_INGEST_ACCESS_CLIENT_ID VIDEO_INGEST_ACCESS_CLIENT_SECRET)
+          VPS_SECRET_NAMES=(VIDEO_INGEST_URL VIDEO_INGEST_ACCESS_CLIENT_ID VIDEO_INGEST_ACCESS_CLIENT_SECRET VIDEO_INGEST_HMAC_KEY)
           VPS_SECRET_COUNT=0
           for name in "${VPS_SECRET_NAMES[@]}"; do
             if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets.json >/dev/null; then
@@ -571,6 +573,43 @@ jobs:
                 exit 1
               }
               echo "All VPS ingestion endpoint and Cloudflare Access service-token secrets and D1 queue tables are present."
+            fi
+          fi
+          if [[ "$VPS_SOURCE_COUNT" == "4" ]]; then
+            if [[ ${#VIDEO_INGEST_HMAC_KEY} -lt 32 ]]; then
+              echo "VIDEO_INGEST_HMAC_KEY must contain at least 32 bytes."
+              exit 1
+            fi
+          fi
+          D1_JOURNAL_NAMES=(D1_JOURNAL_ENABLED D1_JOURNAL_URL D1_JOURNAL_ACCESS_CLIENT_ID D1_JOURNAL_ACCESS_CLIENT_SECRET D1_JOURNAL_HMAC_KEY)
+          D1_JOURNAL_EXISTING_COUNT=0
+          for name in "${D1_JOURNAL_NAMES[@]}"; do
+            if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets.json >/dev/null; then
+              D1_JOURNAL_EXISTING_COUNT=$((D1_JOURNAL_EXISTING_COUNT+1))
+            fi
+          done
+          if [[ "$D1_JOURNAL_EXISTING_COUNT" != "0" && "$D1_JOURNAL_EXISTING_COUNT" != "${#D1_JOURNAL_NAMES[@]}" ]]; then
+            echo "D1 journal Worker secret set is partial before deployment; refusing to change the incumbent Worker."
+            exit 1
+          fi
+          D1_JOURNAL_SOURCE_COUNT=0
+          for name in "${D1_JOURNAL_NAMES[@]}"; do
+            if [[ -n "$(printenv "$name")" ]]; then
+              D1_JOURNAL_SOURCE_COUNT=$((D1_JOURNAL_SOURCE_COUNT+1))
+            fi
+          done
+          if [[ "$D1_JOURNAL_SOURCE_COUNT" != "0" && "$D1_JOURNAL_SOURCE_COUNT" != "${#D1_JOURNAL_NAMES[@]}" ]]; then
+            echo "GitHub source secrets for the D1 journal are incomplete; all five or none are required."
+            exit 1
+          fi
+          if [[ "$D1_JOURNAL_SOURCE_COUNT" == "5" ]]; then
+            if [[ ${#D1_JOURNAL_HMAC_KEY} -lt 32 ]]; then
+              echo "D1_JOURNAL_HMAC_KEY must contain at least 32 bytes."
+              exit 1
+            fi
+            if [[ "$VPS_SOURCE_COUNT" == "4" && "$D1_JOURNAL_HMAC_KEY" == "$VIDEO_INGEST_HMAC_KEY" ]]; then
+              echo "D1 journal and video-ingest HMAC keys must be distinct."
+              exit 1
             fi
           fi
           RELAY_SECRET_NAMES=(FEDERATION_RELAY_URL FEDERATION_RELAY_HMAC_KEY FEDERATION_RELAY_ACCESS_CLIENT_ID FEDERATION_RELAY_ACCESS_CLIENT_SECRET)
@@ -1667,7 +1706,7 @@ jobs:
           else
             echo "WARNING: BLUESKI_ACTIONS_WEBHOOK_TOKEN is absent; automatic VPS wake dispatch is not production-enabled."
           fi
-          D1_JOURNAL_NAMES=(D1_JOURNAL_ENABLED D1_JOURNAL_URL D1_JOURNAL_ACCESS_CLIENT_ID D1_JOURNAL_ACCESS_CLIENT_SECRET)
+          D1_JOURNAL_NAMES=(D1_JOURNAL_ENABLED D1_JOURNAL_URL D1_JOURNAL_ACCESS_CLIENT_ID D1_JOURNAL_ACCESS_CLIENT_SECRET D1_JOURNAL_HMAC_KEY)
           D1_JOURNAL_COUNT=0
           for name in "${D1_JOURNAL_NAMES[@]}"; do
             if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null; then

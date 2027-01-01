@@ -11,21 +11,41 @@ import {
 const nonce = "c".repeat(32);
 const accessEnv = {
   VIDEO_INGEST_ACCESS_CLIENT_ID: "access-client-id",
-  VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret"
+  VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret",
+  VIDEO_INGEST_HMAC_KEY: "v".repeat(64)
 };
+const hex = (bytes) => Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, "0")).join("");
+async function signedRequest(env, method, path, body = "", timestamp = String(Math.floor(Date.now() / 1000)), requestNonce = nonce) {
+  const bodyDigest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
+  const canonical = [method.toUpperCase(), path, timestamp, requestNonce, bodyDigest].join("\n");
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(env.VIDEO_INGEST_HMAC_KEY),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const signature = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical)));
+  return new Request("https://api.blueski.top" + path, {
+    method,
+    headers: {
+      "CF-Access-Client-Id": env.VIDEO_INGEST_ACCESS_CLIENT_ID,
+      "CF-Access-Client-Secret": env.VIDEO_INGEST_ACCESS_CLIENT_SECRET,
+      "X-Testagram-Timestamp": timestamp,
+      "X-Testagram-Nonce": requestNonce,
+      "X-Testagram-Signature": signature
+    },
+    body
+  });
+}
 const timestamp = String(Math.floor(Date.now() / 1000));
-const accessHeaders = new Headers({
-  "CF-Access-Client-Id": accessEnv.VIDEO_INGEST_ACCESS_CLIENT_ID,
-  "CF-Access-Client-Secret": accessEnv.VIDEO_INGEST_ACCESS_CLIENT_SECRET,
-  "X-Testagram-Timestamp": timestamp,
-  "X-Testagram-Nonce": nonce
-});
-assert.equal(verifyVpsIngestAccessToken(accessEnv, accessHeaders), true);
-const wrongAccessHeaders = new Headers(accessHeaders);
+const accessBody = JSON.stringify({ request_id: "wake_1800000000" });
+const accessRequest = await signedRequest(accessEnv, "POST", "/api/internal/instabox/wake/ack", accessBody);
+assert.equal(await verifyVpsIngestAccessToken(accessEnv, accessRequest, accessBody), true);
+const wrongAccessHeaders = new Headers(accessRequest.headers);
 wrongAccessHeaders.set("CF-Access-Client-Secret", "wrong-secret");
-assert.equal(verifyVpsIngestAccessToken(accessEnv, wrongAccessHeaders), false);
-assert.equal(verifyVpsIngestAccessToken(accessEnv, accessHeaders, Date.now() + 301_000), false);
-assert.equal(verifyVpsIngestAccessToken(accessEnv, new Headers()), false);
+assert.equal(await verifyVpsIngestAccessToken(accessEnv, new Request(accessRequest, { headers: wrongAccessHeaders }), accessBody), false);
+const staleRequest = await signedRequest(accessEnv, "POST", "/api/internal/instabox/wake/ack", accessBody, String(Number(timestamp) - 301), "s".repeat(32));
+assert.equal(await verifyVpsIngestAccessToken(accessEnv, staleRequest, accessBody), false);
+assert.equal(await verifyVpsIngestAccessToken(accessEnv, new Request("https://api.blueski.top/api/internal/instabox/wake/ack", { method: "POST" }), ""), false);
+assert.equal(await verifyVpsIngestAccessToken(accessEnv, accessRequest, accessBody + " "), false);
 
 const now = Date.now();
 const manifest = {
@@ -59,17 +79,13 @@ assert.throws(() => validateVpsVideoManifest({ ...manifest, candidates: [{ ...ma
 const env = {
   VIDEO_INGEST_URL: "https://ingest.blueski.top",
   VIDEO_INGEST_ACCESS_CLIENT_ID: "access-client-id",
-  VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret"
+  VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret",
+  VIDEO_INGEST_HMAC_KEY: "v".repeat(64)
 };
 const ackBody = JSON.stringify({ request_id: "wake_1800000000", requested_at: new Date(1_800_000_000_000).toISOString() });
-const ackHeaders = new Headers({
-  "CF-Access-Client-Id": env.VIDEO_INGEST_ACCESS_CLIENT_ID,
-  "CF-Access-Client-Secret": env.VIDEO_INGEST_ACCESS_CLIENT_SECRET,
-  "X-Testagram-Timestamp": String(Math.floor(Date.now() / 1000)),
-  "X-Testagram-Nonce": "d".repeat(32)
-});
-assert.equal(verifyVpsIngestAccessToken(env, ackHeaders), true);
-assert.equal(verifyVpsIngestAccessToken(env, new Headers()), false);
+const ackRequest = await signedRequest(env, "POST", "/api/internal/instabox/wake/ack", ackBody, String(Math.floor(Date.now() / 1000)), "d".repeat(32));
+assert.equal(await verifyVpsIngestAccessToken(env, ackRequest, ackBody), true);
+assert.equal(await verifyVpsIngestAccessToken(env, new Request("https://api.blueski.top/api/internal/instabox/wake/ack", { method: "POST" }), ""), false);
 
 
 const originalFetch = globalThis.fetch;
@@ -147,6 +163,7 @@ try {
   assert.equal(captured.init.headers["CF-Access-Client-Id"], "access-client-id");
   assert.equal(captured.init.headers["CF-Access-Client-Secret"], "access-client-secret");
   assert.ok(captured.init.headers["X-Testagram-Nonce"]);
+  assert.match(captured.init.headers["X-Testagram-Signature"], /^[a-f0-9]{64}$/);
   globalThis.fetch = async () => new Response(JSON.stringify({ ready: false, role: "metadata-ingest" }), { status: 503 });
   await assert.rejects(assertVpsVideoIngestReady(env), /not_ready/);
   await assert.rejects(requestVpsVideoManifest(env, {

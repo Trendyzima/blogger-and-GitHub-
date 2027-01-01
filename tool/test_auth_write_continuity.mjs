@@ -25,7 +25,7 @@ test("email sign-in, successful or failed, performs no D1 writes", () => {
   const end = emailAuth.indexOf("export async function handleEmailAuthRequest", start);
   assert.ok(start >= 0 && end > start);
   const login = emailAuth.slice(start, end);
-  assert.doesNotMatch(login, /\\.run\\s*\\(|\\.batch\\s*\\(/);
+  assert.doesNotMatch(login, /\.run\s*\(|\.batch\s*\(/);
   assert.doesNotMatch(login, /UPDATE email_auth_credentials/);
   assert.match(login, /issueMobileSession/);
   assert.match(login, /issueWebSession/);

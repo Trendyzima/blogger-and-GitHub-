@@ -22,14 +22,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: c346cdbb9a3cf285e9e63069159774e3997a1386
+          ref: c3565c6b0b4ac6b0077acf5fb70502e7297279b0
           path: api-contracts
           persist-credentials: false
       - name: Verify immutable API contract candidate
         run: |
           actual="$(git -C api-contracts rev-parse HEAD)"
-          echo "API contract checkout: actual=$actual expected=c346cdbb9a3cf285e9e63069159774e3997a1386"
-          test "$actual" = "c346cdbb9a3cf285e9e63069159774e3997a1386"
+          echo "API contract checkout: actual=$actual expected=c3565c6b0b4ac6b0077acf5fb70502e7297279b0"
+          test "$actual" = "c3565c6b0b4ac6b0077acf5fb70502e7297279b0"
       - name: Checkout pinned federation protocol tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,49 +41,49 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: 82bc51a47472be51090156cf46ea4a91af175fac
+          ref: 68d0df9df6811b34bb85cac00b67c68a1da402a0
           path: actions-rank-contract
           persist-credentials: false
       - name: Checkout pinned Blogger media delivery compatibility tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/cdn-
-          ref: bac7b96d64050668447635145d00b075c2398cf3
+          ref: 0402978816b4147976e13d3829bdaa8c234b27d3
           path: cdn-compat
           persist-credentials: false
       - name: Checkout pinned Flutter client contract tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-flutter-client-
-          ref: c314ec5e07e0870978a38617ad26ff5351954516
+          ref: dd8928a35b09e6b7ca7bf2192d7a5bb1d4df4ad5
           path: flutter-client
           persist-credentials: false
       - name: Checkout pinned Data Centre conformance source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-data-centre-
-          ref: fc73d58f4a2ad676ba96c5d68a514a177126e0cf
+          ref: 788140cb69100721ea08a0ed813c2a5d2c078a86
           path: data-centre
           persist-credentials: false
       - name: Checkout pinned Algorithm offline evaluation source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/the-algorithm
-          ref: 6d09ca6fc6c212bcc854d57b384edcdf824bab84
+          ref: 0def3c93079285eb1e2771fffe3f2022540f80a0
           path: algorithm
           persist-credentials: false
       - name: Checkout pinned Community Notes research source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/communitynotes
-          ref: b3c61719e32d29345ef7339eb56ddcbfabf4d6ae
+          ref: 2acf2fa382dc2bf491d4f5e59bd4ca6cbc823628
           path: community-notes
           persist-credentials: false
       - name: Checkout pinned bounded video metadata worker source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-backend-
-          ref: 3b42f4d8354a9a5adfca4dc41e1d1fccaee59d79
+          ref: f8d62adcf3bcec64d1d83b5aa546b1df0f31077e
           path: video-worker
           persist-credentials: false
       - name: Set up Go for CDN compatibility tests
@@ -175,6 +175,8 @@ jobs:
         run: python3 -m unittest tests.social_conversations_test -v
       - name: Install dependencies
         run: npm ci
+      - name: Verify signed Instabox continuity request contract
+        run: node --test tool/test_continuity_hmac_contract.mjs
       - name: Test signed GitHub webhook intake and durable outbox
         run: npm run test:github-webhook --no-audit --no-fund
       - name: Test dynamic public policy pages and Main API contract
