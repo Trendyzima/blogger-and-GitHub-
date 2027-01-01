@@ -94,7 +94,7 @@ test("stateless refresh rejects revoked families and rotates into a durable mobi
   assert.match(refresh, /verifyStatelessAuthToken\(e,refreshToken,"refresh"/);
   assert.match(refresh, /isAuthSessionRevoked\(e,claims\)/);
   assert.match(refresh, /revokeAuthSession\(e,claims\.sub,claims\)/);
-  assert.match(refresh, /issueMobileSession\(e,claims\.sub\)/);
+  assert.match(refresh, /createMobileSessionResponse\(e,claims\.sub\)/);
   assert.doesNotMatch(refresh, /createStatelessAuthToken/);
 });
 
