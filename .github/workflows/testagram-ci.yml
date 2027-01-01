@@ -28,8 +28,8 @@ jobs:
       - name: Verify immutable API contract candidate
         run: |
           actual="$(git -C api-contracts rev-parse HEAD)"
-          echo "API contract checkout: actual=$actual expected=3f4e063f31f89af6bbcf3e8f10a434767dbfea7e"
-          test "$actual" = "3f4e063f31f89af6bbcf3e8f10a434767dbfea7e"
+          echo "API contract checkout: actual=$actual expected=4f76b08b1db1fb1bcd26652cdd9d2e70d2195768"
+          test "$actual" = "4f76b08b1db1fb1bcd26652cdd9d2e70d2195768"
       - name: Checkout pinned federation protocol tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
