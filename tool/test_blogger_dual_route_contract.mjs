@@ -58,7 +58,7 @@ test("hybrid route rejects missing VPS configuration before any network request"
     labels: [],
     draft: false,
     custom_metadata: "{}"
-  }), /vps_ingest_not_configured/);
+  }), /vps_publish_not_configured/);
 });
 
 test("hybrid and direct routes share one Blogger custom-metadata operation key", async () => {
