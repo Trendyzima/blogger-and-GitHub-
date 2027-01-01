@@ -37,6 +37,20 @@ test("direct publishing returns existing Blogger post carrying the same operatio
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("direct publishing fails closed when multiple Blogger posts carry the same operation key", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ items: [
+    { id: "duplicate-a", blog: { id: "blog-1" }, customMetaData: JSON.stringify({ blueskiPublishKey: "operation-duplicate" }) },
+    { id: "duplicate-b", blog: { id: "blog-1" }, customMetaData: JSON.stringify({ blueskiPublishKey: "operation-duplicate" }) },
+  ] }), { status: 200 });
+  try {
+    await assert.rejects(
+      () => publishDirectToBlogger("access-token", { blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-duplicate" }),
+      /multiple posts with this Blueski operation key/
+    );
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("direct publishing inserts with Blogger metadata only after duplicate scan", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
