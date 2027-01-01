@@ -164,7 +164,7 @@ function schedulePublicPostsBackfill(request:Request,e:Env,ctx:ExecutionContext|
  // Each member's own OAuth token is used only to read that member's public post.
  const task=(async()=>{
   const missing=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN users u ON u.id=b.owner_id JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') LEFT JOIN member_profile_controls c ON c.user_id=u.id LEFT JOIN blogger_public_posts p ON p.post_key=b.post_key WHERE p.post_key IS NULL AND COALESCE(c.is_private,0)=0 ORDER BY b.created_at DESC LIMIT 4").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
-  const pending=missing.results||[],publicBlogs=new Map<string,Promise<boolean>>();
+  const pending=missing.results||[],publicBlogs=new Map<string,Promise<boolean>>(),backfillRows:any[][]=[];
   for(let offset=0;offset<pending.length;offset+=4){
    await Promise.all(pending.slice(offset,offset+4).map(async row=>{
     try{
@@ -186,9 +186,14 @@ function schedulePublicPostsBackfill(request:Request,e:Env,ctx:ExecutionContext|
      const post=await response.json() as any;
      if(!post?.id||String(post.id)!==row.blogger_post_id||String(post.url||"")!==row.post_key||!post.content||!post.published||post.status==="DRAFT")return;
      const labels=Array.isArray(post.labels)?post.labels.filter((label:any)=>typeof label==="string").slice(0,50):[];
-     await e.DB.prepare("INSERT OR IGNORE INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,has_video) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(row.post_key,row.owner_id,row.blog_id,String(post.id),String(post.title||""),String(post.content),JSON.stringify(labels),String(post.published),String(post.updated||post.published),isBloggerVideoPost(post)?1:0).run();
+     backfillRows.push([row.post_key,row.owner_id,row.blog_id,String(post.id),String(post.title||""),String(post.content),JSON.stringify(labels),String(post.published),String(post.updated||post.published),isBloggerVideoPost(post)?1:0]);
     }catch(error){console.warn("Could not backfill a public Blogger post",error instanceof Error?error.message:"unknown")}
    }));
+  }
+  if(backfillRows.length){
+   const tuple="("+Array.from({length:10},()=>" ?").join(",").replace(/ /g,"")+")";
+   const insert=e.DB.prepare("INSERT OR IGNORE INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,has_video) VALUES "+backfillRows.map(()=>tuple).join(",")).bind(...backfillRows.flat());
+   await e.DB.batch([insert,e.DB.prepare("UPDATE blogger_public_feed_revision SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=1 AND changes()>0")]);
   }
  })().catch(error=>console.warn("Background public Blogger index backfill failed",error instanceof Error?error.name:"unknown")).finally(()=>{
   if(publicPostsBackfills.get(key)===task)publicPostsBackfills.delete(key);
