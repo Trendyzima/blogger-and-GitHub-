@@ -184,7 +184,7 @@ await assert.rejects(prepareWorkerSecrets(["BLOGGER_PUBLISH_ACCESS_CLIENT_ID"], 
 await assert.rejects(prepareWorkerSecrets([], { ...base, ...vps, ...journal, ...relay, ...bloggerPublish, BLOGGER_PUBLISH_HMAC_KEY: vps.VIDEO_INGEST_HMAC_KEY }), /must be distinct from video-ingest/);
 await assert.rejects(prepareWorkerSecrets([], { ...base, ...vps, ...journal, ...relay, ...bloggerPublish, BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET: "invalid secret with spaces" }), /failed validation/);
 const duplicateAccessId = "video-ingest-access-client-id";
-await assert.rejects(prepareWorkerSecrets([], { ...base, ...bloggerPublish, BLOGGER_PUBLISH_ACCESS_CLIENT_ID: duplicateAccessId, VIDEO_INGEST_ACCESS_CLIENT_ID: duplicateAccessId }), /must be distinct from video-ingest/);
+await assert.rejects(prepareWorkerSecrets([], { ...base, ...vps, ...bloggerPublish, BLOGGER_PUBLISH_ACCESS_CLIENT_ID: duplicateAccessId, VIDEO_INGEST_ACCESS_CLIENT_ID: duplicateAccessId }), /must be distinct from video-ingest/);
 {
   const warnings = [];
   const secrets = await prepareWorkerSecrets([], base, undefined, warnings);
