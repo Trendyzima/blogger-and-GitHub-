@@ -95,7 +95,7 @@ function journalEndpoint(env: D1JournalEnv, path: string): URL {
       !env.D1_JOURNAL_URL ||
       !env.D1_JOURNAL_ACCESS_CLIENT_ID ||
       !env.D1_JOURNAL_ACCESS_CLIENT_SECRET ||
-      (env.D1_JOURNAL_HMAC_KEY || "").length < 32) {
+      new TextEncoder().encode(env.D1_JOURNAL_HMAC_KEY || "").length < 32) {
     throw new Error("d1_journal_not_configured");
   }
   const base = new URL(env.D1_JOURNAL_URL);
