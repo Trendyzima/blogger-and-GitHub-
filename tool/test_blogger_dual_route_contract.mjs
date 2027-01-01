@@ -19,6 +19,7 @@ test("hybrid Blogger route signs the exact VPS publish request and preserves the
   };
   try {
     const response = await publishBloggerViaVps({
+      BLOGGER_PUBLISH_RELAY_ENABLED: "true",
       BLOGGER_PUBLISH_VPS_URL: "https://ingest.blueski.top/",
       BLOGGER_PUBLISH_ACCESS_CLIENT_ID: "publish-access-client-id",
       BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET: "publish-access-client-secret",
