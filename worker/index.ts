@@ -191,7 +191,7 @@ function schedulePublicPostsBackfill(request:Request,e:Env,ctx:ExecutionContext|
    }));
   }
   if(backfillRows.length){
-   const tuple="("+Array.from({length:10},()=>" ?").join(",").replace(/ /g,"")+")";
+   const tuple="("+Array.from({length:10},()=>"?").join(",")+")";
    const insert=e.DB.prepare("INSERT OR IGNORE INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,has_video) VALUES "+backfillRows.map(()=>tuple).join(",")).bind(...backfillRows.flat());
    await e.DB.batch([insert,e.DB.prepare("UPDATE blogger_public_feed_revision SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=1 AND changes()>0")]);
   }
@@ -214,7 +214,7 @@ function schedulePublicVideoIndexRepair(request:Request,e:Env,ctx:ExecutionConte
   // their already-published Blogger content; private blogs and private profiles
   // are never copied into the public index.
   const missing=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN users u ON u.id=b.owner_id JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') LEFT JOIN member_profile_controls c ON c.user_id=b.owner_id LEFT JOIN blogger_public_posts p ON p.post_key=b.post_key WHERE p.post_key IS NULL AND COALESCE(c.is_private,0)=0 ORDER BY b.created_at DESC LIMIT 4").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
-  const pending=missing.results||[],publicBlogs=new Map<string,Promise<boolean>>();
+  const pending=missing.results||[],publicBlogs=new Map<string,Promise<boolean>>(),videoBackfillRows:any[][]=[];
   for(let offset=0;offset<pending.length;offset+=4){
    await Promise.all(pending.slice(offset,offset+4).map(async row=>{
     try{
@@ -233,15 +233,20 @@ function schedulePublicVideoIndexRepair(request:Request,e:Env,ctx:ExecutionConte
      const labels=Array.isArray(post.labels)?post.labels.filter((label:any)=>typeof label==="string").slice(0,50):[];
      const firstImage=Array.isArray(post.images)?post.images[0]:null;
      const thumbnail=typeof firstImage==="string"?firstImage:typeof firstImage?.url==="string"?firstImage.url:null;
-     await e.DB.prepare("INSERT OR IGNORE INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,thumbnail_url,has_video) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(row.post_key,row.owner_id,row.blog_id,String(post.id),String(post.title||""),String(post.content),JSON.stringify(labels),String(post.published),String(post.updated||post.published),thumbnail,isBloggerVideoPost(post)?1:0).run();
+     videoBackfillRows.push([row.post_key,row.owner_id,row.blog_id,String(post.id),String(post.title||""),String(post.content),JSON.stringify(labels),String(post.published),String(post.updated||post.published),thumbnail,isBloggerVideoPost(post)?1:0]);
     }catch(error){console.warn("Could not backfill a public video-discovery source post",error instanceof Error?error.name:"unknown")}
    }));
+  }
+  if(videoBackfillRows.length){
+   const tuple="("+Array.from({length:11},()=>"?").join(",")+")";
+   const insert=e.DB.prepare("INSERT OR IGNORE INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,thumbnail_url,has_video) VALUES "+videoBackfillRows.map(()=>tuple).join(",")).bind(...videoBackfillRows.flat());
+   await e.DB.batch([insert,e.DB.prepare("UPDATE blogger_public_feed_revision SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=1 AND changes()>0")]);
   }
   // Repair stale index flags created before Blogger-native video classification was
   // applied consistently. This is bounded, uses each owner's own read grant, and
   // revalidates public blog/post identity before changing only the video metadata.
   const stale=await e.DB.prepare("SELECT b.post_key,b.owner_id,b.blog_id,b.blogger_post_id FROM blogger_post_owners b JOIN connected_blogs cb ON cb.blog_id=b.blog_id AND cb.user_id=b.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') JOIN blogger_public_posts p ON p.post_key=b.post_key AND p.owner_id=b.owner_id AND p.blog_id=b.blog_id LEFT JOIN member_profile_controls c ON c.user_id=b.owner_id WHERE p.has_video=0 AND COALESCE(c.is_private,0)=0 AND (instr(lower(p.content_html),'blog_video_class')>0 OR instr(lower(p.content_html),'<video')>0 OR instr(lower(p.content_html),'.mp4')>0 OR instr(lower(p.content_html),'.m4v')>0 OR instr(lower(p.content_html),'.webm')>0 OR instr(lower(p.content_html),'.ogv')>0 OR instr(lower(p.content_html),'video.g?token=')>0 OR instr(lower(p.content_html),'b-hbp-video')>0) ORDER BY b.created_at DESC LIMIT 3").all<{post_key:string;owner_id:string;blog_id:string;blogger_post_id:string}>();
-  const staleRows=stale.results||[];
+  const staleRows=stale.results||[],staleUpdates:D1PreparedStatement[]=[],staleUpdatedKeys:string[]=[];
   for(let offset=0;offset<staleRows.length;offset+=3){
    await Promise.all(staleRows.slice(offset,offset+3).map(async row=>{
     try{
@@ -260,9 +265,14 @@ function schedulePublicVideoIndexRepair(request:Request,e:Env,ctx:ExecutionConte
      const labels=Array.isArray(post.labels)?post.labels.filter((label:any)=>typeof label==="string").slice(0,50):[];
      const firstImage=Array.isArray(post.images)?post.images[0]:null;
      const thumbnail=typeof firstImage==="string"?firstImage:typeof firstImage?.url==="string"?firstImage.url:null;
-     await e.DB.prepare("UPDATE blogger_public_posts SET title=?,content_html=?,labels_json=?,published_at=?,source_updated_at=?,thumbnail_url=COALESCE(?,thumbnail_url),has_video=1 WHERE post_key=? AND owner_id=? AND blog_id=? AND has_video=0").bind(String(post.title||""),String(post.content),JSON.stringify(labels),String(post.published),String(post.updated||post.published),thumbnail,row.post_key,row.owner_id,row.blog_id).run();
+     staleUpdates.push(e.DB.prepare("UPDATE blogger_public_posts SET title=?,content_html=?,labels_json=?,published_at=?,source_updated_at=?,thumbnail_url=COALESCE(?,thumbnail_url),has_video=1 WHERE post_key=? AND owner_id=? AND blog_id=? AND has_video=0").bind(String(post.title||""),String(post.content),JSON.stringify(labels),String(post.published),String(post.updated||post.published),thumbnail,row.post_key,row.owner_id,row.blog_id));staleUpdatedKeys.push(row.post_key);
     }catch(error){console.warn("Could not reconcile a stale Blogger video index row",error instanceof Error?error.name:"unknown")}
    }));
+  }
+  if(staleUpdates.length){
+   const marks=staleUpdatedKeys.map(()=>"?").join(",");
+   const generation=e.DB.prepare("UPDATE blogger_public_feed_revision SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=1 AND EXISTS(SELECT 1 FROM blogger_public_posts WHERE post_key IN ("+marks+") AND has_video=1)").bind(...staleUpdatedKeys);
+   await e.DB.batch([...staleUpdates,generation]);
   }
  
  })().catch(error=>console.warn("Background public Blogger video index repair failed",error instanceof Error?error.name:"unknown")).finally(()=>{
