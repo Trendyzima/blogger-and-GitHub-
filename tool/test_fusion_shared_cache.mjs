@@ -29,8 +29,8 @@ test("aggregate cache hits avoid D1 version reads and mutation-time version writ
   const refreshBlock = worker.slice(refreshStart, start);
   assert.ok(refreshStart >= 0 && start > refreshStart);
   assert.match(refreshBlock, /feedEngagementRefreshes\.get\(key\)/);
-  assert.match(block, /max-age=10/);
-  assert.match(block, /max-age=60/);
+  assert.match(refreshBlock, /max-age=10/);
+  assert.match(refreshBlock, /max-age=60/);
   assert.match(block, /deliberately eventual-consistent/);
   assert.doesNotMatch(worker, /INSERT INTO feed_engagement_versions/);
 });
