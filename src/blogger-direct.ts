@@ -138,7 +138,21 @@ async function publishDirectToBloggerOnce(token: string, input: DirectPublishInp
     pages++;
     if (pages >= 100 && pageToken) throw new Error("Blogger returned more than 10,000 posts. Retry from Blogger after checking the post list; Blueski stopped to avoid duplicate publication.");
   } while (pageToken);
-  if (duplicate) return { post: duplicate, duplicate: true };
+  if (duplicate) {
+    let reconciled = duplicate;
+    if (!input.draft && !duplicate.published && String(duplicate.status || "").toUpperCase() !== "LIVE") {
+      reconciled = await bloggerRequest<BloggerPost>(
+        "/blogs/" + encodeURIComponent(blogId) + "/posts/" + encodeURIComponent(duplicate.id) + "/publish",
+        token, BLOGGER_API_BASE, { method: "POST" },
+      );
+      if (!reconciled.id || reconciled.id !== duplicate.id ||
+          (reconciled.blog?.id && reconciled.blog.id !== blogId) ||
+          (!reconciled.published && String(reconciled.status || "").toUpperCase() !== "LIVE")) {
+        throw new Error("Blogger did not confirm the existing draft was published. Retry reconciliation with the same operation key; do not insert another post.");
+      }
+    }
+    return { post: reconciled, duplicate: true };
+  }
   if (options.allowInsert === false) throw new Error("Blogger has not yet confirmed the earlier direct publishing attempt. No second insert was made; retry reconciliation with the same operation key.");
   if (options.beforeInsert && !(await options.beforeInsert())) throw new Error("Another direct publishing attempt already claimed this provider operation. No second Blogger insert was made.");
 
