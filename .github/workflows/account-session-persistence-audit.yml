@@ -1,16 +1,6 @@
 name: Audit production account-session persistence
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "worker/index.ts"
-      - "worker/email-auth.ts"
-      - "worker/auth-session.ts"
-      - "worker/migrations/**"
-      - "wrangler.toml"
-      - "tool/audit-account-session-schema.sh"
-      - ".github/workflows/account-session-persistence-audit.yml"
   push:
     branches: [main]
     paths:
