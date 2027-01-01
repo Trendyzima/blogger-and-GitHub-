@@ -2350,7 +2350,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   }
   const idempotencyKey=(r.headers.get("Idempotency-Key")||"").trim();
   if(!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Idempotency-Key is required for publishing"},400);
-  const payloadHash=await digest(JSON.stringify(b)),directReceiptHash=await digest(JSON.stringify({blogId:b.blogId,title:b.title,content:b.content,labels:[...b.labels].sort(),draft:b.draft})),publishMarker="tgpub_"+(await digest(me.id+"|"+idempotencyKey)).slice(0,32),now=Math.floor(Date.now()/1000);
+  const payloadHash=await digest(JSON.stringify(b)),directReceiptHash=await digest(JSON.stringify({blogId:b.blogId,title:b.title,content:b.content,labels:[...b.labels].slice(0,19).sort(),draft:b.draft})),publishMarker="tgpub_"+(await digest(me.id+"|"+idempotencyKey)).slice(0,32),now=Math.floor(Date.now()/1000);
   await e.DB.prepare("DELETE FROM publish_requests WHERE created_at<? AND status='failed'").bind(now-30*86400).run();
   const reservation=await e.DB.prepare("INSERT OR IGNORE INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,created_at,updated_at) VALUES(?,?,?,?, 'processing',?,?)").bind(idempotencyKey,me.id,b.blogId,payloadHash,now,now).run();
   const ownsReservation=Number(reservation.meta?.changes||0)===1;
@@ -2453,7 +2453,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   }
   let posted:Response;
   try{
-   const publishLabels=[...b.labels,publishMarker,...(sourceMediaDraft?[sourceMediaDraft.providerMarker]:[])];
+   const publishLabels=[...b.labels].slice(0,19).concat(publishMarker,...(sourceMediaDraft?[sourceMediaDraft.providerMarker]:[]));
    const customMetadata=buildDualRouteBloggerPostMetadata(b.content,publishLabels,idempotencyKey,b.quoteOf,sourceMediaDraft?.post?.customMetaData||null);
    try{
     posted=await publishBloggerViaVps(e,{
