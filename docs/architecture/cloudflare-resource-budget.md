@@ -69,6 +69,19 @@ Cloudflare's published limits and prices can change. Do not assume any free tier
 
 If a future high-volume runtime queue becomes necessary, it must be separately costed, hold only compact metadata references, have bounded retention and retry counts, and expose a dead-letter/reconciliation path. It must not contain media bytes.
 
+## 4A. Public view-ingestion query budget
+
+The public `POST /api/post-views` path accepts at most 20 post keys per request. It must not issue one ownership query and two write statements per key, or run a historical dedup cleanup on every viewer request.
+
+The current batched path performs:
+- one bounded `INSERT OR IGNORE .. SELECT .. RETURNING` that validates public/connected ownership, excludes the creator's own views, and inserts dedup rows for the whole batch;
+- at most one aggregate-count upsert for only newly accepted dedup keys;
+- one aggregate-count read for the response.
+
+Expired dedup rows are cleaned in the existing daily maintenance window, capped at 1,000 rows per run using the existing `created_at` index. This avoids a cleanup statement on every view request and drains old records gradually.
+
+This reduces SQL statement/round-trip amplification from per-key work to at most three statements for a 20-key batch. It does not magically reduce the number of dedup/count rows legitimately written, nor does it reduce the Worker invocation count. Monitor D1 rows read/written separately; the query planner and staged load test must confirm the expected row-read reduction.
+
 ## 5. Provider quota and background-work bounds
 
 The Main Worker already keeps scheduled provider work bounded rather than turning each feed request into an upstream Blogger call:
