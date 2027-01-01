@@ -29,6 +29,7 @@ export type BloggerPost = {
 type BloggerListResponse = { items?: BloggerPost[]; nextPageToken?: string; error?: { message?: string } };
 export type DirectPublishInput = { blogId: string; title: string; content: string; labels?: string[]; draft?: boolean; idempotencyKey: string };
 export type DirectPublishResult = { post: BloggerPost; duplicate: boolean };
+export type DirectPublishOptions = { allowInsert?: boolean; beforeInsert?: () => Promise<boolean> };
 type CachedBloggerToken = { token: string; expiresAt: number };
 const directBloggerTokens = new Map<string, CachedBloggerToken>();
 
@@ -114,7 +115,7 @@ function parseMeta(post: BloggerPost): Record<string, unknown> {
  * complete paginated post list before retrying. If pagination is incomplete,
  * fail closed rather than risk inserting a second post.
  */
-async function publishDirectToBloggerOnce(token: string, input: DirectPublishInput): Promise<DirectPublishResult> {
+async function publishDirectToBloggerOnce(token: string, input: DirectPublishInput, options: DirectPublishOptions = {}): Promise<DirectPublishResult> {
   const blogId = input.blogId.trim(), key = input.idempotencyKey.trim();
   if (!token || !blogId || !key || key.length > 160) throw new Error("A valid Blogger token, destination blog and idempotency key are required.");
   if (!input.title.trim() || !input.content.trim() || input.title.length > 300 || input.content.length > 500000) throw new Error("The post needs a title and content within Blogger's supported limits.");
@@ -138,6 +139,8 @@ async function publishDirectToBloggerOnce(token: string, input: DirectPublishInp
     if (pages >= 100 && pageToken) throw new Error("Blogger returned more than 10,000 posts. Retry from Blogger after checking the post list; Blueski stopped to avoid duplicate publication.");
   } while (pageToken);
   if (duplicate) return { post: duplicate, duplicate: true };
+  if (options.allowInsert === false) throw new Error("Blogger has not yet confirmed the earlier direct publishing attempt. No second insert was made; retry reconciliation with the same operation key.");
+  if (options.beforeInsert && !(await options.beforeInsert())) throw new Error("Another direct publishing attempt already claimed this provider operation. No second Blogger insert was made.");
 
   const customMetaData = JSON.stringify({ blueskiPublishKey: key, blueskiPublisher: "blueski-direct-v1" });
   const body = { kind: "blogger#post", blog: { id: blogId }, title: input.title.trim(), content: input.content,
@@ -153,14 +156,14 @@ async function publishDirectToBloggerOnce(token: string, input: DirectPublishInp
 const directPublishInFlight = new Map<string, Promise<DirectPublishResult>>();
 
 /** Serialize retries in this tab and, where supported, across same-origin tabs. */
-export async function publishDirectToBlogger(token: string, input: DirectPublishInput): Promise<DirectPublishResult> {
+export async function publishDirectToBlogger(token: string, input: DirectPublishInput, options: DirectPublishOptions = {}): Promise<DirectPublishResult> {
   const name = "blueski-blogger-publish:" + input.blogId.trim() + ":" + input.idempotencyKey.trim();
   if (typeof navigator !== "undefined" && navigator.locks?.request) {
-    return navigator.locks.request(name, () => publishDirectToBloggerOnce(token, input));
+    return navigator.locks.request(name, () => publishDirectToBloggerOnce(token, input, options));
   }
   const existing = directPublishInFlight.get(name);
   if (existing) return existing;
-  const pending = publishDirectToBloggerOnce(token, input);
+  const pending = publishDirectToBloggerOnce(token, input, options);
   directPublishInFlight.set(name, pending);
   try { return await pending; }
   finally { if (directPublishInFlight.get(name) === pending) directPublishInFlight.delete(name); }
