@@ -4,6 +4,19 @@
 
 **Status:** target defined; not yet capacity-certified. A quota calculator is not a load test, and synthetic requests are not proof of 100,000 real DAU.
 
+## Post-view write budget is a separate hard constraint
+
+The public view endpoint is now statement-batched: one ownership/dedup INSERT..SELECT, then at most one D1 batch containing the aggregate upsert and response read. The former per-key query/write loop and per-request historical cleanup are removed. This lowers query/round-trip amplification; it does not reduce the number of legitimate D1 rows written for each accepted unique view.
+
+The current exact deduplication model writes:
+- one `post_view_dedup` row per newly accepted viewer/post/day;
+- one `post_view_daily_counts` row update for that accepted view.
+
+That is approximately two D1 row writes per unique accepted view, before other platform writes and maintenance. At a 100,000-row daily write ceiling, 50,000 unique accepted views/day is the theoretical maximum if no other writes existed. At a 70% operating budget, the corresponding ceiling is 35,000 unique accepted views/day before account, social, notification, federation and cleanup writes. Therefore, 100,000 DAU cannot be certified with unrestricted exact per-post view tracking on this budget. Do not silently sample or change view semantics. A separately approved sampling/aggregation policy or a measured alternative storage budget is required before raising this ceiling.
+
+The platform must preserve authentication, publishing, ownership and core social writes when view analytics are throttled or degraded. View tracking is non-critical analytics and must never be allowed to consume the write headroom needed for core account and publishing operations.
+
+
 ## 1. Define the number honestly
 
 Count one person once in a rolling UTC day when an authenticated account performs a meaningful, user-initiated action or has a real foreground session. Exclude health checks, bots, crawlers, background polling, retries, duplicated events and passive impressions. Use account-level deduplication and abuse signals; device/browser characteristics may contribute risk evidence but are not proof of a human. Do not block legitimate shared-device users solely because they share a device.
