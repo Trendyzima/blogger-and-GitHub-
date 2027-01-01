@@ -121,7 +121,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.equal(sourceLock.repositories.algorithm.ref, algorithmPin, "Algorithm CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["community-notes"].ref, communityNotesPin, "Community Notes CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["video-worker"].candidateRef, videoWorkerPin, "Video worker CI pin must match the central API source lock");
-  assert.equal(sourceLock.repositories.main.ref, "24af7466f49f90e808f6e41263a69817d1e98c13", "API source lock must pin the accepted Main mainline snapshot");
+  assert.equal(sourceLock.repositories.main.ref, "c3fc67cd5c23e51e843eb69512e7373715b4251b", "API source lock must pin the accepted Main mainline snapshot");
   assert.equal(sourceLock.repositories.main.candidateRef, null, "Merged Main routes must not remain in a candidate source slot");
   assert.deepEqual(sourceLock.repositories.main.candidateSourcePaths, []);
   assert.ok(sourceLock.repositories.main.sourcePaths.includes("worker/d1-journal.ts"));
@@ -154,7 +154,9 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(client, /CF-Access-Client-Id/);
   assert.match(client, /CF-Access-Client-Secret/);
   assert.match(client, /X-Testagram-Nonce/);
-  assert.doesNotMatch(client, /D1_JOURNAL_HMAC_KEY|crypto\.subtle\.sign\("HMAC"/, "journal requests must not require a static HMAC secret");
+  assert.match(client, /D1_JOURNAL_HMAC_KEY/);
+  assert.match(client, /X-Testagram-Signature/);
+  assert.match(client, /crypto\.subtle\.sign\("HMAC"/, "journal requests must use the scoped HMAC signature");
   assert.match(client, /leaseD1JournalCommands/);
   assert.match(client, /acknowledgeD1JournalCommand/);
   assert.match(worker, /replayD1Journal/);
@@ -185,7 +187,9 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(compose, /127\.0\.0\.1:8788:8788/, "the existing tunnel gateway remains loopback-bound");
   assert.match(compose, /D1_JOURNAL_ACCESS_CLIENT_SECRET_FILE/, "journal credentials must be mounted from protected files");
   assert.doesNotMatch(wrangler, /D1_JOURNAL_ENABLED/, "The Worker feature flag must remain disabled until private ingress and quota gates are verified");
-  assert.doesNotMatch(worker, /VIDEO_INGEST_HMAC_KEY|D1_JOURNAL_HMAC_KEY|CLOUDFLARE_TUNNEL_TOKEN/, "Main must not retain retired VPS HMAC or tunnel-token secrets");
+  assert.match(worker, /VIDEO_INGEST_HMAC_KEY/);
+  assert.match(worker, /D1_JOURNAL_HMAC_KEY/);
+  assert.doesNotMatch(worker, /CLOUDFLARE_TUNNEL_TOKEN/, "Main must not retain a tunnel-token secret");
 });
 
 test("production Worker deployment and D1 migrations require explicit manual dispatch", () => {
