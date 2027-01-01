@@ -22,7 +22,7 @@ import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidat
 import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, verifyVpsIngestAccessToken } from "./video-ingest-vps";
-import { isD1JournalConfigured, submitD1JournalCommand, reportD1QuotaFailure, dispatchVpsWakeSignal, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest, putPublicFeedSnapshot, getPublicFeedSnapshot } from "./d1-journal";
+import { isD1JournalConfigured, submitD1JournalCommand, reportD1QuotaFailure, dispatchVpsWakeSignal, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest } from "./d1-journal";
 import { classifyD1QuotaFailure, isD1ReadCapacityError, isD1WriteCapacityError } from "./d1-quota";
 import { createStatelessAuthToken, verifyStatelessAuthToken } from "./auth-session";
 import { verifyGoogleIdToken } from "./google-identity";
@@ -38,7 +38,7 @@ interface Env {
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
  VIDEO_INGEST_URL?:string; VIDEO_INGEST_ACCESS_CLIENT_ID?:string; VIDEO_INGEST_ACCESS_CLIENT_SECRET?:string;
  FEDERATION_RELAY_URL?:string; FEDERATION_RELAY_HMAC_KEY?:string; FEDERATION_RELAY_ACCESS_CLIENT_ID?:string; FEDERATION_RELAY_ACCESS_CLIENT_SECRET?:string;
- D1_JOURNAL_ENABLED?:string; D1_JOURNAL_URL?:string; D1_JOURNAL_ACCESS_CLIENT_ID?:string; D1_JOURNAL_ACCESS_CLIENT_SECRET?:string; D1_PUBLIC_SNAPSHOT_READ_ENABLED?:string; BLUESKI_ACTIONS_WEBHOOK_TOKEN?:string; SERVICE_WEBHOOK_CONSUMERS?:string;
+ D1_JOURNAL_ENABLED?:string; D1_JOURNAL_URL?:string; D1_JOURNAL_ACCESS_CLIENT_ID?:string; D1_JOURNAL_ACCESS_CLIENT_SECRET?:string; BLUESKI_ACTIONS_WEBHOOK_TOKEN?:string; SERVICE_WEBHOOK_CONSUMERS?:string;
  FEDERATION_DELIVERY_QUEUE?:{send(message:FederationDeliveryWakeMessage):Promise<void>};
  TESTAGRAM_BUILD_SHA?:string; TESTAGRAM_WORKER_SOURCE_FINGERPRINT?:string;
 }
