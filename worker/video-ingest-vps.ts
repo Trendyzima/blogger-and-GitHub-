@@ -229,7 +229,7 @@ export async function requestVpsVideoManifest(
     ...(input.etag ? { etag: input.etag } : {}),
     ...(input.last_modified ? { last_modified: input.last_modified } : {})
   });
-  const access = await bloggerPublishAccessHeaders(env, "POST", url.pathname, body);
+  const access = await accessHeaders(env, "POST", url.pathname, body);
   let response: Response;
   try {
     response = await fetch(url, {
@@ -421,7 +421,7 @@ export async function publishBloggerViaVps(
   if (new TextEncoder().encode(body).byteLength > 128 * 1024) {
     throw new Error("vps_publish_payload_too_large");
   }
-  const access = await accessHeaders(env, "POST", url.pathname, body);
+  const access = await bloggerPublishAccessHeaders(env, "POST", url.pathname, body);
   let response: Response;
   try {
     response = await fetch(url, {
