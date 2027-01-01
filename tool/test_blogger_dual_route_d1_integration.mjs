@@ -595,6 +595,8 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
       providerFailurePayload,
     );
     assert.equal(staleFailureReceipt.status, 409);
+    const staleFailureBody = await staleFailureReceipt.json();
+    assert.equal(staleFailureBody.code, "PROVIDER_ATTEMPT_MISMATCH");
     const retriedProviderState = await row(providerReceiptKey);
     assert.equal(retriedProviderState.status, "processing");
     assert.equal(JSON.parse(retriedProviderState.response_json).failureStage, "direct_provider_started");
@@ -678,6 +680,8 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
       providerStatus:429,providerErrorCode:"provider_rejected",
     });
     assert.equal(losingLateFailure.status,409);
+    const losingLateFailureBody = await losingLateFailure.json();
+    assert.equal(losingLateFailureBody.code,"PUBLICATION_ALREADY_SUCCEEDED");
     const successState = await row(successKey);
     assert.equal(successState.status,"succeeded");
     assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_post_owners WHERE post_key=?").bind(successUrl).first().then(x=>x.n),1);
