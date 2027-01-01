@@ -105,7 +105,13 @@ test("Blogger post writes carry a stable marker and unknown publishes reconcile 
   assert.match(worker, /publishBloggerViaVps\(e/);
   assert.match(worker, /attempt\?\.status==="unknown"\)\{/);
   assert.match(worker, /lookup\.searchParams\.set\("labels",publishMarker\)/);
-  assert.match(worker, /lookup\.searchParams\.set\("status",b\.draft\?"draft":"live"\)/);
+  assert.match(worker, /lookup\.searchParams\.set\("status",b\.draft\?"DRAFT":"LIVE"\)/);
+  assert.match(worker, /api\.searchParams\.set\("status","DRAFT"\)/);
+  assert.match(worker, /url\.searchParams\.set\("status","DRAFT"\)/);
+  assert.match(worker, /findByStatus=async\(status:"DRAFT"\|"LIVE"\)/);
+  assert.match(worker, /api\.searchParams\.set\("status",requestedStatus\)/);
+  assert.match(worker, /draftListUrl\.searchParams\.set\("status",requestedStatus\)/);
+  assert.match(worker, /endpoint\.searchParams\.set\("status","LIVE"\)/);
   assert.match(worker, /item\.labels\.includes\(publishMarker\)/);
   assert.match(worker, /recoveredStatements\.push\(e\.DB\.prepare\("UPDATE publish_requests SET status='succeeded'/);
   assert.match(worker, /reconciliation:"pending"/);
