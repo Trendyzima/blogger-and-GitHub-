@@ -1127,6 +1127,9 @@ const r=await fetch(API_BASE+"/api/posts",{method:"POST",credentials:"include",h
  if(canUseDirectRoute){
   const directToken=await requestDirectBloggerAccessToken(directClientId,{sub:directGoogleSubject,email:directGoogleEmail});
   const directResult=await publishDirectToBlogger(directToken,{blogId:draftBlogId,title:postTitle,content,labels:postPayload.labels,draft:false,idempotencyKey:publishAttempt.key});
+  const receiptResponse=await fetch(API_BASE+"/api/posts/direct-reconcile",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({blogId:draftBlogId,postId:directResult.post.id,idempotencyKey:publishAttempt.key})});
+  const receipt=await receiptResponse.json();
+  if(!receiptResponse.ok)throw Error(receipt.error?.message||receipt.error||"Blogger published the post, but Testagram has not yet confirmed its canonical receipt. Retry the same operation.");
   try{localStorage.removeItem(publishStorageKey)}catch{}
   const directPost=directResult.post;
   const optimisticPost:SocialPost={provider:"blogger",id:draftBlogId+":"+directPost.id,title:directPost.title||postTitle,html:directPost.content||content,author:directPost.author?.displayName||accountUser.displayName,authorUrl:directPost.author?.url||accountUser.profileUrl||"https://www.blogger.com/",authorImage:directPost.author?.image?.url||accountUser.avatarUrl||undefined,published:directPost.published||new Date().toISOString(),url:directPost.url||"",labels:directPost.labels||postPayload.labels,image:directPost.images?.[0]?.url,images:(directPost.images||[]).map(item=>item.url||"").filter(Boolean),commentsUrl:(directPost.url||"")+"#comment-form"};
