@@ -207,6 +207,8 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(compose, /d1-journal:/, "the bounded journal is an explicit isolated service, not a generic API backend");
   assert.match(compose, /127\.0\.0\.1:8788:8788/, "the existing tunnel gateway remains loopback-bound");
   assert.match(compose, /D1_JOURNAL_ACCESS_CLIENT_SECRET_FILE/, "journal credentials must be mounted from protected files");
+  assert.match(compose, /D1_JOURNAL_ALLOW_PRIVATE_NETWORK_BIND:\\s+"true"/, "private journal bind must be an explicit Compose opt-in");
+  assert.match(compose, /d1-journal-private:\\s*\\n\\s+internal:\\s+true/, "journal network must be Docker-internal");
   assert.doesNotMatch(wrangler, /D1_JOURNAL_ENABLED/, "The Worker feature flag must remain disabled until private ingress and quota gates are verified");
   assert.match(worker, /VIDEO_INGEST_HMAC_KEY/);
   assert.match(worker, /D1_JOURNAL_HMAC_KEY/);
