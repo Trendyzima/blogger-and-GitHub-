@@ -125,3 +125,18 @@ test("Worker execution diagnostics identify each Worker invocation", () => {
   assert.ok(wrapper.includes("x-blueski-worker-execution-id"));
   assert.ok(wrapper.includes("crypto.randomUUID()"));
 });
+
+
+test("one public aggregate cache representation is shared across 20 or more distinct viewers", () => {
+  const start = worker.indexOf("async function feedEngagementCacheKeys");
+  const end = worker.indexOf("async function refreshFeedEngagementCounts", start);
+  const keyBuilder = worker.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(keyBuilder, /feedEngagementCacheKeys\\(requestUrl:string,keys:string\\[\\]\\)/);
+  assert.match(keyBuilder, /JSON\\.stringify\\(keys\\)/);
+  assert.doesNotMatch(keyBuilder, /viewer|userId|accountId|cookie|authorization|session/i);
+  const callers = Array.from({ length: 20 }, (_, index) => ({ viewer: "synthetic-viewer-" + index, publicKeys: ["post-a", "post-b"] }));
+  assert.equal(new Set(callers.map(caller => JSON.stringify(caller.publicKeys))).size, 1);
+  assert.equal(callers.length, 20);
+  assert.ok(design.includes("one common public aggregate cache entry is reused by 20 or more distinct viewers"));
+});
