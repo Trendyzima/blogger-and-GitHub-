@@ -1,18 +1,48 @@
-# Blogger + Cloudflare + bounded VPS video-ingestion architecture
+# Blogger + Cloudflare + Instabox dual-route publishing and bounded ingestion
 
-**Status:** owner-directed architecture contract; implementation and live capacity acceptance are separate gates.
+**Status:** owner-directed active-active architecture contract. Source implementation, CI, provider configuration and live acceptance are tracked separately; code alone is not proof of production enablement.
 
 ## 1. Authority and ownership
 
-Testagram uses three cooperating layers, with deliberately non-overlapping responsibilities:
+Testagram uses three cooperating layers with clear authority boundaries:
 
-- **Blogger — member-owned publishing and durable public media origin.** Every member publishes through their own connected Blogger blog. The connected blog ID, post ID, author role, OAuth grant and post ownership are verified per member. No central Testagram Blogger account is substituted.
-- **Cloudflare — authoritative product control plane.** Main Worker/Pages and D1 own Testagram identity, authorization, connected-blog ownership, canonical social records, video metadata, feed eligibility, pagination, federation endpoints, moderation, idempotency and durable job state. D1 stores metadata and job state, never video bytes.
-- **Instabox VPS — optional, bounded worker, not a second product authority.** Its Blogger lane discovers/normalizes eligible public video-feed metadata, stages short-lived manifests and returns candidates to Main for independent validation. A separate optional ActivityPub egress lane may execute only a Main-leased outbound delivery using a one-use execution envelope. It is not the product API, identity/session authority, ActivityPub actor/inbox host, key store, follower database, durable media origin, general database, playback proxy or permanent object store.
+- **Blogger — each member's own publishing destination and durable content/media origin.** Every member publishes through their own connected Blogger blog. Blog ID, writable role, linked Google identity and post ownership are verified per member. No central Testagram Blogger account is substituted.
+- **Cloudflare — canonical product control plane and durable ledger.** Main Worker/Pages and D1 own Testagram identity, authentication, authorization, connected-blog ownership, canonical social records, feed eligibility, moderation, privacy, ranking, idempotency and reconciliation state. D1 stores metadata and bounded job/receipt state, never video bytes.
+- **Instabox VPS — constrained hybrid publishing relay plus bounded video metadata ingestion.** It accepts only signed Main-originated Blogger publish requests, forwards one request to the exact member-owned blog, performs a complete operation-key preflight, and returns a minimal result. Publish tokens and post bodies are memory-only and are never written to the spool. Its separate video lane stages short-lived public feed metadata. It is not a second identity authority, general product API, database mirror, permanent media origin, playback proxy or unrestricted reverse proxy.
 
-The VPS must not be required for login, Blogger publishing, ordinary social feeds, inbound federation, or playback. If it sleeps, restarts, reaches quota, or is unavailable, Cloudflare serves the last verified D1 feed metadata and schedules later ingestion; existing videos continue to play directly from Blogger. The optional outbound federation relay is independent of this video-ingestion lane and may be disabled without affecting Main's direct ActivityPub dispatcher.
+Both publishing routes are active and independently usable:
+- Route 1 (hybrid): Main/Cloudflare authenticates the member and verifies ownership, then sends a signed, bounded request through Instabox to that member's Blogger blog.
+- Route 2 (direct): the member's browser obtains a short-lived Google Blogger access token, verifies the linked Google subject, and calls the Blogger API directly. The Blogger write/read request does not pass through Cloudflare or Instabox.
 
-## 2. Separate optional ActivityPub egress lane
+The VPS is not required for login, ordinary feed reads, inbound federation or playback. If the hybrid route is unavailable or locally rate-limited before contacting Blogger, the client can use Route 2 with the same operation key. A Blogger-provider quota/rate limit is shared by both routes and cannot be bypassed by changing transport. Existing verified feed content remains available if either publishing route is unavailable.
+
+## 2. Active-active Blogger publishing routes
+
+### Route 1 — Cloudflare + Instabox + Blogger
+
+1. The client submits a post to Main with a stable Idempotency-Key. Main authenticates the Testagram session, checks general-audience policy, verifies the selected connected blog is owned by the member with ADMIN/AUTHOR rights, validates every attached media reference, and reserves the D1 publish_requests row.
+2. Main obtains the short-lived Blogger access token from the member's encrypted grant. It sends one bounded JSON request to the private Instabox /v1/publish endpoint using the dedicated Cloudflare Access service token and HMAC-SHA256 over method, path, timestamp, nonce and exact body digest.
+3. Instabox validates Access, signature, timestamp, one-use nonce, numeric blog ID, operation key, payload size and metadata. It does not accept a user-supplied destination URL.
+4. Instabox scans Blogger's paginated post list for customMetaData.blueskiPublishKey. If exactly one matching post exists, it returns that post as a reconciled duplicate. If multiple matches exist, it fails closed. If the complete scan finds none, it makes one Blogger insert and never blindly retries an ambiguous result.
+5. Instabox returns a minimal post ID/URL/status. Main validates the response, persists the receipt and canonical ownership/index rows in D1, and invalidates feed caches. The VPS never writes to D1 or stores the token/post body on disk.
+
+### Route 2 — direct Blogger
+
+1. The browser requests a short-lived Blogger OAuth access token through Google Identity Services.
+2. Before a write, it verifies the Google sub, verified email and address against the canonical linked Google identity supplied by Main. The access token stays in memory only.
+3. The browser calls Blogger directly. It writes the same blueskiPublishKey into Blogger customMetaData and performs a complete paginated duplicate preflight before an insert.
+4. The client merges direct results by immutable (blogId, postId) and normalized canonical URL. Blogger WebSub and scheduled Main reconciliation subsequently populate the community-wide D1 feed under the existing privacy, follow, block, moderation and ranking rules.
+
+### Active-active and failure semantics
+
+- Both routes remain configured, monitored and usable at the same time; direct Blogger is not a dormant manual fallback. Different operations can use either route concurrently.
+- To prevent a same-operation race, a client first attempts Route 1 for supported posts. Route 2 is invoked automatically only when Main reports a definitive pre-provider hybrid admission/routing failure. The exact same operation key is retained. An ambiguous hybrid outcome is never raced by a second insert; it must be reconciled first.
+- A Blogger provider 429/quota response is not treated as a VPS-only failure: both routes use the same Google/Blogger provider quota, so switching transports may not restore capacity. Respect Retry-After/backoff and retain the operation key.
+- The D1 publication ledger, Blogger custom metadata key and canonical (blogId, postId) identity are the shared reconciliation signals. Blogger does not enforce a unique idempotency key, so no design may claim mathematical exactly-once delivery under every distributed race or external publisher.
+- The direct route currently covers published text/link posts. Drafts, media upload, media-draft finalization and other specialized workflows remain on the supported hybrid/server-mediated path until equivalent direct-route validation is implemented. This boundary must be visible to the client and never silently drop media.
+- Health telemetry must distinguish hybrid admission throttling, VPS/Access unavailability, Blogger provider throttling, unknown provider outcome, successful hybrid publication, successful direct publication and duplicate reconciliation. Never expose access tokens, HMAC values, post bodies or private blog data in telemetry.
+
+## 3. Separate optional ActivityPub egress lane
 
 This lane is not a video-ingestion dependency and is not a second federation runtime:
 
@@ -23,9 +53,9 @@ This lane is not a video-ingestion dependency and is not a second federation run
 5. Main verifies and durably commits the acknowledgment under the same fencing token before the VPS deletes its temporary record. Relay acceptance alone is never delivery success.
 6. If the relay is unavailable before acceptance, Main sends directly. If acceptance is ambiguous, Main reconciles the same lease/idempotency key and does not race a second POST. The VPS cannot choose destinations, sign as a local actor, or change the activity.
 
-The relay is optional and must remain fail-open to Main's direct dispatcher. It must never be used for inbound inbox traffic, WebFinger, actor documents, follows, local feed reads, Blogger publishing or playback. No production relay activation is implied by source code or this contract; activation requires verified configuration, lease migrations, Main/VPS integration tests and real remote-instance delivery evidence.
+The ActivityPub relay is optional and must remain fail-open to Main's direct dispatcher. It must never be used for inbound inbox traffic, WebFinger, actor documents, follows, local feed reads or playback. Blogger publishing uses the separate, narrow /v1/publish relay contract. No production relay activation is implied by source code or this contract; activation requires verified configuration, lease migrations, Main/VPS integration tests and real remote-instance delivery evidence.
 
-## 3. Video data path
+## 4. Video data path
 
 1. A member connects a Blogger account and selects one or more blogs. Main verifies Google identity, Blogger authorization, blog ownership/writable role and stable blog ID.
 2. Main schedules a bounded discovery job. The VPS may fetch Blogger public feed/API metadata for that exact connected blog, subject to the member's consent, rate limits and source allowlist. It must not enumerate unrelated blogs or use a shared Blogger credential.
@@ -40,7 +70,7 @@ The current supported Blogger video workflow uses Blogger's native editor. The V
 
 A future member-initiated binary spool may be enabled only after a supported, documented Blogger upload destination exists for that exact member-owned blog. Until then, video bytes go directly through Blogger's supported native editor workflow. Never invent an undocumented Blogger binary-upload endpoint, use browser-cookie replay, or store an upload on the VPS without a verified path to that member's Blogger origin.
 
-## 4. Temporary storage and automatic reclamation
+## 5. Temporary storage and automatic reclamation
 
 D1 is the durable queue and audit record. VPS disk is disposable scratch space.
 
@@ -61,17 +91,17 @@ Required defaults (all must be configurable downward to fit the actual provider 
 
 The 4-hour TTL is an upper bound, not a promise that files must remain for four hours. Delete as soon as Main acknowledges durable acceptance. A cleanup failure must fail closed: stop admission before storage grows without bound.
 
-## 4. VPS request security
+## 6. VPS request security
 
 - Main-to-VPS requests use HTTPS and a dedicated service credential, preferably HMAC-SHA256 over method, canonical path, timestamp, nonce and SHA-256 body digest. Keep the key in Cloudflare secrets and the VPS secret store; never in source, README, Actions logs or client code.
 - Reject stale timestamps, reused nonces, invalid signatures, unexpected content types, oversized bodies and unknown job IDs. Use constant-time MAC comparison.
-- Scope every job to an immutable member ID + connected Blogger blog ID + exact source post ID. The VPS cannot choose or override the owner/blog binding.
-- The VPS returns metadata only. Main re-fetches or otherwise independently verifies critical provider facts before promotion to the public feed.
+- Main scopes each publish request to the authenticated member and a connected Blogger blog with ADMIN/AUTHOR rights before dispatch. The VPS accepts only a numeric blog ID, bounded post payload and operation key in a signed request; it cannot authenticate members or choose/override the owner/blog binding.
+- The video-ingestion endpoint returns metadata only; Main re-fetches and independently verifies critical provider facts before feed promotion. The separate publish endpoint returns only a minimal Blogger receipt; Main persists the canonical owner/blog/post receipt in D1 and never trusts the VPS to decide ownership.
 - Outbound fetches are HTTPS-only, redirect-disabled, time-limited, response-size-capped and constrained to approved Blogger/Google feed hosts. Reject IP literals, credentials, nonstandard ports, local/reserved destinations and any host not on the allowlist.
 - Do not expose an unauthenticated public upload endpoint, shell, admin panel, database port, object-store API or arbitrary URL-fetch endpoint.
 - No remote code execution, Docker builds, AI inference, HLS/DASH packaging, transcoding, video byte relay, or general-purpose reverse proxy on the VPS.
 
-## 5. Resource envelope and free-tier behavior
+## 7. Resource envelope and free-tier behavior
 
 Do not assume a free-tier plan is sufficient from its label. Record the provider's actual CPU, RAM, disk, inode, bandwidth, egress, idle-sleep, process and runtime limits before enabling the worker. Start with one worker and one concurrent metadata job. Use measured limits, not aspirational estimates.
 
@@ -82,12 +112,12 @@ Operational controls:
 - Network: cap requests, bytes, per-host concurrency and daily egress; persist Blogger ETag/Last-Modified validators in D1 and send conditional requests so unchanged feeds return HTTP 304 without repeated feed transfer.
 - Retries: exponential backoff with jitter, bounded attempts and dead-letter status in D1; never retry storms.
 - Sleep policy: respect provider idle pauses and execution limits. No keep-alive pings, fake traffic or wake loops to defeat free-tier terms.
-- Backpressure: Cloudflare remains available when VPS is unavailable. Discovery freshness may degrade; content already verified in D1 and Blogger playback remain available.
+- Backpressure: Cloudflare remains available when VPS is unavailable. Hybrid publishing is marked unavailable/unknown according to whether a request could have reached Blogger; the direct Blogger route remains independently available after a definitive pre-provider hybrid failure. Discovery freshness may degrade; content already verified in D1 and Blogger playback remain available.
 - Observability: report queue age/depth, admitted/rejected jobs, spool bytes/inodes, TTL deletions, oldest file age, CPU/RAM/disk, egress, error classes and provider pause state.
 
 This design bounds Testagram's use of the VPS; it cannot guarantee that an external provider will keep a free tier free forever or never change its quotas/terms. If the provider's policy prohibits this workload, disable the VPS lane and run metadata discovery in an approved Cloudflare/GitHub-hosted path instead.
 
-## 6. Federation is separate from the VPS
+## 8. Federation is separate from the VPS
 
 Federation must never depend on the VPS. The Main Cloudflare Worker owns WebFinger, NodeInfo, actor documents, inbox/outbox, follows, blocks, moderation, activity persistence, signing keys, delivery queues, retries and dead-letter handling. The `federation` repository supplies protocol primitives and conformance tests only.
 
@@ -101,7 +131,7 @@ Federation must never depend on the VPS. The Main Cloudflare Worker owns WebFing
 - Followers-only, private, encrypted, DM and private-community content/media must never be exported as public Blogger URLs or public ActivityPub objects.
 - Fediverse video import remains member-assisted through Blogger's native editor until a documented provider upload API is available. Explicit redistribution rights, public visibility, block/moderation status and source deletion are rechecked before promotion.
 
-## 7. Required acceptance tests
+## 9. Required acceptance tests
 
 ### VPS spool
 - TTL expiration at and beyond 4 hours; immediate deletion after Main acknowledgment.
