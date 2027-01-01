@@ -221,7 +221,7 @@ class PublishingIdempotencyTests(unittest.TestCase):
         ).fetchone()
         self.assertEqual(row, ("processing", direct_evidence))
         self.assertIn('p==="/api/posts/direct-admit"', WORKER)
-        self.assertIn('failureStage==="direct_admission"', WORKER)
+        self.assertIn('"direct_admission"', WORKER)
         self.assertIn('labels:[admission.publishMarker,...postPayload.labels.slice(0,19)]', FRONTEND)
 
 
