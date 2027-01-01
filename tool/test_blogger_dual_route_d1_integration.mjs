@@ -696,8 +696,8 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
       callWorker("/api/posts/direct-provider-claim",{blogId,idempotencyKey:claimRaceKey}),
       callWorker("/api/posts",{blogId,title,content:body,labels,draft:false},{"Idempotency-Key":claimRaceKey}),
     ]);
-    assert.equal(claimRaceClaim.status,200,await claimRaceClaim.text());
     const claimRaceClaimBody = await claimRaceClaim.json();
+    assert.equal(claimRaceClaim.status,200,JSON.stringify(claimRaceClaimBody));
     assert.equal(claimRaceClaimBody.claimed,true);
     const claimRaceHybridBody = await claimRaceHybrid.json();
     assert.equal(claimRaceHybrid.status,409,JSON.stringify(claimRaceHybridBody));
