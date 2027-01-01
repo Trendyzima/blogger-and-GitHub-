@@ -33,7 +33,7 @@ Source: `worker/index.ts` at the branch revision inspected for this inventory. L
 | `/api/public/feed` | GET | Private / no-store | 1985 |
 | `/api/blogs/sync-status` | GET | Private / no-store | 2086 |
 | `/api/posts` | GET | Private / no-store | 2094 |
-| `/api/push/public-key` | GET | Private / no-store | 2727 |
+| `/api/push/public-key` | GET | Private / no-store | 2728 |
 | `/api/quotes` | GET | Conditionally cacheable | 2320 |
 | `/api/profiles/lookup` | GET | Conditionally cacheable | 2401 |
 | `/api/follows` | GET | Private / no-store | 2402 |
@@ -131,10 +131,10 @@ Source: `worker/index.ts` at the branch revision inspected for this inventory. L
 | `/api/media/blogger-drafts` | GET | Private / no-store | 5176 |
 | `/api/media` | GET | Private / no-store | 5311 |
 | `/media/proxy` | GET | Private / no-store | 5313 |
-| `/api/stories/{id}` | GET | Private / no-store | regex route |
-| `/api/stories/{id}/viewers` | GET | Private / no-store | regex route |
-| `/media/{assetId}` | GET, HEAD | Private / no-store pending per-asset public proof | media route |
-| `/media/proxy?url=...` | GET, HEAD | Private / no-store redirect; origin media owns caching | media proxy |
+| `/api/stories/{id}` | GET | Private / no-store | 3284 |
+| `/api/stories/{id}/viewers` | GET | Private / no-store | 3396 |
+| `/media/{assetId}` | GET, HEAD | Private / no-store | 5374 |
+| `/media/proxy?url=...` | GET, HEAD | Private / no-store redirect; origin media owns caching | 5373 |
 
 
 ## Delegated GET/HEAD route families
@@ -166,8 +166,8 @@ These handlers are dispatched from the Main Worker but register their own routes
 | `/api/advertising/delivery/slot` | GET | Private / no-store | ad-delivery.ts |
 | `/api/advertising/delivery/click` | GET | Private / no-store | ad-delivery.ts signed token |
 | `/api/auth/capabilities` | GET | Conditionally cacheable | email-auth.ts |
-| `/media/{assetId}` | GET, HEAD | Private / no-store | index.ts media handler |
-| `/media/proxy?url=...` | GET, HEAD | Private / no-store | index.ts media proxy |
+| `/media/{assetId}` | GET, HEAD | Private / no-store | index.ts:5374 |
+| `/media/proxy?url=...` | GET, HEAD | Private / no-store | index.ts:5373 |
 | `/v1/relay/jobs/{jobId}/execution` | GET | Private / no-store | federation.ts regex; service-authenticated relay |
 
 ## Important route-specific findings
