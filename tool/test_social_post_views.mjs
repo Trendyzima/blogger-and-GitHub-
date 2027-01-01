@@ -10,7 +10,7 @@ const deploy = readFileSync(new URL("../.github/workflows/deploy-worker.yml", im
 assert.match(migration, /post_view_daily_counts[\s\S]*PRIMARY KEY \(post_key, view_day\)/);
 assert.match(migration, /post_view_dedup[\s\S]*PRIMARY KEY \(post_key, viewer_hash, view_day\)/);
 assert.match(worker, /if\(p===\"\/api\/post-views\"&&r\.method===\"POST\"\)/);
-assert.match(worker, /owner_id<>\?/);
+assert.match(worker, /WHERE owner_id<>\?/);
 assert.match(worker, /INSERT OR IGNORE INTO post_view_dedup[\\s\\S]*RETURNING post_key/);
 assert.match(worker, /e\\.DB\\.batch\\(\\[countUpdate,totalsQuery\\]\\)/);
 assert.match(worker, /post-view\|\"\+day[\s\S]*APP_CRYPTO_SECRET/);
