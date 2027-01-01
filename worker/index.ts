@@ -788,7 +788,7 @@ async function revokeAuthSession(e:Env,userId:string,claims:{sid?:string;jti:str
 }
 async function isAuthSessionRevoked(e:Env,claims:{sid?:string;jti:string}){
  const key=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti;
- return !!(await e.DB.prepare("SELECT revocation_key FROM auth_session_revocations WHERE revocation_key=? AND expires_at>? LIMIT 1").bind(key,Math.floor(Date.now()/1000)).first());
+ return !!(await e.DB.prepare("SELECT revocation_key FROM auth_session_revocations WHERE user_id=(SELECT id FROM users WHERE id=?) AND expires_at>? AND (revocation_key=? OR (revocation_key='user:'||? AND revoked_at>=?)) LIMIT 1").bind(claims.sub,Math.floor(Date.now()/1000),key,claims.sub,(claims as any).iat||0).first());
 }
 async function aes(env:Env){const raw=await deriveSecret(env,"oauth-token-encryption");return crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt","decrypt"])}
 async function encrypt(s:string,env:Env){const iv=crypto.getRandomValues(new Uint8Array(12));const out=await crypto.subtle.encrypt({name:"AES-GCM",iv},await aes(env),te.encode(s));return b64(new Uint8Array([...iv,...new Uint8Array(out)]).buffer)}
@@ -830,7 +830,7 @@ async function current(r:Request,e:Env){
    const claims=await verifyStatelessAuthToken(e,token,"access");
    if(!claims)return null;
    const revocationKey=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti,now=Math.floor(Date.now()/1000);
-   return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM auth_session_revocations sr WHERE sr.revocation_key=? AND sr.expires_at>?)").bind(claims.sub,revocationKey,now).first<User>();
+   return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM auth_session_revocations sr WHERE sr.user_id=u.id AND sr.expires_at>? AND (sr.revocation_key=? OR (sr.revocation_key='user:'||u.id AND sr.revoked_at>=?)))").bind(claims.sub,now,revocationKey,claims.iat).first<User>();
   }
   if(token.length<40||token.length>256)return null;
   return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM mobile_sessions ms JOIN users u ON u.id=ms.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE ms.access_token_hash=? AND ms.access_expires_at>? AND ms.revoked_at IS NULL").bind(await digest(token),Math.floor(Date.now()/1000)).first<User>();
@@ -840,7 +840,7 @@ async function current(r:Request,e:Env){
   const claims=await verifyStatelessAuthToken(e,raw,"web");
   if(!claims)return null;
   const revocationKey=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti,now=Math.floor(Date.now()/1000);
-  return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM auth_session_revocations sr WHERE sr.revocation_key=? AND sr.expires_at>?)").bind(claims.sub,revocationKey,now).first<User>();
+  return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM auth_session_revocations sr WHERE sr.user_id=u.id AND sr.expires_at>? AND (sr.revocation_key=? OR (sr.revocation_key='user:'||u.id AND sr.revoked_at>=?)))").bind(claims.sub,now,revocationKey,claims.iat).first<User>();
  }
  const [id,sig]=raw.split(".");
  if(!id||!sig||await sign(id,e)!==sig)return null;
