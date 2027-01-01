@@ -2296,6 +2296,11 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const attempt=await e.DB.prepare("SELECT status,response_json FROM publish_requests WHERE idempotency_key=? AND owner_id=? AND blog_id=?").bind(idempotencyKey,me.id,blogId).first<{status:string;response_json:string|null}>();
   let evidence:any=null;try{evidence=attempt?.response_json?JSON.parse(attempt.response_json):null}catch{}
   if(attempt?.status==="failed"&&evidence?.route==="direct"&&evidence?.failureStage==="provider"&&evidence?.providerAttemptId===providerAttemptId&&Number(evidence?.upstreamStatus)===providerStatus)return json({recorded:true,publishStatus:"failed",route:"direct",failureStage:"provider",upstreamStatus:providerStatus,providerAttemptId});
+  if(attempt?.status==="succeeded"&&attempt.response_json){
+   let savedReceipt:any=null;try{savedReceipt=JSON.parse(attempt.response_json)}catch{}
+   if(savedReceipt&&String(savedReceipt.id||""))return json({recorded:false,publishStatus:"succeeded",code:"PUBLICATION_ALREADY_SUCCEEDED",receipt:savedReceipt},409);
+  }
+  if(attempt?.status==="processing"&&evidence?.route==="direct"&&["direct_admission","direct_provider_started"].includes(String(evidence?.failureStage))&&evidence?.providerAttemptId!==providerAttemptId)return json({recorded:false,publishStatus:"unknown",code:"PROVIDER_ATTEMPT_MISMATCH"},409);
   if(attempt?.status!=="processing"||evidence?.route!=="direct"||evidence?.failureStage!=="direct_provider_started"||evidence?.providerAttemptId!==providerAttemptId||!/^[A-Za-z0-9_-]{43}$/.test(String(evidence?.receiptHash||"")))return json({error:"The direct provider attempt is not in a state that can accept this definitive rejection receipt",publishStatus:attempt?.status||"missing"},409);
   const failureEvidence=JSON.stringify({route:"direct",failureStage:"provider",receiptHash:evidence.receiptHash,providerAttemptId,upstreamStatus:providerStatus,providerErrorCode});
   const recorded=await e.DB.prepare("UPDATE publish_requests SET status='failed',response_json=?,updated_at=? WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='processing' AND response_json=?").bind(failureEvidence,Math.floor(Date.now()/1000),idempotencyKey,me.id,blogId,attempt.response_json).run();
