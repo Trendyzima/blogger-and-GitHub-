@@ -140,8 +140,8 @@ export function ExploreStudio({
   const loadMoreSentinelRef = React.useRef<HTMLDivElement | null>(null);
   const onLoadMoreRef = React.useRef(onLoadMore);
   React.useEffect(() => { onLoadMoreRef.current = onLoadMore; }, [onLoadMore]);
-  const deferredQuery = React.useDeferredValue(query);
-  const parsedSearch = React.useMemo(() => parseAdvancedSearchQuery(deferredQuery), [deferredQuery]);
+  const parsedSearch = React.useMemo(() => parseAdvancedSearchQuery(query), [query]);
+  const deferredSearch = React.useDeferredValue(parsedSearch);
   React.useEffect(() => {
     let active = true;
     if (!signedIn) { setSavedSearches([]); setSavedSearchLoading(false); setSavedSearchAvailable(false); return () => { active = false; }; }
@@ -187,7 +187,7 @@ export function ExploreStudio({
   };
 
   const visibleEntries = React.useMemo(() => {
-    const search = parsedSearch;
+    const search = deferredSearch;
     const filteredBlogger = posts.filter((post) => {
       const bodyText = [post.title || "", post.html || ""].join(" ");
       const rawText = [post.title || "", post.author || "", post.html || "", ...(post.labels || [])].join(" ");
@@ -264,7 +264,7 @@ export function ExploreStudio({
       });
     }
     return ranked;
-  }, [posts, federatedPosts, mixWindow, query, activeTopic, mode, category, followedAuthors, followedTopics, mutedAuthors, mutedTopics, notInterestedIds, parsedSearch]);
+  }, [posts, federatedPosts, mixWindow, query, activeTopic, mode, category, followedAuthors, followedTopics, mutedAuthors, mutedTopics, notInterestedIds, deferredSearch]);
 
   const topicList = labels.filter((label) => label && label !== "All").slice(0, showAllTopics ? 30 : 12);
   const visibleCreators = creators.filter((creator) => !query || normalize(creator.name).includes(normalize(query))).slice(0, 8);
