@@ -100,7 +100,7 @@ test("Blueski composer presents the connected member-owned Blogger blog as the p
 test("Blogger post writes carry a stable marker and unknown publishes reconcile without replay", () => {
   const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
   assert.match(worker, /publishMarker="tgpub_"/);
-  assert.match(worker, /const publishLabels=\[\.\.\.b\.labels,publishMarker/);
+  assert.match(worker, /const publishLabels=\[\.\.\.b\.labels\]\.slice\(0,19\)\.concat\(publishMarker/);
   assert.match(worker, /buildDualRouteBloggerPostMetadata/);
   assert.match(worker, /publishBloggerViaVps\(e/);
   assert.match(worker, /attempt\?\.status==="unknown"\)\{/);
