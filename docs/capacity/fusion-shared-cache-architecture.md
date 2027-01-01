@@ -4,6 +4,12 @@
 
 Reduce repeat database work and duplicate computation by allowing viewers in the same Cloudflare edge location to reuse the same public aggregate response. Keep member-specific state, private content, authorization and ownership decisions outside shared cache.
 
+## 15,000-user shared representation target
+
+A popular, eligible public representation is designed to be reusable by at least 15,000 distinct users under one canonical public cache identity. The phrase “15,000 distinct users” describes the intended reuse scope, not a per-key hard limit and not a measured production result. One key is derived only from the canonical route, representation/schema version, normalized bounded query and public generation/feature inputs that actually shape the response. Never vary it by viewer ID, cookie, Authorization, session, relationship, private membership or viewer-specific engagement state.
+
+A 15,000-viewer synthetic contract test proves only that distinct synthetic viewer identities do not create distinct public cache keys. It does not prove 15,000 real consumers, regional edge distribution, cache residency, CDN HIT ratio, throughput, or production capacity. Those require a staged load test and edge telemetry.
+
 ## What this change does
 
 The Main Worker /api/feed/engagement response is split conceptually into:
@@ -19,7 +25,7 @@ The cache is local to a Cloudflare data centre. It is shared by requests reachin
 
 ## Important quota accounting
 
-A Worker Cache API hit still invokes the Worker and consumes a Worker request. It reduces D1 reads, SQL execution, origin work and response latency; it does not count as a Worker-request bypass. Do not use cache-hit percentage as proof that the 100K Worker request budget is met.
+A Worker Cache API hit still invokes the Worker and consumes a Worker request. It reduces D1 reads, SQL execution, origin work and response latency; it does not count as a Worker-request bypass. Do not use cache-hit percentage as proof that the 100K Worker request budget is met. Every request still invokes the Worker on the current Worker Cache API path.
 
 Static Pages assets and direct verified Blogger-hosted media continue to be delivered outside the Main API Worker where the current deployment path allows. A true API Worker bypass requires a separately supported CDN/static origin or provider edge cache before the Worker route; do not claim this from Cache API use alone.
 
@@ -64,6 +70,7 @@ Report separately:
 7. Peak concurrent clients and 24-hour sustained load.
 
 Do not certify 100,000 genuine DAU until the full application load test and independent Worker request budget both pass.
+
 ## Mutable public feed cache remains disabled
 
 The `/api/public/posts` response contains mutable post bodies and author presentation fields. It remains `Cache-Control: no-store` and `Cloudflare-CDN-Cache-Control: no-store` for every page shape. No Cache-Tag or local Worker Cache API deletion is treated as global revocation proof.
