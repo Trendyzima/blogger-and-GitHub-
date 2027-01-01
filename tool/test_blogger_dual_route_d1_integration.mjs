@@ -153,6 +153,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     iat: now,
     exp: now + 600,
   });
+  const payloadHash = await sha256(JSON.stringify({ blogId, title, content: body, labels, draft: false }));
   const receiptHash = await sha256(JSON.stringify({
     blogId,
     title,
@@ -176,7 +177,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
       operationKey,
       userId,
       blogId,
-      "validated-payload-hash",
+      payloadHash,
       "failed",
       JSON.stringify({ route: "hybrid", failureStage: "relay_unavailable", receiptHash }),
       now,
@@ -272,8 +273,47 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
       labels,
       draft: false,
     }, { "Idempotency-Key": operationKey });
-    assert.equal(hybridRetry.status, 409, await hybridRetry.text());
+    const hybridRetryPayload = await hybridRetry.json();
+    assert.equal(hybridRetry.status, 409, JSON.stringify(hybridRetryPayload));
+    assert.equal(hybridRetryPayload.route, "direct");
+    assert.equal(hybridRetryPayload.failureStage, "direct_provider_started");
     assert.equal(providerCalls.length, 0);
+
+    // Race a fresh direct admission against a hybrid retry from the same
+    // failed hybrid state. Exactly one route can win the D1 compare-and-swap.
+    const raceKey = "dual-route-handoff-race-20270101";
+    await db.prepare("INSERT INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+      .bind(
+        raceKey,
+        userId,
+        blogId,
+        payloadHash,
+        "failed",
+        JSON.stringify({ route: "hybrid", failureStage: "relay_unavailable", receiptHash }),
+        now,
+        now,
+      ).run();
+    const [raceAdmission, raceHybrid] = await Promise.all([
+      callWorker("/api/posts/direct-admit", { blogId, idempotencyKey: raceKey }),
+      callWorker("/api/posts", { blogId, title, content: body, labels, draft: false }, { "Idempotency-Key": raceKey }),
+    ]);
+    const raceAdmissionBody = await raceAdmission.json();
+    const raceHybridBody = await raceHybrid.json();
+    if (raceAdmission.status === 200) {
+      assert.equal(raceHybrid.status, 409, JSON.stringify(raceHybridBody));
+      assert.equal(raceHybridBody.route, "direct");
+    } else {
+      assert.equal(raceAdmission.status, 409, JSON.stringify(raceAdmissionBody));
+      assert.equal(raceHybrid.status, 503, JSON.stringify(raceHybridBody));
+      assert.equal(raceHybridBody.failureStage, "relay_unavailable");
+      const recoveredAdmission = await callWorker("/api/posts/direct-admit", { blogId, idempotencyKey: raceKey });
+      assert.equal(recoveredAdmission.status, 200, await recoveredAdmission.text());
+    }
+    const raceState = await db.prepare("SELECT status,response_json FROM publish_requests WHERE idempotency_key=?")
+      .bind(raceKey).first();
+    assert.equal(raceState.status, "processing");
+    assert.equal(JSON.parse(raceState.response_json).route, "direct");
+    assert.equal(JSON.parse(raceState.response_json).failureStage, "direct_admission");
 
     const revisionBefore = await db.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first();
     const receipts = await Promise.all([
