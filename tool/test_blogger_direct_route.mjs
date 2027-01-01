@@ -2,6 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { dedupeBloggerPosts, loadDirectBloggerFeed, publishDirectToBlogger } from "../src/blogger-direct.ts";
 
+test("direct Blogger token verification requests OpenID identity scopes", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../src/blogger-direct.ts", import.meta.url), "utf8");
+  assert.match(source, /BLOGGER_SCOPE \+ " openid email profile"/);
+  assert.match(source, /profile\.sub !== identity\.sub/);
+  assert.match(source, /profile\.email_verified !== true/);
+});
+
 test("deduplicates by immutable blog ID and Blogger post ID across routes", () => {
   const merged = dedupeBloggerPosts([
     { blogId: "blog-a", id: "post-1", url: "https://owner.blogspot.com/p/one.html" },
