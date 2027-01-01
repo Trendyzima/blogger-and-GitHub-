@@ -59,7 +59,7 @@ assert.match(app, /More replies will load as you scroll/);
 // the user reaches the end, without removing its explicit accessible fallback.
 assert.match(monetization, /catalogueSentinelRef=React\.useRef/);
 assert.match(monetization, /!catalogueHasMore\|\|catalogueLoadingMore\|\|loading/);
-assert.match(monetization, /rootMargin:"800px 0px"/);
+assert.match(monetization, /rootMargin:"900px 0px"/);
 assert.match(monetization, /void loadMoreCatalogue\(\)/);
 assert.match(monetization, /data-testid="monetization-catalogue-pagination"/);
 assert.match(monetization, /More eligible content will load as you scroll/);
