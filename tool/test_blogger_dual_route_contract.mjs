@@ -98,6 +98,22 @@ test("hybrid and direct routes share one Blogger custom-metadata operation key",
   assert.doesNotMatch(composer, /canUseDirectRoute[^;]*publishStatus==="unknown"/);
 });
 
+test("direct Blogger success is verified and committed to the canonical Main ledger", async () => {
+  const [worker, composer] = await Promise.all([
+    readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/main.tsx", import.meta.url), "utf8")
+  ]);
+  assert.match(worker, /p==="\/api\/posts\/direct-reconcile"/);
+  assert.match(worker, /attempt\.owner_id!==me\.id\|\|attempt\.blog_id!==blogId/);
+  assert.match(worker, /metadata\.blueskiPublishKey!==idempotencyKey/);
+  assert.match(worker, /status='succeeded',response_json=/);
+  assert.match(worker, /INSERT INTO blogger_post_owners/);
+  assert.match(worker, /INSERT INTO blogger_public_posts/);
+  assert.match(composer, /\/api\/posts\/direct-reconcile/);
+  assert.match(composer, /postId:directResult\.post\.id/);
+  assert.match(composer, /idempotencyKey:publishAttempt\.key/);
+});
+
 test("relay throttling is recoverable but Blogger provider failures are not reclassified as relay failures", async () => {
   const worker = await readFile(new URL("../worker/index.ts", import.meta.url), "utf8");
   const transport = await readFile(new URL("../worker/video-ingest-vps.ts", import.meta.url), "utf8");
