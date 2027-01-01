@@ -22,14 +22,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: 13a91efcb7241aab58325a17c4d3d397e2d4587f
+          ref: 4b30959669967a649745fddf53fa412026842dfd
           path: api-contracts
           persist-credentials: false
       - name: Verify immutable API contract candidate
         run: |
           actual="$(git -C api-contracts rev-parse HEAD)"
-          echo "API contract checkout: actual=$actual expected=13a91efcb7241aab58325a17c4d3d397e2d4587f"
-          test "$actual" = "13a91efcb7241aab58325a17c4d3d397e2d4587f"
+          echo "API contract checkout: actual=$actual expected=4b30959669967a649745fddf53fa412026842dfd"
+          test "$actual" = "4b30959669967a649745fddf53fa412026842dfd"
       - name: Checkout pinned federation protocol tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,14 +55,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-flutter-client-
-          ref: 49da88197e04a3f8fd42d48a262f03f30b482be1
+          ref: 4cf7b7e5aaeb935de3a323178162b30ea9fc1872
           path: flutter-client
           persist-credentials: false
       - name: Checkout pinned Data Centre conformance source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-data-centre-
-          ref: add777ebbc0c3e8bf609163cde6672a03f83603f
+          ref: fc73d58f4a2ad676ba96c5d68a514a177126e0cf
           path: data-centre
           persist-credentials: false
       - name: Checkout pinned Algorithm offline evaluation source
