@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { dedupeBloggerPosts, publishDirectToBlogger } from "../src/blogger-direct.ts";
+
+test("deduplicates by immutable blog ID and Blogger post ID across routes", () => {
+  const merged = dedupeBloggerPosts([
+    { blogId: "blog-a", id: "post-1", url: "https://owner.blogspot.com/p/one.html" },
+    { blog: { id: "blog-a" }, id: "post-1", url: "https://owner.blogspot.com/p/one.html?m=1" },
+    { blogId: "blog-b", id: "post-1", url: "https://other.blogspot.com/p/one.html" },
+  ]);
+  assert.equal(merged.length, 2);
+});
+
+test("deduplicates legacy feed rows by normalized canonical URL", () => {
+  const merged = dedupeBloggerPosts([
+    { id: "row-1", url: "https://owner.blogspot.com/2027/01/post.html#comments" },
+    { id: "row-2", url: "https://owner.blogspot.com/2027/01/post.html" },
+  ]);
+  assert.equal(merged.length, 1);
+});
+
+test("direct publishing returns existing Blogger post carrying the same operation key", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    return new Response(JSON.stringify({ items: [{ id: "existing-7", blog: { id: "blog-1" }, customMetaData: JSON.stringify({ blueskiPublishKey: "operation-7" }) }] }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const result = await publishDirectToBlogger("access-token", { blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-7" });
+    assert.equal(result.duplicate, true);
+    assert.equal(result.post.id, "existing-7");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].init.method, undefined);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("direct publishing inserts with Blogger metadata only after duplicate scan", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (calls.length === 1) return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    return new Response(JSON.stringify({ id: "new-8", blog: { id: "blog-1" } }), { status: 200 });
+  };
+  try {
+    const result = await publishDirectToBlogger("access-token", { blogId: "blog-1", title: "A post", content: "Hello", labels: ["News", "News"], idempotencyKey: "operation-8" });
+    assert.equal(result.duplicate, false);
+    assert.equal(result.post.id, "new-8");
+    assert.equal(calls.length, 2);
+    const body = JSON.parse(calls[1].init.body);
+    assert.equal(body.customMetaData, JSON.stringify({ blueskiPublishKey: "operation-8", blueskiPublisher: "blueski-direct-v1" }));
+    assert.deepEqual(body.labels, ["News"]);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("fails closed when Blogger pagination is incomplete instead of risking a duplicate", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ items: [], nextPageToken: "next" }), { status: 200 });
+  try {
+    await assert.rejects(() => publishDirectToBlogger("access-token", { blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-9" }), /Blogger returned more than 10,000 posts/);
+  } finally { globalThis.fetch = originalFetch; }
+});
