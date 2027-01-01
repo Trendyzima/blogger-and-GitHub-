@@ -120,3 +120,22 @@ test("hardening is server-side only and preserves the working authentication int
   assert.match(auth, /const refreshTtl = 60 \* 60/);
   assert.match(auth, /session_mode: "stateless"/);
 });
+
+test("email verification links automatically verify and return members to sign-in", () => {
+  assert.match(panel, /setAutoVerifyLink\(true\)/);
+  assert.match(panel, /fetch\(apiBase \+ "\\/api\\/auth\\/verify-email"/);
+  assert.match(panel, /autoVerificationAttempted\.current = true/);
+  assert.match(panel, /setMode\("signin"\)/);
+  assert.match(panel, /Your email is verified\. Sign in to continue\./);
+  assert.match(panel, /window\.history\.replaceState\(\{\}, "", window\.location\.pathname \+ window\.location\.search \+ "#\\/home"\)/);
+  assert.match(panel, /This verification link is invalid or expired/);
+});
+
+test("email sign-out clears the browser session even when server-side revocation is unavailable", () => {
+  const start = worker.indexOf('if(p==="/auth/logout"&&r.method==="POST")');
+  const end = worker.indexOf('if(p==="/api/me")', start);
+  assert.ok(start >= 0 && end > start);
+  const logout = worker.slice(start, end);
+  assert.match(logout, /flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=\/; Max-Age=0/);
+  assert.match(logout, /return new Response\(null,\{status:204/);
+});
