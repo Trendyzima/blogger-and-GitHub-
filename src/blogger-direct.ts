@@ -179,11 +179,52 @@ function isSafeBloggerMediaUrl(value: string): boolean {
        host === "bp.blogspot.com" || host.endsWith(".bp.blogspot.com"));
   } catch { return false; }
 }
+function sanitizeDirectBloggerHtml(value: string): string {
+  if (typeof DOMParser === "undefined") return value.replace(/<\\s*(script|style|object|embed|form|svg|math|iframe)\\b[\\s\\S]*?<\\/\\s*\\1\\s*>/gi, "");
+  const parsed = new DOMParser().parseFromString(value, "text/html");
+  parsed.querySelectorAll("script,style,object,embed,form,svg,math,meta,link,base,noscript").forEach(node => node.remove());
+  const allowed = new Set(["P","BR","STRONG","B","EM","I","U","S","UL","OL","LI","BLOCKQUOTE","H2","H3","A","IMG","VIDEO","TRACK","IFRAME"]);
+  const attributes = new Set(["href","src","alt","title","controls","playsinline","target","rel","allow","allowfullscreen","kind","srclang","label","default"]);
+  for (const element of Array.from(parsed.body.querySelectorAll("*"))) {
+    if (!allowed.has(element.tagName)) { element.replaceWith(parsed.createTextNode(element.textContent || "")); continue; }
+    for (const attr of Array.from(element.attributes)) {
+      const name = attr.name.toLowerCase(), value = attr.value;
+      if (!attributes.has(name) || name.startsWith("on")) { element.removeAttribute(attr.name); continue; }
+      if (name === "href") {
+        try { const url = new URL(value); if (url.protocol !== "https:" || url.username || url.password || url.port) element.removeAttribute(attr.name); }
+        catch { element.removeAttribute(attr.name); }
+      }
+      if (name === "src") {
+        let safe = false;
+        if (element.tagName === "IMG" || element.tagName === "VIDEO") safe = isSafeBloggerMediaUrl(value);
+        else if (element.tagName === "IFRAME") safe = isSafeBloggerVideoEmbed(value);
+        else if (element.tagName === "TRACK") { try { const url = new URL(value); safe = url.protocol === "https:" && !url.username && !url.password && !url.port && url.pathname.toLowerCase().endsWith(".vtt"); } catch {} }
+        if (!safe) element.removeAttribute(attr.name);
+      }
+      if (name === "target" && value !== "_blank") element.removeAttribute(attr.name);
+    }
+    if (element.tagName === "A" && element.hasAttribute("target")) element.setAttribute("rel","noopener noreferrer");
+    if (element.tagName === "IFRAME") {
+      element.setAttribute("sandbox","allow-scripts allow-same-origin allow-presentation");
+      element.setAttribute("loading","lazy");
+    }
+  }
+  return parsed.body.innerHTML;
+}
+function isSafeBloggerVideoEmbed(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && !url.port &&
+      ((url.hostname === "www.blogger.com" && url.pathname === "/video.g" && (url.searchParams.get("token") || "").length >= 8) ||
+       (url.hostname === "www.youtube-nocookie.com" && /^\\/embed\\/[A-Za-z0-9_-]{11}$/.test(url.pathname)));
+  } catch { return false; }
+}
+
 function toDirectFeedPost(blogId: string, post: BloggerPost): DirectBloggerFeedPost | null {
   if (!post.id || (post.blog?.id && post.blog.id !== blogId) || !post.url) return null;
   try { const url = new URL(post.url); if (url.protocol !== "https:" || url.username || url.password || url.port) return null; }
   catch { return null; }
-  const html = post.content || "";
+  const html = sanitizeDirectBloggerHtml(post.content || "");
   const media = typeof DOMParser !== "undefined" ? new DOMParser().parseFromString(html, "text/html") : null;
   const images = Array.from(new Set([
     ...(post.images || []).map(item => item.url || ""),
