@@ -436,6 +436,8 @@ async function handleReset(request: Request, env: EmailAuthEnv) {
     env.DB.prepare("UPDATE email_auth_credentials SET password_hash=?,password_salt=?,password_iterations=?,status='active',failed_attempts=0,locked_until=NULL,updated_at=? WHERE user_id=?")
       .bind(hash, salt, EMAIL_AUTH_ITERATIONS, now, pending.user_id),
     env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(pending.user_id),
+    env.DB.prepare("INSERT INTO auth_session_revocations(revocation_key,user_id,expires_at,revoked_at) VALUES(?,?,?,?) ON CONFLICT(revocation_key) DO UPDATE SET expires_at=MAX(expires_at,excluded.expires_at),revoked_at=excluded.revoked_at")
+      .bind("user:" + pending.user_id, pending.user_id, now + 30 * 24 * 60 * 60, now),
     env.DB.prepare("UPDATE mobile_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL").bind(now, pending.user_id),
     env.DB.prepare("UPDATE mobile_refresh_tokens SET revoked_at=? WHERE session_id IN (SELECT session_id FROM mobile_sessions WHERE user_id=?) AND revoked_at IS NULL")
       .bind(now, pending.user_id),
