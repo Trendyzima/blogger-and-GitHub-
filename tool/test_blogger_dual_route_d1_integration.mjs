@@ -316,10 +316,19 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     assert.equal(JSON.parse(raceState.response_json).failureStage, "direct_admission");
 
     const revisionBefore = await db.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first();
-    const receipts = await Promise.all([
+    const [hybridReconcileRace, ...receipts] = await Promise.all([
+      callWorker("/api/posts", { blogId, title, content: body, labels, draft: false }, { "Idempotency-Key": operationKey }),
       callWorker("/api/posts/direct-reconcile", { blogId, postId, idempotencyKey: operationKey }),
       callWorker("/api/posts/direct-reconcile", { blogId, postId, idempotencyKey: operationKey }),
     ]);
+    const hybridRaceBody = await hybridReconcileRace.json();
+    assert.ok([200, 409].includes(hybridReconcileRace.status), JSON.stringify(hybridRaceBody));
+    if (hybridReconcileRace.status === 409) {
+      assert.equal(hybridRaceBody.route, "direct");
+    } else {
+      assert.equal(hybridRaceBody.id, postId);
+      assert.equal(hybridRaceBody.route, "direct");
+    }
     const receiptBodies = await Promise.all(receipts.map(response => response.json()));
     assert.ok(receipts.every(response => response.status === 200), JSON.stringify(receiptBodies));
     assert.ok(receiptBodies.every(receipt => receipt.id === postId && receipt.route === "direct"));
