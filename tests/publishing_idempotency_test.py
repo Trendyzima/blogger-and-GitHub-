@@ -247,6 +247,11 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertIn('failureStage==="direct_provider_started"', WORKER)
         self.assertIn("options.allowInsert === false", (ROOT / "src/blogger-direct.ts").read_text(encoding="utf-8"))
 
+    def test_worker_reports_unknown_when_provider_succeeded_but_d1_batch_failed(self):
+        self.assertIn("try{await e.DB.batch([", WORKER)
+        self.assertIn('publishStatus:"unknown"},503)', WORKER)
+        self.assertIn("Retry with the same operation key", WORKER)
+
     def test_d1_batch_failure_does_not_leave_a_false_success_receipt(self):
         db = sqlite3.connect(":memory:")
         db.execute("CREATE TABLE publish_requests(key TEXT PRIMARY KEY, status TEXT NOT NULL)")
