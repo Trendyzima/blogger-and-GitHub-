@@ -114,9 +114,9 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   }
   const sourceLock = JSON.parse(read("api-contracts/contracts/sources.lock.json"));
   assert.equal(sourceLock.repositories["flutter-client"].ref, flutterPin, "Flutter CI pin must match the central API source lock");
-  assert.equal(actionsRankPin, "68d0df9df6811b34bb85cac00b67c68a1da402a0", "Main CI must pin the reviewed signed-continuity verifier candidate");
-  assert.equal(sourceLock.repositories["actions-rank"].ref, "68d0df9df6811b34bb85cac00b67c68a1da402a0", "the source lock ref must remain the merged Actions Rank mainline");
-  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, "68d0df9df6811b34bb85cac00b67c68a1da402a0", "mainIntegratedRef must remain the actual merged Actions Rank mainline");
+  assert.equal(actionsRankPin, "70ba746b707f33ac78707432236997890387ac41", "Main CI must pin the reviewed signed-continuity verifier candidate");
+  assert.equal(sourceLock.repositories["actions-rank"].ref, "70ba746b707f33ac78707432236997890387ac41", "the source lock ref must remain the merged Actions Rank mainline");
+  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, "70ba746b707f33ac78707432236997890387ac41", "mainIntegratedRef must remain the actual merged Actions Rank mainline");
   assert.equal(sourceLock.repositories["actions-rank"].candidateRef, null, "merged Actions Rank v124 must not remain in a candidate source slot");
   assert.deepEqual(sourceLock.repositories["actions-rank"].candidateSourcePaths, []);
   assert.equal(sourceLock.repositories.federation.mainIntegratedRef, federationCommit, "Main's Federation package must match the central API source lock");
