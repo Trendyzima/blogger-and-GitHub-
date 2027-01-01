@@ -67,7 +67,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
   t.after(() => miniflare.dispose());
 
   const db = await miniflare.getD1Database("DB");
-  const d1Sql = value => value.replace(/^\\s*PRAGMA\\b[^;]*;\\s*/gmi, "");
+  const d1Sql = value => value.replace(/^\s*PRAGMA\b[^;]*;\s*/gmi, "");
   await db.exec(d1Sql(schema));
   await db.exec(d1Sql(identityMigration));
   await db.exec(d1Sql(feedMigration));
