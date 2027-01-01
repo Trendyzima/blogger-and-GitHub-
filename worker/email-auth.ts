@@ -248,52 +248,6 @@ async function issueWebSession(env: EmailAuthEnv, userId: string) {
   return `flixnet_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`;
 }
 
-async function issueMobileSession(env: EmailAuthEnv, userId: string) {
-  const now = Math.floor(Date.now() / 1000);
-  const sessionId = "ms_" + randomToken(18);
-  const accessToken = randomToken(32);
-  const refreshToken = randomToken(48);
-  try {
-    await env.DB.batch([
-      env.DB.prepare("INSERT INTO mobile_sessions(session_id,user_id,access_token_hash,access_expires_at,created_at,revoked_at) VALUES(?,?,?,?,?,NULL)")
-        .bind(sessionId, userId, await digest(accessToken), now + MOBILE_ACCESS_TTL, now),
-      env.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) VALUES(?,?,?,?,NULL,NULL)")
-        .bind(await digest(refreshToken), sessionId, now + MOBILE_REFRESH_TTL, now),
-    ]);
-    return { access_token: accessToken, refresh_token: refreshToken, expires_in: MOBILE_ACCESS_TTL,
-      refresh_expires_in: MOBILE_REFRESH_TTL, token_type: "Bearer", session_mode: "durable" };
-  } catch (error) {
-    if (!isD1WriteCapacityError(error)) throw error;
-    // D1 remains the session authority when available. During its daily write
-    // ceiling, issue short-lived signed credentials without creating session rows.
-    const fallbackRefreshTtl = 60 * 60;
-    const access = await createStatelessAuthToken(env, { typ: "access", sub: userId, iat: now, exp: now + MOBILE_ACCESS_TTL });
-    const refresh = await createStatelessAuthToken(env, { typ: "refresh", sub: userId, iat: now, exp: now + fallbackRefreshTtl });
-    return { access_token: access, refresh_token: refresh, expires_in: MOBILE_ACCESS_TTL,
-      refresh_expires_in: fallbackRefreshTtl, token_type: "Bearer", session_mode: "stateless-degraded" };
-  }
-}
-
-async function issueWebSession(env: EmailAuthEnv, userId: string) {
-  const raw = randomToken(32);
-  const now = Math.floor(Date.now() / 1000);
-  const configured = Number(env.SESSION_TTL_SECONDS || 604800);
-  const ttl = Math.max(300, Math.min(Number.isFinite(configured) ? configured : 604800, 2592000));
-  const key = await deriveAppCryptoSecret(env, "session-signing");
-  const cryptoKey = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signature = b64(new Uint8Array(await crypto.subtle.sign("HMAC", cryptoKey, te.encode(raw))));
-  try {
-    await env.DB.prepare("INSERT INTO sessions(id_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)")
-      .bind(await digest(raw), userId, now + ttl, now).run();
-    return `flixnet_session=${raw}.${signature}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`;
-  } catch (error) {
-    if (!isD1WriteCapacityError(error)) throw error;
-    const fallbackTtl = Math.min(ttl, 60 * 60);
-    const token = await createStatelessAuthToken(env, { typ: "web", sub: userId, iat: now, exp: now + fallbackTtl });
-    return `flixnet_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${fallbackTtl}`;
-  }
-}
-
 async function handleSignup(request: Request, env: EmailAuthEnv) {
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   if (!body) return failure("INVALID_REQUEST", "Enter your registration details and try again.", 400);
