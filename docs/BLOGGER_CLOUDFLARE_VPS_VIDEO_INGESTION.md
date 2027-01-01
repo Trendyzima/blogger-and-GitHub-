@@ -20,6 +20,15 @@ The VPS is not required for login, ordinary feed reads, inbound federation or pl
 
 ### Route 1 — Cloudflare + Instabox + Blogger
 
+Main Worker configuration for this route is separate from metadata ingestion:
+- BLOGGER_PUBLISH_VPS_URL=https://ingest.blueski.top
+- BLOGGER_PUBLISH_ACCESS_CLIENT_ID
+- BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET
+- BLOGGER_PUBLISH_HMAC_KEY (minimum 32 bytes)
+
+The last three are dedicated secret values and must not be copied from VIDEO_INGEST_*, D1_JOURNAL_* or Federation configuration. Configure matching protected environment values/files on the VPS and a separately scoped Cloudflare Access service token for POST /v1/publish. No secret creation or production configuration is implied by this source change.
+
+
 1. The client submits a post to Main with a stable Idempotency-Key. Main authenticates the Testagram session, checks general-audience policy, verifies the selected connected blog is owned by the member with ADMIN/AUTHOR rights, validates every attached media reference, and reserves the D1 publish_requests row.
 2. Main obtains the short-lived Blogger access token from the member's encrypted grant. It sends one bounded JSON request to the private Instabox /v1/publish endpoint using the separate BLOGGER_PUBLISH_ACCESS_CLIENT_ID / BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET pair and BLOGGER_PUBLISH_HMAC_KEY over method, path, timestamp, nonce and exact body digest. These credentials are distinct from VIDEO_INGEST_*, D1_JOURNAL_* and Federation credentials.
 3. Instabox validates Access, signature, timestamp, one-use nonce, numeric blog ID, operation key, payload size and metadata. It does not accept a user-supplied destination URL.
