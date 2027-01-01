@@ -1129,7 +1129,7 @@ const r=await fetch(API_BASE+"/api/posts",{method:"POST",credentials:"include",h
   const directResult=await publishDirectToBlogger(directToken,{blogId:draftBlogId,title:postTitle,content,labels:postPayload.labels,draft:false,idempotencyKey:publishAttempt.key});
   let receiptPending=false;
   try{
-   const receiptResponse=await fetch(API_BASE+"/api/posts/direct-reconcile",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({blogId:draftBlogId,postId:directResult.post.id,idempotencyKey:publishAttempt.key,duplicate:directResult.duplicate})});
+   const receiptResponse=await fetch(API_BASE+"/api/posts/direct-reconcile",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({blogId:draftBlogId,postId:directResult.post.id,idempotencyKey:publishAttempt.key})});
    if(!receiptResponse.ok)receiptPending=true;
   }catch{receiptPending=true}
   try{localStorage.removeItem(publishStorageKey)}catch{}
