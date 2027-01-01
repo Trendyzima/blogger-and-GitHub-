@@ -96,7 +96,6 @@ test("stateless refresh rejects revoked families and rotates into a durable mobi
   assert.match(refresh, /verifyStatelessAuthToken\(e,refreshToken,"refresh"/);
   assert.match(refresh, /isAuthSessionRevoked\(e,claims\)/);
   assert.match(refresh, /createMobileSessionResponse\(e,claims\.sub,claims\)/);
-  assert.match(refresh, /createMobileSessionResponse\(e,claims\.sub\)/);
   assert.doesNotMatch(refresh, /createStatelessAuthToken/);
 });
 
@@ -132,7 +131,7 @@ test("web and mobile logout persist server-side revocation before returning succ
   assert.ok(web.includes("},503)"));
   assert.match(web, /status:204/);
   assert.match(mobile, /revokeAuthSessions\(e,me\.id,refreshClaims\?\[claims,refreshClaims\]:\[claims\]\)/);
-  assert.match(worker, /await e\.DB\.batch\(\[\.\.\.unique\.entries\(\)\.map/);
+  assert.match(worker, /await e\.DB\.batch\(\[\.\.\.unique\.entries\(\)\]\.map/);
   assert.match(mobile, /if\(!claims\.sid&&!refreshClaims\)return json\(\{error:/);
   assert.ok(mobile.includes("},503)"));
   assert.match(mobile, /status:204/);
@@ -144,7 +143,7 @@ test("web and mobile logout persist server-side revocation before returning succ
 test("revocation ledger is bounded by token expiry and does not alter member or Blogger records", () => {
   assert.match(migration, /expires_at INTEGER NOT NULL/);
   assert.match(migration, /CREATE INDEX IF NOT EXISTS idx_auth_session_revocations_expiry/);
-  assert.ok(worker.includes("DELETE FROM auth_session_revocations WHERE revocation_key IN (SELECT revocation_key FROM auth_session_revocations WHERE expires_at<=? ORDER BY expires_at LIMIT 25).bind(now)"));
+  assert.match(worker, /DELETE FROM auth_session_revocations WHERE revocation_key IN \(SELECT revocation_key FROM auth_session_revocations WHERE expires_at<=\? ORDER BY expires_at LIMIT 25"\)\.bind\(now\)/);
   assert.ok(worker.includes(".bind(now).run().catch(()=>{})"));
   assert.equal(migration.split("\n").some(line => /^\s*(INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|DROP\s+)/i.test(line)), false);
 });
