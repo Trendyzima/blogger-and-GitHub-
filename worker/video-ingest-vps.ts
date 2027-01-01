@@ -365,6 +365,7 @@ export async function publishBloggerViaVps(
       !input.title.trim() || input.title.length > 300 ||
       !input.content.trim() || input.content.length > 100_000 ||
       !Array.isArray(input.labels) || input.labels.length > 20 ||
+      (input.source_post_id !== undefined && !POST_ID.test(input.source_post_id)) ||
       typeof input.draft !== "boolean" || input.custom_metadata.length > 32 * 1024) {
     throw new Error("vps_publish_input_invalid");
   }
