@@ -82,6 +82,8 @@ test("mobile OAuth exchange issues durable sessions and never degrades to non-re
   assert.match(issue, /INSERT INTO mobile_refresh_tokens/);
   assert.match(issue, /session_mode:"durable"/);
   assert.match(issue, /auth_session_store_unavailable/);
+  assert.match(worker, /async function createMobileSessionResponse/);
+  assert.match(worker, /createMobileSessionResponse\(e,claims\.sub\)/);
   assert.doesNotMatch(issue, /createStatelessAuthToken/);
 });
 
