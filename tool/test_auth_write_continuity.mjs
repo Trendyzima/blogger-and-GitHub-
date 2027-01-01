@@ -20,12 +20,38 @@ test("stateless authentication credentials are signed, typed, expiring and purpo
   assert.match(authSession, /deriveAppCryptoSecret\(env, "session-signing"\)/);
 });
 
-test("email login does not depend on D1 rate-limit or session writes after the daily write ceiling", () => {
-  assert.match(emailAuth, /if \(isD1WriteCapacityError\(error\)\) return localAuthRateLimited/);
-  assert.match(emailAuth, /session_mode: "stateless-degraded"/);
-  assert.match(emailAuth, /createStatelessAuthToken\(env, \{ typ: "access"/);
-  assert.match(emailAuth, /createStatelessAuthToken\(env, \{ typ: "refresh"/);
-  assert.match(emailAuth, /if \(!isD1WriteCapacityError\(error\)\) throw error/);
+test("email sign-in, successful or failed, performs no D1 writes", () => {
+  const start = emailAuth.indexOf("async function handleLogin(");
+  const end = emailAuth.indexOf("export async function handleEmailAuthRequest", start);
+  assert.ok(start >= 0 && end > start);
+  const login = emailAuth.slice(start, end);
+  assert.doesNotMatch(login, /\\.run\\s*\\(|\\.batch\\s*\\(/);
+  assert.doesNotMatch(login, /UPDATE email_auth_credentials/);
+  assert.match(login, /issueMobileSession/);
+  assert.match(login, /issueWebSession/);
+});
+
+test("email web and mobile sessions are always stateless and never insert D1 session rows", () => {
+  const mobileStart = emailAuth.indexOf("async function issueMobileSession(");
+  const webStart = emailAuth.indexOf("async function issueWebSession(", mobileStart);
+  const signupStart = emailAuth.indexOf("async function handleSignup(", webStart);
+  const mobile = emailAuth.slice(mobileStart, webStart);
+  const web = emailAuth.slice(webStart, signupStart);
+  assert.doesNotMatch(mobile, /env\\.DB|INSERT INTO mobile_sessions|INSERT INTO mobile_refresh_tokens/);
+  assert.doesNotMatch(web, /env\\.DB|INSERT INTO sessions/);
+  assert.match(mobile, /typ: "access"/);
+  assert.match(mobile, /typ: "refresh"/);
+  assert.match(mobile, /session_mode: "stateless"/);
+  assert.match(web, /typ: "web"/);
+});
+
+test("email authentication rate limiting never writes counters to D1", () => {
+  const start = emailAuth.indexOf("async function rateLimited(");
+  const end = emailAuth.indexOf("async function issueMobileSession(", start);
+  const limiter = emailAuth.slice(start, end);
+  assert.match(limiter, /API_RATE_LIMITER/);
+  assert.match(limiter, /localAuthRateLimited/);
+  assert.doesNotMatch(limiter, /env\\.DB|INSERT INTO rate_limits|SELECT hits FROM rate_limits/);
 });
 
 test("existing Google web sign-in starts with a browser-bound PKCE cookie, not a D1 insert", () => {
