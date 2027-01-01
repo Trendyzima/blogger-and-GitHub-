@@ -102,9 +102,10 @@ test("shared aggregate cache excludes all viewer-specific engagement state", () 
   const route = worker.slice(routeStart, routeEnd);
   assert.ok(routeStart >= 0 && routeEnd > routeStart);
   const aggregateRead = route.indexOf("getCachedFeedEngagementCounts");
-  const sessionRead = route.indexOf("current(r,e)");
-  const personalQuery = route.indexOf("FROM reactions WHERE user_id=?");
+  const sessionRead = route.indexOf("currentUserId(r,e)");
+  const personalQuery = route.indexOf("WITH viewer AS (SELECT id FROM users WHERE id=?)");
   assert.ok(aggregateRead >= 0 && sessionRead > aggregateRead && personalQuery > sessionRead);
+  assert.ok(route.includes("FROM reactions WHERE user_id=(SELECT id FROM viewer)"));
 });
 
 test("personalized engagement responses remain no-store after shared cache lookup", () => {
