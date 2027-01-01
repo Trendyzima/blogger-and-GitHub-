@@ -1123,13 +1123,13 @@ const directGoogleSubject=accountUser.bloggerGoogleSubject||"";
 const directGoogleEmail=accountUser.bloggerGoogleEmail||"";
 const directRouteEligible=!isDraft&&draftType==="post"&&!draftPollEnabled&&!quotedPost&&mediaItems.length===0&&!/<(?:img|video|iframe)\b/i.test(content)&&!postPayload.sourceMediaAssetId&&!!directClientId&&!!directGoogleSubject&&!!directGoogleEmail;
 const r=await fetch(API_BASE+"/api/posts",{method:"POST",credentials:"include",headers:{"content-type":"application/json","idempotency-key":publishAttempt.key},body:JSON.stringify(postPayload)});const d=await r.json().catch(()=>({}));if(!r.ok){
- const canUseDirectRoute=directRouteEligible&&((r.status===429&&d.failureStage==="hybrid_admission")||(r.status===503&&d.failureStage==="relay_unavailable")||(r.status===409&&d.route==="direct"&&d.failureStage==="direct_admission"));
+ const canUseDirectRoute=directRouteEligible&&((r.status===429&&d.failureStage==="hybrid_admission")||(r.status===503&&d.failureStage==="relay_unavailable")||(r.status===409&&d.route==="direct"&&["direct_admission","direct_provider_started"].includes(d.failureStage)));
  if(canUseDirectRoute){
   const admissionResponse=await fetch(API_BASE+"/api/posts/direct-admit",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({blogId:draftBlogId,idempotencyKey:publishAttempt.key})});
   const admission=await admissionResponse.json().catch(()=>({}));
   if(!admissionResponse.ok||admission.accepted!==true||typeof admission.publishMarker!=="string"||!admission.publishMarker.startsWith("tgpub_"))throw Error(admission.error||"The direct Blogger route could not reserve this publishing operation safely.");
   const directToken=await requestDirectBloggerAccessToken(directClientId,{sub:directGoogleSubject,email:directGoogleEmail});
-  const directResult=await publishDirectToBlogger(directToken,{blogId:draftBlogId,title:postTitle,content:postPayload.content.trim(),labels:[admission.publishMarker,...postPayload.labels.slice(0,19)],draft:false,idempotencyKey:publishAttempt.key});
+  const directResult=await publishDirectToBlogger(directToken,{blogId:draftBlogId,title:postTitle,content:postPayload.content.trim(),labels:[admission.publishMarker,...postPayload.labels.slice(0,19)],draft:false,idempotencyKey:publishAttempt.key},{allowInsert:admission.providerStarted!==true,beforeInsert:async()=>{const claimResponse=await fetch(API_BASE+"/api/posts/direct-provider-claim",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({blogId:draftBlogId,idempotencyKey:publishAttempt.key})});const claim=await claimResponse.json().catch(()=>({}));return claimResponse.ok&&claim.claimed===true;}});
   let receiptPending=false;
   try{
    const receiptResponse=await fetch(API_BASE+"/api/posts/direct-reconcile",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({blogId:draftBlogId,postId:directResult.post.id,idempotencyKey:publishAttempt.key})});
