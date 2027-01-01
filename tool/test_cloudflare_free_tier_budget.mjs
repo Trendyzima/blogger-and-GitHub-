@@ -184,7 +184,7 @@ test("capacity governor keeps hard-limit handling resource-scoped and protects f
   assert.ok(resourceBudget.includes("At/above 90%"));
   assert.ok(resourceBudget.includes("Snapshot reads are deliberately **opt-in and disabled by default**"));
   assert.ok(resourceBudget.includes("five-minute maximum TTL"));
-  assert.ok(resourceBudget.includes("live signed write/read"));
+  assert.ok(resourceBudget.includes("signed live write/read") || resourceBudget.includes("live signed write/read"));
   assert.doesNotMatch(resourceBudget, /does not yet serve a VPS snapshot/);
   assert.ok(resourceBudget.includes("only the allowlisted"));
   assert.ok(resourceBudget.includes("never evict pending accepted commands"));
