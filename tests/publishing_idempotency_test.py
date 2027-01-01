@@ -193,6 +193,7 @@ class PublishingIdempotencyTests(unittest.TestCase):
         db.execute("CREATE TABLE publish_requests(key TEXT PRIMARY KEY, status TEXT NOT NULL)")
         db.execute("CREATE TABLE receipt_rows(key TEXT PRIMARY KEY, required_value TEXT NOT NULL)")
         db.execute("INSERT INTO publish_requests VALUES('operation-1','failed')")
+        db.commit()
         with self.assertRaises(sqlite3.IntegrityError):
             with db:
                 db.execute("UPDATE publish_requests SET status='succeeded' WHERE key='operation-1' AND status='failed'")
