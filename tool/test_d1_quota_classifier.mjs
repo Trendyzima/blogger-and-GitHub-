@@ -49,8 +49,9 @@ test("Google OAuth admission is edge-limited and does not consume D1 quota", () 
   const end = worker.indexOf("async function reconcileMediaUploadJobs", start);
   assert.ok(start >= 0 && end > start, "rate limiter function boundaries found");
   const limiter = worker.slice(start, end);
-  assert.ok(limiter.includes('scope.startsWith("oauth:")||scope.startsWith("write:")||scope.startsWith("unified-search")?e.API_RATE_LIMITER'), "OAuth scopes use the existing Cloudflare API edge limiter");
-  assert.ok(limiter.includes('scope.startsWith("oauth:")||scope.startsWith("write:")'), "OAuth limiter capacity is explicitly bounded");
+  assert.ok(limiter.includes('scope.startsWith("federation")?e.FEDERATION_RATE_LIMITER:scope.startsWith("blogger:")?e.BLOGGER_RATE_LIMITER:e.API_RATE_LIMITER'), "OAuth uses the shared API edge limiter while federation and Blogger retain dedicated bindings");
+  assert.ok(limiter.includes('const capacity=scope.startsWith("federation")?60:scope.startsWith("blogger:")?20:90'), "edge admission capacity is explicitly bounded by service class");
+  assert.ok(limiter.includes("return localAuthQuotaRateLimit(scope,subject,limit,windowSeconds,now)"), "edge limiter failure falls back to bounded isolate admission, not D1 counters");
   assert.ok(worker.includes('rateLimited(r,e,"oauth:start",1,60)'), "web and mobile OAuth start use the edge limiter");
   assert.ok(worker.includes('rateLimited(r,e,"oauth:callback",1,60)'), "OAuth callback uses the edge limiter");
   assert.match(worker,/if\(isD1ReadCapacityError\(error\)\).*status:503/s,"outbox read-quota exhaustion is returned as retryable HTTP 503");
@@ -75,8 +76,11 @@ test("Blogger discovery stays rate-limited but does not fail closed on D1 daily 
   }), null, "unrelated database failures remain fail-closed");
 });
 
-test("Blogger refresh quota fallback uses the Blogger edge limiter before any D1 fallback", () => {
+test("Blogger refresh uses its dedicated shared edge limiter and bounded local fallback", () => {
   const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
-  assert.match(worker, /limiter:scope\.startsWith\("blogger:"\)\?\(e\.BLOGGER_RATE_LIMITER\|\|e\.API_RATE_LIMITER\):e\.API_RATE_LIMITER/);
+  const start = worker.indexOf("async function rateLimited");
+  const end = worker.indexOf("async function reconcileMediaUploadJobs", start);
+  const limiter = worker.slice(start, end);
+  assert.ok(limiter.includes('scope.startsWith("blogger:")?e.BLOGGER_RATE_LIMITER:e.API_RATE_LIMITER'));
   assert.match(worker, /rateLimited\(r,e,"blogger:refresh",10,60,me\.id\)/);
 });
