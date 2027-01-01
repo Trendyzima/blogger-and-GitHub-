@@ -95,9 +95,30 @@ test("stateless refresh rejects revoked families and rotates into a durable mobi
   const refresh = worker.slice(start, end);
   assert.match(refresh, /verifyStatelessAuthToken\(e,refreshToken,"refresh"/);
   assert.match(refresh, /isAuthSessionRevoked\(e,claims\)/);
-  assert.match(refresh, /revokeAuthSession\(e,claims\.sub,claims\)/);
+  assert.match(refresh, /createMobileSessionResponse\(e,claims\.sub,claims\)/);
   assert.match(refresh, /createMobileSessionResponse\(e,claims\.sub\)/);
   assert.doesNotMatch(refresh, /createStatelessAuthToken/);
+});
+
+test("legacy stateless refresh migration commits durable session creation and family revocation atomically", () => {
+  const start = worker.indexOf("async function issueMobileSession(");
+  const end = worker.indexOf("async function createMobileSessionResponse(", start);
+  const issue = worker.slice(start, end);
+  assert.match(issue, /legacyClaims\?:\{sid\?:string;jti:string;exp:number\}/);
+  assert.match(issue, /statements\.push\(e\.DB\.prepare\("INSERT INTO auth_session_revocations/);
+  assert.match(issue, /await e\.DB\.batch\(statements\)/);
+  assert.match(issue, /Math\.max\(legacyClaims\.exp,now\+30\*24\*60\*60\)/);
+});
+
+test("durable mobile refresh consumption, access replacement and successor insertion share one transaction", () => {
+  const start = worker.indexOf('if(p==="\/api\/mobile\/auth\/refresh"&&r.method==="POST")');
+  const end = worker.indexOf('if(p==="\/api\/mobile\/auth\/logout"', start);
+  const refresh = worker.slice(start, end);
+  assert.match(refresh, /const rotation=await e\.DB\.batch\(\[/);
+  assert.match(refresh, /UPDATE mobile_refresh_tokens SET consumed_at=/);
+  assert.match(refresh, /UPDATE mobile_sessions SET access_token_hash=/);
+  assert.match(refresh, /INSERT INTO mobile_refresh_tokens\(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at\) SELECT/);
+  assert.doesNotMatch(refresh, /const claimed=/);
 });
 
 test("web and mobile logout persist server-side revocation before returning success", () => {
