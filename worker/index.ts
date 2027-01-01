@@ -860,13 +860,20 @@ async function currentUserId(r:Request,e:Env):Promise<string|null>{
 const MOBILE_REDIRECT_URI="testagram://oauth/callback";
 const MOBILE_ACCESS_TTL=900;
 const MOBILE_REFRESH_TTL=2592000;
-async function issueMobileSession(e:Env,userId:string){
+async function issueMobileSession(e:Env,userId:string,legacyClaims?:{sid?:string;jti:string;exp:number}){
  const now=Math.floor(Date.now()/1000),sessionId="ms_"+rnd(18),accessToken=rnd(32),refreshToken=rnd(48);
  try{
-  await e.DB.batch([
+  const statements=[
    e.DB.prepare("INSERT INTO mobile_sessions(session_id,user_id,access_token_hash,access_expires_at,created_at,revoked_at) VALUES(?,?,?,?,?,NULL)").bind(sessionId,userId,await digest(accessToken),now+MOBILE_ACCESS_TTL,now),
    e.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) VALUES(?,?,?,?,NULL,NULL)").bind(await digest(refreshToken),sessionId,now+MOBILE_REFRESH_TTL,now)
-  ]);
+  ];
+  // Legacy stateless refresh migration is one transaction: either the new
+  // durable session exists and the old family is revoked, or neither changes.
+  if(legacyClaims){
+   const revocationKey=legacyClaims.sid?"sid:"+legacyClaims.sid:"jti:"+legacyClaims.jti;
+   statements.push(e.DB.prepare("INSERT INTO auth_session_revocations(revocation_key,user_id,expires_at,revoked_at) VALUES(?,?,?,?) ON CONFLICT(revocation_key) DO UPDATE SET expires_at=MAX(expires_at,excluded.expires_at),revoked_at=excluded.revoked_at").bind(revocationKey,userId,Math.max(legacyClaims.exp,now+30*24*60*60),now));
+  }
+  await e.DB.batch(statements);
   return {access_token:accessToken,refresh_token:refreshToken,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:MOBILE_REFRESH_TTL,token_type:"Bearer",session_mode:"durable"};
  }catch{
   // Never mint an unrevocable fallback credential when durable session storage
@@ -874,8 +881,8 @@ async function issueMobileSession(e:Env,userId:string){
   throw new Error("auth_session_store_unavailable");
  }
 }
-async function createMobileSessionResponse(e:Env,userId:string){
- try{return json({ok:true,data:await issueMobileSession(e,userId)});}
+async function createMobileSessionResponse(e:Env,userId:string,legacyClaims?:{sid?:string;jti:string;exp:number}){
+ try{return json({ok:true,data:await issueMobileSession(e,userId,legacyClaims)});}
  catch(error){if(error instanceof Error&&error.message==="auth_session_store_unavailable")return json({error:"Session storage is temporarily unavailable. Please retry sign-in shortly."},503);throw error;}
 }
 const COMMUNITY_PERMISSION_KEYS=["manage_members","manage_settings","moderate_content","review_submissions","review_appeals","pin_posts","feature_answers","view_analytics"] as const;
@@ -1826,8 +1833,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    if(await isAuthSessionRevoked(e,claims))return json({error:"Mobile session has been revoked. Sign in again."},401);
    const user=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(claims.sub).first<{id:string}>();
    if(!user)return json({error:"Mobile account is unavailable"},401);
-   await revokeAuthSession(e,claims.sub,claims);
-   return await createMobileSessionResponse(e,claims.sub);
+   return await createMobileSessionResponse(e,claims.sub,claims);
   }
   if(!/^[A-Za-z0-9_-]{40,128}$/.test(refreshToken))return json({error:"Invalid mobile refresh token"},401);
   const tokenHash=await digest(refreshToken);
@@ -1838,16 +1844,20 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    return json({error:"Refresh-token reuse detected. This mobile session has been revoked."},401);
   }
   if(row.expires_at<=now||row.session_revoked!==null)return json({error:"Mobile session expired. Sign in again."},401);
-  const claimed=await e.DB.prepare("UPDATE mobile_refresh_tokens SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>? RETURNING session_id").bind(now,tokenHash,now).first<{session_id:string}>();
-  if(!claimed){
+  const accessToken=rnd(32),nextRefresh=rnd(48);
+  // Consume the presented refresh token, replace the access credential and
+  // insert its successor in one D1 transaction. A failed write leaves the
+  // previous refresh token usable instead of stranding the member mid-rotation.
+  const rotation=await e.DB.batch([
+   e.DB.prepare("UPDATE mobile_refresh_tokens SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>? AND EXISTS(SELECT 1 FROM mobile_sessions ms WHERE ms.session_id=mobile_refresh_tokens.session_id AND ms.revoked_at IS NULL)").bind(now,tokenHash,now),
+   e.DB.prepare("UPDATE mobile_sessions SET access_token_hash=?,access_expires_at=? WHERE session_id=? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM mobile_refresh_tokens rt WHERE rt.token_hash=? AND rt.consumed_at=? AND rt.revoked_at IS NULL)").bind(await digest(accessToken),now+MOBILE_ACCESS_TTL,row.session_id,tokenHash,now),
+   e.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) SELECT ?,rt.session_id,?,?,NULL,NULL FROM mobile_refresh_tokens rt JOIN mobile_sessions ms ON ms.session_id=rt.session_id WHERE rt.token_hash=? AND rt.consumed_at=? AND rt.revoked_at IS NULL AND ms.revoked_at IS NULL").bind(await digest(nextRefresh),now+MOBILE_REFRESH_TTL,now,tokenHash,now)
+  ]);
+  if(Number(rotation[0]?.meta?.changes||0)!==1){
    await e.DB.batch([e.DB.prepare("UPDATE mobile_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE session_id=?").bind(now,row.session_id),e.DB.prepare("UPDATE mobile_refresh_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE session_id=?").bind(now,row.session_id)]);
    return json({error:"Refresh-token reuse detected. This mobile session has been revoked."},401);
   }
-  const accessToken=rnd(32),nextRefresh=rnd(48);
-  await e.DB.batch([
-   e.DB.prepare("UPDATE mobile_sessions SET access_token_hash=?,access_expires_at=? WHERE session_id=? AND revoked_at IS NULL").bind(await digest(accessToken),now+MOBILE_ACCESS_TTL,row.session_id),
-   e.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) VALUES(?,?,?,?,NULL,NULL)").bind(await digest(nextRefresh),row.session_id,now+MOBILE_REFRESH_TTL,now)
-  ]);
+  if(Number(rotation[1]?.meta?.changes||0)!==1||Number(rotation[2]?.meta?.changes||0)!==1)throw new Error("mobile_session_rotation_incomplete");
   return json({ok:true,data:{access_token:accessToken,refresh_token:nextRefresh,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:MOBILE_REFRESH_TTL,token_type:"Bearer"}});
  }
  if(p==="/api/mobile/auth/logout"&&r.method==="POST"){
