@@ -276,6 +276,8 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("20261231_platform_service_event_outbox.sql", audit)
         self.assertIn("platform_service_events", audit)
         self.assertIn("platform_service_event_deliveries", audit)
+        self.assertIn("SELECT COUNT(*) AS recorded_migrations FROM d1_migrations", audit)
+        self.assertIn("Recorded Wrangler migrations:", audit)
 
 
     def test_service_event_outbox_schema_repair_isolated_and_never_deploys_worker(self):

@@ -6,6 +6,11 @@ DB_ARGS=(d1 execute blueski-core --remote --config "$D1_CONFIG_PATH")
 echo "Production D1 object inventory (schema metadata only; no member records):"
 npx wrangler "${DB_ARGS[@]}" --command="SELECT type,name,tbl_name FROM sqlite_master WHERE type IN ('table','view','index','trigger') AND name NOT LIKE 'sqlite_%' ORDER BY type,name"
 
+echo "Production D1 migration-ledger metadata (count only; no row contents):"
+ledger_json="$(npx wrangler "${DB_ARGS[@]}" --json --command="SELECT COUNT(*) AS recorded_migrations FROM d1_migrations")"
+recorded_migrations="$(printf '%s' "$ledger_json" | jq -r '.[0].results[0].recorded_migrations')"
+[[ "$recorded_migrations" =~ ^[0-9]+$ ]] || { echo "Could not read the production D1 migration-ledger count."; exit 1; }
+echo "Recorded Wrangler migrations: $recorded_migrations"
 echo "Checking critical Worker schema contracts using SELECT-only probes:"
 missing=0
 : > "$RUNNER_TEMP/d1-missing.txt"
