@@ -45,6 +45,9 @@ test("shared aggregate payload is public-only and viewer state is overlaid separ
   assert.ok(route.indexOf("getCachedFeedEngagementCounts") < route.indexOf("SELECT 'liked' AS kind"));
   assert.match(route, /current\(r,e\)/);
   assert.match(route, /myVote/);
+  assert.match(route, /currentUserId\(r,e\)/);
+  assert.match(route, /WITH viewer AS \(SELECT id FROM users WHERE id=\?\)/);
+  assert.doesNotMatch(route, /me=await current\(r,e\)/);
   assert.match(route, /const views=cached\.data\.views\|\|\{\}/);
   assert.doesNotMatch(route, /SELECT post_key,SUM\(views\) AS count FROM post_view_daily_counts/);
 });
