@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://blueski.top/</loc></url>
-  <url><loc>https://blueski.top/support</loc></url>
-  <url><loc>https://blueski.top/shop</loc></url>
-  <url><loc>https://blueski.top/ai</loc></url>
+  <url><loc>https://blueski.top/</loc><lastmod>2027-01-01</lastmod></url>
+  <url><loc>https://blueski.top/discover/</loc><lastmod>2027-01-01</lastmod></url>
+  <url><loc>https://blueski.top/discover/creators/</loc><lastmod>2027-01-01</lastmod></url>
+  <url><loc>https://blueski.top/discover/communities/</loc><lastmod>2027-01-01</lastmod></url>
+  <url><loc>https://blueski.top/discover/short-videos/</loc><lastmod>2027-01-01</lastmod></url>
+  <url><loc>https://blueski.top/discover/publishing/</loc><lastmod>2027-01-01</lastmod></url>
+  <url><loc>https://blueski.top/discover/federation/</loc><lastmod>2027-01-01</lastmod></url>
+  <url><loc>https://blueski.top/discover/questions/</loc><lastmod>2027-01-01</lastmod></url>
+  <url><loc>https://blueski.top/discover/events/</loc><lastmod>2027-01-01</lastmod></url>
+  <url><loc>https://blueski.top/discover/marketplace/</loc><lastmod>2027-01-01</lastmod></url>
+  <url><loc>https://blueski.top/discover/about/</loc><lastmod>2027-01-01</lastmod></url>
 </urlset>
