@@ -126,7 +126,7 @@ test("direct publishing inserts with Blogger metadata only after duplicate scan"
     assert.equal(result.post.id, "new-8");
     assert.equal(calls.length, 2);
     const body = JSON.parse(calls[1].init.body);
-    assert.equal(body.customMetaData, JSON.stringify({ blueskiPublishKey: "operation-8", blueskiPublisher: "blueski-direct-v1" }));
+    assert.equal(body.customMetaData, JSON.stringify({ blueskiPublishKey: "operation-8", blueskiPublisher: "blueski-fusion-v1" }));
     assert.deepEqual(body.labels, ["News"]);
   } finally { globalThis.fetch = originalFetch; }
 });
