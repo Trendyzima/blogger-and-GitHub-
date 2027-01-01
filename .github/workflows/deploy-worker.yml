@@ -928,7 +928,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The migration creates triggers on these existing tables. Probe every
+          # referenced column first so a partial/incorrect base schema fails before
+          # any production D1 mutation is attempted.
+          npx wrangler d1 execute blueski-core --remote --command="SELECT blog_id,user_id,role,name,url FROM connected_blogs LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,is_private FROM member_profile_controls LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,display_name,avatar_url FROM users LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,avatar_url FROM member_profile_branding LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,handle,bio FROM testagram_profiles LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,blogger_profile_url FROM social_profiles LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT post_key,owner_id,title,content_html,labels_json,published_at,status FROM testagram_native_posts LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT privacy_status,embeddable,excluded_at FROM youtube_public_videos LIMIT 0"
+          # This migration is additive and idempotent. It preserves the existing
+          # monotonic revision value and does not rewrite posts or member records.
           npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261231_public_feed_generation.sql
+          generation_check="$(npx wrangler d1 execute blueski-core --remote --json --command="SELECT CASE WHEN EXISTS(SELECT 1 FROM blogger_public_feed_revision WHERE id=1 AND revision>=1) AND (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_public_feed_gen_%')=20 THEN 1 ELSE 0 END AS ready")"
+          printf '%s' "$generation_check" | jq -e '.[0].results[0].ready == 1' >/dev/null || {
+            echo "The public-feed generation migration did not create its singleton revision row and all 20 expected invalidation triggers."
+            exit 1
+          }
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,revision,updated_at FROM blogger_public_feed_revision WHERE id=1"
           npx wrangler d1 execute blueski-core --remote --command="SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_public_feed_gen_%' ORDER BY name"
       - name: Apply isolated Blogger WebSub subscription ledger migration
