@@ -1582,6 +1582,13 @@ jobs:
             echo "The durable public-feed generation row or privacy/ownership triggers are missing. Apply and verify the isolated public-feed generation migration before deploying this Worker revision."
             exit 1
           }
+      - name: Require revocation schema before deploying session-aware authentication
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute blueski-core --remote --command="SELECT revocation_key,user_id,expires_at,revoked_at FROM auth_session_revocations LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT name FROM sqlite_master WHERE type='index' AND name='idx_auth_session_revocations_expiry'"
       - name: Deploy Cloudflare Worker
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
         shell: bash
