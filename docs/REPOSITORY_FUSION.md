@@ -2,7 +2,7 @@
 
 Machine-readable contract version: 117.
 
-The current Main CI Actions Rank source pin is `0697223a347a4ea647649ae5a358d710f852f55d` (contract v123 candidate; CI pin synchronized).
+The current Main CI Actions Rank source pin is `521ab4b7f0523ccf5c2962034d91f701a2d3be2f` (contract v123 candidate; CI pin synchronized).
 
 ## Current contract and historical notes
 
