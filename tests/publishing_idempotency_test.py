@@ -224,6 +224,29 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertIn('failureStage==="direct_admission"', WORKER)
         self.assertIn('labels:[...postPayload.labels,admission.publishMarker]', FRONTEND)
 
+
+    def test_only_one_direct_client_can_claim_the_provider_insert(self):
+        self.reserve()
+        evidence = '{"route":"direct","failureStage":"direct_admission","receiptHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+        self.db.execute(
+            "UPDATE publish_requests SET status='processing',response_json=? WHERE idempotency_key=?",
+            (evidence, "publish-attempt-0001"),
+        )
+        self.db.commit()
+        provider_evidence = '{"route":"direct","failureStage":"direct_provider_started","receiptHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+        claims = []
+        for _ in range(2):
+            result = self.db.execute(
+                "UPDATE publish_requests SET response_json=? "
+                "WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='processing' AND response_json=?",
+                (provider_evidence, "publish-attempt-0001", "publisher", "12345678901", evidence),
+            )
+            claims.append(result.rowcount)
+        self.assertEqual(claims, [1, 0])
+        self.assertIn('p==="/api/posts/direct-provider-claim"', WORKER)
+        self.assertIn('failureStage==="direct_provider_started"', WORKER)
+        self.assertIn("options.allowInsert === false", (ROOT / "src/blogger-direct.ts").read_text(encoding="utf-8"))
+
     def test_d1_batch_failure_does_not_leave_a_false_success_receipt(self):
         db = sqlite3.connect(":memory:")
         db.execute("CREATE TABLE publish_requests(key TEXT PRIMARY KEY, status TEXT NOT NULL)")
