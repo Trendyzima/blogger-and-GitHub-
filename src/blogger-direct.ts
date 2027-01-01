@@ -104,7 +104,7 @@ function directKey(post: BloggerPost): string {
  * complete paginated post list before retrying. If pagination is incomplete,
  * fail closed rather than risk inserting a second post.
  */
-export async function publishDirectToBlogger(token: string, input: DirectPublishInput): Promise<DirectPublishResult> {
+async function publishDirectToBloggerOnce(token: string, input: DirectPublishInput): Promise<DirectPublishResult> {
   const blogId = input.blogId.trim(), key = input.idempotencyKey.trim();
   if (!token || !blogId || !key || key.length > 160) throw new Error("A valid Blogger token, destination blog and idempotency key are required.");
   if (!input.title.trim() || !input.content.trim() || input.title.length > 300 || input.content.length > 500000) throw new Error("The post needs a title and content within Blogger's supported limits.");
@@ -132,6 +132,22 @@ export async function publishDirectToBlogger(token: string, input: DirectPublish
   });
   if (!post.id || (post.blog?.id && post.blog.id !== blogId)) throw new Error("Blogger returned an invalid post identity. Check Blogger before retrying.");
   return { post, duplicate: false };
+}
+
+const directPublishInFlight = new Map<string, Promise<DirectPublishResult>>();
+
+/** Serialize retries in this tab and, where supported, across same-origin tabs. */
+export async function publishDirectToBlogger(token: string, input: DirectPublishInput): Promise<DirectPublishResult> {
+  const name = "blueski-blogger-publish:" + input.blogId.trim() + ":" + input.idempotencyKey.trim();
+  if (typeof navigator !== "undefined" && navigator.locks?.request) {
+    return navigator.locks.request(name, () => publishDirectToBloggerOnce(token, input));
+  }
+  const existing = directPublishInFlight.get(name);
+  if (existing) return existing;
+  const pending = publishDirectToBloggerOnce(token, input);
+  directPublishInFlight.set(name, pending);
+  try { return await pending; }
+  finally { if (directPublishInFlight.get(name) === pending) directPublishInFlight.delete(name); }
 }
 
 export async function listDirectBloggerPosts(token: string, blogId: string, pageToken = "", pageSize = 50): Promise<{ posts: BloggerPost[]; nextPageToken: string }> {
