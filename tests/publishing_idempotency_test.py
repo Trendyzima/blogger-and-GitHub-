@@ -84,7 +84,8 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertIn('"idempotency-key":publishAttempt.key', FRONTEND)
         self.assertIn('localStorage.setItem(publishStorageKey,JSON.stringify(publishAttempt))', FRONTEND)
         self.assertIn("publishAttempt&&publishAttempt.fingerprint!==publishFingerprint", FRONTEND)
-        self.assertIn('d.publishStatus==="failed"', FRONTEND)
+        self.assertIn("if([400,401,403,413,415].includes(r.status))", FRONTEND)
+        self.assertIn('d.failureStage==="hybrid_admission"', FRONTEND)
         self.assertIn('publishStatus:"unknown"', WORKER)
         self.assertIn('localStorage.removeItem(publishStorageKey)', FRONTEND)
 
@@ -99,7 +100,8 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertIn("const publishPost=async(isDraft=false)=>", FRONTEND)
         self.assertIn("draft:isDraft", FRONTEND)
         self.assertIn("publishPost(true)", FRONTEND)
-        self.assertIn("isDraft:true", WORKER)
+        self.assertIn("draft:b.draft", WORKER)
+        self.assertIn("publishBloggerViaVps(e", WORKER)
         self.assertIn("Draft saved to your Blogger account", FRONTEND)
 
     def test_preflight_allows_idempotency_header(self):
