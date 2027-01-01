@@ -755,6 +755,159 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_post_owners WHERE post_key=?").bind(successUrl).first().then(x=>x.n),1);
     assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_public_posts WHERE post_key=?").bind(successUrl).first().then(x=>x.n),1);
 
+    // Scenario 10: overlap a definitive failure receipt with successful
+    // reconciliation, but pause the failure's conditional UPDATE after its
+    // initial read. Reconciliation commits first; the delayed stale UPDATE
+    // must then lose its compare-and-swap without changing the canonical feed.
+    const successRaceKey = "dual-route-reconcile-wins-overlapping-failure-20270102";
+    const successRaceBlogId = "123456789012346";
+    const successRacePayloadHash = await sha256(JSON.stringify({blogId:successRaceBlogId,title,content:body,labels,draft:false}));
+    const successRacePostId = "987654321098770";
+    const successRaceUrl = "https://owner.blogspot.com/2027/01/reconcile-wins-overlapping-failure.html";
+    const successRaceMarker = "tgpub_" + (await sha256(userId + "|" + successRaceKey)).slice(0, 32);
+    // Use a dedicated member-owned blog identity so this additional race
+    // scenario does not consume the primary blog's deliberately bounded
+    // direct-admission rate-limit budget.
+    await db.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?)")
+      .bind(successRaceBlogId,userId,"Member-owned race integration blog","https://race-owner.blogspot.com","ADMIN").run();
+    await db.prepare("INSERT INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+      .bind(successRaceKey,userId,successRaceBlogId,successRacePayloadHash,"failed",
+        JSON.stringify({route:"hybrid",failureStage:"relay_unavailable",receiptHash:successRacePayloadHash}),now,now).run();
+    assert.equal((await callWorker("/api/posts/direct-admit",{blogId:successRaceBlogId,idempotencyKey:successRaceKey})).status,200);
+    const successRaceClaim = await callWorker("/api/posts/direct-provider-claim",{blogId:successRaceBlogId,idempotencyKey:successRaceKey});
+    assert.equal(successRaceClaim.status,200);
+    const successRaceClaimBody = await successRaceClaim.json();
+    providerPosts.set(successRacePostId,{
+      id:successRacePostId,blog:{id:successRaceBlogId},title,content:body,
+      url:successRaceUrl,published:"2027-01-01T19:20:00.000Z",updated:"2027-01-01T19:20:00.000Z",
+      status:"LIVE",customMetaData:JSON.stringify({blueskiPublishKey:successRaceKey,blueskiPublisher:"blueski-direct-v1"}),
+      labels:[successRaceMarker,...labels],
+    });
+    const successRaceRevisionBefore = await db.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first();
+    const successRaceOutboxBefore = await outboxCounts();
+    const originalSuccessRaceDb = env.DB;
+    let releaseDelayedFailureUpdate;
+    let markDelayedFailureUpdateReached;
+    const delayedFailureUpdateGate = new Promise(resolve=>{releaseDelayedFailureUpdate=resolve;});
+    const delayedFailureUpdateReached = new Promise(resolve=>{markDelayedFailureUpdateReached=resolve;});
+    let delayedFailureUpdateReleased = false;
+    try {
+      env.DB = new Proxy(originalSuccessRaceDb,{
+        get(target,property){
+          if(property==="prepare")return sql=>{
+            const statement=target.prepare(sql);
+            if(!String(sql).trimStart().startsWith("UPDATE publish_requests SET status='failed'"))return statement;
+            return {
+              bind(...values){
+                const bound=statement.bind(...values);
+                return {
+                  async run(){
+                    markDelayedFailureUpdateReached();
+                    await delayedFailureUpdateGate;
+                    return bound.run();
+                  },
+                };
+              },
+            };
+          };
+          const value=Reflect.get(target,property,target);
+          return typeof value==="function"?value.bind(target):value;
+        },
+      });
+      const delayedFailureReceipt = callWorker("/api/posts/direct-provider-failure",{
+        blogId:successRaceBlogId,idempotencyKey:successRaceKey,providerAttemptId:successRaceClaimBody.providerAttemptId,
+        providerStatus:429,providerErrorCode:"provider_rejected",
+      });
+      await delayedFailureUpdateReached;
+      const winningSuccessReconcile = await callWorker("/api/posts/direct-reconcile",{
+        blogId:successRaceBlogId,postId:successRacePostId,idempotencyKey:successRaceKey,
+      });
+      assert.equal(winningSuccessReconcile.status,200,await winningSuccessReconcile.text());
+      releaseDelayedFailureUpdate();
+      delayedFailureUpdateReleased = true;
+      const losingFailureReceipt = await delayedFailureReceipt;
+      assert.equal(losingFailureReceipt.status,409,await losingFailureReceipt.text());
+    } finally {
+      if(!delayedFailureUpdateReleased)releaseDelayedFailureUpdate();
+      env.DB = originalSuccessRaceDb;
+    }
+    const successRaceState = await row(successRaceKey);
+    assert.equal(successRaceState.status,"succeeded");
+    assert.equal(JSON.parse(successRaceState.response_json).id,successRacePostId);
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_post_owners WHERE post_key=?").bind(successRaceUrl).first().then(x=>x.n),1);
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_public_posts WHERE post_key=?").bind(successRaceUrl).first().then(x=>x.n),1);
+    const successRaceRevisionAfter = await db.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first();
+    assert.equal(successRaceRevisionAfter.revision,successRaceRevisionBefore.revision+1);
+    assert.deepEqual(await outboxCounts(),{
+      events:successRaceOutboxBefore.events+1,
+      deliveries:successRaceOutboxBefore.deliveries+1,
+    },"successful reconciliation must win the overlapping stale failure receipt and emit one canonical event");
+
+    // Scenario 11: both direct-route admission requests read the same
+    // pre-admission failure before either conditional D1 transition is allowed
+    // to proceed. Exactly one CAS wins; the loser observes the same accepted
+    // direct admission rather than creating a second operation identity.
+    const admissionRaceKey = "dual-route-simultaneous-direct-admission-20270102";
+    const admissionRaceBlogId = "123456789012347";
+    const admissionRacePayloadHash = await sha256(JSON.stringify({
+      blogId:admissionRaceBlogId,title,content:body,labels,draft:false,
+    }));
+    await db.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?)")
+      .bind(admissionRaceBlogId,userId,"Member-owned admission race blog","https://admission-owner.blogspot.com","ADMIN").run();
+    await db.prepare("INSERT INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+      .bind(admissionRaceKey,userId,admissionRaceBlogId,admissionRacePayloadHash,"failed",
+        JSON.stringify({route:"hybrid",failureStage:"relay_unavailable",receiptHash:admissionRacePayloadHash}),now,now).run();
+    const originalAdmissionRaceDb = env.DB;
+    let admissionRaceArrivals = 0;
+    let releaseAdmissionRaceReads;
+    const admissionRaceReadGate = new Promise(resolve=>{releaseAdmissionRaceReads=resolve;});
+    env.DB = new Proxy(originalAdmissionRaceDb,{
+      get(target,property){
+        if(property==="prepare")return sql=>{
+          const statement=target.prepare(sql);
+          if(!String(sql).includes("SELECT owner_id,blog_id,status,response_json FROM publish_requests WHERE idempotency_key=?"))return statement;
+          return {
+            bind(...values){
+              const bound=statement.bind(...values);
+              return {
+                async first(...args){
+                  const result=await bound.first(...args);
+                  if(values[0]===admissionRaceKey&&admissionRaceArrivals<2){
+                    admissionRaceArrivals++;
+                    if(admissionRaceArrivals===2)releaseAdmissionRaceReads();
+                    await admissionRaceReadGate;
+                  }
+                  return result;
+                },
+              };
+            },
+          };
+        };
+        const value=Reflect.get(target,property,target);
+        return typeof value==="function"?value.bind(target):value;
+      },
+    });
+    let admissionRaceResults;
+    try {
+      admissionRaceResults=await Promise.all([
+        callWorker("/api/posts/direct-admit",{blogId:admissionRaceBlogId,idempotencyKey:admissionRaceKey}),
+        callWorker("/api/posts/direct-admit",{blogId:admissionRaceBlogId,idempotencyKey:admissionRaceKey}),
+      ]);
+    } finally {
+      env.DB=originalAdmissionRaceDb;
+    }
+    assert.equal(admissionRaceArrivals,2,"both admission requests must observe the pre-transition row");
+    assert.deepEqual(admissionRaceResults.map(response=>response.status),[200,200]);
+    const admissionRaceBodies=await Promise.all(admissionRaceResults.map(response=>response.json()));
+    assert.ok(admissionRaceBodies.every(value=>value.accepted===true&&value.route==="direct"));
+    assert.equal(new Set(admissionRaceBodies.map(value=>value.publishMarker)).size,1,"both requests must resolve to one canonical publish marker");
+    const admissionRaceState=await row(admissionRaceKey);
+    assert.equal(admissionRaceState.status,"processing");
+    const admissionRaceEvidence=JSON.parse(admissionRaceState.response_json);
+    assert.equal(admissionRaceEvidence.route,"direct");
+    assert.equal(admissionRaceEvidence.failureStage,"direct_admission");
+    assert.equal(admissionRaceEvidence.receiptHash,admissionRacePayloadHash);
+
     // Scenario 9: direct provider claim and a hybrid retry overlap on the same
     // already-admitted publication. The hybrid route must not reach the relay
     // or provider regardless of which request observes the D1 state first.
@@ -764,10 +917,49 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
         JSON.stringify({route:"hybrid",failureStage:"relay_unavailable",receiptHash}),now,now).run();
     assert.equal((await callWorker("/api/posts/direct-admit",{blogId,idempotencyKey:claimRaceKey})).status,200);
     const providerCallsBeforeClaimRace = providerCalls.length;
-    const [claimRaceClaim,claimRaceHybrid] = await Promise.all([
-      callWorker("/api/posts/direct-provider-claim",{blogId,idempotencyKey:claimRaceKey}),
-      callWorker("/api/posts",{blogId,title,content:body,labels,draft:false},{"Idempotency-Key":claimRaceKey}),
-    ]);
+    const originalClaimRaceDb = env.DB;
+    let claimRaceReadArrivals = 0;
+    let releaseClaimRaceReads;
+    const claimRaceReadGate = new Promise(resolve=>{releaseClaimRaceReads=resolve;});
+    env.DB = new Proxy(originalClaimRaceDb,{
+      get(target,property){
+        if(property==="prepare")return sql=>{
+          const statement=target.prepare(sql);
+          const query=String(sql);
+          const isClaimRead=query.includes("SELECT owner_id,blog_id,status,response_json FROM publish_requests WHERE idempotency_key=?");
+          const isHybridRead=query.includes("SELECT owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at FROM publish_requests WHERE idempotency_key=?");
+          if(!isClaimRead&&!isHybridRead)return statement;
+          return {
+            bind(...values){
+              const bound=statement.bind(...values);
+              return {
+                async first(...args){
+                  const result=await bound.first(...args);
+                  if(values[0]===claimRaceKey&&claimRaceReadArrivals<2){
+                    claimRaceReadArrivals++;
+                    if(claimRaceReadArrivals===2)releaseClaimRaceReads();
+                    await claimRaceReadGate;
+                  }
+                  return result;
+                },
+              };
+            },
+          };
+        };
+        const value=Reflect.get(target,property,target);
+        return typeof value==="function"?value.bind(target):value;
+      },
+    });
+    let claimRaceClaim,claimRaceHybrid;
+    try {
+      [claimRaceClaim,claimRaceHybrid] = await Promise.all([
+        callWorker("/api/posts/direct-provider-claim",{blogId,idempotencyKey:claimRaceKey}),
+        callWorker("/api/posts",{blogId,title,content:body,labels,draft:false},{"Idempotency-Key":claimRaceKey}),
+      ]);
+    } finally {
+      env.DB=originalClaimRaceDb;
+    }
+    assert.equal(claimRaceReadArrivals,2,"direct claim and hybrid retry must both observe the same pre-claim D1 state");
     const claimRaceClaimBody = await claimRaceClaim.json();
     assert.equal(claimRaceClaim.status,200,JSON.stringify(claimRaceClaimBody));
     assert.equal(claimRaceClaimBody.claimed,true);
