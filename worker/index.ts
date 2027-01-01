@@ -772,13 +772,19 @@ const rnd=(n=32)=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return b6
 async function digest(s:string){return b64(await crypto.subtle.digest("SHA-256",te.encode(s)))}
 async function deriveSecret(env:Env,purpose:string){return deriveAppCryptoSecret(env,purpose)}
 async function sign(s:string,env:Env){const raw=await deriveSecret(env,"session-signing");const k=await crypto.subtle.importKey("raw",raw,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return b64(await crypto.subtle.sign("HMAC",k,te.encode(s)))}
-async function revokeAuthSession(e:Env,userId:string,claims:{sid?:string;jti:string;exp:number}){
- const key=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti,now=Math.floor(Date.now()/1000);
- await e.DB.prepare("INSERT INTO auth_session_revocations(revocation_key,user_id,expires_at,revoked_at) VALUES(?,?,?,?) ON CONFLICT(revocation_key) DO UPDATE SET expires_at=MAX(expires_at,excluded.expires_at),revoked_at=excluded.revoked_at")
-  .bind(key,userId,Math.max(claims.exp,now+30*24*60*60),now).run();
+async function revokeAuthSessions(e:Env,userId:string,claimsList:Array<{sid?:string;jti:string;exp:number}>){
+ const now=Math.floor(Date.now()/1000),unique=new Map<string,number>();
+ for(const claims of claimsList){const key=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti;unique.set(key,Math.max(unique.get(key)||0,claims.exp,now+30*24*60*60));}
+ if(!unique.size)return;
+ // D1 batch is transactional: old access and refresh tokens are either both
+ // revoked or neither is, so a retry can never strand a live refresh token.
+ await e.DB.batch([...unique.entries()].map(([key,expiresAt])=>e.DB.prepare("INSERT INTO auth_session_revocations(revocation_key,user_id,expires_at,revoked_at) VALUES(?,?,?,?) ON CONFLICT(revocation_key) DO UPDATE SET expires_at=MAX(expires_at,excluded.expires_at),revoked_at=excluded.revoked_at").bind(key,userId,expiresAt,now)));
  // Expired rows are inert; reclaim them in small best-effort batches after the
  // new revocation is safely committed so cleanup can never block sign-out.
  await e.DB.prepare("DELETE FROM auth_session_revocations WHERE revocation_key IN (SELECT revocation_key FROM auth_session_revocations WHERE expires_at<=? ORDER BY expires_at LIMIT 25)").bind(now).run().catch(()=>{});
+}
+async function revokeAuthSession(e:Env,userId:string,claims:{sid?:string;jti:string;exp:number}){
+ return revokeAuthSessions(e,userId,[claims]);
 }
 async function isAuthSessionRevoked(e:Env,claims:{sid?:string;jti:string}){
  const key=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti;
@@ -1854,9 +1860,9 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
     const body=await r.json().catch(()=>({})) as {refresh_token?:string};
     const refreshClaims=body.refresh_token?await verifyStatelessAuthToken(e,String(body.refresh_token),"refresh",now):null;
     if(body.refresh_token&&(!refreshClaims||refreshClaims.sub!==me.id))return json({error:"Refresh credential did not match this member session"},401);
+    if(!claims.sid&&!refreshClaims)return json({error:"Secure sign-out requires the paired refresh credential. Update the app and retry."},409);
     try{
-     await revokeAuthSession(e,me.id,claims);
-     if(refreshClaims&&(!claims.sid||refreshClaims.sid!==claims.sid))await revokeAuthSession(e,me.id,refreshClaims);
+     await revokeAuthSessions(e,me.id,refreshClaims?[claims,refreshClaims]:[claims]);
     }catch(error){
      console.warn("Mobile session revocation could not be persisted",safeDiagnosticCode(error));
      return json({error:"Secure sign-out could not be confirmed. Check your connection and retry."},503);
