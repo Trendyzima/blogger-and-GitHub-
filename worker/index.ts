@@ -2461,7 +2461,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
     (posted.status===429&&!providerFailure);
    const uncertain=!relayUnavailable&&(posted.status===408||posted.status>=500||result.publishStatus==="unknown");
    await e.DB.prepare("UPDATE publish_requests SET status=?,updated_at=? WHERE idempotency_key=? AND status='processing'").bind(uncertain?"unknown":"failed",Math.floor(Date.now()/1000),idempotencyKey).run();
-   return json({error:result.error?.message||result.error||"Blogger could not publish this post",upstreamStatus:posted.status,publishStatus:uncertain?"unknown":"failed",...(relayUnavailable?{route:"hybrid",failureStage:"relay_unavailable"}:providerFailure?{route:"hybrid",failureStage:"provider"}:{})},relayUnavailable?503:posted.status===429?429:posted.status>=500?502:posted.status);
+   return json({error:providerFailure&&posted.status===429?"Blogger's shared Google API quota is rate-limited. The direct route uses the same provider quota and cannot bypass it. Retry the same operation after the quota window resets.":result.error?.message||result.error||"Blogger could not publish this post",upstreamStatus:posted.status,publishStatus:uncertain?"unknown":"failed",...(relayUnavailable?{route:"hybrid",failureStage:"relay_unavailable"}:providerFailure?{route:"hybrid",failureStage:"provider"}:{})},relayUnavailable?503:posted.status===429?429:posted.status>=500?502:posted.status);
   }
   if(!result.id||(!b.draft&&!result.url)){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
