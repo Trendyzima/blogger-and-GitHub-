@@ -1,4 +1,4 @@
-import { deriveAppCryptoSecret } from "./app-crypto-secret";
+import { deriveAppCryptoSecret } from "./app-crypto-secret.ts";
 
 export type StatelessAuthTokenType = "web" | "access" | "refresh" | "mobile_code";
 
