@@ -39,7 +39,7 @@ test("every sitemap URL resolves to a local canonical static page", () => {
     assert.ok(existsSync(localFile), "Sitemap URL has no published static page: " + url);
 
     const pageHtml = readFileSync(localFile, "utf8");
-    assert.ok(pageHtml.includes('<link rel="canonical" href="' + url + '">'), "Missing exact self-canonical URL: " + url);
+    assert.match(pageHtml, new RegExp('<link rel="canonical" href="' + url.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\assert.ok(pageHtml.includes('<link rel="canonical" href="' + url + '">'), "Missing exact self-canonical URL: " + url);") + '"\\s*/?>'), "Missing exact self-canonical URL: " + url);
     assert.match(pageHtml, /<title>[^<]{12,}<\/title>/);
     assert.match(pageHtml, /name="description" content="[^"]{40,}"/);
     assert.match(pageHtml, /name="robots" content="index,\s*follow/);
@@ -62,5 +62,5 @@ test("public discovery pages are linked from the homepage and described in llms.
   assert.match(html, /href="\/discover\//);
   assert.match(llms, /Primary website: https:\/\/blueski\.top\//);
   assert.match(llms, /Sitemap: https:\/\/blueski\.top\/sitemap\.xml/);
-  assert.match(llms, /Private and restricted content is not part of this discovery directory/);
+  assert.match(llms, /Do not infer or expose private profiles, direct messages, account settings, authentication endpoints, moderation queues, private communities, or restricted content/);
 });
