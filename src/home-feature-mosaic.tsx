@@ -106,7 +106,7 @@ export function ExploreDestinationDirectory({ onNavigate, isModerator = false }:
     <header className="explore-destination-heading">
       <div><span className="home-feature-mosaic-kicker">YOUR TESTAGRAM · ALL DESTINATIONS</span><h3 id="explore-destination-directory-title">Explore all of Testagram</h3><p>Find your people, manage your space and build something new.</p></div>
       <span className="home-feature-mosaic-count">{groups.reduce((total, group) => total + group.features.length, 0)} destinations</span>
-      <button type="button" className="explore-destination-toggle" aria-expanded={expanded} aria-controls="explore-destination-groups" onClick={() => setExpanded(value => !value)}>{expanded ? "Hide destinations" : "Browse destinations"} <span aria-hidden="true">{expanded ? "↑" : "↓"}</span></button>
+      <button type="button" className="explore-destination-toggle" aria-expanded={expanded} aria-controls={expanded ? "explore-destination-groups" : undefined} onClick={() => setExpanded(value => !value)}>{expanded ? "Hide destinations" : "Browse destinations"} <span aria-hidden="true">{expanded ? "↑" : "↓"}</span></button>
     </header>
     {expanded && <div className="explore-destination-groups" id="explore-destination-groups">
       {groups.map(group => <section className="explore-destination-group" key={group.id} aria-labelledby={"explore-destination-group-" + group.id}>
