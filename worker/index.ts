@@ -1055,7 +1055,7 @@ function buildDualRouteBloggerPostMetadata(content:string,labels:string[],idempo
 }
 async function findBloggerUploadDrafts(e:Env,userId:string,token:string,blogId:string,marker:string):Promise<{posts:any[];token:string}>{
  const api=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",userId);
- api.searchParams.set("status","draft");
+ api.searchParams.set("status","DRAFT");
  api.searchParams.set("labels",marker);
  api.searchParams.set("maxResults","10");
  api.searchParams.set("fetchBodies","false");
@@ -1106,7 +1106,7 @@ async function reconcileMediaUploadJob(e:Env,userId:string,token:string,job:any)
   if(!response.ok)throw Error("Blogger draft reconciliation returned HTTP "+response.status);
   const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(response,1024*1024));post=JSON.parse(raw);
  }else{
-  const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",userId);url.searchParams.set("status","draft");url.searchParams.set("labels",marker);url.searchParams.set("view","AUTHOR");url.searchParams.set("fetchBodies","true");url.searchParams.set("fetchImages","true");url.searchParams.set("maxResults","10");
+  const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",userId);url.searchParams.set("status","DRAFT");url.searchParams.set("labels",marker);url.searchParams.set("view","AUTHOR");url.searchParams.set("fetchBodies","true");url.searchParams.set("fetchImages","true");url.searchParams.set("maxResults","10");
   const response=await fetch(url.href,{headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(12000),redirect:"manual"});
   if(!response.ok)throw Error("Blogger draft search returned HTTP "+response.status);
   const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(response,1024*1024));
@@ -1156,7 +1156,7 @@ async function reconcileMail2BloggerUploadJob(e:Env,userId:string,token:string,j
  const blogId=String(job.blog_id||""),marker=String(job.provider_marker||"");
  if(!/^\d{5,30}$/.test(blogId)||!/^testagram-upload-[A-Za-z0-9_-]{12,80}$/.test(marker))return {uploadStatus:"unknown",reason:"mail2blogger_reconciliation_metadata_missing"};
  if(job.provider_post_id){const reconciled=await reconcileMediaUploadJob(e,userId,token,job);return {...reconciled,ingestionMethod:"mail2blogger"}}
- const findByStatus=async(status:"draft"|"live")=>{
+ const findByStatus=async(status:"DRAFT"|"LIVE")=>{
   const matches:any[]=[];let pageToken="";
   for(let page=0;page<10;page++){
    const url=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",userId);
@@ -1171,10 +1171,10 @@ async function reconcileMail2BloggerUploadJob(e:Env,userId:string,token:string,j
   }
   return matches;
  };
- const drafts=await findByStatus("draft");
+ const drafts=await findByStatus("DRAFT");
  if(drafts.length>1)return {uploadStatus:"unknown",reason:"mail2blogger_draft_marker_ambiguous"};
  if(!drafts.length){
-  const published=await findByStatus("live");
+  const published=await findByStatus("LIVE");
   if(published.length>1)return {uploadStatus:"unknown",reason:"mail2blogger_published_marker_ambiguous"};
   if(published.length===1){
    await e.DB.prepare("UPDATE media_upload_jobs SET status='failed',error_code='mail2blogger_published_immediately',provider_post_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=? AND status='unknown'").bind(String(published[0].id||""),job.id,userId).run();
@@ -2485,7 +2485,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
     return json(recoveredBody,200);
    }
    const lookup=bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/",me.id);
-   lookup.searchParams.set("status",b.draft?"draft":"live");
+   lookup.searchParams.set("status",b.draft?"DRAFT":"LIVE");
    lookup.searchParams.set("labels",publishMarker);
    lookup.searchParams.set("maxResults","10");
    lookup.searchParams.set("fetchBodies","true");
@@ -5480,7 +5480,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const pageToken=u.searchParams.get("pageToken")||"";
   if(pageToken.length>2048)return json({error:"Invalid Blogger post page token"},400);
   const api=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",me.id);
-  api.searchParams.set("status",requestedStatus.toLowerCase());api.searchParams.set("maxResults","50");api.searchParams.set("fetchBodies","false");api.searchParams.set("view","AUTHOR");api.searchParams.set("orderBy","updated");
+  api.searchParams.set("status",requestedStatus);api.searchParams.set("maxResults","50");api.searchParams.set("fetchBodies","false");api.searchParams.set("view","AUTHOR");api.searchParams.set("orderBy","updated");
   if(pageToken)api.searchParams.set("pageToken",pageToken);
   let upstream:Response;try{const result=await fetchBloggerApiForUser(api,me.id,e);upstream=result.response}catch(error){console.warn("Blogger post listing request failed after authenticated retry",error instanceof Error?error.name:"unknown");return json({error:error instanceof Error&&/Reconnect Google|Google token refresh failed/.test(error.message)?error.message:"Blogger posts could not be reached after retry. Check your Google connection and try again."},502)}
   if(!upstream.ok){const hint=await bloggerApiFailureHint(upstream);return json({error:(upstream.status===401?"Google authorization for Blogger has expired. Reconnect Blogger and try again.":upstream.status===403?"Google denied access to the selected Blogger blog. Reconnect the correct Blogger account and check its permissions.":upstream.status===429?"Blogger is temporarily rate limiting post discovery. Retry shortly.":"Blogger could not list posts for the connected blog")+" ("+hint+").",stage:"blogger_posts_list",upstreamStatus:upstream.status},502);}
@@ -5501,7 +5501,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
   const owned=await e.DB.prepare("SELECT blog_id FROM connected_blogs WHERE blog_id=? AND user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR')").bind(blogId,me.id,platformBloggerBlogId(e)).first();if(!owned)return json({error:"The selected Blogger blog is not connected to this account"},403);
   let token:string;try{token=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization failed"},502)}
   const draftListUrl=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",me.id);
-  draftListUrl.searchParams.set("status",requestedStatus.toLowerCase());draftListUrl.searchParams.set("maxResults","50");draftListUrl.searchParams.set("fetchBodies","false");draftListUrl.searchParams.set("view","AUTHOR");draftListUrl.searchParams.set("orderBy","updated");
+  draftListUrl.searchParams.set("status",requestedStatus);draftListUrl.searchParams.set("maxResults","50");draftListUrl.searchParams.set("fetchBodies","false");draftListUrl.searchParams.set("view","AUTHOR");draftListUrl.searchParams.set("orderBy","updated");
   if(draftPageToken)draftListUrl.searchParams.set("pageToken",draftPageToken);
   let draftListResponse:Response;try{const result=await fetchBloggerApiForUser(draftListUrl,me.id,e,token);draftListResponse=result.response;token=result.token}catch(error){console.warn("Blogger post status verification failed after authenticated retry",error instanceof Error?error.name:"unknown");return json({error:error instanceof Error&&/Reconnect Google|Google token refresh failed/.test(error.message)?error.message:"Blogger post status could not be verified after retry. Reconnect Blogger if the problem continues."},502)}
   if(!draftListResponse.ok){const hint=await bloggerApiFailureHint(draftListResponse);return json({error:(draftListResponse.status===401?"Google authorization for Blogger has expired. Reconnect Blogger and try again.":draftListResponse.status===403?"Google denied access to the selected Blogger blog. Check the connected account and blog permissions.":"Blogger could not verify the selected post")+" ("+hint+").",stage:"blogger_post_list_verification",upstreamStatus:draftListResponse.status},502);}
@@ -5698,7 +5698,7 @@ async function syncPublicCreatorContent(e:Env,onlyUserId?:string,forceRefresh=fa
    const crawlStartedAt=incrementalPoll?lastFullCrawlAt:state?.completed?new Date().toISOString():String(state?.crawl_started_at||new Date().toISOString());
    const pageToken=incrementalPoll?"":state?.completed?"":state?.crawl_started_at?String(state?.page_token||""):"";
    const endpoint=bloggerApiUrl("blogs/"+encodeURIComponent(blog.blog_id)+"/posts/",blog.user_id);
-   endpoint.searchParams.set("status","live");endpoint.searchParams.set("orderBy","updated");endpoint.searchParams.set("maxResults","250");endpoint.searchParams.set("fetchBodies","true");endpoint.searchParams.set("fetchImages","true");if(pageToken)endpoint.searchParams.set("pageToken",pageToken);
+   endpoint.searchParams.set("status","LIVE");endpoint.searchParams.set("orderBy","updated");endpoint.searchParams.set("maxResults","250");endpoint.searchParams.set("fetchBodies","true");endpoint.searchParams.set("fetchImages","true");if(pageToken)endpoint.searchParams.set("pageToken",pageToken);
    const {response}=await fetchBloggerApiForUser(endpoint,blog.user_id,e,token);
    if(!response.ok){if(pageToken&&(response.status===400||response.status===410))await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at) VALUES(?,?,NULL,0,CURRENT_TIMESTAMP,?) ON CONFLICT(user_id,blog_id) DO UPDATE SET page_token=NULL,completed=0,last_synced_at=CURRENT_TIMESTAMP,crawl_started_at=excluded.crawl_started_at").bind(blog.user_id,blog.blog_id,crawlStartedAt).run();throw Error("Blogger live posts HTTP "+response.status);}
    const payload=await response.json() as any,items=Array.isArray(payload.items)?payload.items:[];scanned+=items.length;blogScanned=items.length;

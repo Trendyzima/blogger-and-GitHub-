@@ -118,6 +118,8 @@ test("direct Blogger success is verified and committed to the canonical Main led
     readFile(new URL("../src/main.tsx", import.meta.url), "utf8")
   ]);
   assert.match(worker, /p==="\/api\/posts\/direct-reconcile"/);
+  assert.match(worker, /lookup\.searchParams\.set\("status",b\.draft\?"DRAFT":"LIVE"\)/);
+  assert.doesNotMatch(worker, /lookup\.searchParams\.set\("status",b\.draft\?"draft":"live"\)/);
   assert.match(worker, /attempt\.owner_id!==me\.id\|\|attempt\.blog_id!==blogId/);
   assert.match(worker, /const hybridAdmission=/);
   assert.match(worker, /const directAdmission=\["processing","unknown"\]\.includes\(attempt\.status\)&&failureEvidence\?\.route==="direct"/);

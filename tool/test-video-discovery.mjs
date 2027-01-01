@@ -89,7 +89,7 @@ const scheduledStart=worker.indexOf("async function syncPublicCreatorContent");
 const scheduledEnd=worker.indexOf("\nexport default",scheduledStart);
 const scheduledEngine=worker.slice(scheduledStart,scheduledEnd);
 assert.ok(scheduledStart>=0&&scheduledEnd>scheduledStart&&worker.includes("LIMIT 4")&&worker.includes("ctx.waitUntil(syncPublicCreatorContent(e)"),"scheduled indexing must reconcile all connected creators");
-assert.ok(scheduled.includes('endpoint.searchParams.set("status","live")')&&scheduled.includes('endpoint.searchParams.set("maxResults","250")')&&scheduled.includes("blogger_public_posts")&&scheduled.includes("blogger_post_owners"),"scheduled ingestion must index live public Blogger posts");
+assert.ok(scheduled.includes('endpoint.searchParams.set("status","LIVE")')&&scheduled.includes('endpoint.searchParams.set("maxResults","250")')&&scheduled.includes("blogger_public_posts")&&scheduled.includes("blogger_post_owners"),"scheduled ingestion must index live public Blogger posts");
 assert.ok(scheduled.includes("postsIndexed++")&&scheduled.includes("has_video")&&scheduled.includes("source_updated_at")&&scheduled.includes("blogInfo.isPrivate===true"),"scheduled indexing must preserve video classification and privacy");
 const deployWorkerSmoke=readFileSync(new URL("../.github/workflows/deploy-worker.yml",import.meta.url),"utf8");
 assert.ok(deployWorkerSmoke.includes('request("/api/public/videos?maxResults=5&startIndex=1"')&&deployWorkerSmoke.includes("Public Reels endpoint must exist without authentication"),"production smoke tests must verify the public Blogger video endpoint");

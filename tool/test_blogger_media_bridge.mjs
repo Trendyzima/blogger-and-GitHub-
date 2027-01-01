@@ -74,10 +74,10 @@ test("sync endpoint authenticates the account, checks blog ownership and verifie
   assert.ok(worker.includes("BLOGGER_NATIVE_VIDEO_MIME"));
   assert.ok(worker.includes("verifyBloggerNativeVideoEmbed(mediaUrl)"));
   assert.ok(worker.includes("verificationMode:nativeVideoUrl?\"blogger-native-video-embed\""));
-  assert.ok(worker.includes('draftListUrl.searchParams.set("status",requestedStatus.toLowerCase())'));
+  assert.ok(worker.includes('draftListUrl.searchParams.set("status",requestedStatus)'));
   assert.ok(worker.includes('requestedStatus!=="DRAFT"&&requestedStatus!=="LIVE"&&requestedStatus!=="SCHEDULED"'));
   assert.ok(worker.includes('body?.status===undefined?"DRAFT":String(body.status).toUpperCase()'));
-  assert.ok(worker.includes('api.searchParams.set("status",requestedStatus.toLowerCase())'));
+  assert.ok(worker.includes('api.searchParams.set("status",requestedStatus)'));
   assert.ok(worker.includes('api.searchParams.set("orderBy","updated")'));
   assert.ok(worker.includes("selected post is not in the selected Blogger post page"));
   assert.ok(worker.includes('String(post.blog?.id||"")!==blogId'),"the fetched Blogger post must belong to the selected connected blog");
@@ -102,13 +102,13 @@ test("video draft identity is persisted before media upload so the creator can o
   assert.ok(orchestrator.includes("Blogger has not exposed the exact draft ID yet"));
 });
 
-test("upload reconciliation uses Blogger's documented lowercase draft status", () => {
+test("upload reconciliation uses Blogger's documented uppercase draft status", () => {
   const start=worker.indexOf("async function reconcileMediaUploadJob(");
   const end=worker.indexOf("function bloggerCommentText(",start+1);
   assert.ok(start>=0&&end>start,"upload reconciliation helper must exist");
   const helper=worker.slice(start,end);
-  assert.ok(helper.includes('url.searchParams.set("status","draft")'));
-  assert.ok(!helper.includes('url.searchParams.set("status","DRAFT")'));
+  assert.ok(helper.includes('url.searchParams.set("status","DRAFT")'));
+  assert.ok(!helper.includes('url.searchParams.set("status","draft")'));
   assert.ok(helper.includes('url.searchParams.set("view","AUTHOR")'));
   assert.ok(helper.includes("isUnpublishedBloggerDraft(item)"));
 });
@@ -173,7 +173,7 @@ test("Blogger post discovery is scoped to an owned blog and requests metadata on
   assert.match(route,/maxResults","50"/);
   assert.match(route,/fetchBodies","false"/);
   assert.match(route,/orderBy","updated"/);
-  assert.match(route,/api.searchParams.set\("status",requestedStatus.toLowerCase\(\)\)/);
+  assert.match(route,/api.searchParams.set\("status",requestedStatus\)/);
   assert.match(route,/contentIncluded:false/);
   assert.match(route,/status:requestedStatus/);
   assert.match(route,/drafts:posts/);
@@ -260,7 +260,7 @@ test("scheduled Blogger posts can be listed and synchronized without being mista
   const listRoute=worker.slice(listStart,syncStart);
   const syncRoute=worker.slice(syncStart,batchStart);
   assert.ok(listRoute.includes('requestedStatus!=="SCHEDULED"'));
-  assert.ok(listRoute.includes('api.searchParams.set("status",requestedStatus.toLowerCase())'));
+  assert.ok(listRoute.includes('api.searchParams.set("status",requestedStatus)'));
   assert.ok(syncRoute.includes('requestedStatus!=="SCHEDULED"'));
   assert.ok(syncRoute.includes('requestedStatus==="SCHEDULED"&&!returnedScheduled'));
   assert.ok(syncRoute.includes('returnedStatus==="SCHEDULED"'));
