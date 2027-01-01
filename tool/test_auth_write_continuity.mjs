@@ -119,6 +119,8 @@ test("web and mobile logout persist server-side revocation before returning succ
 test("revocation ledger is bounded by token expiry and does not alter member or Blogger records", () => {
   assert.match(migration, /expires_at INTEGER NOT NULL/);
   assert.match(migration, /CREATE INDEX IF NOT EXISTS idx_auth_session_revocations_expiry/);
+  assert.match(worker, /DELETE FROM auth_session_revocations WHERE revocation_key IN \(SELECT revocation_key FROM auth_session_revocations WHERE expires_at<=\? ORDER BY expires_at LIMIT 25\)/);
+  assert.match(worker, /LIMIT 25\)\)\.bind\(now\)\.run\(\)\.catch\(\(\)=>\{\}\)/);
   assert.doesNotMatch(migration, /^\s*(INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|DROP\s+)/im);
 });
 
