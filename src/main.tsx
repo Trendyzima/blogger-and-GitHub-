@@ -1123,7 +1123,7 @@ const directGoogleSubject=accountUser.bloggerGoogleSubject||"";
 const directGoogleEmail=accountUser.bloggerGoogleEmail||"";
 const directRouteEligible=!isDraft&&draftType==="post"&&!draftPollEnabled&&!quotedPost&&mediaItems.length===0&&!postPayload.sourceMediaAssetId&&!!directClientId&&!!directGoogleSubject&&!!directGoogleEmail;
 const r=await fetch(API_BASE+"/api/posts",{method:"POST",credentials:"include",headers:{"content-type":"application/json","idempotency-key":publishAttempt.key},body:JSON.stringify(postPayload)});const d=await r.json().catch(()=>({}));if(!r.ok){
- const canUseDirectRoute=directRouteEligible&&((r.status===429&&(!d.failureStage||d.failureStage==="hybrid_admission"))||(r.status===503&&(!d.failureStage||d.failureStage==="relay_unavailable")));
+ const canUseDirectRoute=directRouteEligible&&((r.status===429&&d.failureStage==="hybrid_admission")||(r.status===503&&d.failureStage==="relay_unavailable"));
  if(canUseDirectRoute){
   const directToken=await requestDirectBloggerAccessToken(directClientId,{sub:directGoogleSubject,email:directGoogleEmail});
   const directResult=await publishDirectToBlogger(directToken,{blogId:draftBlogId,title:postTitle,content,labels:postPayload.labels,draft:false,idempotencyKey:publishAttempt.key});
