@@ -68,9 +68,72 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
 
   const db = await miniflare.getD1Database("DB");
   const d1Sql = value => value.replace(/^\s*PRAGMA\b[^;]*;\s*/gmi, "");
-  await db.exec(d1Sql(schema));
-  await db.exec(d1Sql(identityMigration));
-  await db.exec(d1Sql(feedMigration));
+  const splitSqlStatements = sql => {
+    const statements = [];
+    let start = 0;
+    let quote = "";
+    let lineComment = false;
+    let blockComment = false;
+    for (let index = 0; index < sql.length; index++) {
+      const char = sql[index];
+      const nextChar = sql[index + 1];
+      if (lineComment) {
+        if (char === "\n") lineComment = false;
+        continue;
+      }
+      if (blockComment) {
+        if (char === "*" && nextChar === "/") {
+          blockComment = false;
+          index++;
+        }
+        continue;
+      }
+      if (quote) {
+        if (char === quote) {
+          if (nextChar === quote) index++;
+          else quote = "";
+        }
+        continue;
+      }
+      if (char === "-" && nextChar === "-") {
+        lineComment = true;
+        index++;
+        continue;
+      }
+      if (char === "/" && nextChar === "*") {
+        blockComment = true;
+        index++;
+        continue;
+      }
+      if (char === "'" || char === '"' || char === "`") {
+        quote = char;
+        continue;
+      }
+      if (char === "[") {
+        quote = "]";
+        continue;
+      }
+      if (char === ";") {
+        const statement = sql.slice(start, index + 1);
+        const isTrigger = /CREATE\s+TRIGGER\b/i.test(statement);
+        if (!isTrigger || /\bEND\s*;\s*$/i.test(statement.trim())) {
+          if (statement.replace(/--[^\n]*/g, "").trim()) statements.push(statement);
+          start = index + 1;
+        }
+      }
+    }
+    const tail = sql.slice(start);
+    if (tail.replace(/--[^\n]*/g, "").trim()) statements.push(tail);
+    return statements;
+  };
+  const applySql = async sql => {
+    for (const statement of splitSqlStatements(d1Sql(sql))) {
+      await db.exec(statement);
+    }
+  };
+  await applySql(schema);
+  await applySql(identityMigration);
+  await applySql(feedMigration);
 
   const env = {
     DB: db,
