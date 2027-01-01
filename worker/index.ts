@@ -2379,6 +2379,8 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing' AND updated_at<?").bind(now,idempotencyKey,now-120).run();
    attempt=await e.DB.prepare("SELECT owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;payload_hash:string;status:string;response_json:string|null;created_at:number;updated_at:number}>();
   }
+  if(attempt?.status==="unknown"){let unknownEvidence:any=null;try{unknownEvidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{};if(unknownEvidence?.route==="direct"&&unknownEvidence?.failureStage==="direct_provider_started")return json({error:"The direct Blogger provider attempt has an unknown outcome. Reconcile it using the same operation key; no new insert is permitted.",publishStatus:"unknown",route:"direct",failureStage:"direct_provider_started"},409);}
+  if(attempt?.status==="unknown"){
   if(attempt?.status==="unknown"){
    if(await rateLimited(r,e,"blogger:publish-reconcile:"+b.blogId,6,60,me.id))return json({error:"Publishing reconciliation is temporarily rate limited. Retry the same post shortly.",publishStatus:"unknown"},429);
    let reconcileToken:string;
