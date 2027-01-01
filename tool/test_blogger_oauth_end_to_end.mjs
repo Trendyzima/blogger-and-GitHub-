@@ -228,10 +228,10 @@ test("web logout requires durable server revocation before clearing the HttpOnly
   const end = worker.indexOf('if(p==="/api/me")', start);
   assert.ok(start >= 0 && end > start);
   const route = worker.slice(start, end);
-  assert.match(route, /verifyStatelessAuthToken\\(e,raw,"web"\\)/);
-  assert.match(route, /revokeAuthSession\\(e,claims\\.sub,claims\\)/);
-  assert.match(route, /DELETE FROM sessions WHERE id_hash=\\?/);
-  assert.match(route, /catch\\(error\\)/);
+  assert.match(route, /verifyStatelessAuthToken\(e,raw,"web"\)/);
+  assert.match(route, /revokeAuthSession\(e,claims\.sub,claims\)/);
+  assert.match(route, /DELETE FROM sessions WHERE id_hash=\?/);
+  assert.match(route, /catch\(error\)/);
   assert.match(route, /status:503/);
   assert.match(route, /status:204/);
   assert.ok(route.indexOf("revokeAuthSession") < route.indexOf("set-cookie"), "signed session-family revocation must be persisted before clearing the browser cookie");
