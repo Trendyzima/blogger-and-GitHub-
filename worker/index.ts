@@ -857,10 +857,15 @@ async function issueMobileSession(e:Env,userId:string){
    e.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) VALUES(?,?,?,?,NULL,NULL)").bind(await digest(refreshToken),sessionId,now+MOBILE_REFRESH_TTL,now)
   ]);
   return {access_token:accessToken,refresh_token:refreshToken,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:MOBILE_REFRESH_TTL,token_type:"Bearer",session_mode:"durable"};
- }catch(error){
-  if(isD1WriteCapacityError(error))throw new Error("auth_session_store_unavailable");
-  throw error;
+ }catch{
+  // Never mint an unrevocable fallback credential when durable session storage
+  // is unavailable. The caller returns a retryable 503 instead.
+  throw new Error("auth_session_store_unavailable");
  }
+}
+async function createMobileSessionResponse(e:Env,userId:string){
+ try{return json({ok:true,data:await issueMobileSession(e,userId)});}
+ catch(error){if(error instanceof Error&&error.message==="auth_session_store_unavailable")return json({error:"Session storage is temporarily unavailable. Please retry sign-in shortly."},503);throw error;}
 }
 const COMMUNITY_PERMISSION_KEYS=["manage_members","manage_settings","moderate_content","review_submissions","review_appeals","pin_posts","feature_answers","view_analytics"] as const;
 type CommunityPermission=typeof COMMUNITY_PERMISSION_KEYS[number];
@@ -1789,7 +1794,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    if(!claims||claims.exp-now>90||claims.redirect_uri!==redirectUri||claims.challenge!==challenge)return json({error:"Mobile authorization code is invalid or expired"},401);
    const user=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(claims.sub).first<{id:string}>();
    if(!user)return json({error:"Mobile account is unavailable"},401);
-   return json({ok:true,data:await issueMobileSession(e,claims.sub)});
+   return await createMobileSessionResponse(e,claims.sub);
   }
   if(!/^[A-Za-z0-9_-]{40,128}$/.test(code))return json({error:"Invalid mobile authorization exchange"},400);
   const codeHash=await digest(code);
@@ -1799,7 +1804,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const consumed=await e.DB.prepare("DELETE FROM mobile_auth_codes WHERE code_hash=? AND code_challenge=? AND redirect_uri=? AND expires_at>?").bind(codeHash,challenge,redirectUri,now).run();
   if(Number(consumed.meta?.changes||0)!==1)return json({error:"Mobile authorization code has already been used"},409);
   await e.DB.prepare("DELETE FROM mobile_auth_codes WHERE expires_at<=?").bind(now).run();
-  return json({ok:true,data:await issueMobileSession(e,pending.user_id)});
+  return await createMobileSessionResponse(e,pending.user_id);
  }
  if(p==="/api/mobile/auth/refresh"&&r.method==="POST"){
   let body:any;try{body=await r.json()}catch{return json({error:"Invalid mobile refresh request"},400)}
@@ -1811,8 +1816,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    const user=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(claims.sub).first<{id:string}>();
    if(!user)return json({error:"Mobile account is unavailable"},401);
    await revokeAuthSession(e,claims.sub,claims);
-   try{return json({ok:true,data:await issueMobileSession(e,claims.sub)});}
-   catch(error){if(isD1WriteCapacityError(error))return json({error:"Session storage is temporarily unavailable. Your existing session remains valid; retry shortly."},503);throw error;}
+   return await createMobileSessionResponse(e,claims.sub);
   }
   if(!/^[A-Za-z0-9_-]{40,128}$/.test(refreshToken))return json({error:"Invalid mobile refresh token"},401);
   const tokenHash=await digest(refreshToken);
