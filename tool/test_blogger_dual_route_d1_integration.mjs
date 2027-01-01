@@ -917,10 +917,49 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
         JSON.stringify({route:"hybrid",failureStage:"relay_unavailable",receiptHash}),now,now).run();
     assert.equal((await callWorker("/api/posts/direct-admit",{blogId,idempotencyKey:claimRaceKey})).status,200);
     const providerCallsBeforeClaimRace = providerCalls.length;
-    const [claimRaceClaim,claimRaceHybrid] = await Promise.all([
-      callWorker("/api/posts/direct-provider-claim",{blogId,idempotencyKey:claimRaceKey}),
-      callWorker("/api/posts",{blogId,title,content:body,labels,draft:false},{"Idempotency-Key":claimRaceKey}),
-    ]);
+    const originalClaimRaceDb = env.DB;
+    let claimRaceReadArrivals = 0;
+    let releaseClaimRaceReads;
+    const claimRaceReadGate = new Promise(resolve=>{releaseClaimRaceReads=resolve;});
+    env.DB = new Proxy(originalClaimRaceDb,{
+      get(target,property){
+        if(property==="prepare")return sql=>{
+          const statement=target.prepare(sql);
+          const query=String(sql);
+          const isClaimRead=query.includes("SELECT owner_id,blog_id,status,response_json FROM publish_requests WHERE idempotency_key=?");
+          const isHybridRead=query.includes("SELECT owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at FROM publish_requests WHERE idempotency_key=?");
+          if(!isClaimRead&&!isHybridRead)return statement;
+          return {
+            bind(...values){
+              const bound=statement.bind(...values);
+              return {
+                async first(...args){
+                  const result=await bound.first(...args);
+                  if(values[0]===claimRaceKey&&claimRaceReadArrivals<2){
+                    claimRaceReadArrivals++;
+                    if(claimRaceReadArrivals===2)releaseClaimRaceReads();
+                    await claimRaceReadGate;
+                  }
+                  return result;
+                },
+              };
+            },
+          };
+        };
+        const value=Reflect.get(target,property,target);
+        return typeof value==="function"?value.bind(target):value;
+      },
+    });
+    let claimRaceClaim,claimRaceHybrid;
+    try {
+      [claimRaceClaim,claimRaceHybrid] = await Promise.all([
+        callWorker("/api/posts/direct-provider-claim",{blogId,idempotencyKey:claimRaceKey}),
+        callWorker("/api/posts",{blogId,title,content:body,labels,draft:false},{"Idempotency-Key":claimRaceKey}),
+      ]);
+    } finally {
+      env.DB=originalClaimRaceDb;
+    }
+    assert.equal(claimRaceReadArrivals,2,"direct claim and hybrid retry must both observe the same pre-claim D1 state");
     const claimRaceClaimBody = await claimRaceClaim.json();
     assert.equal(claimRaceClaim.status,200,JSON.stringify(claimRaceClaimBody));
     assert.equal(claimRaceClaimBody.claimed,true);
