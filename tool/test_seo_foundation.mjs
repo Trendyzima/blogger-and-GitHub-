@@ -42,7 +42,7 @@ test("every sitemap URL resolves to a local canonical static page", () => {
     assert.ok(pageHtml.includes('<link rel="canonical" href="' + url + '">'), "Missing exact self-canonical URL: " + url);
     assert.match(pageHtml, /<title>[^<]{12,}<\/title>/);
     assert.match(pageHtml, /name="description" content="[^"]{40,}"/);
-    assert.match(pageHtml, /name="robots" content="index,\\s*follow/);
+    assert.match(pageHtml, /name="robots" content="index,\s*follow/);
     assert.match(pageHtml, /application\/ld\+json/);
     assert.match(pageHtml, /<h1>[^<]{8,}<\/h1>/);
   }
