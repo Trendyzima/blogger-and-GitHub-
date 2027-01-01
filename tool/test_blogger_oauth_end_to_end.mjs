@@ -171,9 +171,34 @@ test("member feeds and profiles read imported posts under the original Blogger o
   assert.match(settings, /Testagram never asks for your Google password/);
   assert.match(settings, /It will not publish through a shared Testagram blog/);
   assert.match(schema, /CREATE TABLE IF NOT EXISTS connected_blogs\(blog_id TEXT PRIMARY KEY,user_id TEXT NOT NULL/);
-  for (const migration of ["20261209_google_login_blogger_onboarding.sql", "20261213_blogger_connected_google_identity.sql", "20261215_blogger_google_identity_reverification.sql", "20261218_mobile_blogger_oauth_transactions.sql", "20261226_google_oauth_transactions.sql"]) {
+  for (const migration of ["20261209_google_login_blogger_onboarding.sql", "20261213_blogger_connected_google_identity.sql", "20261215_blogger_google_identity_reverification.sql", "20261218_mobile_blogger_oauth_transactions.sql", "20261226_google_oauth_transactions.sql", "20270101_auth_session_revocations.sql"]) {
     assert.ok(deploy.includes(migration), "deployment must apply required Blogger migration " + migration);
   }
+});
+
+test("both Blogger synchronization routes resolve ownership through the same canonical Testagram user", () => {
+  const journalStart = worker.indexOf('if(command.operation==="blogger.blog.sync.v1")');
+  const journalEnd = worker.indexOf('const applied=await e.DB.prepare("SELECT payload_sha256,notify_like', journalStart);
+  const journal = worker.slice(journalStart, journalEnd);
+  assert.match(journal, /SELECT id FROM users WHERE id=\?/);
+  assert.match(journal, /oauth_credentials c ON c.user_id=b.user_id WHERE b.user_id=\?/);
+  assert.match(journal, /connected_blogs cb .* WHERE cb.user_id=\? AND cb.blog_id=\?/);
+  assert.match(journal, /syncPublicCreatorContent\(e,command\.actor_id,true,command\.blog_id/);
+
+  const directStart = worker.indexOf('if(p==="/api/blogs/refresh"&&r.method==="POST")');
+  const directEnd = worker.indexOf('if(p==="/api/blogs/sync-status"', directStart);
+  const direct = worker.slice(directStart, directEnd);
+  assert.match(direct, /const me=await current\(r,e\)/);
+  assert.match(direct, /oauth_credentials WHERE user_id=\?/);
+  assert.match(direct, /accessToken\(me\.id,e\)/);
+  assert.match(direct, /listAllBloggerBlogs\(me\.id,token,e\)/);
+  assert.match(direct, /persistConnectedBloggerBlogs\(e,me\.id,discovered\)/);
+
+  const websub = worker.slice(worker.indexOf('if(p==="/api/blogger/websub")'), worker.indexOf('if(p==="/api/advertising/funding/callback")'));
+  assert.match(websub, /handleBloggerWebSubRequest\(r,e\.DB,e\.APP_CRYPTO_SECRET,async\(userId,blogId\)/);
+  assert.match(websub, /syncPublicCreatorContent\(e,userId,false,blogId,true\)/);
+  assert.match(schema, /connected_blogs\(blog_id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users\(id\)/);
+  assert.match(schema, /oauth_credentials\(user_id TEXT PRIMARY KEY REFERENCES users\(id\)/);
 });
 
 test("provider failures become safe, actionable diagnostics without leaking raw Google payloads", () => {
