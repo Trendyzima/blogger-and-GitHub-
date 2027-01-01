@@ -22,14 +22,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: 700801a93b1d00e3f4992ee8e706376d4a9f0e08
+          ref: d4aa1a9b3a39cc2689d5ec8c82bacc92511b31da
           path: api-contracts
           persist-credentials: false
       - name: Verify immutable API contract candidate
         run: |
           actual="$(git -C api-contracts rev-parse HEAD)"
-          echo "API contract checkout: actual=$actual expected=700801a93b1d00e3f4992ee8e706376d4a9f0e08"
-          test "$actual" = "700801a93b1d00e3f4992ee8e706376d4a9f0e08"
+          echo "API contract checkout: actual=$actual expected=d4aa1a9b3a39cc2689d5ec8c82bacc92511b31da"
+          test "$actual" = "d4aa1a9b3a39cc2689d5ec8c82bacc92511b31da"
       - name: Checkout pinned federation protocol tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,7 +83,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-backend-
-          ref: f4f42e771b8bc299b1e8ebb682de29cf01d7be8d
+          ref: 7b081fd560775b26cf488187162f62dd3a42735d
           path: video-worker
           persist-credentials: false
       - name: Set up Go for CDN compatibility tests
