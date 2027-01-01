@@ -12,7 +12,7 @@ import { extractBloggerMediaReferences, extractYouTubeVideoIds, validateBloggerP
 import { isBloggerVideoPost } from "./video-classification";
 import { discoverMyYouTubeVideos, YOUTUBE_READONLY_SCOPE } from "./youtube";
 import { isValidMediaDeviceId, normalizeMediaDevicePublicKey, fingerprintMediaDevicePublicKey } from "./media-device-registry";
-import { sendWebPush, isSupportedPushEndpoint } from "./webpush";
+import { sendWebPush, isSupportedPushEndpoint, validateVapidKeyPair } from "./webpush";
 import { generateGeminiText } from "./gemini";
 import { parseBloggerMediaUrl, parseBloggerNativeVideoEmbedUrl, extractBloggerNativeVideoEmbedUrl, BLOGGER_NATIVE_VIDEO_MIME, verifyBloggerMediaReference, verifyBloggerNativeVideoEmbed, bloggerMediaSignatureMatches } from "./blogger-media";
 import { discoverBloggerDraftMedia, discoverBloggerUploadCandidates } from "./blogger-media-bridge";
@@ -2724,6 +2724,7 @@ if(p==="/api/post-interactions"&&r.method==="GET"){
   try{federation=await publishLocalReply(e,me.id,id,b.postKey,body)}catch(error){console.error("Federated reply queue failed",error instanceof Error?error.name:"unknown")}
   return json({comment:{id,body,display_name:me.display_name,avatar_url:me.avatar_url,source:"local"},created:true,idempotentReplay:false,federation},201)
  }
+ if(p==="/api/push/public-key"&&r.method==="GET"){let configured=false;if(e.VAPID_PUBLIC_KEY&&e.VAPID_PRIVATE_KEY&&e.VAPID_SUBJECT){try{await validateVapidKeyPair(e.VAPID_PUBLIC_KEY,e.VAPID_PRIVATE_KEY,e.VAPID_SUBJECT);configured=true}catch{configured=false}}return json(configured?{configured:true,publicKey:e.VAPID_PUBLIC_KEY}:{configured:false,publicKey:null})}
  if(p==="/api/push/subscriptions"&&r.method==="POST"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json().catch(()=>({})) as any;const endpoint=String(b.endpoint||"");const p256dh=String(b.keys?.p256dh||""),auth=String(b.keys?.auth||"");try{if(!isSupportedPushEndpoint(endpoint)||endpoint.length>2048||p256dh.length>256||auth.length>256||!p256dh||!auth)throw Error()}catch{return json({error:"A supported HTTPS browser push endpoint and valid subscription keys are required"},400)}const id="push_"+rnd(16);await e.DB.prepare("INSERT INTO push_subscriptions(id,user_id,endpoint,p256dh,auth,user_agent) VALUES(?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id,p256dh=excluded.p256dh,auth=excluded.auth,user_agent=excluded.user_agent,updated_at=CURRENT_TIMESTAMP").bind(id,me.id,endpoint,p256dh,await encryptLegacyPushAuth(auth,e),String(r.headers.get("user-agent")||"").slice(0,300)).run();return json({saved:true})}
  if(p==="/api/push/subscriptions"&&r.method==="DELETE"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const b=await r.json().catch(()=>({})) as any;if(typeof b.endpoint!=="string")return json({error:"Subscription endpoint required"},400);await e.DB.prepare("DELETE FROM push_subscriptions WHERE user_id=? AND endpoint=?").bind(me.id,b.endpoint).run();return json({removed:true})}
  
