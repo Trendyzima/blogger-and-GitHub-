@@ -191,7 +191,10 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(server, /leaseDuration\s*=\s*2\s*\*\s*time\.Minute/);
   assert.match(server, /commandRetention\s*=\s*7\s*\*\s*24\s*\*\s*time\.Hour/);
   assert.match(server, /nonceRetention\s*=\s*10\s*\*\s*time\.Minute/);
-  assert.match(server, /safeListenAddress\(value string, allowPrivateNetwork bool\)/);\n  assert.match(server, /D1_JOURNAL_ALLOW_PRIVATE_NETWORK_BIND/);\n  assert.match(server, /allowPrivateNetworkBind/);\n  assert.match(server, /ip.IsLoopback\(\) \|\| \(allowPrivateNetwork && ip.Equal\(net.IPv4\(0, 0, 0, 0\)\)\)/);
+  assert.match(server, /safeListenAddress\(value string, allowPrivateNetwork bool\)/);
+  assert.match(server, /D1_JOURNAL_ALLOW_PRIVATE_NETWORK_BIND/);
+  assert.match(server, /allowPrivateNetworkBind/);
+  assert.match(server, /ip.IsLoopback\(\) \|\| \(allowPrivateNetwork && ip.Equal\(net.IPv4\(0, 0, 0, 0\)\)\)/);
   assert.match(server, /addr\s*=\s*"127\.0\.0\.1:8791"/);
   assert.doesNotMatch(server, /database\/sql|sql\.Open|postgres/i);
   assert.match(readme, /allowlisted operations/);
