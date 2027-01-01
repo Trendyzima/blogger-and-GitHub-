@@ -22,14 +22,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: fusion-cache-continuity-final-20270101
+          ref: fusion-cache-continuity-ci-20270101
           path: api-contracts
           persist-credentials: false
       - name: Verify immutable API contract candidate
         run: |
           actual="$(git -C api-contracts rev-parse HEAD)"
-          echo "API contract checkout: actual=$actual expected=4f76b08b1db1fb1bcd26652cdd9d2e70d2195768"
-          test "$actual" = "4f76b08b1db1fb1bcd26652cdd9d2e70d2195768"
+          echo "API contract checkout: actual=$actual expected=13a91efcb7241aab58325a17c4d3d397e2d4587f"
+          test "$actual" = "13a91efcb7241aab58325a17c4d3d397e2d4587f"
       - name: Checkout pinned federation protocol tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,7 +41,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: 25219ccfcd4a4ebe2c361e3b2685563b6114f6fa
+          ref: 8d7944b4662b1652eec14de4cf3483d50e45d2e8
           path: actions-rank-contract
           persist-credentials: false
       - name: Checkout pinned Blogger media delivery compatibility tests
