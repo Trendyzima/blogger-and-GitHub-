@@ -10,9 +10,9 @@ const deploy = readFileSync(new URL("../.github/workflows/deploy-worker.yml", im
 assert.match(migration, /post_view_daily_counts[\s\S]*PRIMARY KEY \(post_key, view_day\)/);
 assert.match(migration, /post_view_dedup[\s\S]*PRIMARY KEY \(post_key, viewer_hash, view_day\)/);
 assert.match(worker, /if\(p===\"\/api\/post-views\"&&r\.method===\"POST\"\)/);
-assert.match(worker, /me\?\.id===owner\.owner_id/);
+assert.match(worker, /owner_id<>\?/);\nassert.match(worker, /INSERT OR IGNORE INTO post_view_dedup[\\s\\S]*RETURNING post_key/);\nassert.match(worker, /e\\.DB\\.batch\\(\\[countUpdate,totalsQuery\\]\\)/);
 assert.match(worker, /post-view\|\"\+day[\s\S]*APP_CRYPTO_SECRET/);
-assert.match(worker, /DELETE FROM post_view_dedup WHERE view_day<date\('now','-2 days'\)/);
+assert.match(worker, /DELETE FROM post_view_dedup WHERE rowid IN \\(SELECT rowid FROM post_view_dedup WHERE created_at<datetime\('now','-2 days'\).*LIMIT 1000\)/);
 assert.match(worker, /post_view_daily_counts[\s\S]*AS views/);
 assert.match(worker, /measuredMetrics:\[.*qualified views/);
 assert.match(frontend, /intersectionRatio>=0\.25/);
