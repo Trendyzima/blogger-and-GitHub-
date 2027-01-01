@@ -28,7 +28,8 @@ test("passwords are salted PBKDF2 hashes and login has lockout/rate limits", () 
   assert.match(auth, /constantTimeEqual\(candidate, row\.password_hash\)/);
   assert.match(auth, /email-auth-login-ip/);
   assert.match(auth, /email-auth-login-email/);
-  assert.match(auth, /edge\.limit\(\{ key: bucket, delta: 1 \}\)/);
+  assert.match(auth, /env\.API_RATE_LIMITER\.limit\(\{ key: bucket, delta: 1 \}\)/);
+  assert.match(auth, /localAuthRateLimited\(scope, subject, limit, seconds, now\)/);
   assert.doesNotMatch(auth, /UPDATE email_auth_credentials SET failed_attempts/);
   assert.match(auth, /email-auth-login-ip/);
   assert.match(auth, /email-auth-login-email/);
