@@ -80,7 +80,7 @@ test("Worker crypto requires the dedicated root but Wrangler deployment does not
   assert.match(audit, /Cookie: flixnet_session=crypto-audit-probe\.invalid/);
   assert.match(audit, /Anonymous \/api\/me HMAC session probe/);
   assert.match(audit, /Live Worker immutable identity HTTP status=/);
-  assert.match(audit, /currentMainMatch/);
+  assert.match(audit, /currentWorkerSourceMatch/);
   assert.match(audit, /Post-restore anonymous \/api\/me HMAC probe/);
   assert.match(audit, /Post-restore live Worker immutable identity HTTP status=/);
   assert.match(audit, /api\/public\/posts\?maxResults=1/);
