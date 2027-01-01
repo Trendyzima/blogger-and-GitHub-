@@ -128,6 +128,19 @@ test("revocation ledger is bounded by token expiry and does not alter member or 
   assert.equal(migration.split("\n").some(line => /^\s*(INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|DROP\s+)/i.test(line)), false);
 });
 
+test("email verification claims the canonical identity before activating its account", () => {
+  const start = emailAuth.indexOf("async function handleVerify(");
+  const end = emailAuth.indexOf("async function handleResend(", start);
+  const verify = emailAuth.slice(start, end);
+  const identityClaim = verify.indexOf("INSERT INTO testagram_email_identities");
+  const userActivation = verify.indexOf("UPDATE users SET email_verified=1");
+  const credentialActivation = verify.indexOf("UPDATE email_auth_credentials SET status='active'");
+  assert.ok(identityClaim >= 0 && userActivation > identityClaim);
+  assert.ok(identityClaim >= 0 && credentialActivation > identityClaim);
+  assert.match(verify, /WHERE id=\? AND EXISTS\(SELECT 1 FROM testagram_email_identities WHERE email=\? COLLATE NOCASE AND user_id=\?\)/);
+  assert.match(verify, /WHERE user_id=\? AND EXISTS\(SELECT 1 FROM testagram_email_identities WHERE email=\? COLLATE NOCASE AND user_id=\?\)/);
+});
+
 test("password reset invalidates every signed session for the account", () => {
   const start = emailAuth.indexOf("async function handleReset(");
   const end = emailAuth.indexOf("async function handleLogin(", start);
