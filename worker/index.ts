@@ -36,9 +36,9 @@ interface Env {
  MPESA_CONSUMER_KEY?:string; MPESA_CONSUMER_SECRET?:string; MPESA_SHORTCODE?:string; MPESA_PASSKEY?:string; MPESA_CALLBACK_URL?:string; MPESA_CALLBACK_TOKEN?:string; MPESA_ENV?:string; ADVERTISER_FUNDING_ENABLED?:string; ADVERTISER_MPESA_CALLBACK_URL?:string; ADVERTISER_MPESA_CALLBACK_TOKEN?:string; AD_DELIVERY_ENABLED?:string; AD_DELIVERY_HMAC_KEYS?:string; AD_DELIVERY_ACTIVE_KEY_ID?:string;
  GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; YOUTUBE_PUBLIC_FEED_ENABLED?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; GITHUB_WEBHOOK_SECRET?:string; GITHUB_WEBHOOK_ENABLED?:string; GITHUB_WEBHOOK_CONTROLLED_TEST?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
- VIDEO_INGEST_URL?:string; VIDEO_INGEST_ACCESS_CLIENT_ID?:string; VIDEO_INGEST_ACCESS_CLIENT_SECRET?:string;
+ VIDEO_INGEST_URL?:string; VIDEO_INGEST_ACCESS_CLIENT_ID?:string; VIDEO_INGEST_ACCESS_CLIENT_SECRET?:string; VIDEO_INGEST_HMAC_KEY?:string;
  FEDERATION_RELAY_URL?:string; FEDERATION_RELAY_HMAC_KEY?:string; FEDERATION_RELAY_ACCESS_CLIENT_ID?:string; FEDERATION_RELAY_ACCESS_CLIENT_SECRET?:string;
- D1_JOURNAL_ENABLED?:string; D1_JOURNAL_URL?:string; D1_JOURNAL_ACCESS_CLIENT_ID?:string; D1_JOURNAL_ACCESS_CLIENT_SECRET?:string; BLUESKI_ACTIONS_WEBHOOK_TOKEN?:string; SERVICE_WEBHOOK_CONSUMERS?:string;
+ D1_JOURNAL_ENABLED?:string; D1_JOURNAL_URL?:string; D1_JOURNAL_ACCESS_CLIENT_ID?:string; D1_JOURNAL_ACCESS_CLIENT_SECRET?:string; D1_JOURNAL_HMAC_KEY?:string; BLUESKI_ACTIONS_WEBHOOK_TOKEN?:string; SERVICE_WEBHOOK_CONSUMERS?:string;
  FEDERATION_DELIVERY_QUEUE?:{send(message:FederationDeliveryWakeMessage):Promise<void>};
  TESTAGRAM_BUILD_SHA?:string; TESTAGRAM_WORKER_SOURCE_FINGERPRINT?:string;
 }
@@ -1298,7 +1298,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(!e.VIDEO_INGEST_ACCESS_CLIENT_ID||!e.VIDEO_INGEST_ACCESS_CLIENT_SECRET)return json({error:"Wake acknowledgment is not configured"},503);
   const body=await r.text();
   if(body.length>1024)return json({error:"Wake acknowledgment body is too large"},413);
-  const valid=verifyVpsIngestAccessToken(e,r.headers);
+  const valid=await verifyVpsIngestAccessToken(e,r,body);
   if(!valid)return json({error:"Invalid wake acknowledgment credentials"},401);
   let payload:any;try{payload=JSON.parse(body);}catch{return json({error:"Invalid wake acknowledgment body"},400);}
   const match=typeof payload?.request_id==="string"?/^wake_(\d{10})$/.exec(payload.request_id):null;
