@@ -157,7 +157,7 @@ class PublishingIdempotencyTests(unittest.TestCase):
                 revision INTEGER NOT NULL
             );
             INSERT INTO publish_requests VALUES(
-                'publish-operation-0001','publisher','12345678901','processing','{"route":"direct","failureStage":"direct_admission","receiptHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+                'publish-operation-0001','publisher','12345678901','processing','{"route":"direct","failureStage":"direct_admission","receiptHash":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}'
             );
         """)
         receipt = '{"id":"post-1","url":"https://test.blogspot.com/post-1"}'
@@ -167,7 +167,7 @@ class PublishingIdempotencyTests(unittest.TestCase):
                 "WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status=? "
                 "AND response_json=?",
                 (receipt, "publish-operation-0001", "publisher", "12345678901", "processing",
-                 '{"route":"direct","failureStage":"direct_admission","receiptHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'),
+                 '{"route":"direct","failureStage":"direct_admission","receiptHash":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}'),
             )
             db.execute(
                 "INSERT INTO blogger_post_owners SELECT ?,?,?,?,? "
@@ -198,13 +198,13 @@ class PublishingIdempotencyTests(unittest.TestCase):
 
     def test_direct_admission_claim_blocks_a_competing_hybrid_retry(self):
         self.reserve()
-        hybrid_evidence = '{"route":"hybrid","failureStage":"relay_unavailable","receiptHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+        hybrid_evidence = '{"route":"hybrid","failureStage":"relay_unavailable","receiptHash":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}'
         self.db.execute(
             "UPDATE publish_requests SET status='failed',response_json=? WHERE idempotency_key=? AND status='processing'",
             (hybrid_evidence, "publish-attempt-0001"),
         )
         self.db.commit()
-        direct_evidence = '{"route":"direct","failureStage":"direct_admission","receiptHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+        direct_evidence = '{"route":"direct","failureStage":"direct_admission","receiptHash":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}'
         claimed = self.db.execute(
             "UPDATE publish_requests SET status='processing',response_json=? "
             "WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='failed' AND response_json=?",
@@ -234,13 +234,13 @@ class PublishingIdempotencyTests(unittest.TestCase):
 
     def test_only_one_direct_client_can_claim_the_provider_insert(self):
         self.reserve()
-        evidence = '{"route":"direct","failureStage":"direct_admission","receiptHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+        evidence = '{"route":"direct","failureStage":"direct_admission","receiptHash":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}'
         self.db.execute(
             "UPDATE publish_requests SET status='processing',response_json=? WHERE idempotency_key=?",
             (evidence, "publish-attempt-0001"),
         )
         self.db.commit()
-        provider_evidence = '{"route":"direct","failureStage":"direct_provider_started","receiptHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+        provider_evidence = '{"route":"direct","failureStage":"direct_provider_started","receiptHash":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}'
         claims = []
         for _ in range(2):
             result = self.db.execute(
