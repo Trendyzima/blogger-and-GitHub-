@@ -1882,7 +1882,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   accountStage="connected_blogs_read";
   const blogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY name,blog_id").bind(me.id,platformBlogId).all();
   accountStage="blogger_onboarding_read";
-  const bloggerOnboarding=await e.DB.prepare("SELECT status,last_error_code,google_sub,google_email,google_identity_verified_at,updated_at FROM blogger_onboarding WHERE user_id=?").bind(me.id).first<{status:string;last_error_code:string|null;google_email:string|null;google_identity_verified_at:string|null;updated_at:string}>();
+  const bloggerOnboarding=await e.DB.prepare("SELECT status,last_error_code,google_sub,google_email,google_identity_verified_at,updated_at FROM blogger_onboarding WHERE user_id=?").bind(me.id).first<{status:string;last_error_code:string|null;google_sub:string|null;google_email:string|null;google_identity_verified_at:string|null;updated_at:string}>();
   const storedOnboardingStatus=String(bloggerOnboarding?.status||(bloggerGrant?"blogger_setup_required":"authorization_required"));
   const resolvedOnboardingStatus=(blogs.results||[]).length?"connected":storedOnboardingStatus==="connected"?(bloggerGrant?"blogger_setup_required":"authorization_required"):storedOnboardingStatus;
   const preferredBlogId=String((blogs.results||[])[0]?.blog_id||"");
