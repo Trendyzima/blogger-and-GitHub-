@@ -2545,9 +2545,10 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
    const keys=Array.from(new Set((u.searchParams.get("postKeys")||"").split(",").map(x=>x.trim()).filter(x=>x.length>0&&x.length<=2048))).slice(0,100).sort();
    if(!keys.length)return json({reactions:{},reposts:{},comments:{},bookmarks:{},quotes:{},views:{},community:{},polls:{}});
    let cached:{data:CachedFeedEngagementCounts;status:"hit"|"stale"|"miss"};
-   const viewRows=await e.DB.prepare("SELECT post_key,SUM(views) AS count FROM post_view_daily_counts WHERE post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(JSON.stringify(keys)).all<{post_key:string;count:number}>();
-   const views:Record<string,number>={};for(const key of keys)views[key]=0;for(const row of viewRows.results||[])views[row.post_key]=Number(row.count||0);
    try{cached=await getCachedFeedEngagementCounts(e,r.url,keys,ctx)}catch(error){console.error("Feed engagement counts unavailable",error instanceof Error?error.message:"unknown");return json({error:"Feed engagement is temporarily unavailable."},503)}
+   // View totals are already part of the shared aggregate payload. Re-reading them
+   // outside the cache defeated the cache on every request, including warm hits.
+   const views=cached.data.views||{};
    let me:User|null=null,stateAvailable=true;
    try{me=await current(r,e)}catch(error){stateAvailable=false;console.warn("Feed engagement session lookup unavailable",error instanceof Error?error.name:"unknown")}
    let personalRows:{results?:Array<{kind:string;post_key:string;poll_id:string|null;option_id:string|null}>}={results:[]};
