@@ -284,7 +284,7 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
         route_start = worker.index('if(p==="/api/public/posts"&&r.method==="GET"){')
         route_end = worker.index('if(p==="/api/public/feed"&&r.method==="GET"){', route_start)
         route = worker[route_start:route_end]
-        self.assertIn("if(classifyD1QuotaFailure(error)==="rows_read")return readQuotaUnavailable()", route)
+        self.assertIn('if(classifyD1QuotaFailure(error)==="rows_read")return readQuotaUnavailable()', route)
         self.assertNotIn("getPublicFeedSnapshot", route)
         self.assertNotIn("VPS_PUBLIC_SNAPSHOT", route)
 
