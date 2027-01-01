@@ -625,6 +625,19 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     assert.equal(retriedProviderState.status, "processing");
     assert.equal(JSON.parse(retriedProviderState.response_json).failureStage, "direct_provider_started");
     assert.equal(JSON.parse(retriedProviderState.response_json).providerAttemptId, retryClaimBody.providerAttemptId);
+    const newerAttemptFailure = await callWorker("/api/posts/direct-provider-failure",{
+      blogId,idempotencyKey:providerReceiptKey,providerAttemptId:retryClaimBody.providerAttemptId,
+      providerStatus:429,providerErrorCode:"provider_rejected",
+    });
+    assert.equal(newerAttemptFailure.status,200);
+    const staleReplayAfterNewerFailure = await callWorker(
+      "/api/posts/direct-provider-failure",providerFailurePayload,
+    );
+    assert.equal(staleReplayAfterNewerFailure.status,409);
+    assert.equal((await staleReplayAfterNewerFailure.json()).code,"PROVIDER_ATTEMPT_MISMATCH");
+    const newerFailureState = await row(providerReceiptKey);
+    assert.equal(newerFailureState.status,"failed");
+    assert.equal(JSON.parse(newerFailureState.response_json).providerAttemptId,retryClaimBody.providerAttemptId);
 
     // Scenario 8: hold successful Blogger verification while the definitive
     // provider-failure receipt wins the D1 compare-and-swap. The losing
