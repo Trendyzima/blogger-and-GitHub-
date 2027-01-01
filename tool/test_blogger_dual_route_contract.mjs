@@ -116,6 +116,7 @@ test("direct Blogger success is verified and committed to the canonical Main led
   assert.match(worker, /response_json=NULL,updated_at=\?/);
   assert.match(worker, /response_json=\?,updated_at=\?/);
   assert.match(worker, /status='failed' AND response_json=\?/);
+  assert.equal((worker.match(/WHERE changes\(\)=1 AND EXISTS\(SELECT 1 FROM publish_requests/g) || []).length, 3);
   assert.match(worker, /metadata\.blueskiPublishKey!==idempotencyKey/);
   assert.match(worker, /status='succeeded',response_json=/);
   assert.match(worker, /INSERT INTO blogger_post_owners[^\n]*SELECT/);
