@@ -32,6 +32,8 @@ test("direct publishing returns existing Blogger post carrying the same operatio
     assert.equal(result.post.id, "existing-7");
     assert.equal(calls.length, 1);
     assert.equal(calls[0].init.method, undefined);
+    const scanUrl = new URL(calls[0].url);
+    assert.deepEqual(scanUrl.searchParams.getAll("status"), ["LIVE", "DRAFT", "SCHEDULED"]);
   } finally { globalThis.fetch = originalFetch; }
 });
 
