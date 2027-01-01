@@ -18,7 +18,10 @@ assert.match(worker, /DELETE FROM post_view_dedup WHERE rowid IN \\(SELECT rowid
 assert.match(worker, /post_view_daily_counts[\s\S]*AS views/);
 assert.match(worker, /measuredMetrics:\[.*qualified views/);
 assert.match(frontend, /intersectionRatio>=0\.25/);
-assert.match(frontend, /setTimeout\(\(\)=>\{timers\.delete\(entry\.target\);if\(active\.has\(entry\.target\)[\s\S]*sendView/);
+assert.match(frontend, /setTimeout\(\(\)=>\{timers\.delete\(entry\.target\);if\(active\.has\(entry\.target\)[\s\S]*queueView/);
+assert.match(frontend, /pending\.size>=20/);
+assert.match(frontend, /batch\.map\(\(\[url\]\)=>url\)/);
+assert.match(frontend, /setTimeout\(\(\)=>void flushViews\(\),250\)/);
 assert.match(frontend, /\/api\/post-views/);
 assert.match(frontend, /post-action-views/);
 assert.match(frontend, /creatorAnalytics\.totals\?\.views/);
