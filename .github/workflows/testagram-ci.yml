@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: 335be7d1cc25acc97bcd3e82620856d22ce94973
+          ref: 4d86441f24931ec971508fcd7b402a627c03145e
           path: api-contracts
           persist-credentials: false
       - name: Verify immutable API contract candidate
