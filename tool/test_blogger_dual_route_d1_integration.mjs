@@ -356,6 +356,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
 
     // A hybrid retry after direct admission must stop at Main's D1 claim and
     // must not contact the VPS or Blogger provider.
+    const providerCallsBeforeHybridRetry = providerCalls.length;
     const hybridRetry = await callWorker("/api/posts", {
       blogId,
       title,
@@ -367,7 +368,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     assert.equal(hybridRetry.status, 409, JSON.stringify(hybridRetryPayload));
     assert.equal(hybridRetryPayload.route, "direct");
     assert.equal(hybridRetryPayload.failureStage, "direct_provider_started");
-    assert.equal(providerCalls.length, 0);
+    assert.equal(providerCalls.length, providerCallsBeforeHybridRetry, "hybrid retry must not add provider or relay calls");
 
     // Race a fresh direct admission against a hybrid retry from the same
     // failed hybrid state. Exactly one route can win the D1 compare-and-swap.
