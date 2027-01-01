@@ -78,7 +78,7 @@ test("Worker Cache API hits are not counted as Worker-request bypasses", () => {
   assert.ok(design.includes("A Worker Cache API hit still invokes the Worker and consumes a Worker request."));
   assert.ok(design.includes("Do not use cache-hit percentage as proof that the 100K Worker request budget is met."));
   assert.ok(design.includes("Do not certify 100,000 genuine DAU"));
-  assert.match(worker, /x-blueski-worker-execution-id/);
+  assert.ok(worker.includes("x-blueski-worker-execution-id"));
 });
 
 test("shared aggregate cache excludes all viewer-specific engagement state", () => {
@@ -87,10 +87,10 @@ test("shared aggregate cache excludes all viewer-specific engagement state", () 
   const typeBlock = worker.slice(start, end);
   assert.ok(start >= 0 && end > start);
   for (const forbidden of ["liked", "reposted", "myVote", "viewerId", "userId", "voted"]) {
-    assert.doesNotMatch(typeBlock, new RegExp("\\\\b" + forbidden + "\\\\b", "i"));
+    assert.doesNotMatch(typeBlock, new RegExp("\\b" + forbidden + "\\b", "i"));
   }
-  const routeStart = worker.indexOf('if(p==="\\/api\\/feed\\/engagement"&&r.method==="GET")');
-  const routeEnd = worker.indexOf('if(p==="\\/api\\/comment-replies"&&r.method==="GET")', routeStart);
+  const routeStart = worker.indexOf('if(p==="\/api\/feed\/engagement"&&r.method==="GET")');
+  const routeEnd = worker.indexOf('if(p==="\/api\/comment-replies"&&r.method==="GET")', routeStart);
   const route = worker.slice(routeStart, routeEnd);
   assert.ok(routeStart >= 0 && routeEnd > routeStart);
   const aggregateRead = route.indexOf("getCachedFeedEngagementCounts");
@@ -100,15 +100,18 @@ test("shared aggregate cache excludes all viewer-specific engagement state", () 
 });
 
 test("personalized engagement responses remain no-store after shared cache lookup", () => {
-  const helper = worker.match(/const json=\\(x:unknown,status=200\\)=>new Response\\(JSON\\.stringify\\(x\\),\\{status,headers:\\{([^}]+)\\}\\}\\)/);
-  assert.ok(helper, "response helper must be present");
-  assert.match(helper[1], /cache-control["']\\s*:\\s*["']no-store/);
-  const start = worker.indexOf('if(p==="\\/api\\/feed\\/engagement"&&r.method==="GET")');
-  const end = worker.indexOf('if(p==="\\/api\\/comment-replies"&&r.method==="GET")', start);
+  const helperStart = worker.indexOf("const json=");
+  const helperEnd = worker.indexOf(";", helperStart);
+  const helper = worker.slice(helperStart, helperEnd);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  assert.ok(helper.includes('"cache-control":"no-store"'));
+  const start = worker.indexOf('if(p==="\/api\/feed\/engagement"&&r.method==="GET")');
+  const end = worker.indexOf('if(p==="\/api\/comment-replies"&&r.method==="GET")', start);
   const route = worker.slice(start, end);
   assert.ok(start >= 0 && end > start);
-  assert.match(route, /result\\.headers\\.set\\("x-testagram-engagement-cache"/);
-  assert.doesNotMatch(route, /result\\.headers\\.set\\(["'](?:cache-control|cloudflare-cdn-cache-control)["']\\s*,\\s*["']public/);
+  assert.ok(route.includes('result.headers.set("x-testagram-engagement-cache"'));
+  assert.ok(!route.includes('result.headers.set("cache-control"'));
+  assert.ok(!route.includes('result.headers.set("cloudflare-cdn-cache-control"'));
 });
 
 test("Worker execution diagnostics identify each Worker invocation", () => {
@@ -116,6 +119,6 @@ test("Worker execution diagnostics identify each Worker invocation", () => {
   const end = worker.indexOf("async function ensureTestagramProfile", start);
   const wrapper = worker.slice(start, end);
   assert.ok(start >= 0 && end > start);
-  assert.match(wrapper, /x-blueski-worker-execution-id/);
-  assert.match(wrapper, /crypto\\.randomUUID\\(\\)/);
+  assert.ok(wrapper.includes("x-blueski-worker-execution-id"));
+  assert.ok(wrapper.includes("crypto.randomUUID()"));
 });
