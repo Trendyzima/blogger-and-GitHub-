@@ -147,7 +147,7 @@ test("one public aggregate cache key is reusable by 15,000 distinct viewers", ()
   assert.equal(new Set(viewers).size, 15000);
   assert.equal(new Set(viewers.map(() => cacheIdentity)).size, 1);
   assert.ok(design.includes("15,000 distinct users"));
-  assert.ok(design.includes("every request still invokes the Worker"));
+  assert.ok(design.includes("Every request still invokes the Worker"));
 });
 
 test("public post-view tracking batches ownership checks and dedup writes", () => {
