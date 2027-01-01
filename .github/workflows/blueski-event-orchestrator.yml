@@ -71,7 +71,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: 22f1c58bdaee0ccd705cce83cf90e6b2c1c2cedd
+          ref: c9db89d837b661961417ee5bf9ab89972e8afa09
           path: api-contracts
           persist-credentials: false
       - name: Build and validate event envelope
@@ -174,7 +174,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: 22f1c58bdaee0ccd705cce83cf90e6b2c1c2cedd
+          ref: c9db89d837b661961417ee5bf9ab89972e8afa09
           path: api-contracts
           persist-credentials: false
       - name: Checkout registered repository at producer SHA or current main

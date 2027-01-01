@@ -612,6 +612,33 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     const retryClaimBody = await retryClaim.json();
     assert.notEqual(retryClaimBody.providerAttemptId, receiptClaimBody.providerAttemptId);
 
+    // Simulate a cold Worker isolate after process termination: re-import the
+    // exact bundled Worker module while retaining only the durable D1 ledger.
+    // A delayed rejection from the old provider attempt must remain fenced by
+    // its attempt ID even when no in-memory state survives the restart.
+    const restartedModule = await import(
+      "data:text/javascript;base64," + Buffer.from(bundled.outputFiles[0].text).toString("base64") + "#cold-isolate-after-restart"
+    );
+    const restartedWorker = restartedModule.default;
+    const staleReceiptAfterRestart = await restartedWorker.fetch(
+      new Request("https://api.blueski.top/api/posts/direct-provider-failure", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + session,
+          origin: "https://blueski.top",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(providerFailurePayload),
+      }),
+      env,
+      context,
+    );
+    assert.equal(staleReceiptAfterRestart.status, 409);
+    assert.equal((await staleReceiptAfterRestart.json()).code, "PROVIDER_ATTEMPT_MISMATCH");
+    const stateAfterRestartedStaleReceipt = await row(providerReceiptKey);
+    assert.equal(stateAfterRestartedStaleReceipt.status, "processing");
+    assert.equal(JSON.parse(stateAfterRestartedStaleReceipt.response_json).providerAttemptId, retryClaimBody.providerAttemptId);
+
     // A delayed 429 receipt from the previous attempt must not be allowed to
     // poison the new provider claim under the same publication identity.
     const staleFailureReceipt = await callWorker(
