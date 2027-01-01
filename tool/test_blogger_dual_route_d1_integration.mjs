@@ -138,6 +138,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
   await applySql(sessionRevocationMigration);
 
   const publishRateLimitKey = await sha256("blogger:publish:" + blogId + "|" + userId);
+  let allowHybridRelay = false;
   const env = {
     DB: db,
     APP_CRYPTO_SECRET: appCryptoSecret,
@@ -148,9 +149,13 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     GOOGLE_REDIRECT_URI: "https://api.blueski.top/auth/google/callback",
     SESSION_TTL_SECONDS: "3600",
     BLOGGER_PUBLISH_RELAY_ENABLED: "false",
+    BLOGGER_PUBLISH_VPS_URL: "https://ingest.blueski.top/",
+    BLOGGER_PUBLISH_ACCESS_CLIENT_ID: "controlled-access-client",
+    BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET: "controlled-access-secret",
+    BLOGGER_PUBLISH_HMAC_KEY: "controlled-dual-route-publish-hmac-key-with-32-bytes",
     BLOGGER_RATE_LIMITER: {
       async limit({ key }) {
-        return { success: key !== publishRateLimitKey };
+        return { success: key !== publishRateLimitKey || allowHybridRelay };
       },
     },
   };
@@ -253,6 +258,10 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
   const originalFetch = globalThis.fetch;
   const originalCaches = globalThis.caches;
   const providerCalls = [];
+  let relayResponse = new Response(JSON.stringify({
+    error: "Controlled relay capacity exhausted",
+    failureStage: "relay",
+  }), { status: 503, headers: { "content-type": "application/json" } });
   const providerPost = {
     id: postId,
     blog: { id: blogId },
@@ -295,6 +304,9 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
         headers: { "content-type": "application/json" },
       });
     }
+    if (url.hostname === "ingest.blueski.top" && url.pathname === "/v1/publish") {
+      return relayResponse.clone();
+    }
     const matchedPostId = [...providerPosts.keys()].find(id => url.pathname.endsWith("/posts/" + id));
     if (url.hostname === "www.googleapis.com" && matchedPostId) {
       if (providerReadBarrier) await providerReadBarrier.arrive();
@@ -310,6 +322,38 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
   };
 
   try {
+    // Scenario 1: exercise the actual hybrid Worker route. A relay-side
+    // capacity rejection is a definitive pre-provider failure and can hand
+    // the same key to Route 2. A Blogger-provider 429 cannot.
+    env.BLOGGER_PUBLISH_RELAY_ENABLED = "true";
+    allowHybridRelay = true;
+    const relayCapacityKey = "dual-route-relay-capacity-20270101";
+    const relayCapacity = await callWorker("/api/posts", {
+      blogId, title, content: body, labels, draft: false,
+    }, { "Idempotency-Key": relayCapacityKey });
+    const relayCapacityBody = await relayCapacity.json();
+    assert.equal(relayCapacity.status, 503, JSON.stringify(relayCapacityBody));
+    assert.equal(relayCapacityBody.failureStage, "relay_unavailable");
+    const relayCapacityState = await row(relayCapacityKey);
+    assert.equal(relayCapacityState.status, "failed");
+    assert.equal(JSON.parse(relayCapacityState.response_json).failureStage, "relay_unavailable");
+    const relayHandoff = await callWorker("/api/posts/direct-admit", { blogId, idempotencyKey: relayCapacityKey });
+    assert.equal(relayHandoff.status, 200, await relayHandoff.text());
+
+    const providerQuotaKey = "dual-route-provider-quota-live-20270101";
+    relayResponse = new Response(JSON.stringify({
+      error: "Controlled Blogger provider quota exhaustion",
+      failureStage: "provider",
+    }), { status: 429, headers: { "content-type": "application/json" } });
+    const providerQuota = await callWorker("/api/posts", {
+      blogId, title, content: body, labels, draft: false,
+    }, { "Idempotency-Key": providerQuotaKey });
+    const providerQuotaBody = await providerQuota.json();
+    assert.equal(providerQuota.status, 429, JSON.stringify(providerQuotaBody));
+    assert.equal(providerQuotaBody.failureStage, "provider");
+    const providerQuotaHandoff = await callWorker("/api/posts/direct-admit", { blogId, idempotencyKey: providerQuotaKey });
+    assert.equal(providerQuotaHandoff.status, 409, "shared Blogger quota must not be bypassed by direct publishing");
+
     // A hybrid retry after direct admission must stop at Main's D1 claim and
     // must not contact the VPS or Blogger provider.
     const hybridRetry = await callWorker("/api/posts", {
