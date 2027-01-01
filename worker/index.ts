@@ -2193,6 +2193,28 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const totalBlogs=Number(state?.total_blogs||0),readyBlogs=Number(state?.ready_blogs||0),pendingBlogs=Number(state?.pending_blogs||0);
   return json({syncing:pendingBlogs>0,ready:totalBlogs>0&&pendingBlogs===0,totalBlogs,readyBlogs,pendingBlogs,fullCrawlBlogs:Number(state?.full_crawl_blogs||0),indexedPosts:Number(indexed?.indexed_posts||0),lastSyncedAt:state?.last_synced_at||null});
  }
+ if(p==="/api/posts/direct-admit"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  let input:any;
+  try{const bytes=await readBoundedRequestBody(r,8*1024);input=JSON.parse(new TextDecoder().decode(bytes))}
+  catch(error){return json({error:error instanceof RangeError?"Direct publication admission is too large":"Invalid direct publication admission"},error instanceof RangeError?413:400)}
+  const blogId=String(input?.blogId||"").trim(),idempotencyKey=String(input?.idempotencyKey||"").trim();
+  if(!/^[0-9]{5,30}$/.test(blogId)||!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Blogger blog and operation identity are required"},400);
+  if(await rateLimited(r,e,"blogger:direct-admit:"+blogId,12,60,me.id))return json({error:"Direct Blogger admission is temporarily rate limited. Retry with the same operation key.",publishStatus:"failed"},429);
+  const attempt=await e.DB.prepare("SELECT owner_id,blog_id,status,response_json FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;status:string;response_json:string|null}>();
+  if(!attempt||attempt.owner_id!==me.id||attempt.blog_id!==blogId)return json({error:"The direct publication does not match an operation owned by this member and Blogger blog"},404);
+  let evidence:any=null;try{evidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{}
+  if(attempt.status==="processing"&&evidence?.route==="direct"&&evidence?.failureStage==="direct_admission"&&/^[a-f0-9]{64}$/.test(String(evidence.receiptHash||"")))return json({accepted:true,publishStatus:"processing",route:"direct"});
+  if(attempt.status!=="failed"||evidence?.route!=="hybrid"||!["hybrid_admission","relay_unavailable"].includes(evidence?.failureStage)||!/^[a-f0-9]{64}$/.test(String(evidence?.receiptHash||"")))return json({error:"Direct publishing can only claim a server-confirmed pre-provider hybrid failure. In-flight, provider-failed and ambiguous operations must be reconciled first.",publishStatus:attempt.status},409);
+  const directEvidence=JSON.stringify({route:"direct",failureStage:"direct_admission",receiptHash:evidence.receiptHash});
+  const claimed=await e.DB.prepare("UPDATE publish_requests SET status='processing',response_json=?,updated_at=? WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='failed' AND response_json=?").bind(directEvidence,Math.floor(Date.now()/1000),idempotencyKey,me.id,blogId,attempt.response_json).run();
+  if(Number(claimed.meta?.changes||0)!==1){
+   const latest=await e.DB.prepare("SELECT status,response_json FROM publish_requests WHERE idempotency_key=? AND owner_id=? AND blog_id=?").bind(idempotencyKey,me.id,blogId).first<{status:string;response_json:string|null}>();
+   if(latest?.status==="processing"&&latest.response_json===directEvidence)return json({accepted:true,publishStatus:"processing",route:"direct"});
+   return json({error:"Another publishing route claimed or completed this operation. Do not create another post.",publishStatus:latest?.status||"unknown"},409);
+  }
+  return json({accepted:true,publishStatus:"processing",route:"direct"});
+ }
  if(p==="/api/posts/direct-reconcile"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
   let input:any;
