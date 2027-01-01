@@ -35,6 +35,9 @@ test("production D1 audit checks schema only and does not select member records"
   assert.match(audit, /SELECT state_hash,encrypted_code_verifier,expires_at,created_at FROM google_oauth_transactions LIMIT 0/);
   assert.match(audit, /SELECT bucket_key,window_start,hits FROM rate_limits LIMIT 0/);
   assert.match(audit, /SELECT id_hash,user_id,expires_at,created_at FROM sessions LIMIT 0/);
+  assert.match(audit, /SELECT session_id,user_id,access_token_hash,access_expires_at,created_at,revoked_at FROM mobile_sessions LIMIT 0/);
+  assert.match(audit, /SELECT token_hash,session_id,expires_at,created_at,consumed_at,revoked_at FROM mobile_refresh_tokens LIMIT 0/);
+  assert.match(audit, /SELECT revocation_key,user_id,expires_at,revoked_at FROM auth_session_revocations LIMIT 0/);
   assert.match(audit, /SELECT id,user_id,email,is_primary,verified_at,source FROM testagram_email_identities LIMIT 0/);
   assert.match(audit, /SELECT user_id,handle,bio FROM testagram_profiles LIMIT 0/);
   assert.match(audit, /SELECT user_id,status,last_error_code,google_sub,google_email,google_identity_verified_at,updated_at FROM blogger_onboarding LIMIT 0/);
@@ -45,7 +48,8 @@ test("production D1 audit checks schema only and does not select member records"
 
 
 test("schema audit runs on main changes without deploying or mutating production", () => {
-  assert.match(workflow, /branches: \[main\]/);
+  assert.match(workflow, /push:\s*\n\s*branches: \[main\]/);
+  assert.match(workflow, /paths:/);
   assert.match(workflow, /workflow_dispatch/);
   assert.match(workflow, /Read-only production D1 account-session schema audit/);
   assert.doesNotMatch(workflow, /wrangler deploy|d1 execute .*--file|workers\/domains/);

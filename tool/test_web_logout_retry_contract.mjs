@@ -8,16 +8,17 @@ const routeStart = worker.indexOf('if(p==="/auth/logout"&&r.method==="POST"){');
 const routeEnd = worker.indexOf('if(p==="/api/me")', routeStart);
 const route = worker.slice(routeStart, routeEnd);
 
-test("web logout always clears the browser cookie when D1 revocation writes are exhausted", () => {
+test("web logout preserves the browser cookie for retry when D1 revocation writes are exhausted", () => {
   assert.ok(routeStart >= 0 && routeEnd > routeStart);
-  const revoke = route.indexOf('DELETE FROM sessions WHERE id_hash=?');
-  const clearCookie = route.indexOf('flixnet_session=;');
+  const revoke = route.indexOf("revokeAuthSession(e,claims.sub,claims)");
+  const deleteLegacy = route.indexOf("DELETE FROM sessions WHERE id_hash=?");
+  const clearCookie = route.indexOf("flixnet_session=;");
   assert.ok(revoke >= 0 && clearCookie > revoke);
-  assert.match(route, /x-session-revocation/);
-  assert.match(route, /Max-Age=0/);
-  assert.doesNotMatch(route, /status:503/);
-  assert.match(route, /Always clear this browser's credential/);
-  assert.match(route, /return new Response\(null,\{status:204/);
+  assert.ok(deleteLegacy >= 0 && clearCookie > deleteLegacy);
+  assert.ok(route.includes("},503)"));
+  assert.ok(route.includes("Max-Age=0"));
+  assert.ok(route.includes("return new Response(null,{status:204"));
+  assert.doesNotMatch(route, /Always clear this browser's credential/);
 });
 
 test("web logout exposes a retry action after local private state is cleared", () => {

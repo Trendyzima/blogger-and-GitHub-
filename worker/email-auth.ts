@@ -1,5 +1,4 @@
 import { deriveAppCryptoSecret } from "./app-crypto-secret";
-import { createStatelessAuthToken } from "./auth-session";
 
 interface EmailAuthEnv {
   DB: D1Database;
@@ -225,27 +224,36 @@ async function rateLimited(env: EmailAuthEnv, scope: string, subject: string, li
 
 async function issueMobileSession(env: EmailAuthEnv, userId: string) {
   const now = Math.floor(Date.now() / 1000);
-  // Signed credentials are stateless in normal operation as well as during
-  // D1 quota exhaustion. A sign-in never creates session or refresh-token rows.
-  const refreshTtl = 60 * 60;
-  const access = await createStatelessAuthToken(env, { typ: "access", sub: userId, iat: now, exp: now + MOBILE_ACCESS_TTL });
-  const refresh = await createStatelessAuthToken(env, { typ: "refresh", sub: userId, iat: now, exp: now + refreshTtl });
+  const sessionId = "ms_" + randomToken(18);
+  const accessToken = randomToken(32);
+  const refreshToken = randomToken(48);
+  const refreshTtl = 30 * 24 * 60 * 60;
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO mobile_sessions(session_id,user_id,access_token_hash,access_expires_at,created_at,revoked_at) VALUES(?,?,?,?,?,NULL)")
+      .bind(sessionId, userId, await digest(accessToken), now + MOBILE_ACCESS_TTL, now),
+    env.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) VALUES(?,?,?,?,NULL,NULL)")
+      .bind(await digest(refreshToken), sessionId, now + refreshTtl, now),
+  ]);
   return {
-    access_token: access,
-    refresh_token: refresh,
+    access_token: accessToken,
+    refresh_token: refreshToken,
     expires_in: MOBILE_ACCESS_TTL,
     refresh_expires_in: refreshTtl,
     token_type: "Bearer",
-    session_mode: "stateless",
+    session_mode: "durable",
   };
 }
 
 async function issueWebSession(env: EmailAuthEnv, userId: string) {
   const now = Math.floor(Date.now() / 1000);
-  // The verifier in auth-session.ts caps web credentials at one hour.
+  const sessionId = randomToken(32);
   const ttl = 60 * 60;
-  const token = await createStatelessAuthToken(env, { typ: "web", sub: userId, iat: now, exp: now + ttl });
-  return `flixnet_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`;
+  await env.DB.prepare("INSERT INTO sessions(id_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)")
+    .bind(await digest(sessionId), userId, now + ttl, now).run();
+  const raw = await deriveAppCryptoSecret(env, "session-signing");
+  const key = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = b64(new Uint8Array(await crypto.subtle.sign("HMAC", key, te.encode(sessionId))));
+  return `flixnet_session=${sessionId}.${signature}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`;
 }
 
 async function handleSignup(request: Request, env: EmailAuthEnv) {
@@ -346,15 +354,20 @@ async function handleVerify(request: Request, env: EmailAuthEnv) {
     "UPDATE email_auth_tokens SET consumed_at=? WHERE id=? AND consumed_at IS NULL AND expires_at>? RETURNING id",
   ).bind(now, pending.id, now).first<{ id: string }>();
   if (!claimed) return failure("VERIFICATION_INVALID", "That verification code or link is invalid or has expired.", 400);
+  // Claim the unique canonical email identity before activating the account.
+  // The conditional writes below remain safe if another account wins the
+  // same-email race between the earlier lookup and this transactional batch.
   await env.DB.batch([
-    env.DB.prepare("UPDATE users SET email_verified=1,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(pending.user_id),
-    env.DB.prepare("UPDATE email_auth_credentials SET status='active',failed_attempts=0,locked_until=NULL,updated_at=? WHERE user_id=?").bind(now, pending.user_id),
     env.DB.prepare("INSERT INTO testagram_email_identities(id,user_id,email,is_primary,verified_at,source) VALUES(?,?,?,1,CURRENT_TIMESTAMP,'email_password') ON CONFLICT(email) DO NOTHING")
       .bind("eid_" + randomToken(12), pending.user_id, pending.email),
-    env.DB.prepare("INSERT INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active') ON CONFLICT(user_id) DO NOTHING")
-      .bind("mid_" + pending.user_id, pending.user_id, "testagram:user:" + pending.user_id),
-    env.DB.prepare("INSERT INTO blogger_onboarding(user_id,status) VALUES(?,'authorization_required') ON CONFLICT(user_id) DO NOTHING")
-      .bind(pending.user_id),
+    env.DB.prepare("UPDATE users SET email_verified=1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND EXISTS(SELECT 1 FROM testagram_email_identities WHERE email=? COLLATE NOCASE AND user_id=?)")
+      .bind(pending.user_id, pending.email, pending.user_id),
+    env.DB.prepare("UPDATE email_auth_credentials SET status='active',failed_attempts=0,locked_until=NULL,updated_at=? WHERE user_id=? AND EXISTS(SELECT 1 FROM testagram_email_identities WHERE email=? COLLATE NOCASE AND user_id=?)")
+      .bind(now, pending.user_id, pending.email, pending.user_id),
+    env.DB.prepare("INSERT INTO testagram_media_identities(id,user_id,identity_key,status) SELECT ?,?,?,'active' WHERE EXISTS(SELECT 1 FROM testagram_email_identities WHERE email=? COLLATE NOCASE AND user_id=?) ON CONFLICT(user_id) DO NOTHING")
+      .bind("mid_" + pending.user_id, pending.user_id, "testagram:user:" + pending.user_id, pending.email, pending.user_id),
+    env.DB.prepare("INSERT INTO blogger_onboarding(user_id,status) SELECT ?,'authorization_required' WHERE EXISTS(SELECT 1 FROM testagram_email_identities WHERE email=? COLLATE NOCASE AND user_id=?) ON CONFLICT(user_id) DO NOTHING")
+      .bind(pending.user_id, pending.email, pending.user_id),
   ]);
   const emailIdentity = await env.DB.prepare("SELECT user_id FROM testagram_email_identities WHERE email=? COLLATE NOCASE").bind(pending.email).first<{ user_id: string }>();
   if (emailIdentity?.user_id !== pending.user_id) {
@@ -428,6 +441,8 @@ async function handleReset(request: Request, env: EmailAuthEnv) {
     env.DB.prepare("UPDATE email_auth_credentials SET password_hash=?,password_salt=?,password_iterations=?,status='active',failed_attempts=0,locked_until=NULL,updated_at=? WHERE user_id=?")
       .bind(hash, salt, EMAIL_AUTH_ITERATIONS, now, pending.user_id),
     env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(pending.user_id),
+    env.DB.prepare("INSERT INTO auth_session_revocations(revocation_key,user_id,expires_at,revoked_at) VALUES(?,?,?,?) ON CONFLICT(revocation_key) DO UPDATE SET expires_at=MAX(expires_at,excluded.expires_at),revoked_at=excluded.revoked_at")
+      .bind("user:" + pending.user_id, pending.user_id, now + 30 * 24 * 60 * 60, now),
     env.DB.prepare("UPDATE mobile_sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL").bind(now, pending.user_id),
     env.DB.prepare("UPDATE mobile_refresh_tokens SET revoked_at=? WHERE session_id IN (SELECT session_id FROM mobile_sessions WHERE user_id=?) AND revoked_at IS NULL")
       .bind(now, pending.user_id),
