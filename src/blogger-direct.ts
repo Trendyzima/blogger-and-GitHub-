@@ -65,7 +65,7 @@ export async function requestDirectBloggerAccessToken(clientId: string, identity
   const granted = await new Promise<{ token: string; expiresIn: number }>((resolve, reject) => {
     const client = oauth.initTokenClient({
       client_id: clientId,
-      scope: BLOGGER_SCOPE + " https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile",
+      scope: BLOGGER_SCOPE + " openid email profile",
       callback: response => response.access_token ? resolve({ token: response.access_token, expiresIn: Math.max(60, Math.min(Number(response.expires_in) || 3600, 3600)) }) : reject(new Error(response.error_description || response.error || "Google did not grant Blogger access.")),
       error_callback: error => reject(new Error(error.message || "Google authorization was interrupted.")),
     });
