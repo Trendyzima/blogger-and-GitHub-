@@ -353,6 +353,9 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     assert.equal(providerQuotaBody.failureStage, "provider");
     const providerQuotaHandoff = await callWorker("/api/posts/direct-admit", { blogId, idempotencyKey: liveProviderQuotaKey });
     assert.equal(providerQuotaHandoff.status, 409, "shared Blogger quota must not be bypassed by direct publishing");
+    // Keep the later route race at the deterministic pre-provider admission
+    // boundary; the quota response above must never be reused as relay evidence.
+    allowHybridRelay = false;
 
     // A hybrid retry after direct admission must stop at Main's D1 claim and
     // must not contact the VPS or Blogger provider.
