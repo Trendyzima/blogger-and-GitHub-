@@ -760,14 +760,21 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     // initial read. Reconciliation commits first; the delayed stale UPDATE
     // must then lose its compare-and-swap without changing the canonical feed.
     const successRaceKey = "dual-route-reconcile-wins-overlapping-failure-20270102";
+    const successRaceBlogId = "123456789012346";
+    const successRacePayloadHash = await sha256(JSON.stringify({blogId:successRaceBlogId,title,content:body,labels,draft:false}));
     const successRacePostId = "987654321098770";
     const successRaceUrl = "https://owner.blogspot.com/2027/01/reconcile-wins-overlapping-failure.html";
     const successRaceMarker = "tgpub_" + (await sha256(userId + "|" + successRaceKey)).slice(0, 32);
+    // Use a dedicated member-owned blog identity so this additional race
+    // scenario does not consume the primary blog's deliberately bounded
+    // direct-admission rate-limit budget.
+    await db.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?)")
+      .bind(successRaceBlogId,userId,"Member-owned race integration blog","https://race-owner.blogspot.com","ADMIN").run();
     await db.prepare("INSERT INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
-      .bind(successRaceKey,userId,blogId,payloadHash,"failed",
+      .bind(successRaceKey,userId,successRaceBlogId,successRacePayloadHash,"failed",
         JSON.stringify({route:"hybrid",failureStage:"relay_unavailable",receiptHash}),now,now).run();
-    assert.equal((await callWorker("/api/posts/direct-admit",{blogId,idempotencyKey:successRaceKey})).status,200);
-    const successRaceClaim = await callWorker("/api/posts/direct-provider-claim",{blogId,idempotencyKey:successRaceKey});
+    assert.equal((await callWorker("/api/posts/direct-admit",{blogId:successRaceBlogId,idempotencyKey:successRaceKey})).status,200);
+    const successRaceClaim = await callWorker("/api/posts/direct-provider-claim",{blogId:successRaceBlogId,idempotencyKey:successRaceKey});
     assert.equal(successRaceClaim.status,200);
     const successRaceClaimBody = await successRaceClaim.json();
     providerPosts.set(successRacePostId,{
@@ -808,7 +815,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
         },
       });
       const delayedFailureReceipt = callWorker("/api/posts/direct-provider-failure",{
-        blogId,idempotencyKey:successRaceKey,providerAttemptId:successRaceClaimBody.providerAttemptId,
+        blogId:successRaceBlogId,idempotencyKey:successRaceKey,providerAttemptId:successRaceClaimBody.providerAttemptId,
         providerStatus:429,providerErrorCode:"provider_rejected",
       });
       await delayedFailureUpdateReached;
