@@ -36,7 +36,7 @@ The account panel includes an explicit user-triggered direct synchronization act
 
 ## Remaining production boundaries
 
-- Configure the public Google web OAuth client ID as `VITE_GOOGLE_CLIENT_ID` for the production frontend and allow only the exact Blueski origins in Google Cloud. No OAuth client secret belongs in frontend configuration.
+- The authenticated `/api/me` response supplies the existing public Blogger OAuth client ID from the canonical Worker configuration, so no new frontend secret or duplicate client-ID configuration is required. An optional `VITE_GOOGLE_CLIENT_ID` fallback exists for development only. Confirm that the existing Google OAuth client has the exact Blueski web origins authorized; no OAuth client secret belongs in frontend configuration.
 - This direct route currently bypasses the Worker for text-post insertion and owner-side post reads. Media upload/registration, drafts, and non-text publishing still use their existing paths; the entire media pipeline is not yet independent.
 - Blogger does not provide a server-enforced idempotency key. Metadata preflight plus same-browser Web Locks reduce duplicate risk, but cannot guarantee distributed exactly-once insertion across separate devices or unrelated publishers.
 - The direct route has mocked API regression coverage. A controlled real-account Blogger test and latest-head CI results are still required before production enablement.
