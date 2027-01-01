@@ -32,7 +32,7 @@ Main CI checks the immutable Actions Rank v124 integration contract at `68d0df9d
 
 ## Blogger media delivery compatibility
 
-`Trendyzima/cdn-` is pinned at `bac7b96d64050668447635145d00b075c2398cf3` as a static-asset compatibility test suite only. Main CI checks its Go tests for the CSS/JS/font/WASM allowlist, explicit public visibility, compatible origin MIME, bounded cache behavior and rejection of all member/federated media before origin access or cache writes. It is not a member-media proxy, media origin, HLS service or binary store. Its legacy containers and storage adapters are not deployed or published for Testagram.
+`Trendyzima/cdn-` is pinned at `0402978816b4147976e13d3829bdaa8c234b27d3` as a static-asset compatibility test suite only. Main CI checks its Go tests for the CSS/JS/font/WASM allowlist, explicit public visibility, compatible origin MIME, bounded cache behavior and rejection of all member/federated media before origin access or cache writes. It is not a member-media proxy, media origin, HLS service or binary store. Its legacy containers and storage adapters are not deployed or published for Testagram.
 
 ## Protocol library
 
