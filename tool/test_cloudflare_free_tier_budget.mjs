@@ -41,7 +41,11 @@ test("Worker and active-client polling stay on the low-traffic cadence", () => {
   const videoRoute = worker.slice(videoRouteStart, videoRouteEnd);
   assert.ok(videoRoute.includes('"cache-control":"no-store"') && videoRoute.includes('"cloudflare-cdn-cache-control":"no-store"'), "mutable Reels inventory must bypass edge caching so background video indexing is visible promptly");
   assert.ok(worker.includes("blogger_post_owners.blogger_post_id IS NOT excluded.blogger_post_id OR blogger_post_owners.title IS NOT excluded.title"));
-  assert.ok(worker.includes('"cache-control":"public, max-age=300, stale-while-revalidate=600","cloudflare-cdn-cache-control":"public, max-age=300, stale-while-revalidate=600"'));
+  const topicStart = worker.indexOf('if(p==="/api/public/topics"&&r.method==="GET")');
+  const topicEnd = worker.indexOf('if(p==="/api/public/blogger-video"', topicStart);
+  const topicRoute = worker.slice(topicStart, topicEnd);
+  assert.ok(topicRoute.includes('"cache-control":"public, max-age=300"') && topicRoute.includes("noStorePublicResponse(cacheable)"),
+    "topic aggregates may use generation-keyed local reuse, but the externally mutable response stays no-store");
   assert.ok(app.includes("window.addEventListener(\"focus\",reconcile)")&&app.includes("document.addEventListener(\"visibilitychange\",reconcile)")&&!app.includes("window.setInterval(()=>void reconcile(),30000)"),"Blogger draft reconciliation must be focus/visibility driven rather than periodic Worker polling.");
   assert.ok(app.includes("Math.floor(Date.now()/600000)"));
   assert.ok(app.includes("document.addEventListener(\"visibilitychange\",syncVisibleMixWindow)")&&app.includes("window.addEventListener(\"focus\",syncVisibleMixWindow)")&&!app.includes("setInterval(syncVisibleMixWindow"),"feed remix windows must update on foreground activity without periodic polling.");
@@ -77,7 +81,7 @@ test("Fusion shared-edge cache covers safe public reads and keeps private unifie
     assert.ok(start >= 0, "public route is registered: " + path);
     const nextRoute = worker.indexOf("if(p===", start + 1);
     const route = worker.slice(start, nextRoute > start ? nextRoute : worker.length);
-    assert.ok(route.includes("cache-control") && route.includes("cloudflare-cdn-cache-control"), "every public read route must declare both browser and shared-edge policy: " + path);
+    assert.ok((route.includes("cache-control") && route.includes("cloudflare-cdn-cache-control")) || route.includes("noStorePublicResponse("), "every public read route must declare both browser and shared-edge policy, directly or through the no-store helper: " + path);
   }
   for (const path of ["/api/public/videos", "/api/public/blogger-video", "/api/public/posts"]) {
     const start = worker.indexOf('if(p==="' + path + '"');
