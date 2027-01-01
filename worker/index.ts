@@ -1259,7 +1259,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  if(p==="/api/public/blogger-feed-revision"&&r.method==="GET"){
   const cache=caches.default,cacheKey=new Request(new URL("/__testagram_cache/blogger-feed-revision/v1",e.APP_ORIGIN).toString(),{method:"GET"});
   const matches=(etag:string)=>{const supplied=r.headers.get("if-none-match");return !!supplied&&supplied.split(",").some(value=>value.trim()==="*"||value.trim()===etag)};
-  const notModified=(etag:string)=>new Response(null,{status:304,headers:{"etag":etag,"cache-control":"public, max-age=0, s-maxage=5, stale-while-revalidate=5","cloudflare-cdn-cache-control":"public, max-age=5, stale-while-revalidate=5","x-content-type-options":"nosniff"}});
+  const notModified=(etag:string)=>new Response(null,{status:304,headers:{"etag":etag,"cache-control":"public, max-age=15, s-maxage=30, stale-while-revalidate=30","cloudflare-cdn-cache-control":"public, max-age=30, stale-while-revalidate=30","x-content-type-options":"nosniff"}});
   let cached:Response|null=null;try{cached=await cache.match(cacheKey)||null}catch{}
   if(cached){
    const headers=new Headers(cached.headers),etag=headers.get("etag")||"";
@@ -1268,7 +1268,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   }
   const row=await e.DB.prepare("SELECT revision,updated_at FROM blogger_public_feed_revision WHERE id=1").first<{revision:number;updated_at:string}>();
   const revision=Number(row?.revision||0),etag='W/"blogger-feed-revision-'+revision+'"';
-  const result=new Response(JSON.stringify({revision,updatedAt:row?.updated_at||null}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=0, s-maxage=5, stale-while-revalidate=5","cloudflare-cdn-cache-control":"public, max-age=5, stale-while-revalidate=5","etag":etag,"x-testagram-cache":"MISS","x-content-type-options":"nosniff"}});
+  const result=new Response(JSON.stringify({revision,updatedAt:row?.updated_at||null}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=15, s-maxage=30, stale-while-revalidate=30","cloudflare-cdn-cache-control":"public, max-age=30, stale-while-revalidate=30","etag":etag,"x-testagram-cache":"MISS","x-content-type-options":"nosniff"}});
   const store=cache.put(cacheKey,result.clone()).catch(()=>{});if(ctx)ctx.waitUntil(store);else await store;
   if(matches(etag))return notModified(etag);
   return result;
