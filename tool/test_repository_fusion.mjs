@@ -123,7 +123,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.equal(sourceLock.repositories["data-centre"].ref, dataCentrePin, "Data Centre CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories.algorithm.ref, algorithmPin, "Algorithm CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["community-notes"].ref, communityNotesPin, "Community Notes CI pin must match the central API source lock");
-  assert.equal(sourceLock.repositories["video-worker"].candidateRef, videoWorkerPin, "Video worker CI pin must match the central API source lock");
+  assert.equal(sourceLock.repositories["video-worker"].ref, videoWorkerPin, "Video worker CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories.main.ref, "c3fc67cd5c23e51e843eb69512e7373715b4251b", "API source lock must pin the accepted Main mainline snapshot");
   assert.equal(sourceLock.repositories.main.candidateRef, null, "Merged Main routes must not remain in a candidate source slot");
   assert.deepEqual(sourceLock.repositories.main.candidateSourcePaths, []);
@@ -147,6 +147,7 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   const client = read("worker/d1-journal.ts");
   const worker = read("worker/index.ts");
   const server = read("video-worker/cmd/d1-journal/main.go");
+  const videoIngest = read("video-worker/cmd/video-feed-ingest/main.go");
   const readme = read("video-worker/cmd/d1-journal/README.md");
   const migration = read("worker/migrations/20261227_d1_like_journal.sql");
   const compose = read("video-worker/docker-compose.yml");
@@ -168,6 +169,11 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(server, /CF-Access-Client-Id/);
   assert.match(server, /CF-Access-Client-Secret/);
   assert.match(server, /X-Testagram-Nonce/);
+  assert.match(server, /X-Testagram-Signature/);
+  assert.match(server, /journalRequestSignature/);
+  assert.match(videoIngest, /HMACSecret/);
+  assert.match(videoIngest, /X-Testagram-Signature/);
+  assert.match(videoIngest, /videoIngestRequestSignature/);
   assert.match(server, /blogger\.blog\.sync\.v1/);
   assert.match(server, /blogger\.blogs\.reconcile\.v1/);
   assert.match(server, /maxBodyBytes\s*=\s*64\s*\*\s*1024/);
