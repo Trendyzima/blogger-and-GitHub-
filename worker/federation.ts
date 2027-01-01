@@ -110,8 +110,10 @@ function activityJson(value: unknown, accept: string | null, status = 200): Resp
 }
 
 /**
- * Cache only successful, public discovery documents at the edge. The short TTL
- * bounds stale discoverability after an account is disabled or made private.
+ * Cache successful public discovery documents only in the local Worker Cache API.
+ * Every actor/WebFinger request revalidates current D1 visibility before lookup;
+ * returned responses are externally no-store. Local deletion is best-effort and
+ * is never treated as global privacy-revocation proof.
  * Synthetic cache-key variants keep ActivityPub Accept representations apart.
  */
 function publicDiscoveryCacheKey(request: Request, variant = ""): Request {
