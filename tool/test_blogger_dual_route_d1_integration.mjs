@@ -210,8 +210,19 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     env,
     context,
   );
-  const row = async () => db.prepare("SELECT status,response_json FROM publish_requests WHERE idempotency_key=?")
-    .bind(operationKey).first();
+  const row = async (key = operationKey) => db.prepare("SELECT status,response_json FROM publish_requests WHERE idempotency_key=?")
+    .bind(key).first();
+
+  // Scenario 1: a relay-capacity failure is eligible for Route 2, but a
+  // Blogger-provider quota rejection is not. Both routes share provider quota.
+  const providerQuotaKey = "dual-route-provider-quota-20270101";
+  await db.prepare("INSERT INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+    .bind(providerQuotaKey, userId, blogId, payloadHash, "failed",
+      JSON.stringify({ route: "hybrid", failureStage: "provider", upstreamStatus: 429, receiptHash }),
+      now, now).run();
+  const quotaAdmission = await callWorker("/api/posts/direct-admit", { blogId, idempotencyKey: providerQuotaKey });
+  assert.equal(quotaAdmission.status, 409, "Blogger provider quota exhaustion must not be bypassed by Route 2");
+  assert.equal((await quotaAdmission.json()).publishStatus, "failed");
 
   const admission = await callWorker("/api/posts/direct-admit", { blogId, idempotencyKey: operationKey });
   assert.equal(admission.status, 200, await admission.text());
@@ -228,6 +239,17 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
   assert.equal(claimPayloads.filter(value => value.claimed === false).length, 1);
   assert.equal(claims.filter(response => response.status === 200).length, 1);
 
+  // Scenario 2: model a connection loss after Blogger may have accepted the
+  // insert. The durable provider-started claim prevents any second insert;
+  // recovery must reconcile the same key against Blogger's existing post.
+  const replayAdmission = await callWorker("/api/posts/direct-admit", { blogId, idempotencyKey: operationKey });
+  const replayAdmissionBody = await replayAdmission.json();
+  assert.equal(replayAdmission.status, 200);
+  assert.equal(replayAdmissionBody.providerStarted, true);
+  const replayClaim = await callWorker("/api/posts/direct-provider-claim", { blogId, idempotencyKey: operationKey });
+  assert.equal(replayClaim.status, 409);
+  assert.equal((await replayClaim.json()).claimed, false);
+
   const originalFetch = globalThis.fetch;
   const originalCaches = globalThis.caches;
   const providerCalls = [];
@@ -242,6 +264,20 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     status: "LIVE",
     customMetaData: JSON.stringify({ blueskiPublishKey: operationKey, blueskiPublisher: "blueski-fusion-v1" }),
     labels: [publishMarker, ...labels],
+  };
+  const providerPosts = new Map([[postId, providerPost]]);
+  let providerReadBarrier = null;
+  const createBarrier = expected => {
+    let arrivals = 0;
+    let release;
+    const promise = new Promise(resolve => { release = resolve; });
+    return {
+      async arrive() {
+        arrivals++;
+        if (arrivals === expected) release();
+        await promise;
+      },
+    };
   };
   globalThis.caches = {
     default: {
@@ -259,8 +295,10 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
         headers: { "content-type": "application/json" },
       });
     }
-    if (url.hostname === "www.googleapis.com" && url.pathname.endsWith("/posts/" + postId)) {
-      return new Response(JSON.stringify(providerPost), {
+    const matchedPostId = [...providerPosts.keys()].find(id => url.pathname.endsWith("/posts/" + id));
+    if (url.hostname === "www.googleapis.com" && matchedPostId) {
+      if (providerReadBarrier) await providerReadBarrier.arrive();
+      return new Response(JSON.stringify(providerPosts.get(matchedPostId)), {
         status: 200,
         headers: { "content-type": "application/json" },
       });
@@ -324,11 +362,15 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     assert.equal(JSON.parse(raceState.response_json).failureStage, "direct_admission");
 
     const revisionBefore = await db.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first();
+    // Scenario 3 + 4: hold both provider reads at a deterministic barrier so
+    // the two direct receipts and a hybrid retry overlap on the same D1 key.
+    providerReadBarrier = createBarrier(2);
     const [hybridReconcileRace, ...receipts] = await Promise.all([
       callWorker("/api/posts", { blogId, title, content: body, labels, draft: false }, { "Idempotency-Key": operationKey }),
       callWorker("/api/posts/direct-reconcile", { blogId, postId, idempotencyKey: operationKey }),
       callWorker("/api/posts/direct-reconcile", { blogId, postId, idempotencyKey: operationKey }),
     ]);
+    providerReadBarrier = null;
     const hybridRaceBody = await hybridReconcileRace.json();
     assert.ok([200, 409].includes(hybridReconcileRace.status), JSON.stringify(hybridRaceBody));
     if (hybridReconcileRace.status === 409) {
@@ -350,6 +392,81 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     assert.equal(revisionAfter.revision, revisionBefore.revision + 1);
     assert.equal(providerCalls.filter(call => call.url.includes("/token")).length, 1);
     assert.equal(providerCalls.filter(call => call.url.includes("/posts/" + postId)).length, 2);
+
+    // Scenario 5: simulate a retry from a restarted relay or a second relay
+    // instance. Main's durable operation ledger returns the original receipt
+    // for the same Blogger post and rejects a different post ID for that key.
+    const readsBeforeReplay = providerCalls.length;
+    const replayReceipt = await callWorker("/api/posts/direct-reconcile", { blogId, postId, idempotencyKey: operationKey });
+    assert.equal(replayReceipt.status, 200);
+    assert.equal((await replayReceipt.json()).id, postId);
+    const conflictingDuplicate = await callWorker("/api/posts/direct-reconcile", {
+      blogId, postId: "987654321098767", idempotencyKey: operationKey,
+    });
+    assert.equal(conflictingDuplicate.status, 409);
+    assert.equal(providerCalls.length, readsBeforeReplay, "committed replay must not contact Blogger again");
+
+    // Scenario 6: Blogger has accepted a direct post, but Main's atomic D1
+    // receipt batch fails. Keep the operation processing/ambiguous, then prove
+    // a later reconciliation can commit exactly once with the same key.
+    const commitFailKey = "dual-route-d1-commit-failure-20270101";
+    const commitFailPostId = "987654321098766";
+    const commitFailMarker = "tgpub_" + (await sha256(userId + "|" + commitFailKey)).slice(0, 32);
+    const commitFailUrl = "https://owner.blogspot.com/2027/01/d1-commit-recovery.html";
+    providerPosts.set(commitFailPostId, {
+      id: commitFailPostId,
+      blog: { id: blogId },
+      title,
+      content: body,
+      url: commitFailUrl,
+      published: "2027-01-01T19:05:00.000Z",
+      updated: "2027-01-01T19:05:00.000Z",
+      status: "LIVE",
+      customMetaData: JSON.stringify({ blueskiPublishKey: commitFailKey, blueskiPublisher: "blueski-fusion-v1" }),
+      labels: [commitFailMarker, ...labels],
+    });
+    await db.prepare("INSERT INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+      .bind(commitFailKey, userId, blogId, payloadHash, "failed",
+        JSON.stringify({ route: "hybrid", failureStage: "relay_unavailable", receiptHash }),
+        now, now).run();
+    const commitAdmission = await callWorker("/api/posts/direct-admit", { blogId, idempotencyKey: commitFailKey });
+    assert.equal(commitAdmission.status, 200, await commitAdmission.text());
+    const commitClaim = await callWorker("/api/posts/direct-provider-claim", { blogId, idempotencyKey: commitFailKey });
+    assert.equal(commitClaim.status, 200, await commitClaim.text());
+
+    const originalDb = env.DB;
+    let failNextBatch = true;
+    env.DB = new Proxy(db, {
+      get(target, property) {
+        if (property === "batch") return async statements => {
+          if (failNextBatch) {
+            failNextBatch = false;
+            throw new Error("Injected D1 receipt batch failure");
+          }
+          return target.batch(statements);
+        };
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const failedCommit = await callWorker("/api/posts/direct-reconcile", {
+      blogId, postId: commitFailPostId, idempotencyKey: commitFailKey,
+    });
+    assert.equal(failedCommit.status, 503, await failedCommit.text());
+    const pendingAfterCommitFailure = await row(commitFailKey);
+    assert.equal(pendingAfterCommitFailure.status, "processing");
+    assert.equal(JSON.parse(pendingAfterCommitFailure.response_json).failureStage, "direct_provider_started");
+    env.DB = originalDb;
+
+    const recoveredCommit = await callWorker("/api/posts/direct-reconcile", {
+      blogId, postId: commitFailPostId, idempotencyKey: commitFailKey,
+    });
+    assert.equal(recoveredCommit.status, 200, await recoveredCommit.text());
+    assert.equal((await row(commitFailKey)).status, "succeeded");
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_post_owners WHERE post_key=?")
+      .bind(commitFailUrl).first().then(x => x.n), 1);
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_public_posts WHERE post_key=?")
+      .bind(commitFailUrl).first().then(x => x.n), 1);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalCaches === undefined) delete globalThis.caches;
