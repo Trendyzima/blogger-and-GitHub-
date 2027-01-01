@@ -46,6 +46,18 @@ The handler now reuses `cached.data.views`. This removes one D1 query operation 
 
 Regression coverage asserts that the engagement route reads views from the shared payload and contains no second view-count SELECT. Track this independently from Worker Cache API hit rate and from any future CDN bypass measurement.
 
+## Viewer-state query consolidation
+
+For v2 signed stateless access/web tokens, the engagement handler now verifies the HMAC claims in the Worker and extracts the subject without first loading the full user row. The subsequent personalized overlay query includes a `viewer` CTE that confirms the account still exists and reads liked/reposted/voted state in one D1 query. This removes the previous separate `current()` user-profile lookup for every v2-authenticated engagement request. Legacy session formats retain the previous fallback lookup.
+
+The shared public aggregate remains viewer-independent. The viewer CTE and personalized state query are executed per authenticated request and are not placed in shared cache. This optimization removes one D1 read query per v2 engagement request; it does not remove the personalized state query or Worker invocation.
+
+## Qualified view request coalescing
+
+The web feed still requires two seconds of at least 25% visibility before counting a qualified view. Once qualified, view keys are accumulated for 250 ms and submitted in batches of at most 20 per request. Successful batches set per-account/day session markers; failures clear the in-memory sent marker so a later visibility event can retry. Hidden-tab and effect cleanup flush pending work with keepalive where supported. This preserves the qualification threshold while reducing Worker requests when several posts qualify close together.
+
+The server independently caps each batch at 20 and daily-deduplicates viewer/post pairs. The batch size is bounded; it is not a reason to relax per-view qualification or deduplication. Measure request reduction from real browser sessions, not from the code shape alone.
+
 ## Write amplification reduction
 
 Public aggregate invalidation previously incremented D1 version rows on likes, reposts, replies, comments and poll changes. The new 10-second TTL makes those per-mutation version writes unnecessary. Aggregate counters are intentionally eventually consistent within that short window. The authoritative mutation itself remains durable and is not delayed by cache refresh.
