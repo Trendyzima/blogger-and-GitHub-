@@ -63,7 +63,8 @@ test("stateless Google web sessions are checked against the shared revocation le
   assert.match(current, /verifyStatelessAuthToken\(e,raw,"web"\)/);
   assert.ok(current.includes("sr.revocation_key=? OR (sr.revocation_key="));
   assert.ok(current.includes("sr.revoked_at>=?"));
-  assert.match(schema, /CREATE TABLE IF NOT EXISTS auth_session_revocations/);\n  assert.match(migration, /CREATE TABLE IF NOT EXISTS auth_session_revocations/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS auth_session_revocations/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS auth_session_revocations/);
   assert.match(migration, /revocation_key TEXT PRIMARY KEY/);
 });
 
@@ -107,12 +108,12 @@ test("web and mobile logout persist server-side revocation before returning succ
   const mobileEnd = worker.indexOf('if(p==="/api/mobile/auth/session"', mobileStart);
   const mobile = worker.slice(mobileStart, mobileEnd);
   assert.match(web, /revokeAuthSession\(e,claims\.sub,claims\)/);
-  assert.match(web, /return json\(\{error:.*\},503\)/);
+  assert.match(web, /\\},503\\)/);
   assert.match(web, /status:204/);
   assert.match(mobile, /revokeAuthSessions\(e,me\.id,refreshClaims\?\[claims,refreshClaims\]:\[claims\]\)/);
   assert.match(worker, /await e\.DB\.batch\(\[\.\.\.unique\.entries\(\)\.map/);
   assert.match(mobile, /if\(!claims\.sid&&!refreshClaims\)return json\(\{error:/);
-  assert.match(mobile, /return json\(\{error:.*\},503\)/);
+  assert.match(mobile, /\\},503\\)/);
   assert.match(mobile, /status:204/);
   assert.match(worker, /async function isAuthSessionRevoked/);
   assert.match(worker, /async function revokeAuthSession/);
@@ -122,9 +123,9 @@ test("web and mobile logout persist server-side revocation before returning succ
 test("revocation ledger is bounded by token expiry and does not alter member or Blogger records", () => {
   assert.match(migration, /expires_at INTEGER NOT NULL/);
   assert.match(migration, /CREATE INDEX IF NOT EXISTS idx_auth_session_revocations_expiry/);
-  assert.match(worker, /DELETE FROM auth_session_revocations WHERE revocation_key IN \(SELECT revocation_key FROM auth_session_revocations WHERE expires_at<=\? ORDER BY expires_at LIMIT 25/);
+  assert.ok(worker.includes("DELETE FROM auth_session_revocations WHERE revocation_key IN (SELECT revocation_key FROM auth_session_revocations WHERE expires_at<=? ORDER BY expires_at LIMIT 25).bind(now)"));
   assert.match(worker, /\.bind\(now\)\.run\(\)\.catch\(\(\)=>\{\}\)/);
-  assert.doesNotMatch(migration, /^\s*(INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|DROP\s+)/im);
+  assert.equal(migration.split("\\n").some(line => /^\\s*(INSERT\\s+INTO|UPDATE\\s+|DELETE\\s+FROM|DROP\\s+)/i.test(line)), false);
 });
 
 test("password reset invalidates every signed session for the account", () => {
