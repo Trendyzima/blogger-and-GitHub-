@@ -1837,6 +1837,21 @@ jobs:
           else
             echo "Complete D1 journal Worker secret set is present."
           fi
+          BLOGGER_PUBLISH_NAMES=(BLOGGER_PUBLISH_RELAY_ENABLED BLOGGER_PUBLISH_VPS_URL BLOGGER_PUBLISH_ACCESS_CLIENT_ID BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET BLOGGER_PUBLISH_HMAC_KEY)
+          BLOGGER_PUBLISH_COUNT=0
+          for name in "${BLOGGER_PUBLISH_NAMES[@]}"; do
+            if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null; then
+              BLOGGER_PUBLISH_COUNT=$((BLOGGER_PUBLISH_COUNT+1))
+            fi
+          done
+          if [[ "$BLOGGER_PUBLISH_COUNT" == "0" ]]; then
+            echo "Blogger VPS publish relay remains disabled; direct Blogger route is unchanged."
+          elif [[ "$BLOGGER_PUBLISH_COUNT" != "${#BLOGGER_PUBLISH_NAMES[@]}" ]]; then
+            echo "Blogger publishing relay binding set is partial after deployment; refusing to certify the route."
+            exit 1
+          else
+            echo "All five dedicated Blogger publishing relay bindings are present; existing values were not read or rotated."
+          fi
       - name: Verify deployed D1 binding and Cron Trigger from Cloudflare control plane
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
         shell: bash
