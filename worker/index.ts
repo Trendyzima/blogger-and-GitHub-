@@ -738,7 +738,7 @@ async function postCreatorPaymentJournal(e:Env,payment:any,receipt:string,callba
  const settled=await e.DB.batch([e.DB.prepare("UPDATE creator_transactions SET status='paid',receipt_number=?,result_code='0',result_description='Safaricom query confirmed payment and balanced creator journal posted',raw_callback=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status<>'paid'").bind(receipt,callbackSummary,payment.id),e.DB.prepare("INSERT OR IGNORE INTO creator_memberships(id,transaction_id,creator_id,member_id,offer_id,starts_at,ends_at,status) SELECT 'cm_'||lower(hex(randomblob(16))),t.id,t.creator_id,t.supporter_id,t.offer_id,CURRENT_TIMESTAMP,CASE WHEN o.billing_interval='monthly' THEN datetime('now','+1 month') WHEN o.billing_interval='yearly' THEN datetime('now','+1 year') ELSE NULL END,'active' FROM creator_transactions t JOIN creator_offers o ON o.id=t.offer_id WHERE t.id=? AND t.status='paid' AND o.billing_interval IN ('monthly','yearly')").bind(payment.id)]);
  return Number(settled[0]?.meta?.changes||0);
 }
-const json=(x:unknown,status=200)=>new Response(JSON.stringify(x),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});
+const json=(x:unknown,status=200)=>new Response(JSON.stringify(x),{status,headers:{"content-type":"application/json","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","cdn-cache-control":"no-store"}});
 async function readBoundedResponseBytes(response:Response,maxBytes:number):Promise<Uint8Array>{
  const declared=Number(response.headers.get("content-length")||0);
  if(Number.isFinite(declared)&&declared>maxBytes){await response.body?.cancel();throw new RangeError("Provider response exceeded its size limit")}
@@ -1221,16 +1221,17 @@ async function dispatchPushJobs(e:Env){
 }
 
 async function proxyBloggerVideo(request:Request,rawUrl:string,expectedMime?:string):Promise<Response>{
- if(request.method!=="GET"&&request.method!=="HEAD")return new Response("Method not allowed",{status:405,headers:{allow:"GET, HEAD"}});
- let target:URL;try{target=new URL(rawUrl)}catch{return new Response("Invalid Blogger video URL",{status:400})}
+ const noStore={"cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","cdn-cache-control":"no-store"};
+ if(request.method!=="GET"&&request.method!=="HEAD")return new Response("Method not allowed",{status:405,headers:{allow:"GET, HEAD",...noStore}});
+ let target:URL;try{target=new URL(rawUrl)}catch{return new Response("Invalid Blogger video URL",{status:400,headers:noStore})}
  const host=target.hostname.toLowerCase();
  const allowedHost=host==="blogger.googleusercontent.com"||host.endsWith(".blogger.googleusercontent.com")||host==="bp.blogspot.com"||host.endsWith(".bp.blogspot.com");
- if(target.protocol!=="https:"||!allowedHost||target.username||target.password||target.port)return new Response("Video must use a validated HTTPS Blogger media host",{status:400});
- if(expectedMime&&!["video/mp4","video/webm","video/ogg"].includes(expectedMime.toLowerCase().split(";",1)[0].trim()))return new Response("Unsupported Blogger video format",{status:415});
+ if(target.protocol!=="https:"||!allowedHost||target.username||target.password||target.port)return new Response("Video must use a validated HTTPS Blogger media host",{status:400,headers:noStore});
+ if(expectedMime&&!["video/mp4","video/webm","video/ogg"].includes(expectedMime.toLowerCase().split(";",1)[0].trim()))return new Response("Unsupported Blogger video format",{status:415,headers:noStore});
  // Let the original Blogger CDN deliver video bytes, ranges, seeks and validators.
  // The Worker only validates the origin and returns a no-store redirect.
  target.hash="";
- return new Response(null,{status:302,headers:{location:target.href,"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"}});
+ return new Response(null,{status:302,headers:{location:target.href,...noStore,"referrer-policy":"no-referrer","x-content-type-options":"nosniff"}});
 }
 async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  const relayResponse=await handleFederationRelayRequest(r,e,(value)=>decrypt(value,e));if(relayResponse)return relayResponse;
@@ -5369,7 +5370,7 @@ if(p==="/api/custom-feeds"&&(r.method==="GET"||r.method==="POST")){
  }
  if(p==="/api/media"&&r.method==="GET"){const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);const blogId=u.searchParams.get("blogId");const rows=await e.DB.prepare("SELECT id,blog_id,media_url,filename,mime_type,bytes,alt_text,width,height,duration_seconds,storage_provider,created_at FROM media_assets WHERE owner_id=? AND EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=media_assets.owner_id AND cb.blog_id=media_assets.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR')) AND (? IS NULL OR blog_id=?) ORDER BY created_at DESC LIMIT 200").bind(me.id,blogId,blogId).all();return json({media:rows.results||[]})}
  if(p==="/api/media"&&r.method==="POST")return json({error:"Direct Blogger URL registration is disabled. Select a local file with Testagram's Blogger media picker, complete ingestion in Blogger, then synchronize and verify the saved post."},410);
-if(p==="/media/proxy"&&(r.method==="GET"||r.method==="HEAD")){const target=u.searchParams.get("url")||"";if(!target)return new Response("Blogger media URL required",{status:400,headers:{"cache-control":"no-store"}});return proxyBloggerVideo(r,target)}
+if(p==="/media/proxy"&&(r.method==="GET"||r.method==="HEAD")){const target=u.searchParams.get("url")||"";if(!target)return new Response("Blogger media URL required",{status:400,headers:{"cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","cdn-cache-control":"no-store"}});return proxyBloggerVideo(r,target)}
 if(p.startsWith("/media/")&&(r.method==="GET"||r.method==="HEAD")){const id=decodeURIComponent(p.slice(7));if(!/^med_[A-Za-z0-9_-]{12,80}$/.test(id))return new Response("Not found",{status:404,headers:{"cache-control":"no-store"}});const asset=await e.DB.prepare("SELECT media_url,mime_type,storage_provider FROM media_assets WHERE id=?").bind(id).first<{media_url:string;mime_type:string;storage_provider:string}>();if(!asset||asset.storage_provider!=="blogger")return new Response("Not found",{status:404,headers:{"cache-control":"no-store"}});const target=asset.mime_type===BLOGGER_NATIVE_VIDEO_MIME?parseBloggerNativeVideoEmbedUrl(asset.media_url):parseBloggerMediaUrl(asset.media_url);if(!target)return new Response("Verified Blogger media reference is unavailable",{status:502,headers:{"cache-control":"no-store"}});target.hash="";return new Response(null,{status:302,headers:{location:target.href,"cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","cdn-cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"}})}
 if(p==="/api/upload"&&r.method==="POST")return json({error:"Blogger API v3 does not document a supported binary media-upload operation for posts.insert. The candidate multipart protocol must first pass the isolated image and video probes on a dedicated non-production Blogger blog, followed by delayed durability and playback checks. Until then, upload through Blogger’s native editor and register the Blogger-hosted URL in Testagram.",storage:"blogger",supported:false,uploadMode:"native-blogger-editor",probeRequired:true},501);
 
