@@ -24,6 +24,9 @@ for (const token of [
 
 assert.ok(app.includes('const ExploreStudio=React.lazy(()=>import("./explore-studio")'), "Explore is loaded as a route-level chunk");
 assert.ok(component.includes("initialCategory?: ExploreCategory;") && component.includes("setCategory(initialCategory)"), "Explore must support deep-linked News and Sports route presets");
+assert.ok(component.includes("const onLoadMoreRef = React.useRef(onLoadMore)") && component.includes("onLoadMoreRef.current = onLoadMore"), "Explore must keep the latest pagination callback without rebuilding its observer on every parent render");
+assert.ok(component.includes('typeof IntersectionObserver === "undefined"') && component.includes("Load more discoveries"), "Explore must provide a manual pagination fallback when IntersectionObserver is unavailable");
+assert.ok(component.includes("let requested = false") && component.includes("!requested && entries.some(entry => entry.isIntersecting)"), "Each observer instance must trigger at most one page request");
 assert.ok(app.includes('page==="news"?"news":page==="sports"?"sports":"explore"'), "News and Sports routes must reuse the unified Explore Studio");
 assert.match(app, /<ExploreStudio\b[^>]*posts=\{explorePosts\}/, "Explore must receive the unified posts while preserving API-aware props");
 assert.ok(app.includes("publicTopicTrends.map(topic=>topic.tag") && app.includes("rankDiscoveryTopics("), "Explore topic chips prioritize global public trend ranking before the long tail");
@@ -55,7 +58,7 @@ for (const token of [
   'loadingMore: boolean;',
   'loadMoreSentinelRef',
   'new IntersectionObserver',
-  'rootMargin: "1000px 0px"',
+  'rootMargin: "900px 0px"',
   'gridEntries.map((entry)',
   'entry.post.images?.[0]',
   'data-testid="explore-pagination"',
@@ -170,3 +173,7 @@ assert.ok(destination.includes("aria-expanded={expanded}") && destination.includ
 assert.ok(destination.includes("{expanded && <div className=\"explore-destination-groups\""), "Destination groups must only mount when the user expands the directory");
 assert.ok(destinationStyles.includes(".explore-destination-directory.is-collapsed") && destinationStyles.includes("flex-direction:row"), "The collapsed destination directory must remain a compact mobile row");
 console.log("Explore destination-directory contract passed: compact by default, accessible on-demand expansion.");
+
+assert.ok(styles.includes("height: 36px !important") && styles.includes("max-height: 36px !important"), "Mobile topic chips must have a fixed compact height even when global card styles apply");
+assert.ok(styles.includes("white-space: nowrap !important") && styles.includes("writing-mode: horizontal-tb !important"), "Mobile topic heading and chip labels must remain horizontal and unbroken");
+assert.ok(styles.includes("grid-column: 1 / -1 !important"), "The topic section must span the full Explore content width on mobile");

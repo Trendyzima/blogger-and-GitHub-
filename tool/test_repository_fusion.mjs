@@ -114,9 +114,9 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   }
   const sourceLock = JSON.parse(read("api-contracts/contracts/sources.lock.json"));
   assert.equal(sourceLock.repositories["flutter-client"].ref, flutterPin, "Flutter CI pin must match the central API source lock");
-  assert.equal(actionsRankPin, "68d0df9df6811b34bb85cac00b67c68a1da402a0", "Main CI must pin the reviewed signed-continuity verifier candidate");
-  assert.equal(sourceLock.repositories["actions-rank"].ref, "68d0df9df6811b34bb85cac00b67c68a1da402a0", "the source lock ref must remain the merged Actions Rank mainline");
-  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, "68d0df9df6811b34bb85cac00b67c68a1da402a0", "mainIntegratedRef must remain the actual merged Actions Rank mainline");
+  assert.equal(actionsRankPin, "70ba746b707f33ac78707432236997890387ac41", "Main CI must pin the reviewed signed-continuity verifier candidate");
+  assert.equal(sourceLock.repositories["actions-rank"].ref, "70ba746b707f33ac78707432236997890387ac41", "the source lock ref must remain the merged Actions Rank mainline");
+  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, "70ba746b707f33ac78707432236997890387ac41", "mainIntegratedRef must remain the actual merged Actions Rank mainline");
   assert.equal(sourceLock.repositories["actions-rank"].candidateRef, null, "merged Actions Rank v124 must not remain in a candidate source slot");
   assert.deepEqual(sourceLock.repositories["actions-rank"].candidateSourcePaths, []);
   assert.equal(sourceLock.repositories.federation.mainIntegratedRef, federationCommit, "Main's Federation package must match the central API source lock");
@@ -126,7 +126,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.equal(sourceLock.repositories["community-notes"].ref, communityNotesPin, "Community Notes CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["video-worker"].ref, videoWorkerPin, "Video worker CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["video-worker"].candidateRef, null, "Merged Backend worker must not remain in a candidate source slot");
-  assert.equal(sourceLock.repositories.main.ref, "19eec9619d0150bafefee72688d65cf6a5749cc4", "API source lock must pin the accepted Main mainline snapshot");
+  assert.equal(sourceLock.repositories.main.ref, "b0d3194d6b6f16caf8bec00bf67c278f12df2006", "API source lock must pin the currently deployed Main Worker source snapshot");
   for (const path of ["tool/test-live-content-mosaic.mjs", "tool/test_d1_quota_classifier.mjs", "tool/test_scale_readiness.mjs"]) {
     assert.ok(sourceLock.repositories.main.sourcePaths.includes(path), "Main source lock must include newly merged contract-critical test source: " + path);
   }
@@ -191,7 +191,10 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(server, /leaseDuration\s*=\s*2\s*\*\s*time\.Minute/);
   assert.match(server, /commandRetention\s*=\s*7\s*\*\s*24\s*\*\s*time\.Hour/);
   assert.match(server, /nonceRetention\s*=\s*10\s*\*\s*time\.Minute/);
-  assert.match(server, /loopbackAddress\(addr\)/);
+  assert.match(server, /safeListenAddress\(value string, allowPrivateNetwork bool\)/);
+  assert.match(server, /D1_JOURNAL_ALLOW_PRIVATE_NETWORK_BIND/);
+  assert.match(server, /allowPrivateNetworkBind/);
+  assert.match(server, /ip.IsLoopback\(\) \|\| \(allowPrivateNetwork && ip.Equal\(net.IPv4\(0, 0, 0, 0\)\)\)/);
   assert.match(server, /addr\s*=\s*"127\.0\.0\.1:8791"/);
   assert.doesNotMatch(server, /database\/sql|sql\.Open|postgres/i);
   assert.match(readme, /allowlisted operations/);
@@ -204,6 +207,8 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(compose, /d1-journal:/, "the bounded journal is an explicit isolated service, not a generic API backend");
   assert.match(compose, /127\.0\.0\.1:8788:8788/, "the existing tunnel gateway remains loopback-bound");
   assert.match(compose, /D1_JOURNAL_ACCESS_CLIENT_SECRET_FILE/, "journal credentials must be mounted from protected files");
+  assert.ok(compose.includes('D1_JOURNAL_ALLOW_PRIVATE_NETWORK_BIND: "true"'), "private journal bind must be an explicit Compose opt-in");
+  assert.match(compose, /d1-journal-private:\s*\n\s+internal:\s+true/, "journal network must be Docker-internal");
   assert.doesNotMatch(wrangler, /D1_JOURNAL_ENABLED/, "The Worker feature flag must remain disabled until private ingress and quota gates are verified");
   assert.match(worker, /VIDEO_INGEST_HMAC_KEY/);
   assert.match(worker, /D1_JOURNAL_HMAC_KEY/);
@@ -312,13 +317,13 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 124, "Main and the pinned Actions Rank v124 mainline contract must share version 124");
+  assert.equal(contract.contract_version, 125, "Main and the pinned Actions Rank v125 mainline contract must share version 125");
   const mainWorker = read("worker/index.ts");
   const missingWorkerContract = (contract.required_runtime_features["worker/index.ts"] || []).filter(token => token !== "creator_rank=1" && !mainWorker.includes(token));
   assert.ok(mainWorker.includes("creator_rank<=4"), "Main Worker must use bounded multi-blog fairness instead of the superseded one-blog-per-creator limit.");
   assert.deepEqual(missingWorkerContract, [], "Main Worker is missing Actions Rank contract wiring: " + missingWorkerContract.join(" | "));
   assert.ok(Number.isSafeInteger(contract.contract_version) && contract.contract_version > 0, "Actions Rank contract version must be a positive integer");
-  assert.equal(contract.contract_version, 124, "Main must pin the integrated Actions Rank v124 contract");
+  assert.equal(contract.contract_version, 125, "Main must pin the integrated Actions Rank v125 contract");
   const weeklyIntelligence = read(".github/workflows/weekly-intelligence.yml");
   assert.ok(weeklyIntelligence.includes("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"), "Main weekly intelligence must pin the Node 24 artifact action to an immutable SHA");
   assert.equal(contract.ranking_orchestration.live_ranking_authority, "Trendyzima/blogger-and-GitHub- Worker");

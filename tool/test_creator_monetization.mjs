@@ -165,3 +165,12 @@ assert.match(worker,/LEFT JOIN member_profile_controls pc ON pc.user_id=b.owner_
 assert.match(worker,/nextCursor,hasMore/);
 assert.match(ui,/Load more articles and videos/);
 assert.match(ui,/catalogue\?limit=200/);
+
+assert.match(ui,/catalogueSentinelRef=React\.useRef/);
+assert.match(ui,/!catalogueHasMore\|\|catalogueLoadingMore\|\|catalogueLoadError\|\|loading/);
+assert.match(ui,/rootMargin:"900px 0px"/);
+assert.match(ui,/data-testid="monetization-catalogue-pagination"/);
+assert.match(ui,/More eligible content will load as you scroll/);
+assert.match(ui,/!catalogueHasMore\|\|catalogueLoadingMore\|\|catalogueLoadError\|\|loading/);
+assert.match(ui,/catalogueLoadError\?catalogueLoadError/);
+assert.match(ui,/catalogueLoadError\?"Retry loading content"/);

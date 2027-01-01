@@ -58,12 +58,15 @@ assert.match(app, /More replies will load as you scroll/);
 // Creator catalogue uses the API's opaque cursor and loads another page before
 // the user reaches the end, without removing its explicit accessible fallback.
 assert.match(monetization, /catalogueSentinelRef=React\.useRef/);
-assert.match(monetization, /!catalogueHasMore\|\|catalogueLoadingMore\|\|loading/);
-assert.match(monetization, /rootMargin:"800px 0px"/);
+assert.match(monetization, /!catalogueHasMore\|\|catalogueLoadingMore\|\|catalogueLoadError\|\|loading/);
+assert.match(monetization, /rootMargin:"900px 0px"/);
 assert.match(monetization, /void loadMoreCatalogue\(\)/);
 assert.match(monetization, /data-testid="monetization-catalogue-pagination"/);
 assert.match(monetization, /More eligible content will load as you scroll/);
 assert.match(monetization, /Load more articles and videos/);
+assert.match(monetization, /!catalogueHasMore\|\|catalogueLoadingMore\|\|catalogueLoadError\|\|loading/);
+assert.match(monetization, /catalogueLoadError\?catalogueLoadError/);
+assert.match(monetization, /catalogueLoadError\?"Retry loading content"/);
 
  
 // A failed page request pauses automatic observation to avoid a hot retry loop;
@@ -74,4 +77,6 @@ assert.match(app, /!expanded\|\|!hasMore\|\|loading\|\|loadError/);
 assert.match(app, /communityLoadError\?"Retry"/);
 assert.match(app, /questionLoadError\?"Retry"/);
 assert.match(monetization, /!catalogueHasMore\|\|catalogueLoadingMore\|\|catalogueLoadError\|\|loading/);
-assert.match(monetization, /catalogueLoadError\?"Retry"/);
+assert.match(monetization, /catalogueSentinelRef/);
+assert.match(monetization, /More eligible content will load as you scroll/);
+assert.match(monetization, /Load more articles and videos/);

@@ -138,6 +138,8 @@ export function ExploreStudio({
   const [followBusyUrl, setFollowBusyUrl] = React.useState("");
   const [followError, setFollowError] = React.useState("");
   const loadMoreSentinelRef = React.useRef<HTMLDivElement | null>(null);
+  const onLoadMoreRef = React.useRef(onLoadMore);
+  React.useEffect(() => { onLoadMoreRef.current = onLoadMore; }, [onLoadMore]);
   const parsedSearch = React.useMemo(() => parseAdvancedSearchQuery(query), [query]);
   React.useEffect(() => {
     let active = true;
@@ -304,16 +306,19 @@ export function ExploreStudio({
     }
   };
   React.useEffect(() => {
-    if (mode === "conversations" || !hasMore || loadingMore || loadError) return;
+    if (mode === "conversations" || !hasMore || loadingMore || loadError || typeof IntersectionObserver === "undefined") return;
     const node = loadMoreSentinelRef.current;
     if (!node) return;
-    if (typeof IntersectionObserver === "undefined") { onLoadMore(); return; }
+    let requested = false;
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) onLoadMore();
-    }, { rootMargin: "1000px 0px", threshold: 0.01 });
+      if (!requested && entries.some(entry => entry.isIntersecting)) {
+        requested = true;
+        onLoadMoreRef.current();
+      }
+    }, { rootMargin: "900px 0px", threshold: 0.01 });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [mode, hasMore, loadingMore, loadError, onLoadMore, visibleEntries.length]);
+  }, [mode, hasMore, loadingMore, loadError, visibleEntries.length]);
   const toggleCreatorFollow = async (url: string) => {
     if (!url || followBusyUrl) return;
     setFollowBusyUrl(url); setFollowError("");
@@ -477,7 +482,7 @@ export function ExploreStudio({
               <span className="explore-studio-post-copy"><b>{entry.post.title || "Community conversation"}</b><small>{entry.post.author || "Fediverse creator"} · {entry.post.handle || "Public server"}</small><small className="explore-studio-post-source">FEDIVERSE · ORIGINAL SERVER ↗</small></span>
             </a>)}
           </div> : visibleEntries.length ? null : initialLoading ? <div className="explore-studio-skeleton-grid" aria-label="Loading discoveries">{Array.from({ length: 6 }, (_, index) => <div className="explore-studio-skeleton" key={index}><span/><i/><i/></div>)}</div> : <div className="explore-studio-empty-state"><b>No matching discoveries yet</b><p>Try another topic, switch discovery views or clear your search to see more of Testagram.</p><button type="button" onClick={() => { setQuery(""); setActiveTopic(""); setMode("for-you"); }}>Clear filters</button></div>}
-          <div ref={loadMoreSentinelRef} className="explore-studio-pagination" data-testid="explore-pagination" role="status" aria-live="polite">{loadingMore ? <span><i className="explore-studio-spinner"/> Loading more discoveries…</span> : loadError ? <button type="button" onClick={onLoadMore}>Retry loading discoveries</button> : hasMore ? <span>Keep exploring · more public posts are on the way</span> : visibleEntries.length ? <span>You’re all caught up</span> : null}</div>
+          <div ref={loadMoreSentinelRef} className="explore-studio-pagination" data-testid="explore-pagination" role="status" aria-live="polite">{loadingMore ? <span><i className="explore-studio-spinner"/> Loading more discoveries…</span> : loadError ? <button type="button" onClick={() => onLoadMoreRef.current()}>Retry loading discoveries</button> : hasMore && typeof IntersectionObserver === "undefined" ? <button type="button" onClick={() => onLoadMoreRef.current()}>Load more discoveries</button> : hasMore ? <span>Keep exploring · more public posts are on the way</span> : visibleEntries.length ? <span>You’re all caught up</span> : null}</div>
         </div>
       )}
 
