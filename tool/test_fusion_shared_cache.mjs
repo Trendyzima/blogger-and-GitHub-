@@ -146,3 +146,18 @@ test("one public aggregate cache key is reusable by 15,000 distinct viewers", ()
   assert.ok(design.includes("15,000 distinct users"));
   assert.ok(design.includes("every request still invokes the Worker"));
 });
+
+test("public post-view tracking batches ownership checks and dedup writes", () => {
+  const start = worker.indexOf('if(p==="\/api\/post-views"&&r.method==="POST"){');
+  const end = worker.indexOf('if(p==="\/api\/feed\/engagement"&&r.method==="GET"){', start);
+  const route = worker.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(route, /WITH requested\(post_key\) AS/);
+  assert.match(route, /INSERT OR IGNORE INTO post_view_dedup/);
+  assert.match(route, /RETURNING post_key/);
+  assert.match(route, /insertedKeys\.flatMap/);
+  assert.match(route, /INSERT INTO post_view_daily_counts/);
+  assert.doesNotMatch(route, /for\(const postKey of keys\)/);
+  assert.doesNotMatch(route, /DELETE FROM post_view_dedup/);
+  assert.match(worker, /DELETE FROM post_view_dedup WHERE rowid IN \(SELECT rowid FROM post_view_dedup WHERE created_at<datetime\('now','-2 days'\).*LIMIT 1000\)/);
+});
