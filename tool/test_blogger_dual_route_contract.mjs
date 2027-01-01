@@ -94,6 +94,7 @@ test("hybrid and direct routes share one Blogger custom-metadata operation key",
   assert.match(direct, /blueskiPublishKey: key/);
   assert.match(composer, /failureStage==="hybrid_admission"/);
   assert.match(composer, /failureStage==="relay_unavailable"/);
+  assert.match(composer, /failureStage==="relay_unavailable"/);
   assert.doesNotMatch(composer, /canUseDirectRoute[^;]*publishStatus==="unknown"/);
 });
 
