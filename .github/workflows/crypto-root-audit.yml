@@ -196,14 +196,17 @@ jobs:
           const shaValid = /^[a-f0-9]{40}$/.test(String(body.buildSha || ""));
           const fingerprintValid = /^[a-f0-9]{64}$/.test(String(body.sourceFingerprint || ""));
           const identityValid = status === 200 && body.service === "blueski-api" && shaValid && fingerprintValid;
-          const currentMain = body.buildSha === process.env.GITHUB_SHA && body.sourceFingerprint === process.env.EXPECTED_WORKER_SOURCE_FINGERPRINT;
-          console.log("Live Worker immutable identity HTTP status=" + status + " service=" + String(body.service || "missing") + " buildSha=" + String(body.buildSha || "missing") + " sourceFingerprint=" + String(body.sourceFingerprint || "missing") + " currentMainMatch=" + currentMain);
-          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Live Worker immutable identity: HTTP " + status + ", service=" + String(body.service || "missing") + ", build SHA=" + String(body.buildSha || "missing") + ", source fingerprint=" + String(body.sourceFingerprint || "missing") + ", matches audited main commit=" + currentMain + "\\n");
-          if (!identityValid || (process.env.GITHUB_EVENT_NAME !== "pull_request" && !currentMain)) {
-            console.log("NOTICE: cryptographic health is independent of release identity; the dedicated production release gate remains blocked until an approved deployment publishes and proves the immutable identity.");
-            appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Worker release identity: NOT VERIFIED; production release gate must remain blocked until an approved deployment publishes and proves the immutable identity.\\n");
+          const currentWorkerSourceMatch = body.sourceFingerprint === process.env.EXPECTED_WORKER_SOURCE_FINGERPRINT;
+          const currentMainCommitMatch = body.buildSha === process.env.GITHUB_SHA;
+          console.log("Live Worker immutable identity HTTP status=" + status + " service=" + String(body.service || "missing") + " buildSha=" + String(body.buildSha || "missing") + " sourceFingerprint=" + String(body.sourceFingerprint || "missing") + " currentWorkerSourceMatch=" + currentWorkerSourceMatch + " currentMainCommitMatch=" + currentMainCommitMatch);
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Live Worker immutable identity: HTTP " + status + ", service=" + String(body.service || "missing") + ", deployed build commit=" + String(body.buildSha || "missing") + ", current Main commit=" + process.env.GITHUB_SHA + "\\n");
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Live Worker source matches current Main Worker tree and Wrangler config: " + currentWorkerSourceMatch + "\\n");
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Deployed build commit equals current Main commit: " + currentMainCommitMatch + " (provenance only; non-Worker commits do not require a Worker redeployment).\\n");
+          if (!identityValid || (process.env.GITHUB_EVENT_NAME !== "pull_request" && !currentWorkerSourceMatch)) {
+            console.log("NOTICE: live Worker identity is invalid or its deployable source differs from current Main; the dedicated production release gate must remain blocked until an approved deployment publishes and proves the matching source fingerprint.");
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Worker release identity: NOT VERIFIED; the live source fingerprint does not match current Main or the identity is invalid.\\n");
           } else {
-            appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Worker release identity: verified.\\n");
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Worker release identity: verified against current deployable source.\\n");
           }
           NODE
           session_status="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/session-probe.json" -w "%{http_code}" -H 'Cookie: flixnet_session=crypto-audit-probe.invalid' https://api.blueski.top/api/me)"
