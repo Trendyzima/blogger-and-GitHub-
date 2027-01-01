@@ -2225,7 +2225,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const title=String(post.title||""),content=String(post.content||""),labels=Array.isArray(post.labels)?post.labels.filter((value:any)=>typeof value==="string"&&value.trim()).slice(0,50):[];
   if(!title.trim()||title.length>300||!content.trim()||content.length>100000||!generalAudienceTextAllowed([title,content,...labels].join(" ")))return json({error:"The verified Blogger post does not meet Testagram publishing content requirements",publishStatus:"failed"},422);
   if(extractYouTubeVideoIds(content).length||extractBloggerMediaReferences(content).length)return json({error:"The direct Blogger route currently accepts text and links only. Media posts must use the validated hybrid route.",publishStatus:"failed"},422);
-  const publishedAt=String(post.published||post.updated||new Date().toISOString()),responseBody={id:postId,url:canonicalUrl,title,draft:false,published:true,publishStatus:"succeeded",route:"direct",duplicate:input?.duplicate===true};
+  const publishedAt=String(post.published||post.updated||new Date().toISOString()),responseBody={id:postId,url:canonicalUrl,title,draft:false,published:true,publishStatus:"succeeded",route:"direct"};
   const receipt=JSON.stringify(responseBody),updatedAt=Math.floor(Date.now()/1000);
   await e.DB.batch([
    e.DB.prepare("UPDATE publish_requests SET status='succeeded',response_json=?,updated_at=? WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='failed' AND response_json=?").bind(receipt,updatedAt,idempotencyKey,me.id,blogId,attempt.response_json),
