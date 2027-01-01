@@ -772,6 +772,15 @@ const rnd=(n=32)=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return b6
 async function digest(s:string){return b64(await crypto.subtle.digest("SHA-256",te.encode(s)))}
 async function deriveSecret(env:Env,purpose:string){return deriveAppCryptoSecret(env,purpose)}
 async function sign(s:string,env:Env){const raw=await deriveSecret(env,"session-signing");const k=await crypto.subtle.importKey("raw",raw,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return b64(await crypto.subtle.sign("HMAC",k,te.encode(s)))}
+async function revokeAuthSession(e:Env,userId:string,claims:{sid?:string;jti:string;exp:number}){
+ const key=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti,now=Math.floor(Date.now()/1000);
+ await e.DB.prepare("INSERT INTO auth_session_revocations(revocation_key,user_id,expires_at,revoked_at) VALUES(?,?,?,?) ON CONFLICT(revocation_key) DO UPDATE SET expires_at=MAX(expires_at,excluded.expires_at),revoked_at=excluded.revoked_at")
+  .bind(key,userId,claims.exp,now).run();
+}
+async function isAuthSessionRevoked(e:Env,claims:{sid?:string;jti:string}){
+ const key=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti;
+ return !!(await e.DB.prepare("SELECT revocation_key FROM auth_session_revocations WHERE revocation_key=? AND expires_at>? LIMIT 1").bind(key,Math.floor(Date.now()/1000)).first());
+}
 async function aes(env:Env){const raw=await deriveSecret(env,"oauth-token-encryption");return crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt","decrypt"])}
 async function encrypt(s:string,env:Env){const iv=crypto.getRandomValues(new Uint8Array(12));const out=await crypto.subtle.encrypt({name:"AES-GCM",iv},await aes(env),te.encode(s));return b64(new Uint8Array([...iv,...new Uint8Array(out)]).buffer)}
 async function decrypt(s:string,env:Env){const a=un64(s);return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:a.slice(0,12)},await aes(env),a.slice(12)))}
@@ -810,7 +819,7 @@ async function current(r:Request,e:Env){
   const token=authorization.slice(7).trim();
   if(token.startsWith("v2.")){
    const claims=await verifyStatelessAuthToken(e,token,"access");
-   if(!claims)return null;
+   if(!claims||await isAuthSessionRevoked(e,claims))return null;
    return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=?").bind(claims.sub).first<User>();
   }
   if(token.length<40||token.length>256)return null;
@@ -819,7 +828,7 @@ async function current(r:Request,e:Env){
  const raw=getCookie(r,"flixnet_session")||"";
  if(raw.startsWith("v2.")){
   const claims=await verifyStatelessAuthToken(e,raw,"web");
-  if(!claims)return null;
+  if(!claims||await isAuthSessionRevoked(e,claims))return null;
   return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=?").bind(claims.sub).first<User>();
  }
  const [id,sig]=raw.split(".");
@@ -830,11 +839,11 @@ async function currentUserId(r:Request,e:Env):Promise<string|null>{
  const authorization=r.headers.get("Authorization")||"";
  if(/^Bearer /i.test(authorization)){
   const token=authorization.slice(7).trim();
-  if(token.startsWith("v2.")){const claims=await verifyStatelessAuthToken(e,token,"access");return claims?.sub||null}
+  if(token.startsWith("v2.")){const authenticated=await current(r,e);return authenticated?.id||null}
   const legacy=await current(r,e);return legacy?.id||null;
  }
  const raw=getCookie(r,"flixnet_session")||"";
- if(raw.startsWith("v2.")){const claims=await verifyStatelessAuthToken(e,raw,"web");return claims?.sub||null}
+ if(raw.startsWith("v2.")){const authenticated=await current(r,e);return authenticated?.id||null}
  const legacy=await current(r,e);return legacy?.id||null;
 }
 const MOBILE_REDIRECT_URI="testagram://oauth/callback";
@@ -849,11 +858,8 @@ async function issueMobileSession(e:Env,userId:string){
   ]);
   return {access_token:accessToken,refresh_token:refreshToken,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:MOBILE_REFRESH_TTL,token_type:"Bearer",session_mode:"durable"};
  }catch(error){
-  if(!isD1WriteCapacityError(error))throw error;
-  const refreshTtl=60*60;
-  const access=await createStatelessAuthToken(e,{typ:"access",sub:userId,iat:now,exp:now+MOBILE_ACCESS_TTL});
-  const refresh=await createStatelessAuthToken(e,{typ:"refresh",sub:userId,iat:now,exp:now+refreshTtl});
-  return {access_token:access,refresh_token:refresh,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:refreshTtl,token_type:"Bearer",session_mode:"stateless-degraded"};
+  if(isD1WriteCapacityError(error))throw new Error("auth_session_store_unavailable");
+  throw error;
  }
 }
 const COMMUNITY_PERMISSION_KEYS=["manage_members","manage_settings","moderate_content","review_submissions","review_appeals","pin_posts","feature_answers","view_analytics"] as const;
@@ -1801,12 +1807,12 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(refreshToken.startsWith("v2.")){
    const claims=await verifyStatelessAuthToken(e,refreshToken,"refresh",now);
    if(!claims)return json({error:"Mobile session is invalid. Sign in again."},401);
+   if(await isAuthSessionRevoked(e,claims))return json({error:"Mobile session has been revoked. Sign in again."},401);
    const user=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(claims.sub).first<{id:string}>();
    if(!user)return json({error:"Mobile account is unavailable"},401);
-   const refreshTtl=60*60;
-   const access=await createStatelessAuthToken(e,{typ:"access",sub:claims.sub,iat:now,exp:now+MOBILE_ACCESS_TTL});
-   const nextRefresh=await createStatelessAuthToken(e,{typ:"refresh",sub:claims.sub,iat:now,exp:now+refreshTtl});
-   return json({ok:true,data:{access_token:access,refresh_token:nextRefresh,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:refreshTtl,token_type:"Bearer",session_mode:"stateless-degraded"}});
+   await revokeAuthSession(e,claims.sub,claims);
+   try{return json({ok:true,data:await issueMobileSession(e,claims.sub)});}
+   catch(error){if(isD1WriteCapacityError(error))return json({error:"Session storage is temporarily unavailable. Your existing session remains valid; retry shortly."},503);throw error;}
   }
   if(!/^[A-Za-z0-9_-]{40,128}$/.test(refreshToken))return json({error:"Invalid mobile refresh token"},401);
   const tokenHash=await digest(refreshToken);
@@ -1832,18 +1838,30 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  if(p==="/api/mobile/auth/logout"&&r.method==="POST"){
   const me=await current(r,e),authorization=r.headers.get("Authorization")||"";
   if(me&&/^Bearer /i.test(authorization)){
-   const token=authorization.slice(7).trim();
-   if(!token.startsWith("v2.")){
+   const token=authorization.slice(7).trim(),now=Math.floor(Date.now()/1000);
+   if(token.startsWith("v2.")){
+    const claims=await verifyStatelessAuthToken(e,token,"access");
+    if(!claims||claims.sub!==me.id)return json({error:"Mobile session is invalid"},401);
+    const body=await r.json().catch(()=>({})) as {refresh_token?:string};
+    const refreshClaims=body.refresh_token?await verifyStatelessAuthToken(e,String(body.refresh_token),"refresh",now):null;
+    if(body.refresh_token&&(!refreshClaims||refreshClaims.sub!==me.id))return json({error:"Refresh credential did not match this member session"},401);
+    try{
+     await revokeAuthSession(e,me.id,claims);
+     if(refreshClaims&&(!claims.sid||refreshClaims.sid!==claims.sid))await revokeAuthSession(e,me.id,refreshClaims);
+    }catch(error){
+     console.warn("Mobile session revocation could not be persisted",safeDiagnosticCode(error));
+     return json({error:"Secure sign-out could not be confirmed. Check your connection and retry."},503);
+    }
+   }else{
     try{
      const tokenHash=await digest(token),row=await e.DB.prepare("SELECT session_id FROM mobile_sessions WHERE access_token_hash=? AND user_id=? AND revoked_at IS NULL").bind(tokenHash,me.id).first<{session_id:string}>();
-     if(row){const now=Math.floor(Date.now()/1000);await e.DB.batch([e.DB.prepare("UPDATE mobile_sessions SET revoked_at=? WHERE session_id=?").bind(now,row.session_id),e.DB.prepare("UPDATE mobile_refresh_tokens SET revoked_at=? WHERE session_id=?").bind(now,row.session_id)]);}
+     if(row){await e.DB.batch([e.DB.prepare("UPDATE mobile_sessions SET revoked_at=? WHERE session_id=?").bind(now,row.session_id),e.DB.prepare("UPDATE mobile_refresh_tokens SET revoked_at=? WHERE session_id=?").bind(now,row.session_id)]);}
     }catch(error){
-     if(!isD1WriteCapacityError(error))console.warn("Mobile logout revocation deferred",safeDiagnosticCode(error));
-     else console.warn("Mobile logout local credentials cleared; server revocation will expire with the session token");
+     console.warn("Mobile session revocation could not be persisted",safeDiagnosticCode(error));
+     return json({error:"Secure sign-out could not be confirmed. Check your connection and retry."},503);
     }
    }
   }
-  // The client must clear its local access/refresh tokens on every 204 response.
   return new Response(null,{status:204,headers:{"cache-control":"no-store"}});
  }
  if(p==="/api/mobile/auth/session"&&r.method==="GET"){
@@ -1853,17 +1871,17 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  if(p==="/auth/logout"&&r.method==="POST"){
   const raw=getCookie(r,"flixnet_session")||"",[sessionId,signature]=raw.split(".");
   const h=new Headers({"cache-control":"no-store"});
-  if(sessionId&&signature&&!raw.startsWith("v2.")){
-   try{
-    if(await sign(sessionId,e)===signature)await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await digest(sessionId)).run();
-   }catch(error){
-    const diagnosticCode=safeDiagnosticCode(error),requestId=r.headers.get("cf-ray")||crypto.randomUUID();
-    console.warn("Web session server revocation deferred after local logout",JSON.stringify({requestId,diagnosticCode}));
-    h.set("x-session-revocation","deferred-until-expiry");
+  try{
+   if(raw.startsWith("v2.")){
+    const claims=await verifyStatelessAuthToken(e,raw,"web");
+    if(claims)await revokeAuthSession(e,claims.sub,claims);
+   }else if(sessionId&&signature&&await sign(sessionId,e)===signature){
+    await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await digest(sessionId)).run();
    }
+  }catch(error){
+   console.warn("Web session revocation could not be persisted",safeDiagnosticCode(error));
+   return json({error:"Secure sign-out could not be confirmed. Check your connection and retry."},503);
   }
-  // Always clear this browser's credential. D1 quota exhaustion must never
-  // trap a member in a session or make the logout control return an error.
   h.append("set-cookie","flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0");
   h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");
   return new Response(null,{status:204,headers:h});
