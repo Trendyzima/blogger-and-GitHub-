@@ -21,6 +21,11 @@ for (const token of [
   "Conversations gaining momentum",
   "Reset discovery",
 ]) assert.ok(component.includes(token), `Explore Studio missing capability: ${token}`);
+assert.ok(component.includes("React.useDeferredValue(query)"), "Expensive local discovery filtering must defer query work to keep typing responsive");
+assert.ok(component.includes("onNavigate: (page: string, query?: string) => void"), "Explore must expose a typed route handoff for full-platform search");
+assert.ok(component.includes("Search all Testagram") && component.includes("onNavigate(\"search\", text)"), "Explore search must offer a direct path to the full server-backed search index");
+assert.ok(app.includes("setQuery(q)") && app.includes("buildTestagramHash({page:\"search\",params:{q}}"), "Explore global search must preserve the query in the shareable search route");
+assert.ok(styles.includes(".explore-studio-search-form") && styles.includes("@media(max-width:560px)"), "Global search action must remain usable on narrow mobile screens");
 
 assert.ok(app.includes('const ExploreStudio=React.lazy(()=>import("./explore-studio")'), "Explore is loaded as a route-level chunk");
 assert.ok(component.includes("initialCategory?: ExploreCategory;") && component.includes("setCategory(initialCategory)"), "Explore must support deep-linked News and Sports route presets");
