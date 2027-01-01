@@ -135,3 +135,41 @@ test("deduplicates a direct canonical Blogger ID against a legacy URL-only feed 
   ]);
   assert.equal(rows.length, 1);
 });
+
+test("direct reconciliation-only mode never inserts after an ambiguous provider attempt", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async url => {
+    calls.push(String(url));
+    return new Response(JSON.stringify({ items: [] }), { status: 200 });
+  };
+  try {
+    await assert.rejects(
+      () => publishDirectToBlogger("access-token", {
+        blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-ambiguous"
+      }, { allowInsert: false }),
+      /No second insert was made/
+    );
+    assert.equal(calls.length, 1);
+    assert.ok(calls[0].includes("/posts?"));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("direct provider insert requires the one-time Main admission claim", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    return new Response(JSON.stringify({ items: [] }), { status: 200 });
+  };
+  try {
+    await assert.rejects(
+      () => publishDirectToBlogger("access-token", {
+        blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-claim"
+      }, { beforeInsert: async () => false }),
+      /Another direct publishing attempt already claimed/
+    );
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].init.method, undefined);
+  } finally { globalThis.fetch = originalFetch; }
+});
