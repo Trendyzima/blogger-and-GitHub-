@@ -22,14 +22,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: d4aa1a9b3a39cc2689d5ec8c82bacc92511b31da
+          ref: 81c4b4d7f01514fa724f716fe0785ad7a54ca1f5
           path: api-contracts
           persist-credentials: false
       - name: Verify immutable API contract candidate
         run: |
           actual="$(git -C api-contracts rev-parse HEAD)"
-          echo "API contract checkout: actual=$actual expected=d4aa1a9b3a39cc2689d5ec8c82bacc92511b31da"
-          test "$actual" = "d4aa1a9b3a39cc2689d5ec8c82bacc92511b31da"
+          echo "API contract checkout: actual=$actual expected=81c4b4d7f01514fa724f716fe0785ad7a54ca1f5"
+          test "$actual" = "81c4b4d7f01514fa724f716fe0785ad7a54ca1f5"
       - name: Checkout pinned federation protocol tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
