@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { createAuthSessionId, createStatelessAuthToken, verifyStatelessAuthToken } from "../worker/auth-session.ts";
 
 const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
-const [authSession, emailAuth, worker, schema, migration] = await Promise.all([
+const [authSession, emailAuth, worker, schema, migration, bloggerWebSub] = await Promise.all([
   read("worker/auth-session.ts"),
   read("worker/email-auth.ts"),
   read("worker/index.ts"),
