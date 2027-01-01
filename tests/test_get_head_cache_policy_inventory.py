@@ -236,11 +236,11 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
             self.assertIn("no-store", row.lower(), f"dynamic/delegated route must remain no-store: {route}")
 
         story_start = worker.index(dynamic_routes["/api/stories/{id}"])
-        story_end = worker.index('if(p=="=/api/stories/replies"', story_start) if 'if(p=="=/api/stories/replies"' in worker else worker.index('if(p==="/api/stories/replies"', story_start)
-        self.assertIn("return json(", worker[story_start:story_end])
-
         viewers_start = worker.index(dynamic_routes["/api/stories/{id}/viewers"])
-        viewers_end = worker.index('if(p==="/api/communities/events"', viewers_start)
+        self.assertLess(story_start, viewers_start)
+        self.assertIn("return json(", worker[story_start:viewers_start])
+
+        viewers_end = worker.index('if(p.startsWith("/api/stories/")&&r.method==="DELETE")', viewers_start)
         self.assertIn("return json(", worker[viewers_start:viewers_end])
 
         proxy_start = worker.index("async function proxyBloggerVideo")
