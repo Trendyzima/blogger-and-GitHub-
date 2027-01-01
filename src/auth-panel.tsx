@@ -261,7 +261,7 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
       <button type="button" onClick={() => { clearFeedback(); setMode("forgot"); }}>Forgot password?</button>
       <button type="button" onClick={() => { clearFeedback(); setMode("signup"); }}>Create account</button>
     </div>}
-    {mode === "signin" && <div className="auth-panel__google">
+    {mode === "signin" && <div className={emailEnabled ? "auth-panel__google" : "auth-panel__google auth-panel__google--primary"}>
       {emailEnabled && <span>OR</span>}
       <a className="account-option account-link" href={googleUrl} aria-label="Continue securely with Google">Continue with Google <span>Existing members sign in; new members get a Testagram profile automatically.</span></a>
       {!emailEnabled && <p>Email/password registration and recovery will appear here once secure email delivery is enabled.</p>}
