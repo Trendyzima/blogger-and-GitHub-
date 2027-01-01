@@ -233,7 +233,7 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
       throw new Error("Blogger publishing relay enablement requires all three dedicated Access/HMAC source secrets.");
     }
     if (values.BLOGGER_PUBLISH_ACCESS_CLIENT_ID.length < 20 || values.BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET.length < 20 ||
-        /\\s/.test(values.BLOGGER_PUBLISH_ACCESS_CLIENT_ID) || /\\s/.test(values.BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET) ||
+        /\s/.test(values.BLOGGER_PUBLISH_ACCESS_CLIENT_ID) || /\s/.test(values.BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET) ||
         Buffer.byteLength(values.BLOGGER_PUBLISH_HMAC_KEY, "utf8") < 32) {
       throw new Error("Blogger publishing relay Access credentials or HMAC key failed validation.");
     }
