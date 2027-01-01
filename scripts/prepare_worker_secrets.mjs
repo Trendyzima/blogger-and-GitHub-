@@ -213,6 +213,54 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
   }
 
 
+  // Optional member-owned Blogger publish relay. This is a distinct Access/HMAC
+  // identity from video ingestion, D1 journal and Federation; enable only on an
+  // explicit manual deployment after all three dedicated credentials exist.
+  const bloggerPublishNames = ["BLOGGER_PUBLISH_RELAY_ENABLED", "BLOGGER_PUBLISH_VPS_URL",
+    "BLOGGER_PUBLISH_ACCESS_CLIENT_ID", "BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET", "BLOGGER_PUBLISH_HMAC_KEY"];
+  const existingBloggerPublishCount = bloggerPublishNames.filter((name) => names.has(name)).length;
+  if (existingBloggerPublishCount !== 0 && existingBloggerPublishCount !== bloggerPublishNames.length) {
+    throw new Error("The production Worker has a partial Blogger publishing relay secret set; refusing to change it.");
+  }
+  const enableBloggerPublish = clean(source.ENABLE_BLOGGER_PUBLISH_RELAY) === "true";
+  if (enableBloggerPublish && existingBloggerPublishCount === 0) {
+    const values = {
+      BLOGGER_PUBLISH_ACCESS_CLIENT_ID: clean(source.BLOGGER_PUBLISH_ACCESS_CLIENT_ID),
+      BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET: clean(source.BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET),
+      BLOGGER_PUBLISH_HMAC_KEY: clean(source.BLOGGER_PUBLISH_HMAC_KEY)
+    };
+    if (Object.values(values).some((value) => !value)) {
+      throw new Error("Blogger publishing relay enablement requires all three dedicated Access/HMAC source secrets.");
+    }
+    if (values.BLOGGER_PUBLISH_ACCESS_CLIENT_ID.length < 20 || values.BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET.length < 20 ||
+        /\\s/.test(values.BLOGGER_PUBLISH_ACCESS_CLIENT_ID) || /\\s/.test(values.BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET) ||
+        Buffer.byteLength(values.BLOGGER_PUBLISH_HMAC_KEY, "utf8") < 32) {
+      throw new Error("Blogger publishing relay Access credentials or HMAC key failed validation.");
+    }
+    const accessPairs = [
+      [clean(source.VIDEO_INGEST_ACCESS_CLIENT_ID), clean(source.VIDEO_INGEST_ACCESS_CLIENT_SECRET)],
+      [clean(source.D1_JOURNAL_ACCESS_CLIENT_ID), clean(source.D1_JOURNAL_ACCESS_CLIENT_SECRET)],
+      [clean(source.FEDERATION_RELAY_ACCESS_CLIENT_ID), clean(source.FEDERATION_RELAY_ACCESS_CLIENT_SECRET)]
+    ];
+    if (accessPairs.some(([id, secret]) => (id && id === values.BLOGGER_PUBLISH_ACCESS_CLIENT_ID) ||
+        (secret && secret === values.BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET))) {
+      throw new Error("Blogger publishing relay Access credentials must be distinct from video-ingest, D1 journal and Federation credentials.");
+    }
+    if ([clean(source.VIDEO_INGEST_HMAC_KEY), clean(source.D1_JOURNAL_HMAC_KEY), clean(source.FEDERATION_RELAY_HMAC_KEY)]
+        .some((key) => key && key === values.BLOGGER_PUBLISH_HMAC_KEY)) {
+      throw new Error("Blogger publishing relay HMAC key must be distinct from video-ingest, D1 journal and Federation keys.");
+    }
+    secrets.BLOGGER_PUBLISH_RELAY_ENABLED = "true";
+    secrets.BLOGGER_PUBLISH_VPS_URL = "https://ingest.blueski.top";
+    for (const [name, value] of Object.entries(values)) secrets[name] = value;
+  } else if (!enableBloggerPublish && existingBloggerPublishCount === 0) {
+    const supplied = ["BLOGGER_PUBLISH_ACCESS_CLIENT_ID", "BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET", "BLOGGER_PUBLISH_HMAC_KEY"]
+      .filter((name) => clean(source[name])).length;
+    if (supplied !== 0 && supplied !== 3) {
+      throw new Error("Blogger publishing relay source secrets are partial; provide all three or leave the relay disabled.");
+    }
+    warnings.push("Member-owned Blogger VPS publishing relay remains disabled until explicitly enabled with dedicated credentials.");
+  }
   const hasPublic = names.has("VAPID_PUBLIC_KEY");
   const hasPrivate = names.has("VAPID_PRIVATE_KEY");
   if (hasPublic !== hasPrivate) {
