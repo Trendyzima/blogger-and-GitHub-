@@ -2376,31 +2376,27 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   }
   let posted:Response;
   try{
-   if(sourceMediaDraft){
-    const sourceUrl=bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/"+encodeURIComponent(sourceMediaDraft.postId),me.id);
-    posted=await fetch(sourceUrl.href,{method:"PATCH",headers:{authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({id:sourceMediaDraft.postId,blog:{id:b.blogId},title:b.title,content:b.content,labels:[...b.labels,publishMarker,sourceMediaDraft.providerMarker],customMetaData:buildTestagramBloggerPostMetadata(b.content,[...b.labels,publishMarker,sourceMediaDraft.providerMarker],b.quoteOf,sourceMediaDraft.post?.customMetaData)}),signal:AbortSignal.timeout(15000),redirect:"manual"});
-    if(posted.ok&&!b.draft){await posted.body?.cancel();const publishUrl=bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/"+encodeURIComponent(sourceMediaDraft.postId)+"/publish",me.id);posted=await fetch(publishUrl.href,{method:"POST",headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(15000),redirect:"manual"})}
-   }else{
-    const customMetadata=buildDualRouteBloggerPostMetadata(b.content,[...b.labels,publishMarker],idempotencyKey,b.quoteOf);
-    try{
-     posted=await publishBloggerViaVps(e,{
-      access_token:token,
-      blog_id:b.blogId,
-      idempotency_key:idempotencyKey,
-      title:b.title,
-      content:b.content,
-      labels:[...b.labels,publishMarker],
-      draft:b.draft,
-      custom_metadata:customMetadata
-     });
-    }catch(error){
-     const routeError=error instanceof Error?error.message:"vps_publish_unavailable";
-     if(routeError!=="vps_publish_outcome_unknown"){
-      await e.DB.prepare("UPDATE publish_requests SET status='failed',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
-      return json({error:"The hybrid publishing relay is unavailable before Blogger was contacted. You can continue through the independent direct Blogger route using the same operation key.",publishStatus:"failed",route:"hybrid",failureStage:"relay_unavailable"},503);
-     }
-     throw error;
+   const publishLabels=[...b.labels,publishMarker,...(sourceMediaDraft?[sourceMediaDraft.providerMarker]:[])];
+   const customMetadata=buildDualRouteBloggerPostMetadata(b.content,publishLabels,idempotencyKey,b.quoteOf,sourceMediaDraft?.post?.customMetaData||null);
+   try{
+    posted=await publishBloggerViaVps(e,{
+     access_token:token,
+     blog_id:b.blogId,
+     idempotency_key:idempotencyKey,
+     title:b.title,
+     content:b.content,
+     labels:publishLabels,
+     draft:b.draft,
+     custom_metadata:customMetadata,
+     ...(sourceMediaDraft?{source_post_id:sourceMediaDraft.postId}:{})
+    });
+   }catch(error){
+    const routeError=error instanceof Error?error.message:"vps_publish_unavailable";
+    if(routeError!=="vps_publish_outcome_unknown"){
+     await e.DB.prepare("UPDATE publish_requests SET status='failed',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
+     return json({error:"The hybrid publishing relay is unavailable before Blogger was contacted. You can continue through the independent direct Blogger route using the same operation key.",publishStatus:"failed",route:"hybrid",failureStage:"relay_unavailable"},503);
     }
+    throw error;
    }
   }catch(error){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
