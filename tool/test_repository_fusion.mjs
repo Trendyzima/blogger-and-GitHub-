@@ -154,6 +154,8 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(client, /CF-Access-Client-Id/);
   assert.match(client, /CF-Access-Client-Secret/);
   assert.match(client, /X-Testagram-Nonce/);
+  assert.match(worker, /cache-control":"public, max-age=15, s-maxage=30, stale-while-revalidate=30/);
+  assert.match(worker, /cloudflare-cdn-cache-control":"public, max-age=30, stale-while-revalidate=30/);
   assert.doesNotMatch(client, /D1_JOURNAL_HMAC_KEY|crypto\.subtle\.sign\("HMAC"/, "journal requests must not require a static HMAC secret");
   assert.match(client, /leaseD1JournalCommands/);
   assert.match(client, /acknowledgeD1JournalCommand/);
