@@ -97,7 +97,7 @@ test("Blogger account discovery follows every page and rejects broken pagination
 test("OAuth callback, legacy recovery and manual refresh reject read-only Blogger blogs", () => {
   assert.equal((worker.match(/isWritableBloggerRole\(blog\.role\)/g) || []).length, 1, "shared discovery persistence enforces writable roles for every OAuth path");
   assert.ok((worker.match(/normalizeBloggerBlogUrl\(blog\.url\)!==null/g) || []).length >= 1, "shared discovery persistence and quota-recovery enqueue safely normalize HTTP and HTTPS blog URLs");
-  assert.equal((worker.match(/persistConnectedBloggerBlogs\(e,/g) || []).length, 4, "web OAuth, native OAuth, legacy recovery and manual refresh must persist the complete discovered account blog list");
+  assert.ok((worker.match(/persistConnectedBloggerBlogs\(e,/g) || []).length >= 4, "web OAuth, native OAuth, legacy recovery, manual refresh and journal replay must persist the complete discovered account blog list");
   assert.doesNotMatch(worker, /DELETE FROM connected_blogs WHERE user_id=\?/,"Blogger refresh must not cascade-delete media or publishing history");
   const identityGuard = worker.slice(worker.indexOf("async function enforceBloggerIdentityBinding"), worker.indexOf("async function accessToken"));
   assert.match(identityGuard, /openidconnect\.googleapis\.com\/v1\/userinfo/, "legacy grants without identity proof must be rechecked with Google's OIDC userinfo");
@@ -127,15 +127,23 @@ test("OAuth callback, legacy recovery and manual refresh reject read-only Blogge
   assert.match(worker, /String\(blog\.role\)\.trim\(\)\.toUpperCase\(\)/);
 });
 
-test("Blogger D1 write-quota continuity journals verified blog ownership without OAuth secrets", () => {
-  assert.match(worker, /operation:"blogger\.blogs\.reconcile\.v1"/);
-  assert.match(worker, /submitD1JournalCommand\(e,command\)/);
-  assert.match(worker, /d1_journal_blogger_apply_ledger_missing/);
-  assert.match(worker, /blogger_blog_ownership_conflict/);
-  assert.match(worker, /!tok\.refresh_token&&existingBloggerLink\?\.encrypted_refresh_token/);
-  assert.match(worker, /existingBloggerLink\.google_sub===identity\.sub/);
-  assert.match(worker, /onboardingStatus:"reconciliation_pending"/);
-  assert.match(worker, /dispatchVpsWakeSignal\(e,"d1\.rows_written"\)/);
+test("Blogger D1 write-quota continuity journals first-time grants without exposing plaintext OAuth secrets", () => {
+  for (const expected of [
+    'operation:"blogger.blogs.reconcile.v1"',
+    "submitD1JournalCommand(e,command)",
+    "d1_journal_blogger_apply_ledger_missing",
+    "d1_journal_blogger_grant_apply_ledger_missing",
+    "blogger_blog_ownership_conflict",
+    "encrypted_refresh_token:encryptedRefreshToken",
+    "await encrypt(refreshToken,e)",
+    "google_sub:identity.sub",
+    "blogger=reconciliation_pending",
+    'dispatchVpsWakeSignal(e,"d1.rows_written")',
+  ]) assert.ok(worker.includes(expected), "missing Blogger continuity contract: " + expected);
+  const callbackStart=worker.indexOf("const encryptedRefreshToken=await encrypt(refreshToken,e)");
+  const callbackEnd=worker.indexOf('if(status==="connected"||status==="blogger_setup_required")',callbackStart);
+  const callback=worker.slice(callbackStart,callbackEnd);
+  assert.doesNotMatch(callback,/console\.(log|warn|error)\([^)]*(refreshToken|encryptedRefreshToken)/);
 });
 
 test("Blogger continuity replay revalidates identity, ownership and durable completion", () => {

@@ -30,28 +30,25 @@ test("Blogger OAuth entry points validate configuration before authenticated wor
   }
 });
 
-test("web Google OAuth uses an encrypted, expiring, single-use server-side PKCE transaction instead of browser cookies", () => {
+test("web Google OAuth uses a browser-bound PKCE cookie and does not require a D1 write", () => {
   const start = worker.indexOf('if(p==="/auth/google/start")');
   const bloggerStart = worker.indexOf('if(p==="/auth/blogger/start")', start);
   const webStart = worker.slice(start, bloggerStart);
-  const callback = worker.slice(worker.indexOf('if(p==="/auth/google/callback"){'), worker.indexOf('if(p==="/auth/youtube/start"', worker.indexOf('if(p==="/auth/google/callback"){')));
-  assert.doesNotMatch(webStart, /DELETE FROM google_oauth_transactions WHERE expires_at<=\?/,
-    "interactive OAuth start must not spend an extra D1 write on expired-row cleanup");
-  const scheduled = worker.slice(worker.indexOf("async scheduled("));
-  assert.match(scheduled, /DELETE FROM google_oauth_transactions WHERE expires_at<=\?/,
-    "scheduled maintenance must reclaim expired web PKCE transactions");
-  assert.match(webStart, /INSERT INTO google_oauth_transactions\(state_hash,encrypted_code_verifier,expires_at,created_at\)/);
-  assert.match(webStart, /const encryptedVerifier=await encrypt\(verifier,e\)/);
-  assert.match(webStart, /await digest\(state\),encryptedVerifier,now\+600/);
-  assert.doesNotMatch(webStart, /set-cookie.*flixnet_oauth/i);
-  assert.match(callback, /DELETE FROM google_oauth_transactions WHERE state_hash=\? AND expires_at>\? RETURNING encrypted_code_verifier/);
-  assert.match(callback, /await decrypt\(transaction\.encrypted_code_verifier,e\)/);
-  assert.match(callback, /const mobileCookie=getCookie\(r,"flixnet_mobile_oauth"\)/);
-  assert.match(callback, /if\(mobileCookie&&mobileCookie\.split\("\."\)\[0\]===state\)/, "a stale mobile cookie must not intercept a separate web login");
+  const callbackStart = worker.indexOf('if(p==="/auth/google/callback"){');
+  const callbackEnd = worker.indexOf('if(p==="/auth/youtube/start"', callbackStart);
+  const callback = worker.slice(callbackStart, callbackEnd);
+  assert.match(webStart, /code_challenge_method:"S256"/);
+  assert.match(webStart, /flixnet_oauth=/);
+  assert.match(webStart, /HttpOnly; Secure; SameSite=Lax/);
+  assert.doesNotMatch(webStart, /google_oauth_transactions|\.run\(/);
+  assert.match(callback, /cookieState===state&&cookieVerifier&&code/);
+  assert.match(callback, /verifier=cookieVerifier/);
+  assert.match(callback, /DELETE FROM google_oauth_transactions WHERE state_hash=\? AND expires_at>\? RETURNING encrypted_code_verifier/,
+    "legacy in-flight OAuth transactions remain consumable during rollout");
+  assert.match(callback, /createStatelessAuthToken\(e,\{typ:"web"/);
+  assert.match(callback, /createStatelessAuthToken\(e,\{typ:"mobile_code"/);
   assert.match(schema, /CREATE TABLE IF NOT EXISTS google_oauth_transactions/);
   assert.match(deploy, /20261226_google_oauth_transactions\.sql/);
-  assert.match(deploy, /SELECT state_hash,encrypted_code_verifier,expires_at,created_at FROM google_oauth_transactions LIMIT 0/);
-  assert.ok(JSON.parse(read("package.json")).scripts["db:init"].includes("20261226_google_oauth_transactions.sql"));
 });
 
 test("Google OAuth callback validates identity, discovers member-owned blogs and returns safe native diagnostics", () => {
@@ -131,8 +128,8 @@ test("Blogger refresh core persistence failures return a stage-specific retryabl
 
 test("queued Blogger continuity preserves existing frontend blog state", () => {
   assert.match(app, /"reconciliation_pending"/);
-  assert.match(app, /if\(data\.reconciliationQueued\)\{setBloggerOnboarding/);
-  assert.match(app, /if\(result\.reconciliationQueued\)\{setBloggerOnboarding/);
+  assert.match(app, /if\(data\.reconciliationQueued\)\{[\s\S]{0,180}setBloggerOnboarding/);
+  assert.match(app, /if\(result\.reconciliationQueued\)\{[\s\S]{0,180}setBloggerOnboarding/);
   assert.match(app, /Your verified Blogger blogs are safely queued for connection recovery/);
   assert.match(settings, /status.status==="reconciliation_pending"/);
   assert.match(settings, /Keep your Google authorization connected/);
@@ -189,28 +186,30 @@ test("provider failures become safe, actionable diagnostics without leaking raw 
 });
 
 
-test("web logout clears private client state and retains a retry action when revocation is unavailable", () => {
+test("web logout clears private client state and retains a retry action when the API is unreachable", () => {
   const logoutStart = app.indexOf("const logout=async()=>");
   const logoutEnd = app.indexOf("const savePrivacy=async", logoutStart);
   assert.ok(logoutStart >= 0 && logoutEnd > logoutStart);
   const logout = app.slice(logoutStart, logoutEnd);
   assert.match(logout, /serverRevoked=false/);
-  assert.match(logout, /catch\{\/\* Preserve a retry path/);
+  assert.ok(logout.includes("catch{/* Keep a retry path only when the API cannot be reached."));
   for (const state of ["setAccountUser(null)", "setConnectedBlogs([])", "setMessages([])", "setNotifications([])", "setPages([])", "setCommunities([])", "setMediaAssets([])", "setAccountOpen(!serverRevoked)", "setLogoutPending(!serverRevoked)"]) assert.ok(logout.includes(state), "logout must clear or preserve the correct state: " + state);
   assert.match(app, /Retry secure sign-out/);
   assert.match(app, /account-signout-primary/);
 });
 
-test("web logout expires the HttpOnly cookie only after successful or unnecessary server revocation", () => {
+test("web logout always clears the HttpOnly cookie even when D1 revocation is deferred", () => {
   const start = worker.indexOf('if(p==="/auth/logout"&&r.method==="POST")');
   const end = worker.indexOf('if(p==="/api/me")', start);
   assert.ok(start >= 0 && end > start);
   const route = worker.slice(start, end);
   assert.match(route, /set-cookie.*Max-Age=0/);
-  assert.match(route, /catch\(error\).*Web session logout revocation failed/s);
-  assert.ok(route.indexOf("DELETE FROM sessions") < route.indexOf("set-cookie"), "cookie must remain available until database revocation succeeds");
-  assert.match(route, /status:503/);
-  assert.match(route, /Keep the signed cookie when revocation fails/);
+  assert.match(route, /catch\(error\)/);
+  assert.match(route, /Web session server revocation deferred after local logout/);
+  assert.ok(route.indexOf("DELETE FROM sessions") < route.indexOf("set-cookie"), "revocation is attempted before the browser cookie is cleared");
+  assert.doesNotMatch(route, /status:503/);
+  assert.match(route, /status:204/);
+  assert.match(route, /deferred-until-expiry/);
 });
 
 test("web Blogger refresh converts uncaught route failures into safe stage-specific diagnostics", () => {

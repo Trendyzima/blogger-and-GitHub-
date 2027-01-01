@@ -151,11 +151,17 @@ test("federated discovery carries safe remote avatars and original media into th
   assert.match(federatedCard, /src=\{avatarUrl\}/);
 });
 
-test("aggregate engagement cache keys include per-post D1 revisions", () => {
-  assert.match(worker, /feed_engagement_versions/);
-  assert.match(worker, /versionMap\.get\(key\)/);
-  assert.match(worker, /invalidateFeedEngagementCounts\(e,/);
-  assert.match(schema, /feed_engagement_versions/);
+test("aggregate engagement cache keys are viewer-independent SHA-256 post sets", () => {
+  assert.match(worker, /crypto\.subtle\.digest\("SHA-256"/);
+  assert.match(worker, /JSON\.stringify\(keys\)/);
+  assert.match(worker, /url\.searchParams\.set\("keys",fingerprint\)/);
+  assert.match(worker, /Array\.from\(new Set\(keys\.filter\(Boolean\)\)\)\.sort\(\)/);
+  assert.match(worker, /feedEngagementRefreshes/);
+  assert.match(worker, /cache-control":"public, max-age=10"/);
+  assert.match(worker, /cache-control":"public, max-age=60"/);
+  assert.match(worker, /eventual-consistent for at most 10 seconds/);
+  assert.doesNotMatch(worker, /feed_engagement_versions/);
+  assert.match(worker, /liked:liked\.has\(key\)/);
 });
 
 

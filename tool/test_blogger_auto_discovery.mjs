@@ -159,7 +159,7 @@ test("manual Blogger post sync is authenticated, owner-scoped, bounded and resum
   assert.match(route, /ctx\.waitUntil\(syncTask/);
   assert.match(app, /requestBloggerPostSync\(API_BASE\)/, "both discovery paths explicitly start post synchronization");
   assert.match(route, /202/);
-  assert.match(worker, /async function syncPublicCreatorContent\(e:Env,onlyUserId\?:string,forceRefresh=false,onlyBlogId\?:string,immediateWake=false\)/);
+  assert.match(worker, /async function syncPublicCreatorContent\(e:Env,onlyUserId\?:string,forceRefresh=false,onlyBlogId\?:string,immediateWake=false,allowQuotaJournal=true\)/);
   assert.match(worker, /lease_token/);
   assert.match(worker, /nextPageToken/);
   assert.match(worker, /Reconcile deletions\/unpublishes only after a complete, successful full crawl/);
@@ -346,19 +346,21 @@ test("active unified feeds refresh after member-owned Blogger sync status change
   assert.match(app, /checkBloggerSync=async\(\)/);
   assert.match(app, /fetch\(API_BASE\+"\/api\/public\/blogger-feed-revision"/);
   assert.match(app, /setBloggerSyncRevision\(value=>value\+1\)/);
-  assert.match(app, /window\.setInterval\(\(\)=>void checkBloggerSync\(\),15000\)/);
+  assert.match(app, /const schedule=\(wait:number\)=>\{if\(timer!==undefined\)window\.clearTimeout\(timer\);timer=window\.setTimeout\(\(\)=>void checkBloggerSync\(\),wait\)\}/);
+  assert.match(app, /delayMs=changed\?15000:Math\.min\(delayMs\*2,300000\)/);
+  assert.match(app, /window\.addEventListener\("focus",wake\)/);
   assert.match(app, /\[page\]\);/);
 });
 
 test("global Blogger feed revision invalidates every viewer's unified feed after successful indexing", () => {
   assert.match(worker, /\/api\/public\/blogger-feed-revision/);
   assert.match(worker, /__testagram_cache\/blogger-feed-revision\/v1/);
-  assert.match(worker, /cache-control":"public, max-age=5, s-maxage=5/);
+  assert.match(worker, /cache-control":"public, max-age=0, s-maxage=5, stale-while-revalidate=5/);
   assert.match(worker, /caches\.default\.delete\(revisionCacheKey\)/);
   assert.match(worker, /INSERT INTO blogger_public_feed_revision\(id,revision,updated_at\)/);
-  assert.match(worker, /changedBlogBatches\+\+;/);
-  assert.match(worker, /const reconciledRemoval=await e\.DB\.prepare\("DELETE FROM blogger_public_posts/);
-  assert.match(worker, /removedPosts\+=Number\(reconciledRemoval\.meta\?\.changes\|\|0\)/);
+  assert.match(worker, /generationBatches\+\+;/);
+  assert.match(worker, /const removalResults=await e\.DB\.batch\(\[e\.DB\.prepare\("DELETE FROM blogger_public_posts/);
+  assert.match(worker, /const removed=Number\(removalResults\[0\]\?\.meta\?\.changes\|\|0\);removedPosts\+=removed/);
   const migration = read("worker/migrations/20261231_blogger_websub_subscriptions.sql");
   assert.match(migration, /CREATE TABLE IF NOT EXISTS blogger_public_feed_revision/);
   assert.match(migration, /INSERT OR IGNORE INTO blogger_public_feed_revision\(id, revision\) VALUES\(1, 0\)/);
@@ -374,4 +376,145 @@ test("WebSub subscription discovery runs as bounded background maintenance, neve
   assert.match(worker, /LIMIT 12/);
   assert.match(worker, /ctx\.waitUntil\(ensureBloggerWebSubSubscriptions\(e,me\.id\)/);
   assert.match(worker, /ctx\.waitUntil\(ensureBloggerWebSubSubscriptions\(e\)\.catch/);
+});
+
+
+test("Blogger is the canonical home for Testagram post metadata and uploaded media manifests", () => {
+  const helperStart = worker.indexOf("function mergeTestagramBloggerMetadata");
+  const helperEnd = worker.indexOf("function isUnpublishedBloggerDraft", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart, "Blogger metadata helper exists");
+  const helper = worker.slice(helperStart, helperEnd);
+  assert.match(helper, /JSON\.parse\(existing\)/);
+  assert.match(helper, /root\.testagram=\{\.\.\.prior,schema:"testagram\.blogger-metadata\.v1"/);
+  assert.match(helper, /media=extractBloggerMediaReferences\(content\)/);
+  assert.match(helper, /labels:labels\.slice\(0,50\)/);
+  assert.match(helper, /testagram_blogger_metadata_too_large/);
+
+  const publishStart = worker.indexOf('if(p==="/api/blogs/refresh"');
+  assert.ok(publishStart >= 0, "Blogger publishing route exists");
+  const publish = worker.slice(publishStart, publishStart + 50000);
+  assert.match(publish, /customMetaData:buildTestagramBloggerPostMetadata/);
+  assert.match(helper, /extractBloggerMediaReferences\(content\)/);
+  assert.match(publish, /sourceMediaDraft\.post\?\.customMetaData/);
+
+  const sessionStart = worker.indexOf('if(p==="/api/media/upload-session"');
+  const sessionEnd = worker.indexOf('if(p==="/api/media/upload"', sessionStart);
+  assert.ok(sessionStart >= 0 && sessionEnd > sessionStart, "Blogger media upload-session route exists");
+  const session = worker.slice(sessionStart, sessionEnd);
+  assert.match(session, /customMetaData:mergeTestagramBloggerMetadata/);
+  assert.match(session, /storageProvider:"blogger"/);
+  assert.match(session, /ingestionMethod:"blogger-editor"/);
+
+  const mailStart = worker.indexOf("async function reconcileMail2BloggerUploadJob");
+  const mailEnd = worker.indexOf("function bloggerCommentText", mailStart);
+  assert.ok(mailStart >= 0 && mailEnd > mailStart, "Mail2Blogger reconciliation exists");
+  const mail = worker.slice(mailStart, mailEnd);
+  assert.match(mail, /customMetaData:mergeTestagramBloggerMetadata/);
+  assert.match(mail, /storageProvider:"blogger"/);
+  assert.match(mail, /ingestionMethod:"mail2blogger"/);
+  assert.match(worker, /storage:"blogger",supported:false,uploadMode:"native-blogger-editor"/,
+    "never pretend an undocumented generic Blogger binary-upload API exists");
+});
+
+
+test("Blogger media uploads remain creatable and recoverable when D1 cannot write upload-job rows", () => {
+  const routeStart = worker.indexOf('if(p==="/api/media/upload-session"');
+  const routeEnd = worker.indexOf('if(p==="/api/media/upload"&&r.method==="POST")', routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart, "Blogger media upload-session route exists");
+  const route = worker.slice(routeStart, routeEnd);
+  assert.match(route, /blogger-upload-v1:/);
+  assert.match(route, /let jobIndexed=false/);
+  assert.match(route, /isD1WriteCapacityError\(error\)/);
+  assert.match(route, /Blogger media upload will continue without D1 job indexing/);
+  assert.match(route, /customMetaData:mergeTestagramBloggerMetadata/);
+  assert.match(route, /requestFingerprint:fingerprint/);
+  assert.match(route, /storage:"blogger"/);
+  assert.match(route, /indexingStatus:jobIndexed\?"indexed":"pending"/);
+  assert.match(route, /findBloggerUploadDrafts/);
+
+  const statusStart = worker.indexOf('if(p==="/api/media/upload-status"');
+  const statusEnd = worker.indexOf('if(p==="/api/media/draft-sync"', statusStart);
+  const status = worker.slice(statusStart, statusEnd);
+  assert.match(status, /blogId=u\.searchParams\.get\("blogId"\)/);
+  assert.match(status, /if\(!row&&key/);
+  assert.match(status, /findBloggerUploadDrafts/);
+  assert.match(status, /manifest\.idempotencyKey!==key/);
+
+  const draftSyncStart = worker.indexOf('if(p==="/api/media/draft-sync"');
+  const draftSyncEnd = worker.indexOf('if(p==="/api/media/upload-status"', draftSyncStart);
+  const draftSync = worker.slice(draftSyncStart, draftSyncEnd);
+  assert.match(draftSync, /isD1WriteCapacityError\(error\)/);
+  assert.match(draftSync, /blogger:media-draft-sync/);
+  const orchestrator = read("src/media-upload-orchestrator.ts");
+  assert.match(orchestrator, /upload-status\?key=.*blogId=/);
+  assert.match(orchestrator, /const syncMedia = \(syncData as any\)\.media \|\| \{\}/);
+  assert.match(orchestrator, /D1 has exhausted today's row writes/);
+  assert.match(read("src/BloggerMediaPicker.tsx"), /D1 upload-job index is waiting for daily write capacity/);
+  assert.doesNotMatch(orchestrator, /const statusData = await readJson\(statusResponse\)/,
+    "Blogger editor verification must use the verified assets returned by draft-sync, not require a D1 upload-job row");
+});
+
+
+test("D1 write exhaustion durably queues owner-scoped Blogger sync references and replays canonical Blogger content", () => {
+  const adapter = read("worker/d1-journal.ts");
+  const queueStart = worker.indexOf("async function queueBloggerSyncContinuityCommand");
+  const queueEnd = worker.indexOf("async function syncPublicCreatorContent", queueStart);
+  assert.ok(queueStart >= 0 && queueEnd > queueStart, "bounded Blogger sync journal adapter must exist");
+  const queue = worker.slice(queueStart, queueEnd);
+  assert.match(queue, /blogger\.blog\.sync\.v1/);
+  assert.match(queue, /blogger_onboarding[\s\S]*google_identity_verified_at/);
+  assert.match(queue, /connected_blogs[\s\S]*upper\(cb\.role\) IN \('ADMIN','AUTHOR'\)/);
+  assert.match(queue, /COALESCE\(pc\.is_private,0\)=0/);
+  assert.match(queue, /blog_id:blogId/);
+  assert.doesNotMatch(queue, /content_html|post_body|refresh_token|access_token/i,
+    "journal stores only owner/blog references, never Blogger content or credentials");
+  assert.match(adapter, /"blogger\.blog\.sync\.v1"/);
+  assert.match(adapter, /command\.blog_id/);
+  assert.match(adapter, /\.\.\.\(command\.blog_id \? \{ blog_id: command\.blog_id \} : \{\}\)/);
+  const replayStart = worker.indexOf('if(command.operation==="blogger.blog.sync.v1")');
+  const replayEnd = worker.indexOf('const applied=await e.DB.prepare("SELECT payload_sha256,notify_like', replayStart);
+  assert.ok(replayStart >= 0 && replayEnd > replayStart, "Main replay path for Blogger sync commands must exist");
+  const replay = worker.slice(replayStart, replayEnd);
+  assert.match(replay, /verified_blogger_grant_unavailable/);
+  assert.match(replay, /connected_blogs/);
+  assert.match(replay, /syncPublicCreatorContent\(e,command\.actor_id,true,command\.blog_id,true,false\)/);
+  assert.match(replay, /blogger_sync_replay_deferred/);
+  assert.match(worker, /isD1WriteCapacityError\(error\)&&await queueBloggerSyncContinuityCommand/);
+  assert.match(worker, /continuityQueued/);
+});
+
+
+test("first-time Blogger OAuth grants survive D1 write exhaustion without making the VPS an identity authority", () => {
+  const adapter = read("worker/d1-journal.ts");
+  assert.match(adapter, /encrypted_refresh_token\?: string/);
+  assert.match(adapter, /encrypted_refresh_token !== undefined/);
+  assert.match(adapter, /encrypted_refresh_token: command\.encrypted_refresh_token/);
+
+  const callbackStart = worker.indexOf("const encryptedRefreshToken=await encrypt(refreshToken,e)");
+  const callbackEnd = worker.indexOf('if(status==="connected"||status==="blogger_setup_required")', callbackStart);
+  assert.ok(callbackStart >= 0 && callbackEnd > callbackStart, "Blogger OAuth persistence boundary exists");
+  const callback = worker.slice(callbackStart, callbackEnd);
+  assert.match(callback, /persistConnectedBloggerBlogs/);
+  assert.match(callback, /oauth_credentials/);
+  assert.match(callback, /blogger_onboarding/);
+  assert.match(callback, /isD1WriteCapacityError\(error\)&&isD1JournalConfigured\(e\)/);
+  assert.match(callback, /operation:"blogger\.blogs\.reconcile\.v1"/);
+  assert.match(callback, /encrypted_refresh_token:encryptedRefreshToken/);
+  assert.match(callback, /blogger=reconciliation_pending/);
+
+  const replayStart = worker.indexOf('if(command.operation==="blogger.blogs.reconcile.v1"&&command.encrypted_refresh_token)');
+  const replayEnd = worker.indexOf('if(command.operation==="blogger.blogs.reconcile.v1"){', replayStart + 20);
+  assert.ok(replayStart >= 0 && replayEnd > replayStart, "first-time grant replay is isolated from legacy blog-list reconciliation");
+  const replay = worker.slice(replayStart, replayEnd);
+  assert.match(replay, /await decrypt\(command\.encrypted_refresh_token,e\)/);
+  assert.match(replay, /oauth2\.googleapis\.com\/token/);
+  assert.match(replay, /openidconnect\.googleapis\.com\/v1\/userinfo/);
+  assert.match(replay, /identity\.sub!==command\.google_sub/);
+  assert.match(replay, /listAllBloggerBlogs\(command\.actor_id,tokenData\.access_token,e,refreshToken\)/);
+  assert.match(replay, /INSERT INTO oauth_credentials/);
+  assert.match(replay, /persistConnectedBloggerBlogs\(e,command\.actor_id,discovered\)/);
+  assert.match(replay, /d1_journal_blogger_grant_apply_ledger_missing/);
+  assert.match(replay, /acknowledgeD1JournalCommand\(e,command\.command_id,lease\.lease_id,"applied"\)/);
+  assert.doesNotMatch(replay, /console\.(log|warn|error)\([^\n]*refreshToken|console\.(log|warn|error)\([^\n]*encrypted_refresh_token/,
+    "never log OAuth refresh-token material");
 });

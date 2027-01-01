@@ -128,6 +128,7 @@ jobs:
           fi
           echo "PASS: secret inventory comparator preserves all pre-existing secret names."
       - name: Read-only audit of the live Google OAuth secret names
+        if: github.event_name != 'pull_request'
         id: live_oauth_audit
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -297,6 +298,7 @@ jobs:
           [[ "$ID_VALID" == "true" && "$PAIR_VALID" == "true" ]] || { echo "The existing GitHub Google OAuth credential pair is not valid; no live Worker change is permitted."; exit 1; }
 
       - name: Verify the live Google authorization redirect without signing in
+        if: github.event_name != 'pull_request'
         env:
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
         shell: bash
@@ -542,6 +544,7 @@ jobs:
           echo "- Existing credentials: preserved; only missing names were restored from existing GitHub repository secrets" >> "$GITHUB_STEP_SUMMARY"
           echo "- No account records, Blogger connections, D1 data, routes, Worker code or cryptographic root were changed" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify live Google sign-in redirect, client identity and PKCE
+        if: github.event_name != 'pull_request'
         env:
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
         shell: bash

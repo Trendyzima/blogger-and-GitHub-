@@ -24,7 +24,7 @@ class BloggerPublicFeedTests(unittest.TestCase):
     def test_testagram_published_posts_are_indexed_and_feed_cache_invalidated(self):
         self.assertIn("INSERT INTO blogger_public_posts", self.worker)
         self.assertIn("String(result.content||b.content)", self.worker)
-        self.assertIn("invalidateBloggerPublicPostsCache(r)", self.worker)
+        self.assertIn("invalidateBloggerPublicPostsCache(r,ctx)", self.worker)
         self.assertIn('p==="/api/public/posts"', self.worker)
 
     def test_old_testagram_posts_are_backfilled_from_their_own_blogger_blog(self):
@@ -115,11 +115,13 @@ class BloggerPublicFeedTests(unittest.TestCase):
         self.assertIn("loadPublicPosts(500,API_BASE)", self.app)
         self.assertIn('cache:"no-store"', self.frontend)
 
-    def test_public_topics_filter_explicit_labels_and_bust_old_cache_namespace(self):
+    def test_public_topics_filter_explicit_labels_and_use_generation_keyed_cache(self):
         self.assertIn("function generalAudienceTopicAllowed", self.worker)
         self.assertIn("generalAudienceTextAllowed(value)", self.worker)
         self.assertIn("horny|blowjobs?|handjobs?|puss(?:y|ies)", self.worker)
-        self.assertIn('public-topics/v2', self.worker)
+        self.assertIn('public-topics/generation-v1', self.worker)
+        self.assertIn('cacheUrl.searchParams.set("generation",String(generation))', self.worker)
+        self.assertNotIn('public-topics/v2', self.worker)
         self.assertIn("!generalAudienceTopicAllowed(name)", self.worker)
         self.assertIn("item.topic_name&&generalAudienceTopicAllowed(item.topic_name)", self.worker)
         self.assertIn('.filter((row:any)=>generalAudienceTopicAllowed(String(row.topic||"")))', self.worker)

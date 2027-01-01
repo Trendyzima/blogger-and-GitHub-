@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { dispatchVpsWakeSignal, putPublicFeedSnapshot, getPublicFeedSnapshot, submitD1JournalCommand } from "../worker/d1-journal.ts";
+import { dispatchVpsWakeSignal, putPublicFeedSnapshot, getPublicFeedSnapshot, submitD1JournalCommand, leaseD1JournalCommands } from "../worker/d1-journal.ts";
 
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const client = readFileSync(new URL("../worker/d1-journal.ts", import.meta.url), "utf8");
@@ -9,8 +9,8 @@ const quota = readFileSync(new URL("../worker/d1-quota.ts", import.meta.url), "u
 const migration = readFileSync(new URL("../worker/migrations/20261227_d1_like_journal.sql", import.meta.url), "utf8");
 const has = (source, fragment) => assert.ok(source.includes(fragment), "missing expected source fragment: " + fragment);
 
-test("journal client signs exact requests and pins its private ingress host", () => {
-  for (const value of ['D1_JOURNAL_ENABLED !== "true"', 'JOURNAL_HOST = "ingest.blueski.top"', "X-Testagram-Timestamp", "X-Testagram-Nonce", "X-Testagram-Signature", 'crypto.subtle.sign("HMAC"', 'redirect: "manual"', "AbortSignal.timeout(4000)", "verifyD1JournalPayloadDigest", "previousSequence = 0", "command.sequence <= previousSequence", "commandIds.has(command.command_id)"]) has(client, value);
+test("journal client uses Cloudflare Access service-token auth and pins its private ingress host", () => {
+  for (const value of ['D1_JOURNAL_ENABLED !== "true"', 'JOURNAL_HOST = "ingest.blueski.top"', "X-Testagram-Timestamp", "X-Testagram-Nonce", "CF-Access-Client-Id", "CF-Access-Client-Secret", 'redirect: "manual"', "AbortSignal.timeout(4000)", "verifyD1JournalPayloadDigest", "previousSequence = 0", "command.sequence <= previousSequence", "commandIds.has(command.command_id)"]) has(client, value);
 });
 
 test("only classified D1 quota/capacity failures may queue Like or Unlike", () => {
@@ -24,7 +24,7 @@ test("D1 write exhaustion is reported to the VPS independently of durable comman
   has(worker, "Promise.allSettled([");
 });
 
-test("Blogger reconciliation commands are signed, bounded and idempotency-ready", async () => {
+test("Blogger reconciliation commands are Access-authenticated, bounded and idempotency-ready", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url, init) => {
@@ -37,7 +37,6 @@ test("Blogger reconciliation commands are signed, bounded and idempotency-ready"
     const env = {
       D1_JOURNAL_ENABLED: "true",
       D1_JOURNAL_URL: "https://ingest.blueski.top",
-      D1_JOURNAL_HMAC_KEY: "0123456789abcdef0123456789abcdef",
       D1_JOURNAL_ACCESS_CLIENT_ID: "ci-client-id",
       D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret"
     };
@@ -62,7 +61,9 @@ test("Blogger reconciliation commands are signed, bounded and idempotency-ready"
     assert.deepEqual(calls[0].body.blogs, command.blogs);
     assert.equal(calls[0].init.method, "POST");
     assert.equal(calls[0].init.redirect, "manual");
-    assert.ok(calls[0].init.headers["X-Testagram-Signature"]);
+    assert.equal(calls[0].init.headers["CF-Access-Client-Id"], "ci-client-id");
+    assert.equal(calls[0].init.headers["CF-Access-Client-Secret"], "ci-client-secret");
+    assert.ok(calls[0].init.headers["X-Testagram-Nonce"]);
     await assert.rejects(() => submitD1JournalCommand(env, {
       ...command,
       command_id: "blogger_command_987654321",
@@ -87,6 +88,89 @@ test("Blogger reconciliation commands are signed, bounded and idempotency-ready"
   }
 });
 
+test("owner-scoped Blogger sync commands pass client admission and lease validation", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push({ url: String(url), init, body });
+    if (String(url).endsWith("/v1/journal/lease")) {
+      const command = {
+        command_id: "blogsync_command_123456789",
+        operation: "blogger.blog.sync.v1",
+        actor_id: "user_1234567890",
+        google_sub: "google-subject-123456789",
+        blog_id: "123456789012345",
+        post_key: "",
+        liked: false,
+        created_at: Math.floor(Date.now() / 1000),
+        expires_at: Math.floor(Date.now() / 1000) + 86400,
+        payload_sha256: "a".repeat(64),
+        sequence: 1,
+        status: "leased",
+        lease_id: body.lease_id,
+        lease_until: Math.floor(Date.now() / 1000) + 60,
+        attempts: 1
+      };
+      return new Response(JSON.stringify({ lease_id: body.lease_id, commands: [command] }), {
+        status: 200, headers: { "content-type": "application/json" }
+      });
+    }
+    return new Response(JSON.stringify({ command_id: body.command_id, status: "pending", duplicate: false }), {
+      status: 202, headers: { "content-type": "application/json" }
+    });
+  };
+  try {
+    const env = {
+      D1_JOURNAL_ENABLED: "true",
+      D1_JOURNAL_URL: "https://ingest.blueski.top",
+      D1_JOURNAL_ACCESS_CLIENT_ID: "ci-client-id",
+      D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret"
+    };
+    const now = Math.floor(Date.now() / 1000);
+    const command = {
+      command_id: "blogsync_command_123456789",
+      operation: "blogger.blog.sync.v1",
+      actor_id: "user_1234567890",
+      google_sub: "google-subject-123456789",
+      blog_id: "123456789012345",
+      post_key: "",
+      liked: false,
+      created_at: now,
+      expires_at: now + 86400
+    };
+    const accepted = await submitD1JournalCommand(env, command);
+    assert.equal(accepted.status, "pending");
+    const lease = await leaseD1JournalCommands(env, 10);
+    assert.equal(lease.commands.length, 1);
+    assert.equal(lease.commands[0].operation, "blogger.blog.sync.v1");
+    assert.equal(lease.commands[0].blog_id, command.blog_id);
+    assert.equal(lease.commands[0].google_sub, command.google_sub);
+    assert.ok(calls.every(call => call.init.method === "POST" && call.init.redirect === "manual"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Blogger sync replay revalidates the verified grant, exact member ownership and public eligibility", () => {
+  const start = worker.indexOf('if(command.operation==="blogger.blog.sync.v1")');
+  const end = worker.indexOf('const applied=await e.DB.prepare("SELECT payload_sha256,notify_like', start);
+  assert.ok(start >= 0 && end > start, "Blogger sync replay branch must exist");
+  const replay = worker.slice(start, end);
+  for (const value of [
+    "command.google_sub",
+    "command.blog_id",
+    "blogger_onboarding b JOIN oauth_credentials c",
+    "b.google_identity_verified_at IS NOT NULL",
+    "c.encrypted_refresh_token IS NOT NULL",
+    "upper(cb.role) IN ('ADMIN','AUTHOR')",
+    "COALESCE(pc.is_private,0)",
+    "blogger_sync_replay_deferred",
+    'acknowledgeD1JournalCommand(e,command.command_id,lease.lease_id,"applied")'
+  ]) has(replay, value);
+  has(client, '"blogger.blog.sync.v1"');
+});
+
 test("public feed reports exact D1 read exhaustion to the VPS without weakening feed privacy", () => {
   has(worker, 'classifyD1QuotaFailure(error)==="rows_read"');
   has(worker, 'reportD1QuotaFailure(e,"d1.rows_read")');
@@ -95,7 +179,7 @@ test("public feed reports exact D1 read exhaustion to the VPS without weakening 
   has(worker, "upper(cb.role) IN ('ADMIN','AUTHOR')");
 });
 
-test("public feed snapshots are separate, short-lived, exact-page and public-only", () => {
+test("public snapshot primitives stay isolated; Main fails closed without a verified revocation index", () => {
   for (const value of [
     '"/v1/continuity/public-snapshots/put"',
     '"/v1/continuity/public-snapshots/get"',
@@ -104,16 +188,16 @@ test("public feed snapshots are separate, short-lived, exact-page and public-onl
     'public_feed_snapshot_too_large',
     '300 * 1024'
   ]) has(client, value);
-  has(worker, 'const snapshotKey="public-posts:v1:"+maxResults+":"+startIndex');
-  has(worker, 'D1_PUBLIC_SNAPSHOT_READ_ENABLED?:string');
-  has(worker, 'e.D1_PUBLIC_SNAPSHOT_READ_ENABLED==="true"&&isD1JournalConfigured(e)');
-  has(worker, 'getPublicFeedSnapshot(e,snapshotKey)');
-  has(worker, 'putPublicFeedSnapshot(e,snapshotKey,payload)');
-  has(worker, 'entries.length<=100');
-  has(worker, 'x-testagram-cache":"VPS_PUBLIC_SNAPSHOT"');
+  assert.doesNotMatch(worker, /getPublicFeedSnapshot|putPublicFeedSnapshot|D1_PUBLIC_SNAPSHOT_READ_ENABLED|VPS_PUBLIC_SNAPSHOT/,
+    "Main must not serve or write VPS snapshots until privacy, deletion and moderation revocation are proven");
+  has(worker, 'cacheUrl.searchParams.set("generation",String(generation))');
+  has(worker, 'caches.default.match(generationCacheKey)');
+  has(worker, 'if(!generationRow)return json({error:"The public feed generation is not initialized.",code:"PUBLIC_FEED_GENERATION_UNAVAILABLE"},503)');
+  has(worker, '"cloudflare-cdn-cache-control":"no-store"');
+  has(worker, '"x-testagram-cache":"GENERATION_HIT"');
 });
 
-test("public snapshot client uses signed private journal requests and treats misses as misses", async () => {
+test("public snapshot client uses Access-authenticated private journal requests and treats misses as misses", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url, init) => {
@@ -137,7 +221,6 @@ test("public snapshot client uses signed private journal requests and treats mis
     const env = {
       D1_JOURNAL_ENABLED: "true",
       D1_JOURNAL_URL: "https://ingest.blueski.top",
-      D1_JOURNAL_HMAC_KEY: "0123456789abcdef0123456789abcdef",
       D1_JOURNAL_ACCESS_CLIENT_ID: "ci-client-id",
       D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret"
     };
@@ -150,7 +233,7 @@ test("public snapshot client uses signed private journal requests and treats mis
     assert.equal(await getPublicFeedSnapshot(env, "public-posts:v1:20:1", 1001000), null);
     assert.equal(calls.length, 3);
     assert.ok(calls.every(call => call.init.method === "POST" && call.init.redirect === "manual"));
-    assert.ok(calls.every(call => call.init.headers["X-Testagram-Signature"]));
+    assert.ok(calls.every(call => call.init.headers["CF-Access-Client-Id"] === "ci-client-id" && call.init.headers["CF-Access-Client-Secret"] === "ci-client-secret"));
   } finally {
     globalThis.fetch = originalFetch;
   }

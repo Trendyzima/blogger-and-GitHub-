@@ -26,7 +26,11 @@ test("passwords are salted PBKDF2 hashes and login has lockout/rate limits", () 
   assert.match(auth, /SHA-256/);
   assert.match(auth, /EMAIL_AUTH_ITERATIONS = 310000/);
   assert.match(auth, /constantTimeEqual\(candidate, row\.password_hash\)/);
-  assert.match(auth, /attempts >= 10 \? now \+ 900/);
+  assert.match(auth, /email-auth-login-ip/);
+  assert.match(auth, /email-auth-login-email/);
+  assert.match(auth, /env\.API_RATE_LIMITER\.limit\(\{ key: bucket, delta: 1 \}\)/);
+  assert.match(auth, /localAuthRateLimited\(scope, subject, limit, seconds, now\)/);
+  assert.doesNotMatch(auth, /UPDATE email_auth_credentials SET failed_attempts/);
   assert.match(auth, /email-auth-login-ip/);
   assert.match(auth, /email-auth-login-email/);
   assert.doesNotMatch(auth, /console\.(log|warn|error)\([^\n]*password/i);
@@ -57,7 +61,8 @@ test("registration records age and legal consent and does not activate before em
   assert.ok(auth.includes("termsVersion !== currentTermsVersion || privacyVersion !== currentPrivacyVersion"));
   assert.match(auth, /LEGAL_DOCUMENTS_UNAVAILABLE/);
   assert.match(worker, /startsWith\("local:"\)/);
-  assert.match(worker, /linked\.meta\?\.changes/);
+  assert.match(worker, /if\(passwordUser&&!googleUser\)/);
+  assert.match(worker, /Persisting the optional Google-subject link is deferred\s*\/\/\s*until D1 can accept writes; login itself must remain read-only/);
 });
 
 test("forgot-password responses do not reveal whether an account exists", () => {
@@ -65,11 +70,16 @@ test("forgot-password responses do not reveal whether an account exists", () => 
   assert.match(auth, /If an unverified account exists for this email, a new verification email has been sent\./);
 });
 
-test("mobile login uses Main rotating sessions and browser login uses the existing signed cookie", () => {
+test("sign-in issues stateless signed sessions without D1 session writes", () => {
   assert.match(auth, /X-Testagram-Client/);
-  assert.match(auth, /INSERT INTO mobile_sessions/);
-  assert.match(auth, /INSERT INTO mobile_refresh_tokens/);
+  assert.match(auth, /createStatelessAuthToken/);
+  assert.match(auth, /typ: "access"/);
+  assert.match(auth, /typ: "refresh"/);
+  assert.match(auth, /typ: "web"/);
+  assert.match(auth, /session_mode: "stateless"/);
   assert.match(auth, /flixnet_session=/);
+  assert.doesNotMatch(auth, /INSERT INTO mobile_sessions/);
+  assert.doesNotMatch(auth, /INSERT INTO mobile_refresh_tokens/);
   assert.match(worker, /mobileEmailAuth=p\.startsWith\("\/api\/auth\/"\)/);
 });
 
@@ -107,5 +117,6 @@ test("hardening is server-side only and preserves the working authentication int
   assert.match(auth, /\/api\/auth\/reset-password/);
   assert.match(auth, /flixnet_session=/);
   assert.match(auth, /MOBILE_ACCESS_TTL = 900/);
-  assert.match(auth, /MOBILE_REFRESH_TTL = 30 \* 24 \* 60 \* 60/);
+  assert.match(auth, /const refreshTtl = 60 \* 60/);
+  assert.match(auth, /session_mode: "stateless"/);
 });

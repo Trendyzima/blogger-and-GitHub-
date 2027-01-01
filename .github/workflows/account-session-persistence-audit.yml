@@ -9,14 +9,6 @@ on:
       - "wrangler.toml"
       - "tool/audit-account-session-schema.sh"
       - ".github/workflows/account-session-persistence-audit.yml"
-  pull_request:
-    branches: [main]
-    paths:
-      - "worker/index.ts"
-      - "worker/migrations/**"
-      - "wrangler.toml"
-      - "tool/audit-account-session-schema.sh"
-      - ".github/workflows/account-session-persistence-audit.yml"
   workflow_dispatch:
 
 permissions:

@@ -58,7 +58,7 @@ The retention indexes are included in the canonical schema and in `20261226_boun
 
 Cloudflare's published limits and prices can change. Do not assume any free tier is permanent.
 
-- Keep Worker admission limiters and D1 fallback rate limits enabled.
+- Use the existing edge admission bindings with a bounded isolate-local fallback; never persist per-request rate-limit counters in D1.
 - Keep scheduled maintenance bounded; do not add per-minute table scans.
 - Use existing indexes for cleanup predicates.
 - Cache public feed responses briefly and serve stale responses where policy allows; do not cache authenticated or private responses.
@@ -68,6 +68,31 @@ Cloudflare's published limits and prices can change. Do not assume any free tier
 - Review D1 rows read/written/storage, Worker requests/CPU, cache hit rate, Blogger API quota and GitHub Actions minutes before raising concurrency.
 
 If a future high-volume runtime queue becomes necessary, it must be separately costed, hold only compact metadata references, have bounded retention and retry counts, and expose a dead-letter/reconciliation path. It must not contain media bytes.
+
+## 4A. Public view-ingestion query budget
+
+The public `POST /api/post-views` path accepts at most 20 post keys per request. It must not issue one ownership query and two write statements per key, or run a historical dedup cleanup on every viewer request.
+
+The current batched path performs:
+- one bounded `INSERT OR IGNORE .. SELECT .. RETURNING` that validates public/connected ownership, excludes the creator's own views, and inserts dedup rows for the whole batch;
+- at most one aggregate-count upsert for only newly accepted dedup keys;
+- one aggregate-count read for the response.
+
+Expired dedup rows are cleaned in the existing daily maintenance window, capped at 1,000 rows per run using the existing `created_at` index. This avoids a cleanup statement on every view request and drains old records gradually.
+
+This reduces SQL statement/round-trip amplification from per-key work to at most three statements for a 20-key batch. It does not magically reduce the number of dedup/count rows legitimately written, nor does it reduce the Worker invocation count. Monitor D1 rows read/written separately; the query planner and staged load test must confirm the expected row-read reduction.
+
+## 4B. Engagement read and qualified-view request reduction
+
+For v2 signed web/access tokens, the engagement endpoint verifies token claims without first reading the full user profile. The personalized liked/reposted/voted overlay query validates account existence and reads the three state types in one D1 query. This removes one user-profile SELECT per authenticated v2 engagement request; legacy sessions retain their compatibility lookup.
+
+The web feed batches qualified view keys for 250 ms, with no more than 20 keys per POST. This reduces Worker invocations when multiple posts cross the two-second/25%-visibility threshold within the same batching window. The client still sends a request when only one post qualifies; do not assume 20:1 savings. Server-side dedup and row-write costs remain separate.
+
+Measure:
+- qualified views per request and average batch fill;
+- `/api/post-views` requests per active web session;
+- engagement D1 query count split by v2 and legacy sessions;
+- D1 rows read/written for view dedup and aggregates.
 
 ## 5. Provider quota and background-work bounds
 
@@ -147,7 +172,9 @@ Do not infer a quota reset from the clock alone. Do not let a read-limit event a
 
 ### Resource-specific protection
 
-- **D1 rows read:** keep indexed predicates, bounded pages, avoid duplicate count queries where the product contract allows, coalesce identical public requests, and cache only public feed snapshots/responses. The Main Worker now writes eligible public `/api/public/posts` pages to the separate VPS snapshot store. Snapshot reads are deliberately **opt-in and disabled by default** (`D1_PUBLIC_SNAPSHOT_READ_ENABLED` must be exactly `true`): a five-minute stale snapshot could otherwise expose a post after its owner switches private, deletes it or moderation removes it, because the current snapshot record does not yet carry a verified revocation index. Do not enable this flag until targeted privacy/post/moderation invalidation is implemented and tested, alongside live signed write/read round-trip, quota-triggered fallback, expiry, eviction and restart tests. The snapshot contract is public-only, schema-validated, digest-checked, capped at 100 entries per page and 256 KiB per payload, with a five-minute maximum TTL and bounded store. Never cache authenticated, personalized, private-community, moderation, payment or identity results.
+- All 60-second request-admission scopes use the already configured API, Blogger or federation edge rate-limit binding. This avoids a D1 `rate_limits` write for every normal short-window API request. Only longer-window controls retain the D1-backed counter while D1 is writable; on exact D1 write exhaustion they fall back to a bounded isolate-local abuse guard. The isolate-local fallback is explicitly best-effort and is not represented as a globally consistent limiter.
+
+- **D1 rows read:** keep indexed predicates, bounded pages, avoid duplicate count queries where the product contract allows, coalesce identical public requests, and cache only public, non-personalized feed representations. The Backend repository contains a separate bounded public-snapshot store and the Main D1-journal client contains snapshot transport primitives, but the Main Worker does not currently read or write VPS snapshots. Main instead uses a D1-generation-checked Worker Cache API for exact public feed pages and fails closed when it cannot read the current generation. Snapshot reads are deliberately **opt-in and disabled by default**. Do not add VPS snapshot reads or writes until a privacy/delete/moderation revocation index is implemented and fault-tested; the VPS remains a bounded continuity and video-staging service, not a general feed cache. The snapshot contract is public-only, schema-validated, digest-checked, capped at 100 entries per page and 256 KiB per payload, with a five-minute maximum TTL and bounded store. Never cache authenticated, personalized, private-community, moderation, payment or identity results.
 - **D1 rows written:** batch metadata updates where safe, avoid no-op writes, debounce repeated preference/reaction updates, and stop optional background writes first. During exact exhaustion, only the allowlisted idempotent `reaction.set.v1` journal operation may be accepted by the VPS. Authentication, ownership, payments, private membership, moderation decisions and every other write remain on the primary and fail closed when unavailable.
 - **Worker requests/CPU:** keep per-user/IP admission limits, request-body and response-size bounds, pagination ceilings, and scheduled batch ceilings. Coalesce duplicate refreshes; never let a client poll trigger an upstream Blogger/Google refresh on every request.
 - **Blogger/Google APIs:** retain due-work selection, per-account concurrency and retry backoff. Use conditional/changed-since refresh where supported, avoid re-fetching unchanged pages, and stop optional discovery before interactive publishing/ownership checks. Each user continues to publish through their own Blogger blog.
@@ -159,7 +186,7 @@ Do not infer a quota reset from the clock alone. Do not let a read-limit event a
 
 Keep a per-resource dashboard/ledger of *measured* provider usage, observation time, quota window, configured limit source and freshness. Store aggregate counters only; never include member identifiers, tokens, post bodies or media URLs in quota telemetry. A stale sample becomes `unknown`, not `primary`. Alert on 70%, 90%, sustained queue age, journal occupancy, disk headroom and repeated provider errors. At the critical threshold, shed optional work before the provider rejects requests.
 
-The current implementation has exact D1 read/write classification, resource-specific persisted takeover state, a bounded reaction journal, a separate public-only snapshot write/read path and a VPS Compose resource envelope. It does not yet have authoritative live account-wide quota counters, production alert delivery or verified live end-to-end VPS continuity evidence. Those remain explicit implementation gaps; do not fabricate usage percentages or claim the free tiers are guaranteed to remain free.
+The current implementation has exact D1 read/write classification, resource-specific persisted takeover state, a bounded reaction journal, separate public-only snapshot storage primitives in Backend and the D1-journal client (not an active Main runtime path), and a VPS Compose resource envelope. It does not yet have authoritative live account-wide quota counters, production alert delivery or verified live end-to-end VPS continuity evidence. Those remain explicit implementation gaps; do not fabricate usage percentages or claim the free tiers are guaranteed to remain free.
 
 
 ### Full-capacity disposal and Blogger offload rules
@@ -178,7 +205,7 @@ Capacity pressure must be handled by data class, never by deleting whichever fil
 
 Do not inject VPS feed snapshots, quota counters, journal files, user reactions, session data, or internal platform state into Blogger. Blogger is not a cache bucket or shared platform database. Never use the platform's central Blogger blog as a substitute for a member's own blog. The Blogger handoff must preserve each creator's ownership, authorization, blog ID and original media identity.
 
-**Snapshot cache eviction must be isolated from essential state.** Implement snapshots in a separate bounded store/file from the D1 reaction journal. The implemented VPS snapshot store uses atomic replacement, a 32-entry cap, a 7 MiB aggregate payload budget, a 256 KiB per-snapshot limit, a five-minute maximum TTL, strict versioned public-feed schema validation and SHA-256 digest verification. Eviction can remove only expired or least-recently-used snapshots. If a valid snapshot cannot fit without touching essential data, reject the new snapshot and keep the existing journal and state untouched. The Worker read-fallback code is present but is disabled by default until a revocation index can invalidate snapshots affected by account privacy changes, post deletion and moderation. It must not be enabled or certified as production continuity until that mechanism and signed live write/read, quota-triggered fallback, expiry, eviction and restart/failure-injection tests pass.
+**Snapshot cache eviction must be isolated from essential state.** Implement snapshots in a separate bounded store/file from the D1 reaction journal. The implemented VPS snapshot store uses atomic replacement, a 32-entry cap, a 7 MiB aggregate payload budget, a 256 KiB per-snapshot limit, a five-minute maximum TTL, strict versioned public-feed schema validation and SHA-256 digest verification. Eviction can remove only expired or least-recently-used snapshots. If a valid snapshot cannot fit without touching essential data, reject the new snapshot and keep the existing journal and state untouched. Main's Worker read-fallback integration is not present. Do not add it until a revocation index can invalidate snapshots affected by account privacy changes, post deletion and moderation. Do not certify it as production continuity until that mechanism and signed live write/read, quota-triggered fallback, expiry, eviction and restart/failure-injection tests pass.
 
 
 The VPS snapshot store must evict only expired or least-recently-used snapshots; it must never evict essential journal or creator state.
@@ -195,12 +222,15 @@ An exact D1 daily row-read or row-write hard-limit classification must trigger a
 - The existing five-minute D1 wake-queue poll remains as a fallback for queue-backed ingestion wake requests. Dispatch-triggered wake events do not depend on a D1 acknowledgement row, because D1 row-write exhaustion can make that acknowledgement impossible.
 - A wake workflow success is not itself proof of D1 continuity. It must verify machine state, journal readiness, gateway readiness and the existing private tunnel route before declaring the service ready. D1 read fallback and journal replay remain separately gated by their own verification.
 - GitHub Actions is used only for rare, exact provider hard-limit lifecycle events, not per-member traffic or ordinary likes/views/posts. The repository event is a wake-up control signal, not an application data queue.
-- A `d1.rows_read` wake brings up the approved bounded stack but does not by itself make public feeds available. The public-only snapshot store and Worker read-fallback code are implemented, but read serving is disabled by default. It must remain disabled until snapshot invalidation is tied to account privacy changes, post deletion and moderation events. Only after that gate is deliberately enabled may a cache hit serve an exact eligible page when the VPS journal endpoint is reachable and the snapshot remains within its TTL. If the VPS is still waking, the snapshot misses, credentials are incomplete or the snapshot is invalid, the Worker returns a controlled HTTP 503. Live end-to-end verification remains outstanding. A `d1.rows_written` wake prepares the journal path, but accepted reaction continuity additionally requires the complete Worker journal secret set and successful durable journal acceptance.
+- A `d1.rows_read` wake brings up the approved bounded stack but does not by itself make public feeds available. The Backend snapshot store exists, but Main has no public-snapshot read-fallback integration. Do not add this fallback until snapshot invalidation is tied to account privacy changes, post deletion and moderation events and the full live fault-injection suite passes. The active Main cache is generation-keyed Worker Cache API only; it does not fall back to a stale VPS snapshot. If the D1 generation cannot be read or validated, Main returns a controlled HTTP 503 and does not query or serve a VPS snapshot. Live end-to-end verification remains outstanding. A `d1.rows_written` wake prepares the journal path, but accepted reaction continuity additionally requires the complete Worker journal secret set and successful durable journal acceptance.
 
 **Deployment prerequisites and credential ownership:**
 
 - Add `BLUESKI_ACTIONS_WEBHOOK_TOKEN` as a GitHub Actions secret in the Main repository. It must be a fine-grained token scoped only to `Trendyzima/Testagram-backend-` with the minimum repository-dispatch permission (Contents: write). The same named secret is staged as a Main Worker secret by the existing secret-preparation workflow; use the explicit `sync_worker_secrets` deployment input to synchronize missing Worker secrets. Existing Worker secrets are preserved and never overwritten.
-- Configure the matching `D1_JOURNAL_HMAC_KEY` in both Main and Backend repository secret stores. The Backend wake workflow transfers it only to the protected journal secret file; the Main secret-preparation helper stages the same key for the Worker client. The D1 journal URL and Cloudflare Access service-token pair must also be supplied as a complete Main Worker secret set. Partial sets fail closed.
+- Configure only the D1 journal URL and dedicated Cloudflare Access service-token pair in Main and Backend. The Worker sends timestamped, nonce-bearing requests with Access service-token headers; Backend validates the token pair and consumes the nonce before accepting commands. No D1 journal HMAC key is required or staged. Partial Access configuration fails closed.
 - The Backend wake workflow requires the existing video-ingest HMAC key, Cloudflare Tunnel token and video-ingest Access service-token pair, plus the D1 journal HMAC key. It prepares a separate owner-bound persistent journal directory and never reuses the video spool for journal state.
 - The Backend image-release workflow builds all three VPS images in CI, publishes immutable multi-architecture GHCR tags on main, and verifies each commit-specific tag against its published digest. The wake workflow resolves and deploys all three by digest; it does not compile application code on the VPS.
 - Secret values are not committed, printed, or assumed to exist. Until the token and matching journal credentials are provisioned and the PR changes are merged/deployed, the wake dispatch and journal service remain source-implemented but not production-operational.
+## 12. 100,000 genuine DAU capacity gate
+
+The 100K DAU target is defined and mathematically budgeted in [`docs/capacity/100k-dau-free-tier-capacity-gate.md`](../capacity/100k-dau-free-tier-capacity-gate.md). The model is part of `npm run test:cloudflare-free-tier`. It is a quota-planning guard, not proof of live capacity: the required Worker-bypass fraction, per-DAU D1 read/write rates, peak concurrency, latency and fault recovery must be measured on isolated staging before the target can be certified. The current Free Worker request ceiling is the first likely constraint; D1 batching alone cannot remove it. Do not introduce public snapshot reads until privacy, deletion and moderation invalidation are implemented and verified.

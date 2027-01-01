@@ -67,11 +67,14 @@ test("Google sign-in remains safely throttled when D1 daily row reads are exhaus
   assert.match(worker, /d1_daily_row_read_limit/);
 });
 
-test("authorization codes are short-lived, hashed, PKCE-bound and single-use", () => {
-  assert.match(worker, /INSERT INTO mobile_auth_codes\(code_hash,user_id,code_challenge,redirect_uri,expires_at,created_at\)/);
-  assert.match(worker, /now\+90/);
-  assert.match(worker, /DELETE FROM mobile_auth_codes WHERE code_hash=\? AND code_challenge=\? AND redirect_uri=\? AND expires_at>\?/);
-  assert.match(worker, /Mobile authorization code has already been used/);
+test("mobile OAuth codes are short-lived and PKCE-bound; durable codes remain one-time", () => {
+  assert.ok(worker.includes('createStatelessAuthToken(e,{typ:"mobile_code"'));
+  assert.ok(worker.includes('verifyStatelessAuthToken(e,code,"mobile_code"'));
+  assert.ok(worker.includes('claims.redirect_uri!==redirectUri'));
+  assert.ok(worker.includes('claims.challenge!==challenge'));
+  assert.ok(worker.includes('now+90'));
+  assert.ok(worker.includes('DELETE FROM mobile_auth_codes WHERE code_hash=? AND code_challenge=? AND redirect_uri=? AND expires_at>?'));
+  assert.ok(worker.includes('Mobile authorization code has already been used'));
   assert.match(migration, /code_hash TEXT PRIMARY KEY/);
   assert.match(migration, /code_challenge TEXT NOT NULL/);
 });
@@ -131,7 +134,7 @@ test("native Blogger OAuth is user-bound, PKCE-bound, encrypted and short-lived"
 });
 
 test("new web and native accounts receive Blogger onboarding inbox notifications", () => {
-  assert.ok(worker.includes('if(!existingUser)await notifyBloggerOnboarding(e,id,"blogger_onboarding")'));
+  assert.ok(worker.includes('if(!existingUser){') && worker.includes('await notifyBloggerOnboarding(e,id,"blogger_onboarding")'));
   assert.ok(worker.includes('notifyBloggerOnboarding(e,pending.user_id,"blogger_setup_required")'));
   assert.ok(worker.includes("INSERT OR IGNORE INTO notification_events"));
   assert.ok(worker.includes("INSERT OR IGNORE INTO notifications"));

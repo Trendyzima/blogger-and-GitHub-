@@ -69,6 +69,11 @@ on:
         required: false
         default: false
         type: boolean
+      apply_public_feed_generation_migration:
+        description: "Apply only the additive public-feed generation row and privacy/ownership/native-post invalidation triggers. Does not cache post bodies, alter member content or deploy the Worker."
+        required: false
+        default: false
+        type: boolean
       preflight_blogger_video_migration:
         description: "Run only the read-only Blogger video schema, index and ownership preflight. Requires audit_only=true; never applies D1 changes or deploys the Worker."
         required: false
@@ -173,6 +178,14 @@ jobs:
             echo "The isolated advertising foundation migration requires every other migration, preflight and audit input to be false."
             exit 1
           fi
+      - name: Reject unsafe public-feed generation migration combinations
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        shell: bash
+        run: |
+          if [[ "${{ inputs.apply_public_feed_generation_migration }}" == "true" && "${{ inputs.audit_only }}" == "true" ]]; then
+            echo "The public-feed generation migration cannot run in audit-only mode."
+            exit 1
+          fi
       - name: Enforce one production mutation per manual dispatch
         if: ${{ github.event_name == 'workflow_dispatch' }}
         shell: bash
@@ -195,7 +208,8 @@ jobs:
             "${{ inputs.apply_private_bookmark_collections_migration }}" \
             "${{ inputs.apply_creator_monetization_catalogue_migration }}" \
             "${{ inputs.apply_advertising_engine_foundation_migration }}" \
-            "${{ inputs.apply_blogger_websub_migration }}"; do
+            "${{ inputs.apply_blogger_websub_migration }}" \\
+            "${{ inputs.apply_public_feed_generation_migration }}"; do
             if [[ "$value" == "true" ]]; then
               selected=$((selected + 1))
             fi
@@ -451,11 +465,9 @@ jobs:
           BLUESKI_ACTIONS_WEBHOOK_TOKEN: ${{ secrets.BLUESKI_ACTIONS_WEBHOOK_TOKEN }}
           D1_JOURNAL_ENABLED: ${{ secrets.D1_JOURNAL_ENABLED }}
           D1_JOURNAL_URL: ${{ secrets.D1_JOURNAL_URL }}
-          D1_JOURNAL_HMAC_KEY: ${{ secrets.D1_JOURNAL_HMAC_KEY }}
           D1_JOURNAL_ACCESS_CLIENT_ID: ${{ secrets.D1_JOURNAL_ACCESS_CLIENT_ID }}
           D1_JOURNAL_ACCESS_CLIENT_SECRET: ${{ secrets.D1_JOURNAL_ACCESS_CLIENT_SECRET }}
           VIDEO_INGEST_URL: ${{ secrets.VIDEO_INGEST_URL }}
-          VIDEO_INGEST_HMAC_KEY: ${{ secrets.VIDEO_INGEST_HMAC_KEY }}
           VIDEO_INGEST_ACCESS_CLIENT_ID: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_ID }}
           VIDEO_INGEST_ACCESS_CLIENT_SECRET: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_SECRET }}
           FEDERATION_RELAY_URL: ${{ secrets.FEDERATION_RELAY_URL }}
@@ -518,7 +530,7 @@ jobs:
           else
             echo "Explicit secret synchronization was requested; mandatory Blogger credentials and any supplied optional AI/push credentials will be validated and staged."
           fi
-          VPS_SECRET_NAMES=(VIDEO_INGEST_URL VIDEO_INGEST_HMAC_KEY VIDEO_INGEST_ACCESS_CLIENT_ID VIDEO_INGEST_ACCESS_CLIENT_SECRET)
+          VPS_SECRET_NAMES=(VIDEO_INGEST_URL VIDEO_INGEST_ACCESS_CLIENT_ID VIDEO_INGEST_ACCESS_CLIENT_SECRET)
           VPS_SECRET_COUNT=0
           for name in "${VPS_SECRET_NAMES[@]}"; do
             if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets.json >/dev/null; then
@@ -558,7 +570,7 @@ jobs:
                 echo "VPS secrets are configured but the D1 candidate migration is missing. Apply the dedicated VPS migration before enabling the lane."
                 exit 1
               }
-              echo "All VPS ingestion endpoint, HMAC and Cloudflare Access service-token secrets and D1 queue tables are present."
+              echo "All VPS ingestion endpoint and Cloudflare Access service-token secrets and D1 queue tables are present."
             fi
           fi
           RELAY_SECRET_NAMES=(FEDERATION_RELAY_URL FEDERATION_RELAY_HMAC_KEY FEDERATION_RELAY_ACCESS_CLIENT_ID FEDERATION_RELAY_ACCESS_CLIENT_SECRET)
@@ -585,8 +597,7 @@ jobs:
               echo "Federation relay URL or HMAC key failed validation."
               exit 1
             fi
-            if [[ "$FEDERATION_RELAY_HMAC_KEY" == "$VIDEO_INGEST_HMAC_KEY" ||
-                  "$FEDERATION_RELAY_ACCESS_CLIENT_ID" == "$VIDEO_INGEST_ACCESS_CLIENT_ID" ||
+            if [[ "$FEDERATION_RELAY_ACCESS_CLIENT_ID" == "$VIDEO_INGEST_ACCESS_CLIENT_ID" ||
                   "$FEDERATION_RELAY_ACCESS_CLIENT_SECRET" == "$VIDEO_INGEST_ACCESS_CLIENT_SECRET" ]]; then
               echo "Federation relay credentials must be distinct from video-ingest credentials."
               exit 1
@@ -655,7 +666,6 @@ jobs:
           TESTAGRAM_VAPID_PRIVATE_KEY: ${{ secrets.TESTAGRAM_VAPID_PRIVATE_KEY }}
           ACTIONS_RANK_DISPATCH_TOKEN: ${{ secrets.ACTIONS_RANK_DISPATCH_TOKEN }}
           VIDEO_INGEST_URL: ${{ secrets.VIDEO_INGEST_URL }}
-          VIDEO_INGEST_HMAC_KEY: ${{ secrets.VIDEO_INGEST_HMAC_KEY }}
           VIDEO_INGEST_ACCESS_CLIENT_ID: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_ID }}
           VIDEO_INGEST_ACCESS_CLIENT_SECRET: ${{ secrets.VIDEO_INGEST_ACCESS_CLIENT_SECRET }}
           FEDERATION_RELAY_URL: ${{ secrets.FEDERATION_RELAY_URL }}
@@ -874,6 +884,14 @@ jobs:
           npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261231_creator_ads_preference_audit.sql
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,creator_id,action,created_at FROM creator_ads_preference_audit LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,creator_id,period_start,period_end,reconciliation_status FROM creator_ad_revenue_statements LIMIT 0"
+      - name: Apply isolated public-feed generation migration
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_public_feed_generation_migration && !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261231_public_feed_generation.sql
+          npx wrangler d1 execute blueski-core --remote --command="SELECT id,revision,updated_at FROM blogger_public_feed_revision WHERE id=1"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_public_feed_gen_%' ORDER BY name"
       - name: Apply isolated Blogger WebSub subscription ledger migration
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_blogger_websub_migration && !inputs.audit_only }}
         shell: bash
@@ -1488,6 +1506,11 @@ jobs:
             echo "The additive Blogger WebSub subscription ledger is missing. Apply and verify the isolated Blogger WebSub migration before deploying this Worker revision."
             exit 1
           }
+          generation_check="$(npx wrangler d1 execute blueski-core --remote --json --command="SELECT CASE WHEN EXISTS(SELECT 1 FROM blogger_public_feed_revision WHERE id=1 AND revision>=1) AND (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_public_feed_gen_%') >= 20 AND (SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('trg_public_feed_gen_native_insert','trg_public_feed_gen_native_update','trg_public_feed_gen_native_delete','trg_public_feed_gen_youtube_visibility_update')) = 4 THEN 1 ELSE 0 END AS ready")"
+          printf '%s' "$generation_check" | jq -e '.[0].results[0].ready == 1' >/dev/null || {
+            echo "The durable public-feed generation row or privacy/ownership triggers are missing. Apply and verify the isolated public-feed generation migration before deploying this Worker revision."
+            exit 1
+          }
       - name: Deploy Cloudflare Worker
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_worker }}
         shell: bash
@@ -1627,7 +1650,7 @@ jobs:
           HAS_VAPID_PUBLIC=$(jq -r 'any(.[]; .name == "VAPID_PUBLIC_KEY")' /tmp/flixnet-worker-secrets-after-deploy.json)
           HAS_VAPID_PRIVATE=$(jq -r 'any(.[]; .name == "VAPID_PRIVATE_KEY")' /tmp/flixnet-worker-secrets-after-deploy.json)
           [[ "$HAS_VAPID_PUBLIC" == "$HAS_VAPID_PRIVATE" ]] || { echo "VAPID public/private secret pair is incomplete after deployment."; exit 1; }
-          VPS_SECRET_NAMES=(VIDEO_INGEST_URL VIDEO_INGEST_HMAC_KEY VIDEO_INGEST_ACCESS_CLIENT_ID VIDEO_INGEST_ACCESS_CLIENT_SECRET)
+          VPS_SECRET_NAMES=(VIDEO_INGEST_URL VIDEO_INGEST_ACCESS_CLIENT_ID VIDEO_INGEST_ACCESS_CLIENT_SECRET)
           VPS_SECRET_COUNT=0
           for name in "${VPS_SECRET_NAMES[@]}"; do
             if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null; then
@@ -1644,7 +1667,7 @@ jobs:
           else
             echo "WARNING: BLUESKI_ACTIONS_WEBHOOK_TOKEN is absent; automatic VPS wake dispatch is not production-enabled."
           fi
-          D1_JOURNAL_NAMES=(D1_JOURNAL_ENABLED D1_JOURNAL_URL D1_JOURNAL_HMAC_KEY D1_JOURNAL_ACCESS_CLIENT_ID D1_JOURNAL_ACCESS_CLIENT_SECRET)
+          D1_JOURNAL_NAMES=(D1_JOURNAL_ENABLED D1_JOURNAL_URL D1_JOURNAL_ACCESS_CLIENT_ID D1_JOURNAL_ACCESS_CLIENT_SECRET)
           D1_JOURNAL_COUNT=0
           for name in "${D1_JOURNAL_NAMES[@]}"; do
             if jq -e --arg name "$name" 'any(.[]; .name == $name)' /tmp/flixnet-worker-secrets-after-deploy.json >/dev/null; then

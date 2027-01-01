@@ -1,7 +1,6 @@
 export type D1JournalEnv = {
   D1_JOURNAL_ENABLED?: string;
   D1_JOURNAL_URL?: string;
-  D1_JOURNAL_HMAC_KEY?: string;
   D1_JOURNAL_ACCESS_CLIENT_ID?: string;
   D1_JOURNAL_ACCESS_CLIENT_SECRET?: string;
   BLUESKI_ACTIONS_WEBHOOK_TOKEN?: string;
@@ -11,9 +10,11 @@ export type D1JournalBlog = { id: string; name: string; url: string; role: "ADMI
 
 export type D1JournalCommand = {
   command_id: string;
-  operation: "reaction.set.v1" | "blogger.blogs.reconcile.v1";
+  operation: "reaction.set.v1" | "blogger.blogs.reconcile.v1" | "blogger.blog.sync.v1";
   actor_id: string;
   google_sub?: string;
+  encrypted_refresh_token?: string;
+  blog_id?: string;
   post_key: string;
   liked: boolean;
   blogs?: D1JournalBlog[];
@@ -91,8 +92,6 @@ const SHA256 = /^[a-f0-9]{64}$/;
 function journalEndpoint(env: D1JournalEnv, path: string): URL {
   if (env.D1_JOURNAL_ENABLED !== "true" ||
       !env.D1_JOURNAL_URL ||
-      !env.D1_JOURNAL_HMAC_KEY ||
-      new TextEncoder().encode(env.D1_JOURNAL_HMAC_KEY).length < 32 ||
       !env.D1_JOURNAL_ACCESS_CLIENT_ID ||
       !env.D1_JOURNAL_ACCESS_CLIENT_SECRET) {
     throw new Error("d1_journal_not_configured");
@@ -107,32 +106,20 @@ function journalEndpoint(env: D1JournalEnv, path: string): URL {
 }
 
 function hex(bytes: ArrayBuffer): string {
-  return Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, "0")).join("");
+  return Array.from(new Uint8Array(bytes), (value) => value.toString(16).padStart(2, "0")).join("");
 }
 
-async function signedHeaders(
-  env: D1JournalEnv,
-  method: string,
-  path: string,
-  body: string,
-  nowMs = Date.now()
-): Promise<Record<string, string>> {
-  const secret = env.D1_JOURNAL_HMAC_KEY || "";
-  if (new TextEncoder().encode(secret).length < 32) throw new Error("d1_journal_hmac_key_invalid");
-  const timestamp = String(Math.floor(nowMs / 1000));
-  const nonce = crypto.randomUUID().replaceAll("-", "");
-  const bodyDigest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
-  const canonical = [method.toUpperCase(), path, timestamp, nonce, bodyDigest].join("\n");
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signature = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical)));
+async function journalAccessHeaders(env: D1JournalEnv): Promise<Record<string, string>> {
+  const clientId = env.D1_JOURNAL_ACCESS_CLIENT_ID || "";
+  const clientSecret = env.D1_JOURNAL_ACCESS_CLIENT_SECRET || "";
+  if (!clientId || !clientSecret) throw new Error("d1_journal_access_token_missing");
   return {
     "Content-Type": "application/json",
     "Cache-Control": "no-store",
-    "X-Testagram-Timestamp": timestamp,
-    "X-Testagram-Nonce": nonce,
-    "X-Testagram-Signature": signature,
-    "CF-Access-Client-Id": env.D1_JOURNAL_ACCESS_CLIENT_ID || "",
-    "CF-Access-Client-Secret": env.D1_JOURNAL_ACCESS_CLIENT_SECRET || ""
+    "X-Testagram-Timestamp": String(Math.floor(Date.now() / 1000)),
+    "X-Testagram-Nonce": crypto.randomUUID().replaceAll("-", ""),
+    "CF-Access-Client-Id": clientId,
+    "CF-Access-Client-Secret": clientSecret
   };
 }
 
@@ -163,7 +150,7 @@ async function readBounded(response: Response, limit = MAX_RESPONSE_BYTES): Prom
 async function journalPost<T>(env: D1JournalEnv, path: string, value: unknown, maxResponseBytes = MAX_RESPONSE_BYTES): Promise<T> {
   const url = journalEndpoint(env, path);
   const body = JSON.stringify(value);
-  const headers = await signedHeaders(env, "POST", path, body);
+  const headers = await journalAccessHeaders(env);
   const response = await fetch(url, {
     method: "POST",
     headers,
@@ -198,12 +185,18 @@ export async function submitD1JournalCommand(
   command: D1JournalCommand
 ): Promise<{ command_id: string; status: string; duplicate: boolean }> {
   if (!COMMAND_ID.test(command.command_id) ||
-      !["reaction.set.v1", "blogger.blogs.reconcile.v1"].includes(command.operation) ||
+      !["reaction.set.v1", "blogger.blogs.reconcile.v1", "blogger.blog.sync.v1"].includes(command.operation) ||
       !command.actor_id || command.actor_id.length > 128 ||
       (command.operation === "reaction.set.v1" && (!command.post_key || command.post_key.length > 2048 || command.blogs !== undefined || command.google_sub !== undefined)) ||
-      (command.operation === "blogger.blogs.reconcile.v1" && (!command.google_sub || command.google_sub.length > 255 || command.post_key !== "" || command.liked !== false || !Array.isArray(command.blogs) || command.blogs.length < 1 || command.blogs.length > 100 ||
-        command.blogs.some(blog => !/^[0-9]{5,30}$/.test(blog.id) || blog.name.length > 200 || blog.url.length > 2048 || !/^https?:\/\//i.test(blog.url) || !["ADMIN", "AUTHOR"].includes(blog.role)) ||
-        new Set((command.blogs || []).map(blog => blog.id)).size !== command.blogs.length)) ||
+      (command.operation === "blogger.blogs.reconcile.v1" && (!command.google_sub || command.google_sub.length > 255 || command.post_key !== "" || command.liked !== false ||
+        (command.encrypted_refresh_token !== undefined
+          ? (!/^[A-Za-z0-9_-]{40,8192}$/.test(command.encrypted_refresh_token) || command.blogs !== undefined)
+          : (!Array.isArray(command.blogs) || command.blogs.length < 1 || command.blogs.length > 100 ||
+            command.blogs.some(blog => !/^[0-9]{5,30}$/.test(blog.id) || blog.name.length > 200 || blog.url.length > 2048 || !/^https?:\/\//i.test(blog.url) || !["ADMIN", "AUTHOR"].includes(blog.role)) ||
+            new Set((command.blogs || []).map(blog => blog.id)).size !== command.blogs.length)))) ||
+      (command.operation === "blogger.blog.sync.v1" && (!command.google_sub || command.google_sub.length > 255 ||
+        !command.blog_id || !/^[0-9]{5,30}$/.test(command.blog_id) || command.post_key !== "" ||
+        command.liked !== false || command.blogs !== undefined)) ||
       !Number.isSafeInteger(command.created_at) ||
       !Number.isSafeInteger(command.expires_at) ||
       command.expires_at <= command.created_at ||
@@ -307,13 +300,19 @@ export async function leaseD1JournalCommands(
   const commandIds = new Set<string>();
   for (const command of result.commands) {
     if (!COMMAND_ID.test(command.command_id) ||
-        !["reaction.set.v1", "blogger.blogs.reconcile.v1"].includes(command.operation) ||
+        !["reaction.set.v1", "blogger.blogs.reconcile.v1", "blogger.blog.sync.v1"].includes(command.operation) ||
         command.status !== "leased" ||
         command.lease_id !== leaseId ||
         !SHA256.test(command.payload_sha256) ||
         !command.actor_id || command.actor_id.length > 128 ||
         (command.operation === "reaction.set.v1" && (!command.post_key || command.post_key.length > 2048 || command.google_sub !== undefined || command.blogs !== undefined)) ||
-        (command.operation === "blogger.blogs.reconcile.v1" && (!command.google_sub || command.google_sub.length > 255 || !Array.isArray(command.blogs) || command.blogs.length < 1 || command.blogs.length > 100)) ||
+        (command.operation === "blogger.blogs.reconcile.v1" && (!command.google_sub || command.google_sub.length > 255 ||
+          (command.encrypted_refresh_token !== undefined
+            ? (!/^[A-Za-z0-9_-]{40,8192}$/.test(command.encrypted_refresh_token) || command.blogs !== undefined)
+            : (!Array.isArray(command.blogs) || command.blogs.length < 1 || command.blogs.length > 100)))) ||
+        (command.operation === "blogger.blog.sync.v1" && (!command.google_sub || command.google_sub.length > 255 ||
+          !command.blog_id || !/^[0-9]{5,30}$/.test(command.blog_id) || command.post_key !== "" ||
+          command.liked !== false || command.blogs !== undefined)) ||
         typeof command.liked !== "boolean" ||
         !Number.isSafeInteger(command.sequence) || command.sequence <= previousSequence ||
         !Number.isSafeInteger(command.created_at) || !Number.isSafeInteger(command.expires_at) ||
@@ -349,6 +348,8 @@ export async function verifyD1JournalPayloadDigest(command: D1JournalLeasedComma
     operation: command.operation,
     actor_id: command.actor_id,
     ...(command.google_sub ? { google_sub: command.google_sub } : {}),
+    ...(command.encrypted_refresh_token ? { encrypted_refresh_token: command.encrypted_refresh_token } : {}),
+    ...(command.blog_id ? { blog_id: command.blog_id } : {}),
     post_key: command.post_key,
     liked: command.liked,
     ...(command.blogs ? { blogs: command.blogs } : {}),

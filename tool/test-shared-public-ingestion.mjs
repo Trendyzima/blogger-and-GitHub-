@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 const worker=readFileSync(new URL("../worker/index.ts",import.meta.url),"utf8");
 const client=readFileSync(new URL("../src/blogger.ts",import.meta.url),"utf8");
 const app=readFileSync(new URL("../src/main.tsx",import.meta.url),"utf8");
+const memberPages=readFileSync(new URL("../src/member-pages.tsx",import.meta.url),"utf8");
 const explore=readFileSync(new URL("../src/explore-studio.tsx",import.meta.url),"utf8");
 const schema=readFileSync(new URL("../worker/schema.sql",import.meta.url),"utf8");
 
@@ -51,7 +52,7 @@ assert.ok(worker.includes("function platformBloggerBlogId(e:Env)")&&!meRoute.inc
 assert.ok(meRoute.includes("blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY name,blog_id")&&meRoute.includes("const preferredBlogId=String((blogs.results||[])[0]?.blog_id||\"\")"),"the account panel must expose only the user's own non-platform blogs and choose from that owned list");
 assert.ok(!meRoute.includes("DELETE FROM connected_blogs")&&!meRoute.includes("ON CONFLICT(user_id) DO UPDATE SET status="),"the account read endpoint must not mutate Blogger connections or onboarding state on every request");
 assert.ok(meRoute.includes("resolvedOnboardingStatus")&&meRoute.includes("bloggerGrant"),"the account endpoint must derive stale central-blog-only onboarding state from actual member-owned blogs and OAuth authorization");
-assert.ok(worker.includes('const googleUser=await e.DB.prepare("SELECT id FROM users WHERE google_sub=?")')&&worker.includes('const existingUser=Boolean(googleUser||passwordUser)')&&worker.includes('if(!existingUser)await notifyBloggerOnboarding(e,id,"blogger_onboarding")')&&worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":e.APP_ORIGIN+e.APP_BASE_PATH+"?welcome=1"')&&!worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":new URL("/auth/blogger/start",r.url).toString()'),"new Testagram identities receive a welcome prompt and optional Blogger onboarding notification without being forced into Blogger OAuth");
+assert.ok(worker.includes('const googleUser=await e.DB.prepare("SELECT id FROM users WHERE google_sub=?")')&&worker.includes('const existingUser=Boolean(googleUser||passwordUser)')&&worker.includes('if(!existingUser){')&&worker.includes('await notifyBloggerOnboarding(e,id,"blogger_onboarding")')&&worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":e.APP_ORIGIN+e.APP_BASE_PATH+"?welcome=1"')&&!worker.includes('existingUser?e.APP_ORIGIN+e.APP_BASE_PATH+"?connected=1":new URL("/auth/blogger/start",r.url).toString()'),"new Testagram identities receive a welcome prompt and optional Blogger onboarding notification without being forced into Blogger OAuth");
 assert.ok(app.includes('needsBloggerPrompt=onboardingReturn.searchParams.get("welcome")==="1"||onboardingReturn.searchParams.has("blogger")')&&app.includes("setAccountOpen(true)")&&app.includes('onboardingReturn.searchParams.delete("welcome")'),"first-login members and members returning from Blogger OAuth are prompted without interrupting existing signed-in members");
 const bloggerSettings=readFileSync(new URL("../src/BloggerConnectionSettings.tsx",import.meta.url),"utf8");
 const setupBranchStart=bloggerSettings.indexOf(':status.status==="blogger_setup_required"?<>'),discoveryBranchStart=bloggerSettings.indexOf(':status.status==="discovery_error"?<>',setupBranchStart);const createBlogCta=bloggerSettings.indexOf("Create a Blogger blog");assert.ok(bloggerSettings.includes("Blogger integration (optional)")&&bloggerSettings.includes("Check my existing Blogger blogs")&&bloggerSettings.includes("Reconnect the Google account that owns my existing blogs")&&bloggerSettings.includes("Check Blogger for existing blogs")&&bloggerSettings.includes("Testagram works without Blogger")&&!bloggerSettings.includes("Create a Blogger blog")&&bloggerSettings.includes("Do not create another blog if you already own one."),"Blogger recovery must stay optional and must not prompt duplicate blog creation when existing blogs may already belong to the member");
@@ -75,16 +76,32 @@ const publicBackfill=worker.slice(worker.indexOf("const publicPostsBackfills=new
 assert.ok(publicBackfill.includes("publicPostsBackfills=new Map")&&publicBackfill.includes("ctx.waitUntil(task)")&&publicBackfill.includes("accessToken(row.owner_id,e)")&&publicBackfill.includes("undefined,8000"),"legacy per-member Blogger backfill remains bounded, coalesced and scheduled as background work");
 assert.ok(publicPostsRoute.includes("schedulePublicPostsBackfill(r,e,ctx)")&&!publicPostsRoute.includes("await accessToken(")&&!publicPostsRoute.includes("AbortSignal.timeout(8000)")&&!publicPostsRoute.includes("for(let offset="),"cold public timeline requests must not wait for OAuth refreshes or per-post Blogger API backfill");
 
-// The unified D1 feed is mutable independently of a page request. Its cache key
-// includes caller-selected pagination, so the bounded invalidator cannot safely
-// evict every variant. Both Worker and browser must therefore bypass stale caches.
-assert.doesNotMatch(publicPostsRoute,/cache\.match\(|cache\.put\(/,"The shared D1 feed route must not serve or persist stale cached pages.");
+// The mutable feed may use an internal generation-keyed Worker cache only
+// after reading the durable D1 generation. The external response must always
+// remain no-store; an internal Cache API hit is not a Worker-request bypass.
+const generationRead=publicPostsRoute.indexOf("SELECT revision FROM blogger_public_feed_revision WHERE id=1");
+const generationLookup=publicPostsRoute.indexOf("caches.default.match(generationCacheKey)");
+assert.ok(generationRead>=0&&generationLookup>generationRead,"D1 generation must be read before any internal cache lookup.");
+assert.match(publicPostsRoute,/cacheUrl\.searchParams\.set\("generation",String\(generation\)\)/,"Internal feed cache keys must be generation-scoped.");
+assert.match(publicPostsRoute,/cacheUrl\.searchParams\.set\("maxResults",String\(maxResults\)\)/,"Feed page size must be part of the internal cache key.");
+assert.match(publicPostsRoute,/cacheUrl\.searchParams\.set\("startIndex",String\(startIndex\)\)/,"Feed pagination must be part of the internal cache key.");
 assert.match(publicPostsRoute,/"cache-control":"no-store"/,"The Worker must prohibit browser/proxy caching of mutable feed pages.");
-assert.match(publicPostsRoute,/"cloudflare-cdn-cache-control":"no-store"/,"The CDN must not retain stale empty feed pages.");
-assert.match(publicPostsRoute,/"x-testagram-cache":"BYPASS"/,"Feed responses must expose cache-bypass diagnostics.");
+assert.match(publicPostsRoute,/"cloudflare-cdn-cache-control":"no-store"/,"The CDN must not retain mutable feed pages.");
+assert.match(publicPostsRoute,/x-testagram-cache":"GENERATION_HIT"/,"Internal cache hits must be visible as diagnostics, not misreported as CDN bypass.");
+assert.match(publicPostsRoute,/x-testagram-cache":cacheState/,"Miss and bypass outcomes must be reported separately.");
+assert.match(publicPostsRoute,/cacheState="GENERATION_MISS"/,"A populated internal generation cache must report a miss accurately.");
+assert.match(publicPostsRoute,/GENERATION_BYPASS_OVERSIZE/,"Oversized pages must bypass internal cache storage.");
+assert.doesNotMatch(publicPostsRoute,/cloudflare-cdn-cache-control":"public/,"Mutable post bodies must never be externally shared-cached.");
 assert.match(client,/\/api\/public\/posts\?maxResults=.*cache:"no-store"/,"The web client must bypass its browser HTTP cache when reading the shared feed.");
 assert.match(app,/page!=="home"&&page!=="posts"\)\|\|posts\.length>0\|\|total>0\|\|error/,"Automatic empty-feed recovery must be limited to empty Home/Posts views.");
-assert.match(app,/setInterval\(\(\)=>\{if\(document\.visibilityState==="visible"\)void refresh\(\)\},15000\)/,"A visible empty Home/Posts feed must recheck background Blogger indexing without manual refresh.");
+assert.ok(app.includes("let active=true,delay=30000,timer:number|undefined;")&&app.includes("timer=window.setTimeout(poll,delay)")&&app.includes("Math.min(delay*2,300000)"),"empty Home/Posts recovery must use bounded exponential backoff instead of a fixed high-frequency Worker poll.");
+assert.ok(app.includes('if(!API_BASE||(page!=="home"&&page!=="posts"))return;')&&app.includes("delayMs=changed?15000:Math.min(delayMs*2,300000)")&&app.includes('window.addEventListener("focus",wake)'),"Global Blogger feed revision polling must remain available to every Home/Posts viewer, run foreground-only, back off exponentially and refresh on focus/visibility.");
+assert.ok(app.includes("messageRecipient?15000:300000"),"message inbox polling must slow to five minutes when no conversation is open while keeping active-thread updates responsive.");
+assert.ok(app.includes("Math.floor(Date.now()/600000)")&&app.includes("document.addEventListener(\"visibilitychange\",syncVisibleMixWindow)")&&!app.includes("setInterval(syncVisibleMixWindow"),"feed remixing must use ten-minute buckets and focus/visibility restoration without a periodic feed request.");
+assert.ok(app.includes("document.addEventListener(\"visibilitychange\",onVisible)")&&app.includes("window.addEventListener(\"focus\",onVisible)")&&!app.includes("setInterval(()=>void refreshNotifications")&&!app.includes("setInterval(()=>void refreshPagePosts")&&!app.includes("setInterval(()=>void refreshFromServer"),"notifications, Page posts and account refresh must be event-driven rather than periodic background polling.");
+assert.ok(memberPages.includes("window.addEventListener(\"focus\",refresh)")&&memberPages.includes("window.addEventListener(\"focus\",onFocus)")&&!memberPages.includes("window.setInterval"),"member profile surfaces must refresh on focus/visibility without periodic background polling.");
+assert.ok(!app.includes("window.setInterval(()=>void refresh(),120000)")&&app.includes("window.addEventListener(\"focus\",onFocus)"),"community feeds must avoid two-minute background polling and refresh on focus.");
+
 assert.match(app,/The public feed index contains <b>\{total\.toLocaleString\(\)\}<\/b> posts/,"An empty rendered feed with a nonzero API total must disclose that entries were filtered after indexing.");
 assert.match(app,/No public posts are currently available in this feed\. Testagram is checking again/,"A zero eligible-feed result must not falsely claim the underlying public index is empty.");
 assert.match(app,/Reconnect the Google account that owns your blogs in Account settings/,"A revoked or authorization-required Blogger link must expose a recovery action in the empty Home state.");

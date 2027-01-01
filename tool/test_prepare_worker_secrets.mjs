@@ -8,7 +8,6 @@ const base = {
 };
 const vps = {
   VIDEO_INGEST_URL: "https://ingest.blueski.top",
-  VIDEO_INGEST_HMAC_KEY: "h".repeat(64),
   VIDEO_INGEST_ACCESS_CLIENT_ID: "access-client-id",
   VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret"
 };
@@ -18,7 +17,6 @@ const wake = {
 const journal = {
   D1_JOURNAL_ENABLED: "true",
   D1_JOURNAL_URL: "https://ingest.blueski.top",
-  D1_JOURNAL_HMAC_KEY: "j".repeat(64),
   D1_JOURNAL_ACCESS_CLIENT_ID: "journal-access-client-id",
   D1_JOURNAL_ACCESS_CLIENT_SECRET: "journal-access-client-secret"
 };
@@ -32,9 +30,10 @@ const relay = {
 {
   const secrets = await prepareWorkerSecrets([], { ...base, ...vps });
   assert.equal(secrets.VIDEO_INGEST_URL, "https://ingest.blueski.top");
-  assert.equal(secrets.VIDEO_INGEST_HMAC_KEY, vps.VIDEO_INGEST_HMAC_KEY);
   assert.equal(secrets.VIDEO_INGEST_ACCESS_CLIENT_ID, vps.VIDEO_INGEST_ACCESS_CLIENT_ID);
   assert.equal(secrets.VIDEO_INGEST_ACCESS_CLIENT_SECRET, vps.VIDEO_INGEST_ACCESS_CLIENT_SECRET);
+  assert.equal(Object.hasOwn(secrets, "VIDEO_INGEST_HMAC_KEY"), false);
+  assert.equal(Object.hasOwn(secrets, "D1_JOURNAL_HMAC_KEY"), false);
   assert.equal(Object.hasOwn(secrets, "ACTIONS_RANK_DISPATCH_TOKEN"), false);
   assert.equal(Object.hasOwn(secrets, "BLUESKI_ACTIONS_WEBHOOK_TOKEN"), false);
 }
@@ -54,14 +53,14 @@ const relay = {
 
 {
   const secrets = await prepareWorkerSecrets(
-    ["VIDEO_INGEST_URL", "VIDEO_INGEST_HMAC_KEY", "VIDEO_INGEST_ACCESS_CLIENT_ID", "VIDEO_INGEST_ACCESS_CLIENT_SECRET"],
-    { ...base, ...vps, VIDEO_INGEST_HMAC_KEY: "different-source-value" }
+    ["VIDEO_INGEST_URL", "VIDEO_INGEST_ACCESS_CLIENT_ID", "VIDEO_INGEST_ACCESS_CLIENT_SECRET"],
+    { ...base, ...vps }
   );
   assert.equal(Object.keys(secrets).some((key) => key.startsWith("VIDEO_INGEST_")), false);
 }
 
 await assert.rejects(
-  prepareWorkerSecrets([], { ...base, VIDEO_INGEST_URL: vps.VIDEO_INGEST_URL, VIDEO_INGEST_HMAC_KEY: vps.VIDEO_INGEST_HMAC_KEY }),
+  prepareWorkerSecrets([], { ...base, VIDEO_INGEST_URL: vps.VIDEO_INGEST_URL }),
   /source secret set is incomplete/
 );
 await assert.rejects(
@@ -73,8 +72,8 @@ await assert.rejects(
   /approved private HTTPS origin/
 );
 await assert.rejects(
-  prepareWorkerSecrets([], { ...base, ...vps, VIDEO_INGEST_HMAC_KEY: "short" }),
-  /at least 32 UTF-8 bytes/
+  prepareWorkerSecrets([], { ...base, ...vps, VIDEO_INGEST_ACCESS_CLIENT_SECRET: "bad secret" }),
+  /must not contain whitespace/
 );
 
 {
@@ -111,10 +110,6 @@ await assert.rejects(
   /at least 32 UTF-8 bytes/
 );
 await assert.rejects(
-  prepareWorkerSecrets([], { ...base, ...relay, ...vps, FEDERATION_RELAY_HMAC_KEY: vps.VIDEO_INGEST_HMAC_KEY }),
-  /distinct from VIDEO_INGEST_HMAC_KEY/
-);
-await assert.rejects(
   prepareWorkerSecrets([], { ...base, ...relay, ...vps, FEDERATION_RELAY_ACCESS_CLIENT_ID: vps.VIDEO_INGEST_ACCESS_CLIENT_ID }),
   /distinct from video-ingest Access credentials/
 );
@@ -135,7 +130,6 @@ await assert.rejects(
     ...base,
     BLUESKI_ACTIONS_WEBHOOK_TOKEN: "replacement-wake-token",
     ...journal,
-    D1_JOURNAL_HMAC_KEY: "replacement-journal-key"
   });
   assert.equal(Object.keys(secrets).some((name) => name === "BLUESKI_ACTIONS_WEBHOOK_TOKEN" || name.startsWith("D1_JOURNAL_")), false,
     "existing wake and journal Worker secrets must never be overwritten");

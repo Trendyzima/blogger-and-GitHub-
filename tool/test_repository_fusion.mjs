@@ -111,16 +111,17 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   }
   const sourceLock = JSON.parse(read("api-contracts/contracts/sources.lock.json"));
   assert.equal(sourceLock.repositories["flutter-client"].ref, flutterPin, "Flutter CI pin must match the central API source lock");
-  assert.equal(sourceLock.repositories["actions-rank"].ref, "ea900fb10e38812d0bf2df44fb7fefd6f1c56cee", "the accepted Actions Rank mainline pin must remain stable during candidate validation");
-  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, "ea900fb10e38812d0bf2df44fb7fefd6f1c56cee", "Main must point at the current Actions Rank v117 integrated mainline");
-  assert.equal(sourceLock.repositories["actions-rank"].candidateRef, actionsRankPin, "the candidate Actions Rank v117 revision must be separately pinned in the central source lock");
+  assert.equal(sourceLock.repositories["actions-rank"].ref, "82bc51a47472be51090156cf46ea4a91af175fac", "the integrated Actions Rank v123 mainline pin must match the current contract");
+  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, "82bc51a47472be51090156cf46ea4a91af175fac", "Main must point at the current Actions Rank v123 integrated mainline");
+  assert.equal(sourceLock.repositories["actions-rank"].candidateRef, null, "merged Actions Rank v123 must not remain in a candidate source slot");
+  assert.deepEqual(sourceLock.repositories["actions-rank"].candidateSourcePaths, []);
   assert.equal(sourceLock.repositories.federation.mainIntegratedRef, federationCommit, "Main's Federation package must match the central API source lock");
   assert.equal(sourceLock.repositories.cdn.ref, cdnPin, "CDN CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["data-centre"].ref, dataCentrePin, "Data Centre CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories.algorithm.ref, algorithmPin, "Algorithm CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["community-notes"].ref, communityNotesPin, "Community Notes CI pin must match the central API source lock");
-  assert.equal(sourceLock.repositories["video-worker"].ref, videoWorkerPin, "Video worker CI pin must match the central API source lock");
-  assert.equal(sourceLock.repositories.main.ref, "7900266827f1a0dd0c8018d182442b7542f4e396", "API source lock must pin the reviewed Main API snapshot");
+  assert.equal(sourceLock.repositories["video-worker"].candidateRef, videoWorkerPin, "Video worker CI pin must match the central API source lock");
+  assert.equal(sourceLock.repositories.main.ref, "24af7466f49f90e808f6e41263a69817d1e98c13", "API source lock must pin the accepted Main mainline snapshot");
   assert.equal(sourceLock.repositories.main.candidateRef, null, "Merged Main routes must not remain in a candidate source slot");
   assert.deepEqual(sourceLock.repositories.main.candidateSourcePaths, []);
   assert.ok(sourceLock.repositories.main.sourcePaths.includes("worker/d1-journal.ts"));
@@ -150,14 +151,21 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(client, /D1_JOURNAL_ENABLED !== "true"/);
   assert.match(client, /const JOURNAL_HOST = "ingest\.blueski\.top"/);
   assert.match(client, /operation: "reaction\.set\.v1"/);
-  assert.match(client, /crypto\.subtle\.sign\("HMAC"/);
+  assert.match(client, /CF-Access-Client-Id/);
+  assert.match(client, /CF-Access-Client-Secret/);
+  assert.match(client, /X-Testagram-Nonce/);
+  assert.doesNotMatch(client, /D1_JOURNAL_HMAC_KEY|crypto\.subtle\.sign\("HMAC"/, "journal requests must not require a static HMAC secret");
   assert.match(client, /leaseD1JournalCommands/);
   assert.match(client, /acknowledgeD1JournalCommand/);
   assert.match(worker, /replayD1Journal/);
 
-  assert.match(server, /command\.Operation != "reaction\.set\.v1"/);
-  assert.match(server, /maxBodyBytes\s*=\s*8\s*\*\s*1024/);
-  assert.match(server, /maxStateBytes\s*=\s*1\s*<<\s*20/);
+  assert.match(server, /CF-Access-Client-Id/);
+  assert.match(server, /CF-Access-Client-Secret/);
+  assert.match(server, /X-Testagram-Nonce/);
+  assert.match(server, /blogger\.blog\.sync\.v1/);
+  assert.match(server, /blogger\.blogs\.reconcile\.v1/);
+  assert.match(server, /maxBodyBytes\s*=\s*64\s*\*\s*1024/);
+  assert.match(server, /maxStateBytes\s*=\s*16\s*<<\s*20/);
   assert.match(server, /maxCommands\s*=\s*1000/);
   assert.match(server, /maxNonces\s*=\s*2000/);
   assert.match(server, /leaseDuration\s*=\s*2\s*\*\s*time\.Minute/);
@@ -166,12 +174,18 @@ test("D1 continuity journal is narrow, durable, authenticated and disabled until
   assert.match(server, /loopbackAddress\(addr\)/);
   assert.match(server, /addr\s*=\s*"127\.0\.0\.1:8791"/);
   assert.doesNotMatch(server, /database\/sql|sql\.Open|postgres/i);
-  assert.match(readme, /one allowlisted operation: `reaction\.set\.v1`/);
+  assert.match(readme, /allowlisted operations/);
+  assert.match(readme, /`reaction\.set\.v1`/);
+  assert.match(readme, /`blogger\.blogs\.reconcile\.v1`/);
+  assert.match(readme, /`blogger\.blog\.sync\.v1`/);
   assert.match(readme, /never connects to D1 and never executes SQL/);
   assert.match(readme, /one active lease at a time/);
   assert.match(migration, /CREATE TABLE IF NOT EXISTS d1_journal_applied_commands/);
-  assert.doesNotMatch(compose, /d1-journal/, "The journal must not be added to the approved video-worker Compose runtime yet");
+  assert.match(compose, /d1-journal:/, "the bounded journal is an explicit isolated service, not a generic API backend");
+  assert.match(compose, /127\.0\.0\.1:8788:8788/, "the existing tunnel gateway remains loopback-bound");
+  assert.match(compose, /D1_JOURNAL_ACCESS_CLIENT_SECRET_FILE/, "journal credentials must be mounted from protected files");
   assert.doesNotMatch(wrangler, /D1_JOURNAL_ENABLED/, "The Worker feature flag must remain disabled until private ingress and quota gates are verified");
+  assert.doesNotMatch(worker, /VIDEO_INGEST_HMAC_KEY|D1_JOURNAL_HMAC_KEY|CLOUDFLARE_TUNNEL_TOKEN/, "Main must not retain retired VPS HMAC or tunnel-token secrets");
 });
 
 test("production Worker deployment and D1 migrations require explicit manual dispatch", () => {
@@ -276,13 +290,13 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 117, "Main and the pinned Actions Rank candidate contract must share version 117");
+  assert.equal(contract.contract_version, 123, "Main and the pinned Actions Rank v123 mainline contract must share version 123");
   const mainWorker = read("worker/index.ts");
   const missingWorkerContract = (contract.required_runtime_features["worker/index.ts"] || []).filter(token => token !== "creator_rank=1" && !mainWorker.includes(token));
   assert.ok(mainWorker.includes("creator_rank<=4"), "Main Worker must use bounded multi-blog fairness instead of the superseded one-blog-per-creator limit.");
   assert.deepEqual(missingWorkerContract, [], "Main Worker is missing Actions Rank contract wiring: " + missingWorkerContract.join(" | "));
   assert.ok(Number.isSafeInteger(contract.contract_version) && contract.contract_version > 0, "Actions Rank contract version must be a positive integer");
-  assert.equal(contract.contract_version, 117, "Main must pin the candidate Actions Rank v117 contract");
+  assert.equal(contract.contract_version, 123, "Main must pin the integrated Actions Rank v123 contract");
   const weeklyIntelligence = read(".github/workflows/weekly-intelligence.yml");
   assert.ok(weeklyIntelligence.includes("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"), "Main weekly intelligence must pin the Node 24 artifact action to an immutable SHA");
   assert.equal(contract.ranking_orchestration.live_ranking_authority, "Trendyzima/blogger-and-GitHub- Worker");
@@ -946,8 +960,8 @@ test("ten-repository written contracts stay aligned with implemented ownership a
   assert.match(mainReadme, /D1 stores owner-scoped media metadata only/i);
   assert.doesNotMatch(mainReadme, /Blogger multipart draft|single-request transfer \(currently 15 MB images/);
   const actionsReadme = read("actions-rank-contract/README.md");
-  assert.match(actionsReadme, /two-minute community feed mixer/i);
-  assert.doesNotMatch(actionsReadme, /ten-minute community feed mixer/i);
+  assert.match(actionsReadme, /ten-minute community feed mixer/i);
+  assert.doesNotMatch(actionsReadme, /two-minute community feed mixer/i);
   assert.ok(actionsReadme.toLowerCase().includes("machine-readable integration contract is version " + actionsContract.contract_version));
   assert.match(actionsReadme, /Testagram-authored video publishing is Blogger-only.*YouTube\/Vimeo uploads, embeds and playback fallbacks are disabled/i);
   assert.match(actionsReadme, /both Blogger-native playback modes/i);
@@ -1026,7 +1040,7 @@ test("active Flutter Main API consumers match the public OpenAPI and Worker rout
     assert.ok(contracted.has(operation), "Flutter Main API consumer is not contracted: " + operation);
     assert.ok(openapiOperations.has(operation), "Flutter Main API consumer is absent from OpenAPI: " + operation);
   }
-  assert.equal(consumerOperations.size, 55, "The active Flutter Main API surface changed; review and reconcile it explicitly.");
+  assert.equal(consumerOperations.size, 57, "The active Flutter Main API surface changed; review and reconcile it explicitly.");
 assert.ok(
   worker.includes("NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=f.owner_id) OR (b.blocker_id=f.owner_id AND b.blocked_id=?))"),
   "Custom-feed discovery must exclude owners blocked in either direction.",

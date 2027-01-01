@@ -14,7 +14,7 @@ test("profile avatar delegates to the shared Blogger media picker",()=>{
  assert.match(component,/onSelect=\{onSelect\}/);
 });
 test("profile avatar only receives verified owned Blogger media",()=>{
- for(const value of ["/api/media/draft-sync","/api/media/upload-status?key=","/api/media?blogId=",'statusData.uploadStatus !== "verified"',"item.blog_id === pending.blogId",'item.mime_type.startsWith(pending.mediaType + "/")',"https:"]) assert.ok(orchestrator.includes(value),"missing verification guard: "+value);
+ for(const value of ["/api/media/draft-sync","/api/media/upload-status?key=","/api/media?blogId=","if (!verified?.id)","item.id === verified.id","item.blog_id === pending.blogId",'String(item.mime_type || "").startsWith(pending.mediaType + "/")',"https:"]) assert.ok(orchestrator.includes(value),"missing verification guard: "+value);
  assert.ok(component.includes("BloggerMediaAsset"));
  assert.ok(component.includes("onSelect={onSelect}"));
  assert.ok(!component.includes("onSelect(preview"));
@@ -53,10 +53,11 @@ test("saving a profile photo broadcasts the canonical avatar update to mounted p
  assert.match(profiles,/\[apiBase,signedIn,query,profileRefreshKey\]/);
  assert.match(profiles,/\[apiBase,userId,profileRefreshKey\]/);
  assert.match(profiles,/cache:"no-store"/);
- assert.match(profiles,/setInterval\(\(\)=>void refresh\(\),30000\)/);
  assert.match(profiles,/window\.addEventListener\("focus",onFocus\)/);
  assert.match(profiles,/document\.addEventListener\("visibilitychange",onVisibility\)/);
- assert.match(profiles,/setInterval\(refresh,60000\)/);
+ assert.match(profiles,/window\.removeEventListener\("focus",onFocus\)/);
+ assert.match(profiles,/document\.removeEventListener\("visibilitychange",onVisibility\)/);
+ assert.doesNotMatch(profiles,/setInterval\(/,"profile refresh must be event-driven rather than polling every mounted profile");
 
 });
 

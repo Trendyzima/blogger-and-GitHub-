@@ -22,9 +22,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: 3f72c694bc76944ef1b47ef4fb0c381e5475f4d9
+          ref: c346cdbb9a3cf285e9e63069159774e3997a1386
           path: api-contracts
           persist-credentials: false
+      - name: Verify immutable API contract candidate
+        run: |
+          actual="$(git -C api-contracts rev-parse HEAD)"
+          echo "API contract checkout: actual=$actual expected=c346cdbb9a3cf285e9e63069159774e3997a1386"
+          test "$actual" = "c346cdbb9a3cf285e9e63069159774e3997a1386"
       - name: Checkout pinned federation protocol tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,7 +41,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: bd728d1077bf809f82bb6323b524b9ff1865e849
+          ref: 82bc51a47472be51090156cf46ea4a91af175fac
           path: actions-rank-contract
           persist-credentials: false
       - name: Checkout pinned Blogger media delivery compatibility tests
@@ -50,14 +55,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-flutter-client-
-          ref: 49da88197e04a3f8fd42d48a262f03f30b482be1
+          ref: c314ec5e07e0870978a38617ad26ff5351954516
           path: flutter-client
           persist-credentials: false
       - name: Checkout pinned Data Centre conformance source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-data-centre-
-          ref: c0705db52d5f2063549d7ac5af3b1af04608a362
+          ref: fc73d58f4a2ad676ba96c5d68a514a177126e0cf
           path: data-centre
           persist-credentials: false
       - name: Checkout pinned Algorithm offline evaluation source
@@ -78,7 +83,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-backend-
-          ref: a1d13c769acd1d578b1876a5ac3dd9607ddcc86b
+          ref: 3b42f4d8354a9a5adfca4dc41e1d1fccaee59d79
           path: video-worker
           persist-credentials: false
       - name: Set up Go for CDN compatibility tests
@@ -140,10 +145,14 @@ jobs:
           node-version: 22
       - name: Run Testagram automation unit and safety tests
         run: python3 -m unittest discover -s tests -p '*_test.py' -v
+      - name: Verify GET/HEAD route inventory and privacy-safe cache boundaries
+        run: python3 tests/test_get_head_cache_policy_inventory.py
       - name: Test social discovery pagination and personalized feed preferences
         run: python3 -m unittest tests.social_discovery_personalized_feeds_test -v
       - name: Test discovery ranking, phrase boundaries and place signals
         run: node --experimental-strip-types tool/test_discovery_signals.mjs
+      - name: Enforce free-tier idle polling budget
+        run: node --experimental-strip-types tool/test_idle_poll_budget.mjs
       - name: Test ten-minute organic Blogger and Fediverse feed mixing
         run: node --experimental-strip-types tool/test_organic_feed.mjs
       - name: Test Gemini feed topic validation
