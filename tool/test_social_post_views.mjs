@@ -14,7 +14,7 @@ assert.match(worker, /WHERE owner_id<>\?/);
 assert.match(worker, /INSERT OR IGNORE INTO post_view_dedup[\\s\\S]*RETURNING post_key/);
 assert.match(worker, /e\\.DB\\.batch\\(\\[countUpdate,totalsQuery\\]\\)/);
 assert.match(worker, /post-view\|\"\+day[\s\S]*APP_CRYPTO_SECRET/);
-assert.match(worker, /DELETE FROM post_view_dedup WHERE rowid IN \\(SELECT rowid FROM post_view_dedup WHERE created_at<datetime\('now','-2 days'\).*LIMIT 1000\)/);
+assert.ok(worker.includes("DELETE FROM post_view_dedup WHERE rowid IN (SELECT rowid FROM post_view_dedup WHERE created_at<datetime('now','-2 days') ORDER BY created_at ASC LIMIT 1000)"));
 assert.match(worker, /post_view_daily_counts[\s\S]*AS views/);
 assert.match(worker, /measuredMetrics:\[.*qualified views/);
 assert.match(frontend, /intersectionRatio>=0\.25/);
