@@ -786,9 +786,9 @@ async function revokeAuthSessions(e:Env,userId:string,claimsList:Array<{sid?:str
 async function revokeAuthSession(e:Env,userId:string,claims:{sid?:string;jti:string;exp:number}){
  return revokeAuthSessions(e,userId,[claims]);
 }
-async function isAuthSessionRevoked(e:Env,claims:{sid?:string;jti:string}){
+async function isAuthSessionRevoked(e:Env,claims:{sid?:string;jti:string;sub:string;iat:number}){
  const key=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti;
- return !!(await e.DB.prepare("SELECT revocation_key FROM auth_session_revocations WHERE user_id=(SELECT id FROM users WHERE id=?) AND expires_at>? AND (revocation_key=? OR (revocation_key='user:'||? AND revoked_at>=?)) LIMIT 1").bind(claims.sub,Math.floor(Date.now()/1000),key,claims.sub,(claims as any).iat||0).first());
+ return !!(await e.DB.prepare("SELECT revocation_key FROM auth_session_revocations WHERE user_id=(SELECT id FROM users WHERE id=?) AND expires_at>? AND (revocation_key=? OR (revocation_key='user:'||? AND revoked_at>=?)) LIMIT 1").bind(claims.sub,Math.floor(Date.now()/1000),key,claims.sub,claims.iat).first());
 }
 async function aes(env:Env){const raw=await deriveSecret(env,"oauth-token-encryption");return crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt","decrypt"])}
 async function encrypt(s:string,env:Env){const iv=crypto.getRandomValues(new Uint8Array(12));const out=await crypto.subtle.encrypt({name:"AES-GCM",iv},await aes(env),te.encode(s));return b64(new Uint8Array([...iv,...new Uint8Array(out)]).buffer)}
