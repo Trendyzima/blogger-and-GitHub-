@@ -326,3 +326,86 @@ export async function verifyVpsIngestAccessToken(
   const expectedSignature = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical)));
   return constantTimeEqual(expectedSignature, suppliedSignature);
 }
+
+
+export type VpsBloggerPublishInput = {
+  access_token: string;
+  blog_id: string;
+  idempotency_key: string;
+  title: string;
+  content: string;
+  labels: string[];
+  draft: boolean;
+  custom_metadata: string;
+};
+
+export type VpsBloggerPublishResult = {
+  id: string;
+  url?: string;
+  title: string;
+  draft: boolean;
+  published: boolean;
+  publishStatus: "succeeded" | "failed" | "unknown";
+  duplicate?: boolean;
+};
+
+/**
+ * Route 1: Main authenticates the member, verifies the member-owned blog and
+ * obtains a short-lived Blogger access token. The VPS receives that token and
+ * the exact post only in this signed HTTPS request, forwards the operation to
+ * Blogger, and never writes the token or post body to its temporary spool.
+ */
+export async function publishBloggerViaVps(
+  env: VpsVideoIngestEnv,
+  input: VpsBloggerPublishInput
+): Promise<Response> {
+  if (!BLOG_ID.test(input.blog_id) || !/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotency_key) ||
+      !input.access_token || input.access_token.length > 4096 ||
+      !input.title.trim() || input.title.length > 300 ||
+      !input.content.trim() || input.content.length > 100_000 ||
+      !Array.isArray(input.labels) || input.labels.length > 20 ||
+      typeof input.draft !== "boolean" || input.custom_metadata.length > 32 * 1024) {
+    throw new Error("vps_publish_input_invalid");
+  }
+  const url = endpoint(env, "/v1/publish");
+  const body = JSON.stringify(input);
+  if (new TextEncoder().encode(body).byteLength > 128 * 1024) {
+    throw new Error("vps_publish_payload_too_large");
+  }
+  const access = await accessHeaders(env, "POST", url.pathname, body);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json",
+        ...access
+      },
+      body,
+      redirect: "manual",
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000)
+    });
+  } catch {
+    // The request may have reached the VPS/Blogger before the connection was
+    // lost. The caller must retain the operation key and reconcile; never
+    // automatically switch routes after an ambiguous result.
+    throw new Error("vps_publish_outcome_unknown");
+  }
+  const raw = await boundedText(response, 32 * 1024);
+  if (response.status === 429) {
+    return new Response(raw || JSON.stringify({ publishStatus: "failed", failureStage: "provider" }), {
+      status: 429, headers: { "content-type": "application/json", "cache-control": "no-store" }
+    });
+  }
+  if (response.status >= 500) {
+    return new Response(raw || JSON.stringify({ publishStatus: "unknown" }), {
+      status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store" }
+    });
+  }
+  return new Response(raw, {
+    status: response.status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" }
+  });
+}
