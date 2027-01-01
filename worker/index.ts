@@ -2485,7 +2485,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
     return json(recoveredBody,200);
    }
    const lookup=bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/",me.id);
-   lookup.searchParams.set("status",b.draft?"draft":"live");
+   lookup.searchParams.set("status",b.draft?"DRAFT":"LIVE");
    lookup.searchParams.set("labels",publishMarker);
    lookup.searchParams.set("maxResults","10");
    lookup.searchParams.set("fetchBodies","true");
