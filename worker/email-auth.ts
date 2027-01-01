@@ -1,5 +1,4 @@
 import { deriveAppCryptoSecret } from "./app-crypto-secret";
-import { isD1WriteCapacityError } from "./d1-quota";
 import { createStatelessAuthToken } from "./auth-session";
 
 interface EmailAuthEnv {
@@ -211,8 +210,9 @@ async function sendPasswordResetEmail(env: EmailAuthEnv, userId: string, email: 
 async function rateLimited(env: EmailAuthEnv, scope: string, subject: string, limit: number, seconds: number) {
   const bucket = await digest(scope + "|" + subject);
   const now = Math.floor(Date.now() / 1000);
-  // Use the configured edge limiter for every authentication attempt. A small
-  // isolate-local window adds the longer login/signup policy without D1 writes.
+  // Authentication throttling is deliberately outside D1. The edge binding
+  // supplies shared admission control; the bounded isolate bucket is a
+  // fail-safe when that binding is unavailable. Neither path writes D1.
   if (env.API_RATE_LIMITER) {
     try {
       const edge = await env.API_RATE_LIMITER.limit({ key: bucket, delta: 1 });
@@ -220,22 +220,33 @@ async function rateLimited(env: EmailAuthEnv, scope: string, subject: string, li
     } catch (error) {
       console.warn("Authentication edge limiter unavailable; using bounded local throttle", error instanceof Error ? error.name : "unknown");
     }
-    return localAuthRateLimited(scope, subject, limit, seconds, now);
   }
-  const start = Math.floor(now / seconds) * seconds;
-  try {
-    await env.DB.prepare(
-      "INSERT INTO rate_limits(bucket_key,window_start,hits) VALUES(?,?,1) ON CONFLICT(bucket_key) DO UPDATE SET window_start=CASE WHEN rate_limits.window_start<? THEN excluded.window_start ELSE rate_limits.window_start END,hits=CASE WHEN rate_limits.window_start<? THEN 1 ELSE rate_limits.hits+1 END",
-    ).bind(bucket, start, start, start).run();
-    const row = await env.DB.prepare("SELECT hits FROM rate_limits WHERE bucket_key=?").bind(bucket).first<{ hits: number }>();
-    return Number(row?.hits || 0) > limit;
-  } catch (error) {
-    // A daily D1 write ceiling must not prevent an existing member from signing in.
-    // Use a bounded per-isolate guard only for the explicitly classified quota error;
-    // all other database failures remain fail-closed.
-    if (isD1WriteCapacityError(error)) return localAuthRateLimited(scope, subject, limit, seconds, now);
-    throw error;
-  }
+  return localAuthRateLimited(scope, subject, limit, seconds, now);
+}
+
+async function issueMobileSession(env: EmailAuthEnv, userId: string) {
+  const now = Math.floor(Date.now() / 1000);
+  // Signed credentials are stateless in normal operation as well as during
+  // D1 quota exhaustion. A sign-in never creates session or refresh-token rows.
+  const refreshTtl = 60 * 60;
+  const access = await createStatelessAuthToken(env, { typ: "access", sub: userId, iat: now, exp: now + MOBILE_ACCESS_TTL });
+  const refresh = await createStatelessAuthToken(env, { typ: "refresh", sub: userId, iat: now, exp: now + refreshTtl });
+  return {
+    access_token: access,
+    refresh_token: refresh,
+    expires_in: MOBILE_ACCESS_TTL,
+    refresh_expires_in: refreshTtl,
+    token_type: "Bearer",
+    session_mode: "stateless",
+  };
+}
+
+async function issueWebSession(env: EmailAuthEnv, userId: string) {
+  const now = Math.floor(Date.now() / 1000);
+  // The verifier in auth-session.ts caps web credentials at one hour.
+  const ttl = 60 * 60;
+  const token = await createStatelessAuthToken(env, { typ: "web", sub: userId, iat: now, exp: now + ttl });
+  return `flixnet_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`;
 }
 
 async function issueMobileSession(env: EmailAuthEnv, userId: string) {
@@ -482,42 +493,25 @@ async function handleLogin(request: Request, env: EmailAuthEnv) {
     return failure("AUTH_RATE_LIMITED", "Too many sign-in attempts. Wait before trying again.", 429);
   }
   const row = await env.DB.prepare(
-    "SELECT u.id,u.email,u.email_verified,u.display_name,c.password_hash,c.password_salt,c.password_iterations,c.status,c.failed_attempts,c.locked_until FROM email_auth_credentials c JOIN users u ON u.id=c.user_id WHERE lower(c.email)=? LIMIT 1",
+    "SELECT u.id,u.email,u.email_verified,u.display_name,c.password_hash,c.password_salt,c.password_iterations,c.status FROM email_auth_credentials c JOIN users u ON u.id=c.user_id WHERE lower(c.email)=? LIMIT 1",
   ).bind(email).first<{
     id: string; email: string; email_verified: number; display_name: string;
     password_hash: string; password_salt: string; password_iterations: number;
-    status: string; failed_attempts: number; locked_until: number | null;
+    status: string;
   }>();
   if (!row) {
     // Keep unknown-account sign-in attempts on the same expensive password-hash path.
-    // This reduces account-enumeration timing differences without changing the response.
     await passwordHash(password, "AAAAAAAAAAAAAAAAAAAAAA", EMAIL_AUTH_ITERATIONS);
     return failure("INVALID_CREDENTIALS", "Email or password is incorrect.", 401);
   }
-  const now = Math.floor(Date.now() / 1000);
-  if (row.locked_until && row.locked_until > now) {
-    return failure("AUTH_RATE_LIMITED", "Too many sign-in attempts. Wait before trying again.", 429);
-  }
   const candidate = await passwordHash(password, row.password_salt, row.password_iterations);
   if (!constantTimeEqual(candidate, row.password_hash)) {
-    const attempts = Number(row.failed_attempts || 0) + 1;
-    try {
-      await env.DB.prepare("UPDATE email_auth_credentials SET failed_attempts=?,locked_until=?,updated_at=? WHERE user_id=?")
-        .bind(attempts >= 10 ? 0 : attempts, attempts >= 10 ? now + 900 : null, now, row.id).run();
-    } catch (error) {
-      if (!isD1WriteCapacityError(error)) throw error;
-      // The in-memory quota fallback rate limiter still throttles repeated attempts.
-    }
+    // Failed-attempt accounting is handled by the edge limiter. Never mutate
+    // the account row during a login attempt, including failed attempts.
     return failure("INVALID_CREDENTIALS", "Email or password is incorrect.", 401);
   }
   if (row.status !== "active" || !row.email_verified) {
     return failure("EMAIL_VERIFICATION_REQUIRED", "Verify your Testagram email address before signing in. You can request a fresh verification email.", 403);
-  }
-  try {
-    await env.DB.prepare("UPDATE email_auth_credentials SET failed_attempts=0,locked_until=NULL,updated_at=? WHERE user_id=?")
-      .bind(now, row.id).run();
-  } catch (error) {
-    if (!isD1WriteCapacityError(error)) throw error;
   }
   if (request.headers.get("X-Testagram-Client") === "mobile") {
     const data = await issueMobileSession(env, row.id);
