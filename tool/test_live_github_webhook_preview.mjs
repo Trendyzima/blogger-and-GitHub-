@@ -25,8 +25,7 @@ function signature(value) {
 async function send(value, sig, id = deliveryId) {
   const url = endpoint.replace(/\/$/, "") + "/api/webhooks/github";
   // Cloudflare may take over a minute to propagate a newly created
-  // workers.dev script across edge locations. Retry only the HTML platform
-  // placeholder, never an application JSON response.
+  // workers.dev script across edge locations. Retry only the known Cloudflare workers.dev script-not-found placeholder (HTML or error 1042 JSON), never an application JSON response.
   for (let attempt = 0; attempt < 16; attempt++) {
     const response = await fetch(url, {
       method: "POST",
@@ -46,8 +45,9 @@ async function send(value, sig, id = deliveryId) {
     const contentType = response.headers.get("content-type") || "";
     if (response.status === 404 || response.status === 500 || response.status === 503) {
       const responseText = await response.text();
-      const platformNotReady = contentType.includes("text/html") &&
-        (response.status === 404 || responseText.includes("Script not found"));
+      const platformNotReady = (contentType.includes("text/html") &&
+        (response.status === 404 || responseText.includes("Script not found"))) ||
+        (response.status === 404 && /"error_code"\s*:\s*1042|"error_name"\s*:\s*"workers_dev_script_not_found"/.test(responseText));
       const secretBindingNotReady = response.status === 503 &&
         contentType.includes("application/json") &&
         /Webhook receiver secret is not configured|Webhook receiver is not enabled/.test(responseText);
@@ -97,8 +97,9 @@ for (let attempt = 0; attempt < 16; attempt++) {
   });
   const contentType = response.headers.get("content-type") || "";
   const responseText = await response.text();
-  const platformNotReady = contentType.includes("text/html") &&
-    (response.status === 404 || responseText.includes("Script not found"));
+  const platformNotReady = (contentType.includes("text/html") &&
+        (response.status === 404 || responseText.includes("Script not found"))) ||
+        (response.status === 404 && /"error_code"\s*:\s*1042|"error_name"\s*:\s*"workers_dev_script_not_found"/.test(responseText));
   if (platformNotReady && attempt < 15) {
     await new Promise(resolve => setTimeout(resolve, Math.min(5000, 1000 * (attempt + 1))));
     continue;
