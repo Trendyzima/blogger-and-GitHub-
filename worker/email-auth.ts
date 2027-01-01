@@ -354,15 +354,20 @@ async function handleVerify(request: Request, env: EmailAuthEnv) {
     "UPDATE email_auth_tokens SET consumed_at=? WHERE id=? AND consumed_at IS NULL AND expires_at>? RETURNING id",
   ).bind(now, pending.id, now).first<{ id: string }>();
   if (!claimed) return failure("VERIFICATION_INVALID", "That verification code or link is invalid or has expired.", 400);
+  // Claim the unique canonical email identity before activating the account.
+  // The conditional writes below remain safe if another account wins the
+  // same-email race between the earlier lookup and this transactional batch.
   await env.DB.batch([
-    env.DB.prepare("UPDATE users SET email_verified=1,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(pending.user_id),
-    env.DB.prepare("UPDATE email_auth_credentials SET status='active',failed_attempts=0,locked_until=NULL,updated_at=? WHERE user_id=?").bind(now, pending.user_id),
     env.DB.prepare("INSERT INTO testagram_email_identities(id,user_id,email,is_primary,verified_at,source) VALUES(?,?,?,1,CURRENT_TIMESTAMP,'email_password') ON CONFLICT(email) DO NOTHING")
       .bind("eid_" + randomToken(12), pending.user_id, pending.email),
-    env.DB.prepare("INSERT INTO testagram_media_identities(id,user_id,identity_key,status) VALUES(?,?,?,'active') ON CONFLICT(user_id) DO NOTHING")
-      .bind("mid_" + pending.user_id, pending.user_id, "testagram:user:" + pending.user_id),
-    env.DB.prepare("INSERT INTO blogger_onboarding(user_id,status) VALUES(?,'authorization_required') ON CONFLICT(user_id) DO NOTHING")
-      .bind(pending.user_id),
+    env.DB.prepare("UPDATE users SET email_verified=1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND EXISTS(SELECT 1 FROM testagram_email_identities WHERE email=? COLLATE NOCASE AND user_id=?)")
+      .bind(pending.user_id, pending.email, pending.user_id),
+    env.DB.prepare("UPDATE email_auth_credentials SET status='active',failed_attempts=0,locked_until=NULL,updated_at=? WHERE user_id=? AND EXISTS(SELECT 1 FROM testagram_email_identities WHERE email=? COLLATE NOCASE AND user_id=?)")
+      .bind(now, pending.user_id, pending.email, pending.user_id),
+    env.DB.prepare("INSERT INTO testagram_media_identities(id,user_id,identity_key,status) SELECT ?,?,?,'active' WHERE EXISTS(SELECT 1 FROM testagram_email_identities WHERE email=? COLLATE NOCASE AND user_id=?) ON CONFLICT(user_id) DO NOTHING")
+      .bind("mid_" + pending.user_id, pending.user_id, "testagram:user:" + pending.user_id, pending.email, pending.user_id),
+    env.DB.prepare("INSERT INTO blogger_onboarding(user_id,status) SELECT ?,'authorization_required' WHERE EXISTS(SELECT 1 FROM testagram_email_identities WHERE email=? COLLATE NOCASE AND user_id=?) ON CONFLICT(user_id) DO NOTHING")
+      .bind(pending.user_id, pending.email, pending.user_id),
   ]);
   const emailIdentity = await env.DB.prepare("SELECT user_id FROM testagram_email_identities WHERE email=? COLLATE NOCASE").bind(pending.email).first<{ user_id: string }>();
   if (emailIdentity?.user_id !== pending.user_id) {
