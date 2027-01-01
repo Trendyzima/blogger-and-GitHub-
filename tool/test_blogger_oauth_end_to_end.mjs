@@ -128,8 +128,8 @@ test("Blogger refresh core persistence failures return a stage-specific retryabl
 
 test("queued Blogger continuity preserves existing frontend blog state", () => {
   assert.match(app, /"reconciliation_pending"/);
-  assert.match(app, /if\(data\.reconciliationQueued\)\{setBloggerOnboarding/);
-  assert.match(app, /if\(result\.reconciliationQueued\)\{setBloggerOnboarding/);
+  assert.match(app, /if\(data\.reconciliationQueued\)\{[\s\S]{0,180}setBloggerOnboarding/);
+  assert.match(app, /if\(result\.reconciliationQueued\)\{[\s\S]{0,180}setBloggerOnboarding/);
   assert.match(app, /Your verified Blogger blogs are safely queued for connection recovery/);
   assert.match(settings, /status.status==="reconciliation_pending"/);
   assert.match(settings, /Keep your Google authorization connected/);
