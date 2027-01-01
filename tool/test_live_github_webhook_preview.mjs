@@ -26,7 +26,7 @@ async function send(value, sig, id = deliveryId) {
   const url = endpoint.replace(/\/$/, "") + "/api/webhooks/github";
   // Cloudflare may take over a minute to propagate a newly created
   // workers.dev script across edge locations. Retry only the known Cloudflare workers.dev script-not-found placeholder (HTML or error 1042 JSON), never an application JSON response.
-  for (let attempt = 0; attempt < 16; attempt++) {
+  for (let attempt = 0; attempt < 24; attempt++) {
     const response = await fetch(url, {
       method: "POST",
       headers: {
@@ -51,7 +51,8 @@ async function send(value, sig, id = deliveryId) {
       const secretBindingNotReady = response.status === 503 &&
         contentType.includes("application/json") &&
         /Webhook receiver secret is not configured|Webhook receiver is not enabled/.test(responseText);
-      if ((platformNotReady || secretBindingNotReady) && attempt < 15) {
+      if ((platformNotReady || secretBindingNotReady) && attempt < 23) {
+        console.warn("Isolated workers.dev preview is still propagating; retrying only the known platform-not-ready response.");
         await new Promise(resolve => setTimeout(resolve, Math.min(5000, 1000 * (attempt + 1))));
         continue;
       }
@@ -89,7 +90,7 @@ assert.match(acceptedJson.eventId, /^[0-9a-f-]{36}$/i);
 
 const pollUrl = endpoint.replace(/\/$/, "") + "/api/webhooks/github/outbox/pending?limit=25";
 let polled = null;
-for (let attempt = 0; attempt < 16; attempt++) {
+for (let attempt = 0; attempt < 24; attempt++) {
   const response = await fetch(pollUrl, {
     headers: { accept: "application/json", "cache-control": "no-cache" },
     cache: "no-store",
@@ -100,7 +101,8 @@ for (let attempt = 0; attempt < 16; attempt++) {
   const platformNotReady = (contentType.includes("text/html") &&
         (response.status === 404 || responseText.includes("Script not found"))) ||
         (response.status === 404 && /"error_code"\s*:\s*1042|"error_name"\s*:\s*"workers_dev_script_not_found"/.test(responseText));
-  if (platformNotReady && attempt < 15) {
+  if (platformNotReady && attempt < 23) {
+    console.warn("Isolated workers.dev preview poll route is still propagating; retrying only Cloudflare error 1042.");
     await new Promise(resolve => setTimeout(resolve, Math.min(5000, 1000 * (attempt + 1))));
     continue;
   }
