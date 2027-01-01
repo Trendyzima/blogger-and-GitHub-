@@ -1,6 +1,23 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 const { createVapidToken, isSupportedPushEndpoint, sendWebPush, validateVapidKeyPair } = await import("../worker/webpush.ts");
+
+test("public VAPID configuration endpoint returns only the public key and fails closed when incomplete", async () => {
+  const source = await readFile(new URL("../worker/index.ts", import.meta.url), "utf8");
+  const start = source.indexOf('if(p==="/api/push/public-key"&&r.method==="GET")');
+  const end = source.indexOf('if(p==="/api/push/subscriptions"', start);
+  assert.ok(start >= 0 && end > start, "Worker must expose the public VAPID configuration GET route");
+  const route = source.slice(start, end);
+  assert.ok(route.includes("e.VAPID_PUBLIC_KEY"));
+  assert.ok(route.includes("e.VAPID_PRIVATE_KEY"));
+  assert.ok(route.includes("e.VAPID_SUBJECT"));
+  assert.ok(route.includes("configured:true"));
+  assert.ok(route.includes("configured:false"));
+  assert.ok(route.includes("publicKey:null"));
+  assert.ok(!route.includes("privateKey"));
+});
+
 const b64url = (bytes) => Buffer.from(bytes).toString("base64url");
 const decode = (part) => Buffer.from(part, "base64url");
 
