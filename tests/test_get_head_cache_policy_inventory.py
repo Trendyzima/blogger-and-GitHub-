@@ -258,6 +258,14 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
         self.assertIn('"cloudflare-cdn-cache-control":"no-store"', json_helper)
         self.assertIn('"cdn-cache-control":"no-store"', json_helper)
 
+    def test_recovered_blogger_publications_commit_feed_generation_with_the_post(self):
+        start = self.worker.index('if(attempt?.status==="unknown")')
+        end = self.worker.index('if(attempt?.status==="processing"&&!ownsReservation)', start)
+        recovered = self.worker[start:end]
+        self.assertEqual(recovered.count("INSERT INTO blogger_public_feed_revision"), 2)
+        self.assertEqual(recovered.count("admitBloggerPublicationEvent(e,recoveredStatements"), 2)
+        self.assertNotIn("bumpPublicFeedGeneration(e.DB)", recovered)
+
     def test_blogger_backfills_advance_generation_atomically_with_content(self):
         posts_start = self.worker.index("function schedulePublicPostsBackfill")
         videos_start = self.worker.index("function schedulePublicVideoIndexRepair", posts_start)
