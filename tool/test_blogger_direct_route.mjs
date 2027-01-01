@@ -43,7 +43,7 @@ test("direct publishing inserts with Blogger metadata only after duplicate scan"
   globalThis.fetch = async (url, init = {}) => {
     calls.push({ url: String(url), init });
     if (calls.length === 1) return new Response(JSON.stringify({ items: [] }), { status: 200 });
-    return new Response(JSON.stringify({ id: "new-8", blog: { id: "blog-1" } }), { status: 200 });
+    return new Response(JSON.stringify({ id: "new-8", blog: { id: "blog-1" }, url: "https://owner.blogspot.com/2027/01/a-post.html" }), { status: 200 });
   };
   try {
     const result = await publishDirectToBlogger("access-token", { blogId: "blog-1", title: "A post", content: "Hello", labels: ["News", "News"], idempotencyKey: "operation-8" });
