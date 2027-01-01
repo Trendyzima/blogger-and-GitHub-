@@ -223,7 +223,8 @@ export function dedupeBloggerPosts<T extends { id?: string; blogId?: string; sou
   const seen = new Set<string>(), result: T[] = [];
   for (const post of posts) {
     const blogId = post.blogId || post.sourceBlogId || post.blog?.id || "";
-    const identity = blogId && post.id ? "blogger:" + blogId + ":" + post.id : "";
+    const normalizedPostId = blogId && post.id?.startsWith(blogId + ":") ? post.id.slice(blogId.length + 1) : post.id;
+    const identity = blogId && normalizedPostId ? "blogger:" + blogId + ":" + normalizedPostId : "";
     let url = "";
     try { if (post.url) { const parsed = new URL(post.url); parsed.hash = ""; url = parsed.href.replace(/\/$/, ""); } } catch { /* invalid URLs do not form a canonical key */ }
     const identityKey = identity ? "blogger:" + identity : "";
