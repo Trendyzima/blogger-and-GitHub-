@@ -110,6 +110,9 @@ test("direct Blogger success is verified and committed to the canonical Main led
   assert.match(worker, /attempt\.owner_id!==me\.id\|\|attempt\.blog_id!==blogId/);
   assert.match(worker, /failureEvidence\.route!=="hybrid"/);
   assert.match(worker, /failureEvidence\.failureStage/);
+  assert.match(worker, /directReceiptHash=await digest/);
+  assert.match(worker, /verifiedReceiptHash!==failureEvidence\.receiptHash/);
+  assert.match(composer, /content:postPayload\.content\.trim\(\)/);
   assert.match(worker, /response_json=NULL,updated_at=\?/);
   assert.match(worker, /response_json=\?,updated_at=\?/);
   assert.match(worker, /status='failed' AND response_json=\?/);
