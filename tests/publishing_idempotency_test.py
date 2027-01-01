@@ -121,5 +121,83 @@ class PublishingIdempotencyTests(unittest.TestCase):
         reserve = WORKER.index("INSERT OR IGNORE INTO publish_requests")
         self.assertLess(cleanup, reserve)
 
+
+    def test_direct_receipt_side_effects_are_single_winner_under_concurrent_reconciliation(self):
+        db = sqlite3.connect(":memory:")
+        db.executescript("""
+            CREATE TABLE publish_requests(
+                idempotency_key TEXT PRIMARY KEY,
+                owner_id TEXT NOT NULL,
+                blog_id TEXT NOT NULL,
+                status TEXT NOT NULL,
+                response_json TEXT
+            );
+            CREATE TABLE blogger_post_owners(
+                post_key TEXT PRIMARY KEY,
+                owner_id TEXT NOT NULL,
+                blog_id TEXT NOT NULL,
+                blogger_post_id TEXT NOT NULL,
+                title TEXT NOT NULL
+            );
+            CREATE TABLE blogger_public_posts(
+                post_key TEXT PRIMARY KEY,
+                owner_id TEXT NOT NULL,
+                blog_id TEXT NOT NULL,
+                blogger_post_id TEXT NOT NULL
+            );
+            CREATE TABLE blogger_public_feed_revision(
+                id INTEGER PRIMARY KEY,
+                revision INTEGER NOT NULL
+            );
+            INSERT INTO publish_requests VALUES(
+                'publish-operation-0001','publisher','12345678901','failed','{"route":"hybrid","failureStage":"hybrid_admission"}'
+            );
+        """)
+        receipt = '{"id":"post-1","url":"https://test.blogspot.com/post-1"}'
+        for _ in range(2):
+            db.execute(
+                "UPDATE publish_requests SET status='succeeded',response_json=? "
+                "WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='failed' "
+                "AND response_json=?",
+                (receipt, "publish-operation-0001", "publisher", "12345678901",
+                 '{"route":"hybrid","failureStage":"hybrid_admission"}'),
+            )
+            db.execute(
+                "INSERT INTO blogger_post_owners SELECT ?,?,?,?,? "
+                "WHERE changes()=1 AND EXISTS(SELECT 1 FROM publish_requests "
+                "WHERE idempotency_key=? AND status='succeeded' AND response_json=?)",
+                ("https://test.blogspot.com/post-1", "publisher", "12345678901",
+                 "post-1", "A post", "publish-operation-0001", receipt),
+            )
+            db.execute(
+                "INSERT INTO blogger_public_posts SELECT ?,?,?,? "
+                "WHERE changes()=1 AND EXISTS(SELECT 1 FROM publish_requests "
+                "WHERE idempotency_key=? AND status='succeeded' AND response_json=?)",
+                ("https://test.blogspot.com/post-1", "publisher", "12345678901",
+                 "post-1", "publish-operation-0001", receipt),
+            )
+            db.execute(
+                "INSERT INTO blogger_public_feed_revision VALUES(1,1) "
+                "ON CONFLICT(id) DO UPDATE SET revision=revision+1 "
+                "WHERE changes()=1 AND EXISTS(SELECT 1 FROM publish_requests "
+                "WHERE idempotency_key=? AND status='succeeded' AND response_json=?)",
+                ("publish-operation-0001", receipt),
+            )
+        self.assertEqual(db.execute("SELECT revision FROM blogger_public_feed_revision").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM blogger_post_owners").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM blogger_public_posts").fetchone()[0], 1)
+        self.assertIn("WHERE changes()=1 AND EXISTS(SELECT 1 FROM publish_requests", WORKER)
+
+    def test_d1_batch_failure_does_not_leave_a_false_success_receipt(self):
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE TABLE publish_requests(key TEXT PRIMARY KEY, status TEXT NOT NULL)")
+        db.execute("CREATE TABLE receipt_rows(key TEXT PRIMARY KEY, required_value TEXT NOT NULL)")
+        db.execute("INSERT INTO publish_requests VALUES('operation-1','failed')")
+        with self.assertRaises(sqlite3.IntegrityError):
+            with db:
+                db.execute("UPDATE publish_requests SET status='succeeded' WHERE key='operation-1' AND status='failed'")
+                db.execute("INSERT INTO receipt_rows(key,required_value) VALUES('operation-1',NULL)")
+        self.assertEqual(db.execute("SELECT status FROM publish_requests WHERE key='operation-1'").fetchone()[0], "failed")
+
 if __name__ == "__main__":
     unittest.main()
