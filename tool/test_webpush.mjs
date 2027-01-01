@@ -12,6 +12,7 @@ test("public VAPID configuration endpoint returns only the public key and fails 
   assert.ok(route.includes("e.VAPID_PUBLIC_KEY"));
   assert.ok(route.includes("e.VAPID_PRIVATE_KEY"));
   assert.ok(route.includes("e.VAPID_SUBJECT"));
+  assert.ok(route.includes("await validateVapidKeyPair(e.VAPID_PUBLIC_KEY,e.VAPID_PRIVATE_KEY,e.VAPID_SUBJECT)"));
   assert.ok(route.includes("configured:true"));
   assert.ok(route.includes("configured:false"));
   assert.ok(route.includes("publicKey:null"));
