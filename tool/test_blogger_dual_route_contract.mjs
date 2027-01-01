@@ -97,6 +97,16 @@ test("hybrid and direct routes share one Blogger custom-metadata operation key",
   assert.doesNotMatch(composer, /canUseDirectRoute[^;]*publishStatus==="unknown"/);
 });
 
+test("relay throttling is recoverable but Blogger provider failures are not reclassified as relay failures", async () => {
+  const worker = await readFile(new URL("../worker/index.ts", import.meta.url), "utf8");
+  const transport = await readFile(new URL("../worker/video-ingest-vps.ts", import.meta.url), "utf8");
+  assert.match(worker, /const providerFailure=result\.failureStage==="provider"/);
+  assert.match(worker, /\[401,403,404\]\.includes\(posted\.status\)&&!providerFailure/);
+  assert.match(worker, /\(posted\.status===429&&!providerFailure\)/);
+  assert.match(worker, /failureStage:"relay_unavailable"/);
+  assert.match(transport, /failureStage: "relay"/);
+});
+
 test("provider quota failures and ambiguous hybrid outcomes do not automatically race a direct insert", async () => {
   const [worker, composer] = await Promise.all([
     readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
