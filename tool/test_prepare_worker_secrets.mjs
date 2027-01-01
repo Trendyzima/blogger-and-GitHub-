@@ -153,7 +153,7 @@ await assert.rejects(
 );
 await assert.rejects(
   prepareWorkerSecrets([], { ...base, ...vps, VIDEO_INGEST_HMAC_KEY: "short" }),
-  /Video-ingest Access credentials must not contain whitespace/
+  /VIDEO_INGEST_HMAC_KEY must contain at least 32 UTF-8 bytes/
 );
 await assert.rejects(
   prepareWorkerSecrets([], { ...base, ...vps, ...journal, VIDEO_INGEST_HMAC_KEY: journal.D1_JOURNAL_HMAC_KEY }),
