@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const auth = readFileSync("worker/email-auth.ts", "utf8");
 const worker = readFileSync("worker/index.ts", "utf8");
 const migration = readFileSync("worker/migrations/20261220_email_password_auth.sql", "utf8");
+const sessionMigration = readFileSync("worker/migrations/20270101_auth_session_revocations.sql", "utf8");
 const policyMigration = readFileSync("worker/migrations/20261222_dynamic_legal_documents.sql", "utf8");
 const panel = readFileSync("src/auth-panel.tsx", "utf8");
 const wrangler = readFileSync("wrangler.toml", "utf8");
@@ -70,17 +71,16 @@ test("forgot-password responses do not reveal whether an account exists", () => 
   assert.match(auth, /If an unverified account exists for this email, a new verification email has been sent\./);
 });
 
-test("sign-in issues stateless signed sessions without D1 session writes", () => {
+test("email sign-in creates revocable durable web and mobile sessions", () => {
   assert.match(auth, /X-Testagram-Client/);
-  assert.match(auth, /createStatelessAuthToken/);
-  assert.match(auth, /typ: "access"/);
-  assert.match(auth, /typ: "refresh"/);
-  assert.match(auth, /typ: "web"/);
-  assert.match(auth, /session_mode: "stateless"/);
+  assert.match(auth, /INSERT INTO sessions\(id_hash,user_id,expires_at,created_at\)/);
+  assert.match(auth, /INSERT INTO mobile_sessions\(session_id,user_id,access_token_hash,access_expires_at,created_at,revoked_at\)/);
+  assert.match(auth, /INSERT INTO mobile_refresh_tokens\(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at\)/);
+  assert.match(auth, /session_mode: "durable"/);
   assert.match(auth, /flixnet_session=/);
-  assert.doesNotMatch(auth, /INSERT INTO mobile_sessions/);
-  assert.doesNotMatch(auth, /INSERT INTO mobile_refresh_tokens/);
+  assert.doesNotMatch(auth, /createStatelessAuthToken/);
   assert.match(worker, /mobileEmailAuth=p\.startsWith\("\/api\/auth\/"\)/);
+  assert.match(sessionMigration, /CREATE TABLE IF NOT EXISTS auth_session_revocations/);
 });
 
 test("registration consent versions match the currently published dynamic legal documents", () => {
@@ -117,8 +117,10 @@ test("hardening is server-side only and preserves the working authentication int
   assert.match(auth, /\/api\/auth\/reset-password/);
   assert.match(auth, /flixnet_session=/);
   assert.match(auth, /MOBILE_ACCESS_TTL = 900/);
-  assert.match(auth, /const refreshTtl = 60 \* 60/);
-  assert.match(auth, /session_mode: "stateless"/);
+  assert.match(auth, /const refreshTtl = 30 \* 24 \* 60 \* 60/);
+  assert.match(auth, /session_mode: "durable"/);
+  assert.match(auth, /INSERT INTO sessions/);
+  assert.match(auth, /INSERT INTO mobile_sessions/);
 });
 
 test("email verification links automatically verify and return members to sign-in", () => {
