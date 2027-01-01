@@ -29,3 +29,17 @@ assert.doesNotMatch(app, /activePages=\["home","posts","videos"/, "The document-
 assert.match(videoStyles, /short-video-infinite-sentinel/);
 
 assert.match(app, /scroller\.scrollHeight-scroller\.scrollTop-scroller\.clientHeight<Math\.max\(1200,scroller\.clientHeight\*2\)/, "Reels must prefetch even if nested IntersectionObserver is unavailable or delayed");
+
+ 
+// Community and Q&A directories use their existing server cursors for automatic
+// scroll pagination, while retaining explicit controls as an accessible fallback.
+assert.match(app, /communitySentinelRef=React\.useRef/);
+assert.match(app, /questionSentinelRef=React\.useRef/);
+assert.match(app, /page!=="communities"\|\|!communityHasMore\|\|communityLoadingMore/);
+assert.match(app, /page!=="questions"\|\|selectedQuestion\|\|!questionHasMore\|\|questionLoadingMore/);
+assert.match(app, /void loadMoreCommunities\(\)/);
+assert.match(app, /void loadMoreQuestions\(\)/);
+assert.match(app, /data-testid="community-pagination"/);
+assert.match(app, /data-testid="question-pagination"/);
+assert.match(app, /More communities will load as you scroll/);
+assert.match(app, /More questions will load as you scroll/);
