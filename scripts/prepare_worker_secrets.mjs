@@ -159,9 +159,11 @@ export async function prepareWorkerSecrets(inventory, source, subject = "mailto:
         throw new Error("VIDEO_INGEST_URL must be the approved private HTTPS origin https://ingest.blueski.top.");
       }
       if (/\s/.test(vpsValues.VIDEO_INGEST_ACCESS_CLIENT_ID) ||
-          /\s/.test(vpsValues.VIDEO_INGEST_ACCESS_CLIENT_SECRET) ||
-          Buffer.byteLength(vpsValues.VIDEO_INGEST_HMAC_KEY, "utf8") < 32) {
+          /\s/.test(vpsValues.VIDEO_INGEST_ACCESS_CLIENT_SECRET)) {
         throw new Error("Video-ingest Access credentials must not contain whitespace.");
+      }
+      if (Buffer.byteLength(vpsValues.VIDEO_INGEST_HMAC_KEY, "utf8") < 32) {
+        throw new Error("VIDEO_INGEST_HMAC_KEY must contain at least 32 UTF-8 bytes.");
       }
       secrets.VIDEO_INGEST_URL = vpsValues.VIDEO_INGEST_URL;
       secrets.VIDEO_INGEST_ACCESS_CLIENT_ID = vpsValues.VIDEO_INGEST_ACCESS_CLIENT_ID;
