@@ -43,3 +43,12 @@ assert.match(app, /data-testid="community-pagination"/);
 assert.match(app, /data-testid="question-pagination"/);
 assert.match(app, /More communities will load as you scroll/);
 assert.match(app, /More questions will load as you scroll/);
+
+ 
+// Nested conversation threads also continue automatically with their stable
+// (created_at,id) cursor and keep a manual fallback for assistive/legacy clients.
+assert.match(app, /replySentinelRef=React\.useRef/);
+assert.match(app, /!expanded\|\|!hasMore\|\|loading/);
+assert.match(app, /void load\(true\)/);
+assert.match(app, /data-testid="thread-reply-pagination"/);
+assert.match(app, /More replies will load as you scroll/);
