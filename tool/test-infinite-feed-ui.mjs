@@ -64,6 +64,9 @@ assert.match(monetization, /void loadMoreCatalogue\(\)/);
 assert.match(monetization, /data-testid="monetization-catalogue-pagination"/);
 assert.match(monetization, /More eligible content will load as you scroll/);
 assert.match(monetization, /Load more articles and videos/);
+assert.match(monetization, /!catalogueHasMore\|\|catalogueLoadingMore\|\|catalogueLoadError\|\|loading/);
+assert.match(monetization, /catalogueLoadError\?catalogueLoadError/);
+assert.match(monetization, /catalogueLoadError\?"Retry loading content"/);
 
  
 // A failed page request pauses automatic observation to avoid a hot retry loop;
