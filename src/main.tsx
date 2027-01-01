@@ -231,7 +231,7 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
  const [count,setCount]=React.useState(directCount),[reactionPickerFor,setReactionPickerFor]=React.useState(""),[reactionBusy,setReactionBusy]=React.useState("");
  React.useEffect(()=>{const handleProfileUpdated=(event:Event)=>{const detail=(event as CustomEvent<{userId?:string;avatarUrl?:string}>).detail;if(detail?.userId!==accountUserId)return;setItems(items=>items.map(item=>item.user_id===accountUserId?{...item,avatar_url:detail.avatarUrl||null}:item))};window.addEventListener("testagram:profile-updated",handleProfileUpdated);return()=>window.removeEventListener("testagram:profile-updated",handleProfileUpdated)},[accountUserId]);
 
- const loadLock=React.useRef(false),submitLock=React.useRef(false),requestRevision=React.useRef(0);
+ const loadLock=React.useRef(false),submitLock=React.useRef(false),requestRevision=React.useRef(0),replySentinelRef=React.useRef<HTMLDivElement|null>(null);
  React.useEffect(()=>setCount(directCount),[directCount]);
  React.useEffect(()=>()=>{requestRevision.current++},[]);
  const load=async(append=false)=>{
@@ -259,6 +259,7 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
    if(revision===requestRevision.current){setLoading(false);loadLock.current=false}
   }
  };
+ React.useEffect(()=>{if(!expanded||!hasMore||loading)return;const node=replySentinelRef.current;if(!node||typeof IntersectionObserver==="undefined")return;const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();void load(true)}},{rootMargin:"700px 0px",threshold:0.01});observer.observe(node);return()=>observer.disconnect()},[expanded,hasMore,loading,cursor,items.length]);
  const toggle=()=>{const next=!expanded;setExpanded(next);if(next&&!loaded&&!loading)void load(false)};
  const openComposer=()=>{if(!accountUserId){onSignIn();return}setReplying(value=>!value);if(!expanded){setExpanded(true);if(!loaded&&!loading)void load(false)}};
  const submit=async(event:React.FormEvent)=>{
@@ -346,7 +347,7 @@ function ConversationReplyBranch({rootCommentId,parentReplyId,directCount,depth=
      <ConversationReplyBranch rootCommentId={rootCommentId} parentReplyId={item.id} directCount={item.replies_count||0} depth={depth+1} accountUserId={accountUserId} parentAuthorName={item.display_name||"this member"} blogId={blogId} mediaAssets={mediaAssets} mediaLibraryLoading={mediaLibraryLoading} onMediaAssetsRefresh={onMediaAssetsRefresh} onSignIn={onSignIn} onNotice={onNotice} onReport={onReport} onHashtag={onHashtag} onMention={onMention} onRootReplyCountChange={onRootReplyCountChange}/>
     </div>
    </article>)}
-   {hasMore&&<button type="button" className="thread-load-more" onClick={()=>void load(true)} disabled={loading}>{loading?"Loading…":"Load more replies"}</button>}
+   {hasMore&&<div ref={replySentinelRef} className="thread-load-more-sentinel" data-testid="thread-reply-pagination" role="status" aria-live="polite"><span>{loading?"Loading more replies…":"More replies will load as you scroll"}</span><button type="button" className="thread-load-more" onClick={()=>void load(true)} disabled={loading}>{loading?"Loading…":"Load more now"}</button></div>}
    {loaded&&!items.length&&!loadError&&<p className="thread-empty">No replies yet. Be the first to join this conversation.</p>}
   </div>}
  </div>;
