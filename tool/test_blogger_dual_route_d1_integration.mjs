@@ -772,7 +772,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
       .bind(successRaceBlogId,userId,"Member-owned race integration blog","https://race-owner.blogspot.com","ADMIN").run();
     await db.prepare("INSERT INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
       .bind(successRaceKey,userId,successRaceBlogId,successRacePayloadHash,"failed",
-        JSON.stringify({route:"hybrid",failureStage:"relay_unavailable",receiptHash}),now,now).run();
+        JSON.stringify({route:"hybrid",failureStage:"relay_unavailable",receiptHash:successRacePayloadHash}),now,now).run();
     assert.equal((await callWorker("/api/posts/direct-admit",{blogId:successRaceBlogId,idempotencyKey:successRaceKey})).status,200);
     const successRaceClaim = await callWorker("/api/posts/direct-provider-claim",{blogId:successRaceBlogId,idempotencyKey:successRaceKey});
     assert.equal(successRaceClaim.status,200);
