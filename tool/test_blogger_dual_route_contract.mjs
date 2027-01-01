@@ -107,8 +107,9 @@ test("direct Blogger success is verified and committed to the canonical Main led
   assert.match(worker, /attempt\.owner_id!==me\.id\|\|attempt\.blog_id!==blogId/);
   assert.match(worker, /metadata\.blueskiPublishKey!==idempotencyKey/);
   assert.match(worker, /status='succeeded',response_json=/);
-  assert.match(worker, /INSERT INTO blogger_post_owners/);
-  assert.match(worker, /INSERT INTO blogger_public_posts/);
+  assert.match(worker, /INSERT INTO blogger_post_owners[^\n]*SELECT/);
+  assert.match(worker, /INSERT INTO blogger_public_posts[^\n]*SELECT/);
+  assert.match(worker, /status===\"succeeded\"&&attempt\.response_json/);
   assert.match(composer, /\/api\/posts\/direct-reconcile/);
   assert.match(composer, /postId:directResult\.post\.id/);
   assert.match(composer, /idempotencyKey:publishAttempt\.key/);
