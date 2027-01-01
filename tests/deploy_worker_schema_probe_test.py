@@ -283,7 +283,7 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         trigger = workflow.split("permissions:", 1)[0]
         self.assertIn("apply_service_event_outbox_migration:", trigger)
         self.assertIn("default: false", trigger.split("apply_service_event_outbox_migration:", 1)[1].split("audit_only:", 1)[0])
-        self.assertIn('"\${{ inputs.apply_service_event_outbox_migration }}"', workflow)
+        self.assertIn('"${{ inputs.apply_service_event_outbox_migration }}"', workflow)
         step = workflow.split("- name: Apply isolated transactional service-event outbox migration", 1)[1].split("- name: Apply isolated Blogger WebSub", 1)[0]
         self.assertIn("inputs.apply_service_event_outbox_migration", step)
         self.assertIn("worker/migrations/20261231_platform_service_event_outbox.sql", step)
@@ -295,12 +295,12 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn("CREATE TABLE IF NOT EXISTS platform_service_events", migration)
         self.assertIn("CREATE TABLE IF NOT EXISTS platform_service_event_deliveries", migration)
         self.assertNotIn("DROP TABLE", migration.upper())
-        self.assertNotRegex(migration, r"(?im)^\\s*(UPDATE|DELETE)\\s+")
+        self.assertNotRegex(migration, r"(?im)^\s*(UPDATE|DELETE)\s+")
         lines = workflow.splitlines()
         start = next(i for i, line in enumerate(lines) if line.strip() == "- name: Apply isolated transactional service-event outbox migration")
         run = next(i for i in range(start, len(lines)) if lines[i].strip() == "run: |")
         end = next(i for i in range(run + 1, len(lines)) if lines[i].startswith("      - name: "))
-        script = "\\n".join(line[10:] if line.startswith("          ") else line for line in lines[run + 1:end]) + "\\n"
+        script = "\n".join(line[10:] if line.startswith("          ") else line for line in lines[run + 1:end]) + "\n"
         result = subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
 
