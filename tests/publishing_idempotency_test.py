@@ -7,6 +7,7 @@ SCHEMA = (ROOT / "worker/schema.sql").read_text(encoding="utf-8")
 WORKER = (ROOT / "worker/index.ts").read_text(encoding="utf-8")
 CORS = (ROOT / "worker/cors.ts").read_text(encoding="utf-8")
 FRONTEND = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
+DIRECT = (ROOT / "src/blogger-direct.ts").read_text(encoding="utf-8")
 
 
 class PublishingIdempotencyTests(unittest.TestCase):
@@ -28,6 +29,12 @@ class PublishingIdempotencyTests(unittest.TestCase):
             "INSERT OR IGNORE INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,created_at,updated_at) VALUES(?,?,?,?,'processing',100,100)",
             (key, "publisher", "12345678901", payload_hash),
         ).rowcount
+
+    def test_hybrid_and_direct_routes_share_one_fusion_publisher_identity(self):
+        self.assertIn('root.blueskiPublisher="blueski-fusion-v1"', WORKER)
+        self.assertIn('blueskiPublisher: "blueski-fusion-v1"', DIRECT)
+        self.assertIn("root.blueskiPublishKey=idempotencyKey", WORKER)
+        self.assertIn("blueskiPublishKey: key", DIRECT)
 
     def test_ledger_has_state_guard_and_lookup_indexes(self):
         sql = self.db.execute(
