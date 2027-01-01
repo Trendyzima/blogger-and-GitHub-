@@ -164,7 +164,7 @@ Caching must not introduce another fleet of long-lived credentials.
 - Worker Cache API deletion is local to the executing cache location and is not proof of global CDN invalidation.
 - Until a global, authenticated, secret-minimized revocation mechanism is available and tested, mutable unified posts remain no-store at the browser/CDN layer. Do not weaken privacy to achieve a headline cache-hit target.
 
-The public Blogger feed revision endpoint now supports weak ETags and If-None-Match/304 responses. This reduces response bytes for unchanged revisions; it does not claim that conditional requests bypass Worker invocation or D1 reads on a cold Worker cache. Its CDN hit ratio must be measured independently.
+The public Blogger feed revision endpoint now supports weak ETags and If-None-Match/304 responses, with 15-second Worker Cache API freshness and 30-second shared-edge freshness. This reduces response bytes for unchanged revisions; it does not claim that conditional requests bypass Worker invocation or D1 reads on a cold Worker cache. Its CDN hit ratio must be measured independently.
 
 
 ## Durable public-feed generation implementation
@@ -184,7 +184,7 @@ The Main runtime's current public-read inventory is explicitly classified:
 |---|---|---|
 | `/api/public/feed` | Shared edge + Worker cache with bounded freshness and stale fallback | Public, identity-independent Blogger discovery response |
 | `/api/public/topics` | Shared edge + Worker cache, five-minute freshness | Public aggregate topic discovery |
-| `/api/public/blogger-feed-revision` | Shared edge, five-second freshness, ETag | Small generation-discovery representation |
+| `/api/public/blogger-feed-revision` | Shared edge, thirty-second freshness, ETag | Small generation-discovery representation |
 | `/api/public/posts` | Worker-local generation-keyed reuse; externally `no-store` | Mutable unified content and privacy-sensitive eligibility; no global CDN body cache until revocation is proven |
 | `/api/public/videos` | `no-store` | Mutable inventory must reflect newly indexed video content |
 | `/api/public/blogger-video` | `no-store` | Re-resolves current public ownership and opaque Blogger-native player state |
