@@ -515,6 +515,72 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
       .bind(commitFailUrl).first().then(x => x.n), 1);
     assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_public_posts WHERE post_key=?")
       .bind(commitFailUrl).first().then(x => x.n), 1);
+    // Scenario 7: Blogger definitively rejects the direct insert with 429,
+    // but the client loses Main's acknowledgement. Replaying the exact failure
+    // receipt must be idempotent and must leave the same operation eligible for
+    // a later direct retry without creating a second publication identity.
+    const providerReceiptKey = "dual-route-provider-receipt-replay-20270101";
+    await db.prepare("INSERT INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+      .bind(
+        providerReceiptKey,
+        userId,
+        blogId,
+        payloadHash,
+        "failed",
+        JSON.stringify({ route: "hybrid", failureStage: "relay_unavailable", receiptHash }),
+        now,
+        now,
+      ).run();
+    const receiptAdmission = await callWorker("/api/posts/direct-admit", {
+      blogId, idempotencyKey: providerReceiptKey,
+    });
+    assert.equal(receiptAdmission.status, 200, await receiptAdmission.text());
+    const receiptClaim = await callWorker("/api/posts/direct-provider-claim", {
+      blogId, idempotencyKey: providerReceiptKey,
+    });
+    assert.equal(receiptClaim.status, 200, await receiptClaim.text());
+
+    const providerFailurePayload = {
+      blogId,
+      idempotencyKey: providerReceiptKey,
+      providerStatus: 429,
+      providerErrorCode: "provider_rejected",
+    };
+    const firstFailureReceipt = await callWorker(
+      "/api/posts/direct-provider-failure",
+      providerFailurePayload,
+    );
+    assert.equal(firstFailureReceipt.status, 200, await firstFailureReceipt.text());
+    assert.equal((await firstFailureReceipt.json()).recorded, true);
+
+    // Simulate the mobile client retrying because the first 200 response was
+    // lost. Main must recognize the already-committed exact rejection.
+    const replayedFailureReceipt = await callWorker(
+      "/api/posts/direct-provider-failure",
+      providerFailurePayload,
+    );
+    const replayedFailureBody = await replayedFailureReceipt.json();
+    assert.equal(replayedFailureReceipt.status, 200, JSON.stringify(replayedFailureBody));
+    assert.equal(replayedFailureBody.recorded, true);
+    assert.equal(replayedFailureBody.upstreamStatus, 429);
+
+    const failedProviderState = await row(providerReceiptKey);
+    assert.equal(failedProviderState.status, "failed");
+    assert.equal(JSON.parse(failedProviderState.response_json).failureStage, "provider");
+    assert.equal(JSON.parse(failedProviderState.response_json).upstreamStatus, 429);
+
+    // A later retry uses the same key and the same receipt hash. The shared
+    // Blogger quota is not bypassed: this only reopens admission after the
+    // provider has definitively rejected the previous attempt.
+    const retryAdmission = await callWorker("/api/posts/direct-admit", {
+      blogId, idempotencyKey: providerReceiptKey,
+    });
+    assert.equal(retryAdmission.status, 200, await retryAdmission.text());
+    const retryClaim = await callWorker("/api/posts/direct-provider-claim", {
+      blogId, idempotencyKey: providerReceiptKey,
+    });
+    assert.equal(retryClaim.status, 200, await retryClaim.text());
+
   } finally {
     globalThis.fetch = originalFetch;
     if (originalCaches === undefined) delete globalThis.caches;
