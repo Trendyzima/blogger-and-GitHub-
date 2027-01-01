@@ -79,10 +79,11 @@ test("hybrid route rejects missing VPS configuration before any network request"
 });
 
 test("hybrid and direct routes share one Blogger custom-metadata operation key", async () => {
-  const [worker, direct, composer] = await Promise.all([
+  const [worker, direct, composer, transport] = await Promise.all([
     readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
     readFile(new URL("../src/blogger-direct.ts", import.meta.url), "utf8"),
-    readFile(new URL("../src/main.tsx", import.meta.url), "utf8")
+    readFile(new URL("../src/main.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../worker/video-ingest-vps.ts", import.meta.url), "utf8")
   ]);
   assert.match(worker, /root\.blueskiPublishKey=idempotencyKey/);
   assert.match(worker, /publishBloggerViaVps\(e/);
@@ -90,7 +91,7 @@ test("hybrid and direct routes share one Blogger custom-metadata operation key",
   assert.match(worker, /BLOGGER_PUBLISH_RELAY_ENABLED/);
   assert.match(worker, /BLOGGER_PUBLISH_ACCESS_CLIENT_ID/);
   assert.match(worker, /BLOGGER_PUBLISH_HMAC_KEY/);
-  assert.match(worker, /bloggerPublishEndpoint\(env, "\/v1\/publish"\)/);
+  assert.match(transport, /bloggerPublishEndpoint\(env, "\/v1\/publish"\)/);
   assert.match(direct, /blueskiPublishKey: key/);
   assert.match(composer, /failureStage==="hybrid_admission"/);
   assert.match(composer, /failureStage==="relay_unavailable"/);
