@@ -67,6 +67,9 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(fusionDocs, /Trendyzima\/the-algorithm/);
   assert.match(fusionDocs, /Trendyzima\/communitynotes/);
   assert.match(fusionDocs, /Testagram-backend-`.*bounded temporary video-feed ingestion\/staging worker/i);
+  assert.match(fusionDocs, /16 MiB\/1,000 commands/);
+  assert.match(fusionDocs, /reaction\\.set\\.v1, blogger\\.blogs\\.reconcile\\.v1 and blogger\\.blog\\.sync\\.v1/);
+  assert.match(fusionDocs, /distinct HMAC-SHA256 key/);
   assert.match(fusionDocs, /Testagram-data-centre-` is the tenth integrated organ and owns supporting greenfield conformance; it is included in the ten-organ platform but is not an independent product runtime/);
   const tenRepoRegistry = JSON.parse(read("api-contracts/contracts/registry/ten-repository-architecture.json"));
   assert.equal(tenRepoRegistry.repositories.length, 10);
