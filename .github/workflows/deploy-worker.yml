@@ -69,6 +69,11 @@ on:
         required: false
         default: false
         type: boolean
+      apply_service_event_outbox_migration:
+        description: "Apply only the additive transactional service-event outbox and consumer-delivery tables. Does not rewrite events, accounts, Blogger posts or deploy the Worker."
+        required: false
+        default: false
+        type: boolean
       apply_public_feed_generation_migration:
         description: "Apply only the additive public-feed generation row and privacy/ownership/native-post invalidation triggers. Does not cache post bodies, alter member content or deploy the Worker."
         required: false
@@ -214,6 +219,7 @@ jobs:
             "${{ inputs.apply_creator_monetization_catalogue_migration }}" \
             "${{ inputs.apply_advertising_engine_foundation_migration }}" \
             "${{ inputs.apply_blogger_websub_migration }}" \\
+            "${{ inputs.apply_service_event_outbox_migration }}" \
             "${{ inputs.apply_public_feed_generation_migration }}" \
             "${{ inputs.apply_auth_session_revocation_migration }}"; do
             if [[ "$value" == "true" ]]; then
@@ -955,6 +961,17 @@ jobs:
           }
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,revision,updated_at FROM blogger_public_feed_revision WHERE id=1"
           npx wrangler d1 execute blueski-core --remote --command="SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_public_feed_gen_%' ORDER BY name"
+      - name: Apply isolated transactional service-event outbox migration
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_service_event_outbox_migration && !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This additive migration creates metadata-only event and delivery tables.
+          # It does not alter member data, Blogger ownership, or post/media payloads.
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261231_platform_service_event_outbox.sql
+          npx wrangler d1 execute blueski-core --remote --command="SELECT event_id,event_type,producer,schema_version,canonical_payload,payload_sha256,created_at,expires_at FROM platform_service_events LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT event_id,consumer_id,state,attempt,next_attempt_at,lease_until,lease_generation,ack_digest,ack_key_id,last_error_code,terminal_at FROM platform_service_event_deliveries LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT name FROM sqlite_master WHERE type='index' AND name IN ('idx_platform_service_events_expiry','idx_platform_service_event_delivery_due','idx_platform_service_event_delivery_lease','idx_platform_service_event_delivery_metrics','idx_platform_service_event_delivery_terminal') ORDER BY name"
       - name: Apply isolated Blogger WebSub subscription ledger migration
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_blogger_websub_migration && !inputs.audit_only }}
         shell: bash
