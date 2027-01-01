@@ -2203,7 +2203,8 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const attempt=await e.DB.prepare("SELECT owner_id,blog_id,status,response_json FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;status:string;response_json:string|null}>();
   if(!attempt||attempt.owner_id!==me.id||attempt.blog_id!==blogId)return json({error:"The direct publication does not match an operation owned by this member and Blogger blog"},404);
   if(attempt.status==="succeeded"&&attempt.response_json){try{return json(JSON.parse(attempt.response_json))}catch{return json({error:"The saved publication receipt is unreadable"},500)}}
-  if(attempt.status!=="failed")return json({error:"Only a definitively failed pre-provider operation can accept a direct Blogger receipt. Unknown or in-flight operations must be reconciled first.",publishStatus:attempt.status},409);
+  let failureEvidence:any=null;try{failureEvidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{}
+  if(attempt.status!=="failed"||!failureEvidence||failureEvidence.route!=="hybrid"||!["hybrid_admission","relay_unavailable"].includes(failureEvidence.failureStage))return json({error:"Only a server-recorded pre-provider hybrid admission or relay failure can accept a direct Blogger receipt. Provider failures and unknown or in-flight operations must be reconciled first.",publishStatus:attempt.status},409);
   const owned=await e.DB.prepare("SELECT 1 AS ok FROM connected_blogs WHERE user_id=? AND blog_id=? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,blogId).first<{ok:number}>();
   if(!owned)return json({error:"This Blogger blog is no longer connected with writable owner permissions"},403);
   if(await rateLimited(r,e,"blogger:direct-reconcile:"+blogId,12,60,me.id))return json({error:"Direct publication reconciliation is temporarily rate limited. Retry with the same operation key.",publishStatus:"failed"},429);
@@ -2397,11 +2398,11 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   }
   if(attempt?.status==="processing"&&!ownsReservation)return json({error:"This publishing request is already being processed. Retry with the same key shortly.",publishStatus:"processing"},409);
   if(attempt?.status==="failed"){
-   const claimed=await e.DB.prepare("UPDATE publish_requests SET status='processing',updated_at=? WHERE idempotency_key=? AND status='failed'").bind(now,idempotencyKey).run();
+   const claimed=await e.DB.prepare("UPDATE publish_requests SET status='processing',response_json=NULL,updated_at=? WHERE idempotency_key=? AND status='failed'").bind(now,idempotencyKey).run();
    if(Number(claimed.meta?.changes||0)!==1)return json({error:"This publishing request is changing state. Retry with the same key."},409);
   }
   if(await rateLimited(r,e,"blogger:publish:"+b.blogId,10,60,me.id)){
-   await e.DB.prepare("UPDATE publish_requests SET status='failed',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(now,idempotencyKey).run();
+   await e.DB.prepare("UPDATE publish_requests SET status='failed',response_json=?,updated_at=? WHERE idempotency_key=? AND status='processing'").bind(JSON.stringify({route:"hybrid",failureStage:"hybrid_admission"}),now,idempotencyKey).run();
    return json({error:"Hybrid Blogger publishing is temporarily rate limited before reaching Blogger. The direct Blogger route can be used with the same operation key.",publishStatus:"failed",route:"hybrid",failureStage:"hybrid_admission"},429);
   }
   let token:string;
@@ -2434,7 +2435,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    }catch(error){
     const routeError=error instanceof Error?error.message:"vps_publish_unavailable";
     if(routeError!=="vps_publish_outcome_unknown"){
-     await e.DB.prepare("UPDATE publish_requests SET status='failed',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
+     await e.DB.prepare("UPDATE publish_requests SET status='failed',response_json=?,updated_at=? WHERE idempotency_key=? AND status='processing'").bind(JSON.stringify({route:"hybrid",failureStage:"relay_unavailable"}),Math.floor(Date.now()/1000),idempotencyKey).run();
      return json({error:"The hybrid publishing relay is unavailable before Blogger was contacted. You can continue through the independent direct Blogger route using the same operation key.",publishStatus:"failed",route:"hybrid",failureStage:"relay_unavailable"},503);
     }
     throw error;
