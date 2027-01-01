@@ -1,6 +1,6 @@
 # Main Worker GET/HEAD cache-policy inventory
 
-Status: source-derived baseline for PR #999; conservative classification, not a claim of 100% verified runtime coverage.
+Status: source-derived inventory for consolidated Main PR #1003; conservative classification, not a claim of 100% verified runtime coverage.
 
 Source: `worker/index.ts` at the branch revision inspected for this inventory. Literal GET guards below were extracted from the Worker router. Dynamic path handlers and the global media HEAD handlers are listed separately. Re-run the inventory test/generator whenever route guards change; a new route must be classified before merge.
 
@@ -33,6 +33,7 @@ Source: `worker/index.ts` at the branch revision inspected for this inventory. L
 | `/api/public/feed` | GET | Private / no-store | 1985 |
 | `/api/blogs/sync-status` | GET | Private / no-store | 2086 |
 | `/api/posts` | GET | Private / no-store | 2094 |
+| `/api/push/public-key` | GET | Private / no-store | 2727 |
 | `/api/quotes` | GET | Conditionally cacheable | 2320 |
 | `/api/profiles/lookup` | GET | Conditionally cacheable | 2401 |
 | `/api/follows` | GET | Private / no-store | 2402 |
