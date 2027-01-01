@@ -30,6 +30,8 @@ jobs:
         run: node --experimental-strip-types --test tool/test_blogger_direct_route.mjs
       - name: Test active-active Blogger hybrid/direct route coordination
         run: node --experimental-strip-types --test tool/test_blogger_dual_route_contract.mjs
+      - name: Exercise hybrid/direct claims and concurrent receipts against Main Worker and D1
+        run: node --experimental-strip-types --test tool/test_blogger_dual_route_d1_integration.mjs
       - name: Test signed GitHub webhook intake and durable outbox
         run: npm run test:github-webhook
       - name: Test dedicated Worker crypto root and fail-closed behavior
