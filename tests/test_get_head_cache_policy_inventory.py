@@ -258,5 +258,23 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
         self.assertIn('"cloudflare-cdn-cache-control":"no-store"', json_helper)
         self.assertIn('"cdn-cache-control":"no-store"', json_helper)
 
+    def test_mutable_public_blogger_feed_is_externally_no_store_on_every_cache_path(self):
+        start = self.worker.index('if(p==="/api/public/feed"&&r.method==="GET"){')
+        end = self.worker.index('if(p==="/api/blogs/refresh"', start)
+        route = self.worker[start:end]
+        for directive in (
+            'headers.set("cache-control","no-store")',
+            'headers.set("cloudflare-cdn-cache-control","no-store")',
+            'headers.set("pragma","no-cache")',
+        ):
+            with self.subTest(directive=directive):
+                self.assertGreaterEqual(
+                    route.count(directive), 3,
+                    "fresh HIT, stale HIT and MISS must all override internal cache headers",
+                )
+        self.assertNotRegex(route, r'headers\\.set\\("cache-control","public')
+        self.assertIn("cache.put(freshKey,fresh.clone())", self.worker)
+        self.assertIn("cache.put(staleKey,stale)", self.worker)
+
 if __name__ == "__main__":
     unittest.main()
