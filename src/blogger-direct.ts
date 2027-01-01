@@ -203,7 +203,8 @@ function toDirectFeedPost(blogId: string, post: BloggerPost): DirectBloggerFeedP
 export async function loadDirectBloggerFeed(
   token: string, blogIds: string[], pageTokens: Record<string, string> = {}, pageSize = 50,
 ): Promise<DirectBloggerFeedBatch> {
-  const uniqueBlogIds = Array.from(new Set(blogIds.map(id => id.trim()).filter(Boolean))).slice(0, 20);
+  const uniqueBlogIds = Array.from(new Set(blogIds.map(id => id.trim()).filter(Boolean)));
+  if (uniqueBlogIds.length > 50) throw new Error("This direct sync supports up to 50 connected blogs per request. Sync in smaller batches.");
   const batches = await Promise.all(uniqueBlogIds.map(async blogId => ({
     blogId, page: await listDirectBloggerPosts(token, blogId, pageTokens[blogId] || "", pageSize),
   })));
@@ -218,10 +219,10 @@ export async function loadDirectBloggerFeed(
 }
 
 /** Merge direct Blogger reads with indexed feed rows by immutable Blogger identity and canonical URL. */
-export function dedupeBloggerPosts<T extends { id?: string; blogId?: string; blog?: { id?: string }; url?: string }>(posts: T[]): T[] {
+export function dedupeBloggerPosts<T extends { id?: string; blogId?: string; sourceBlogId?: string; blog?: { id?: string }; url?: string }>(posts: T[]): T[] {
   const seen = new Set<string>(), result: T[] = [];
   for (const post of posts) {
-    const blogId = post.blogId || post.blog?.id || "";
+    const blogId = post.blogId || post.sourceBlogId || post.blog?.id || "";
     const identity = blogId && post.id ? "blogger:" + blogId + ":" + post.id : "";
     let url = "";
     try { if (post.url) { const parsed = new URL(post.url); parsed.hash = ""; url = parsed.href.replace(/\/$/, ""); } } catch { /* invalid URLs do not form a canonical key */ }
