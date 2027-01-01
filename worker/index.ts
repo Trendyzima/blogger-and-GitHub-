@@ -2410,9 +2410,10 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   }
   let result:any;try{result=JSON.parse(responseText)}catch{result={error:"Blogger returned an unreadable response"}}
   if(!posted.ok){
-   const uncertain=posted.status===408||posted.status>=500;
+   const relayUnavailable=result.failureStage==="relay"||[401,403,404].includes(posted.status);
+   const uncertain=!relayUnavailable&&(posted.status===408||posted.status>=500);
    await e.DB.prepare("UPDATE publish_requests SET status=?,updated_at=? WHERE idempotency_key=? AND status='processing'").bind(uncertain?"unknown":"failed",Math.floor(Date.now()/1000),idempotencyKey).run();
-   const relayUnavailable=[401,403,404].includes(posted.status);return json({error:result.error?.message||result.error||"Blogger could not publish this post",upstreamStatus:posted.status,publishStatus:uncertain?"unknown":"failed",...(posted.status===429?{route:"hybrid",failureStage:"provider"}:relayUnavailable?{route:"hybrid",failureStage:"relay_unavailable"}:{})},relayUnavailable?503:posted.status===429?429:posted.status>=500?502:posted.status);
+   return json({error:result.error?.message||result.error||"Blogger could not publish this post",upstreamStatus:posted.status,publishStatus:uncertain?"unknown":"failed",...(posted.status===429?{route:"hybrid",failureStage:"provider"}:relayUnavailable?{route:"hybrid",failureStage:"relay_unavailable"}:{})},relayUnavailable?503:posted.status===429?429:posted.status>=500?502:posted.status);
   }
   if(!result.id||(!b.draft&&!result.url)){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
