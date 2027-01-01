@@ -132,8 +132,8 @@ test("one public aggregate cache key is reusable by 15,000 distinct viewers", ()
   const end = worker.indexOf("async function refreshFeedEngagementCounts", start);
   const keyBuilder = worker.slice(start, end);
   assert.ok(start >= 0 && end > start);
-  assert.match(keyBuilder, /feedEngagementCacheKeys\\(requestUrl:string,keys:string\\[\\]\\)/);
-  assert.match(keyBuilder, /JSON\\.stringify\\(keys\\)/);
+  assert.match(keyBuilder, /feedEngagementCacheKeys\(requestUrl:string,keys:string\[\]\)/);
+  assert.match(keyBuilder, /JSON\.stringify\(keys\)/);
   assert.doesNotMatch(keyBuilder, /viewer|userId|accountId|cookie|authorization|session/i);
   const viewers = Array.from({ length: 15000 }, (_, index) => "synthetic-viewer-" + index);
   const canonicalPublicKeys = ["post-a", "post-b"];
