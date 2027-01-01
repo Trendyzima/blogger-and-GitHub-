@@ -135,6 +135,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
   await applySql(identityMigration);
   await applySql(feedMigration);
 
+  const publishRateLimitKey = await sha256("blogger:publish:" + blogId + "|" + userId);
   const env = {
     DB: db,
     APP_CRYPTO_SECRET: appCryptoSecret,
@@ -145,6 +146,11 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     GOOGLE_REDIRECT_URI: "https://api.blueski.top/auth/google/callback",
     SESSION_TTL_SECONDS: "3600",
     BLOGGER_PUBLISH_RELAY_ENABLED: "false",
+    BLOGGER_RATE_LIMITER: {
+      async limit({ key }) {
+        return { success: key !== publishRateLimitKey };
+      },
+    },
   };
   const now = Math.floor(Date.now() / 1000);
   const session = await createStatelessAuthToken(env, {
@@ -304,8 +310,8 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
       assert.equal(raceHybridBody.route, "direct");
     } else {
       assert.equal(raceAdmission.status, 409, JSON.stringify(raceAdmissionBody));
-      assert.equal(raceHybrid.status, 503, JSON.stringify(raceHybridBody));
-      assert.equal(raceHybridBody.failureStage, "relay_unavailable");
+      assert.equal(raceHybrid.status, 429, JSON.stringify(raceHybridBody));
+      assert.equal(raceHybridBody.failureStage, "hybrid_admission");
       const recoveredAdmission = await callWorker("/api/posts/direct-admit", { blogId, idempotencyKey: raceKey });
       assert.equal(recoveredAdmission.status, 200, await recoveredAdmission.text());
     }
