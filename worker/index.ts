@@ -2225,6 +2225,8 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   catch(error){return json({error:error instanceof RangeError?"Direct provider claim is too large":"Invalid direct provider claim"},error instanceof RangeError?413:400)}
   const blogId=String(input?.blogId||"").trim(),idempotencyKey=String(input?.idempotencyKey||"").trim();
   if(!/^[0-9]{5,30}$/.test(blogId)||!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Blogger blog and operation identity are required"},400);
+  const owned=await e.DB.prepare("SELECT 1 AS ok FROM connected_blogs WHERE user_id=? AND blog_id=? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,blogId).first<{ok:number}>();
+  if(!owned)return json({error:"This Blogger blog is no longer connected with writable owner permissions"},403);
   const attempt=await e.DB.prepare("SELECT owner_id,blog_id,status,response_json FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;status:string;response_json:string|null}>();
   if(!attempt||attempt.owner_id!==me.id||attempt.blog_id!==blogId)return json({error:"The direct provider claim does not match an operation owned by this member and Blogger blog"},404);
   let evidence:any=null;try{evidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{}
