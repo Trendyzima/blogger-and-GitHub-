@@ -78,6 +78,20 @@ test("direct publishing inserts with Blogger metadata only after duplicate scan"
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("direct Blogger route does not present provider 429 as a hybrid-only failure", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: { message: "quota exceeded" } }), {
+    status: 429,
+    headers: { "content-type": "application/json", "retry-after": "60" },
+  });
+  try {
+    await assert.rejects(
+      () => publishDirectToBlogger("access-token", { blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-quota" }),
+      /shared Google API quota.*Switching publishing routes cannot bypass this quota.*Retry-After: 60/
+    );
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("fails closed when Blogger pagination is incomplete instead of risking a duplicate", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ items: [], nextPageToken: "next" }), { status: 200 });
