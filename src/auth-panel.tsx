@@ -23,6 +23,8 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
   const [termsAccepted, setTermsAccepted] = React.useState(false);
   const [privacyAccepted, setPrivacyAccepted] = React.useState(false);
   const [emailEnabled, setEmailEnabled] = React.useState(false);
+  const [autoVerifyLink, setAutoVerifyLink] = React.useState(false);
+  const autoVerificationAttempted = React.useRef(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const [notice, setNotice] = React.useState("");
@@ -44,6 +46,10 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
         const incomingEmail = route.searchParams.get("email") || "";
         if (incomingEmail) setEmail(incomingEmail);
         if (incomingToken) setToken(incomingToken);
+        if (rawHash.startsWith("#/verify-email") && incomingToken) {
+          autoVerificationAttempted.current = false;
+          setAutoVerifyLink(true);
+        }
         setMode(rawHash.startsWith("#/verify-email") ? "verify" : "reset");
       } catch { /* Ignore malformed deep links; the sign-in page remains usable. */ }
     }
@@ -73,6 +79,42 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
     }
     return payload.data || {};
   };
+
+  React.useEffect(() => {
+    if (!autoVerifyLink || mode !== "verify" || !token || !emailEnabled || !apiBase || autoVerificationAttempted.current) return;
+    autoVerificationAttempted.current = true;
+    let active = true;
+    setBusy(true);
+    setError("");
+    setNotice("Verifying your email address…");
+    fetch(apiBase + "/api/auth/verify-email", {
+      method: "POST",
+      credentials: "include",
+      cache: "no-store",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ token: token.trim() }),
+    }).then(async response => {
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload?.ok !== true) {
+        const apiError = payload?.error as ApiError | string | undefined;
+        const message = typeof apiError === "string" ? apiError : apiError?.message;
+        throw new Error(message || "Testagram could not verify this email link.");
+      }
+      if (!active) return;
+      setToken("");
+      setMode("signin");
+      setNotice("Your email is verified. Sign in to continue.");
+      window.history.replaceState({}, "", window.location.pathname + window.location.search + "#/home");
+    }).catch(failure => {
+      if (!active) return;
+      setAutoVerifyLink(false);
+      setError((failure as Error).message || "This verification link is invalid or expired. Request a new verification email.");
+      setNotice("");
+    }).finally(() => {
+      if (active) setBusy(false);
+    });
+    return () => { active = false; };
+  }, [apiBase, autoVerifyLink, emailEnabled, mode, token]);
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
