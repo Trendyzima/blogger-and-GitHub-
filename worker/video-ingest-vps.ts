@@ -24,6 +24,11 @@ export type VpsVideoIngestEnv = {
   VIDEO_INGEST_ACCESS_CLIENT_ID?: string;
   VIDEO_INGEST_ACCESS_CLIENT_SECRET?: string;
   VIDEO_INGEST_HMAC_KEY?: string;
+  BLOGGER_PUBLISH_RELAY_ENABLED?: string;
+  BLOGGER_PUBLISH_VPS_URL?: string;
+  BLOGGER_PUBLISH_ACCESS_CLIENT_ID?: string;
+  BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET?: string;
+  BLOGGER_PUBLISH_HMAC_KEY?: string;
 };
 
 const MAX_MANIFEST_BYTES = 256 * 1024;
@@ -325,4 +330,133 @@ export async function verifyVpsIngestAccessToken(
   );
   const expectedSignature = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical)));
   return constantTimeEqual(expectedSignature, suppliedSignature);
+}
+
+
+function bloggerPublishEndpoint(env: VpsVideoIngestEnv, path: string): URL {
+  if (env.BLOGGER_PUBLISH_RELAY_ENABLED !== "true" || !env.BLOGGER_PUBLISH_VPS_URL ||
+      !env.BLOGGER_PUBLISH_ACCESS_CLIENT_ID ||
+      !env.BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET ||
+      new TextEncoder().encode(env.BLOGGER_PUBLISH_HMAC_KEY || "").length < 32) {
+    throw new Error("vps_publish_not_configured");
+  }
+  const base = new URL(env.BLOGGER_PUBLISH_VPS_URL);
+  if (base.protocol !== "https:" || base.hostname !== "ingest.blueski.top" ||
+      base.port || base.pathname !== "/" || base.search || base.hash ||
+      base.username || base.password) {
+    throw new Error("vps_publish_endpoint_not_allowed");
+  }
+  return new URL(path, base);
+}
+
+async function bloggerPublishAccessHeaders(
+  env: VpsVideoIngestEnv, method: string, path: string, body = ""
+): Promise<Record<string, string>> {
+  const clientId = env.BLOGGER_PUBLISH_ACCESS_CLIENT_ID || "";
+  const clientSecret = env.BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET || "";
+  const hmacKey = env.BLOGGER_PUBLISH_HMAC_KEY || "";
+  if (!clientId || !clientSecret || new TextEncoder().encode(hmacKey).length < 32) {
+    throw new Error("vps_publish_credentials_missing");
+  }
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const nonce = crypto.randomUUID().replaceAll("-", "");
+  const bodyDigest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
+  const canonical = [method.toUpperCase(), path, timestamp, nonce, bodyDigest].join("\n");
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(hmacKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const signature = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical)));
+  return {
+    "X-Testagram-Timestamp": timestamp,
+    "X-Testagram-Nonce": nonce,
+    "X-Testagram-Signature": signature,
+    "CF-Access-Client-Id": clientId,
+    "CF-Access-Client-Secret": clientSecret
+  };
+}
+
+export type VpsBloggerPublishInput = {
+  access_token: string;
+  blog_id: string;
+  idempotency_key: string;
+  title: string;
+  content: string;
+  labels: string[];
+  draft: boolean;
+  custom_metadata: string;
+  source_post_id?: string;
+};
+
+export type VpsBloggerPublishResult = {
+  id: string;
+  url?: string;
+  title: string;
+  draft: boolean;
+  published: boolean;
+  publishStatus: "succeeded" | "failed" | "unknown";
+  duplicate?: boolean;
+};
+
+/**
+ * Route 1: Main authenticates the member, verifies the member-owned blog and
+ * obtains a short-lived Blogger access token. The VPS receives that token and
+ * the exact post only in this signed HTTPS request, forwards the operation to
+ * Blogger, and never writes the token or post body to its temporary spool.
+ */
+export async function publishBloggerViaVps(
+  env: VpsVideoIngestEnv,
+  input: VpsBloggerPublishInput
+): Promise<Response> {
+  if (!BLOG_ID.test(input.blog_id) || !/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotency_key) ||
+      !input.access_token || input.access_token.length > 4096 ||
+      !input.title.trim() || input.title.length > 300 ||
+      !input.content.trim() || input.content.length > 100_000 ||
+      !Array.isArray(input.labels) || input.labels.length > 20 ||
+      (input.source_post_id !== undefined && !POST_ID.test(input.source_post_id)) ||
+      typeof input.draft !== "boolean" || input.custom_metadata.length > 32 * 1024) {
+    throw new Error("vps_publish_input_invalid");
+  }
+  const url = bloggerPublishEndpoint(env, "/v1/publish");
+  const body = JSON.stringify(input);
+  if (new TextEncoder().encode(body).byteLength > 128 * 1024) {
+    throw new Error("vps_publish_payload_too_large");
+  }
+  const access = await bloggerPublishAccessHeaders(env, "POST", url.pathname, body);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json",
+        ...access
+      },
+      body,
+      redirect: "manual",
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000)
+    });
+  } catch {
+    // The request may have reached the VPS/Blogger before the connection was
+    // lost. The caller must retain the operation key and reconcile; never
+    // automatically switch routes after an ambiguous result.
+    throw new Error("vps_publish_outcome_unknown");
+  }
+  let raw: string;
+  try { raw = await boundedText(response, 32 * 1024); }
+  catch { throw new Error("vps_publish_outcome_unknown"); }
+  if (response.status === 429) {
+    return new Response(raw || JSON.stringify({ publishStatus: "failed", failureStage: "relay" }), {
+      status: 429, headers: { "content-type": "application/json", "cache-control": "no-store" }
+    });
+  }
+  if (response.status >= 500) {
+    return new Response(raw || JSON.stringify({ publishStatus: "unknown" }), {
+      status: response.status, headers: { "content-type": "application/json", "cache-control": "no-store" }
+    });
+  }
+  return new Response(raw, {
+    status: response.status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" }
+  });
 }

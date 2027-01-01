@@ -21,7 +21,7 @@ import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
 import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
-import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, verifyVpsIngestAccessToken } from "./video-ingest-vps";
+import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, verifyVpsIngestAccessToken, publishBloggerViaVps } from "./video-ingest-vps";
 import { isD1JournalConfigured, submitD1JournalCommand, reportD1QuotaFailure, dispatchVpsWakeSignal, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest } from "./d1-journal";
 import { classifyD1QuotaFailure, isD1ReadCapacityError, isD1WriteCapacityError } from "./d1-quota";
 import { createStatelessAuthToken, verifyStatelessAuthToken } from "./auth-session";
@@ -36,7 +36,7 @@ interface Env {
  MPESA_CONSUMER_KEY?:string; MPESA_CONSUMER_SECRET?:string; MPESA_SHORTCODE?:string; MPESA_PASSKEY?:string; MPESA_CALLBACK_URL?:string; MPESA_CALLBACK_TOKEN?:string; MPESA_ENV?:string; ADVERTISER_FUNDING_ENABLED?:string; ADVERTISER_MPESA_CALLBACK_URL?:string; ADVERTISER_MPESA_CALLBACK_TOKEN?:string; AD_DELIVERY_ENABLED?:string; AD_DELIVERY_HMAC_KEYS?:string; AD_DELIVERY_ACTIVE_KEY_ID?:string;
  GOOGLE_REDIRECT_URI:string; YOUTUBE_REDIRECT_URI?:string; YOUTUBE_CLIENT_ID?:string; YOUTUBE_CLIENT_SECRET?:string; YOUTUBE_PUBLIC_FEED_ENABLED?:string; GEMINI_API_KEY?:string; GEMINI_MODEL?:string; GITHUB_WEBHOOK_SECRET?:string; GITHUB_WEBHOOK_ENABLED?:string; GITHUB_WEBHOOK_CONTROLLED_TEST?:string; SESSION_TTL_SECONDS?:string; VAPID_PUBLIC_KEY?:string; VAPID_PRIVATE_KEY?:string; VAPID_SUBJECT?:string;
  API_RATE_LIMITER?:RateLimitBinding; FEDERATION_RATE_LIMITER?:RateLimitBinding; BLOGGER_RATE_LIMITER?:RateLimitBinding;
- VIDEO_INGEST_URL?:string; VIDEO_INGEST_ACCESS_CLIENT_ID?:string; VIDEO_INGEST_ACCESS_CLIENT_SECRET?:string; VIDEO_INGEST_HMAC_KEY?:string;
+ VIDEO_INGEST_URL?:string; VIDEO_INGEST_ACCESS_CLIENT_ID?:string; VIDEO_INGEST_ACCESS_CLIENT_SECRET?:string; VIDEO_INGEST_HMAC_KEY?:string; BLOGGER_PUBLISH_RELAY_ENABLED?:string; BLOGGER_PUBLISH_VPS_URL?:string; BLOGGER_PUBLISH_ACCESS_CLIENT_ID?:string; BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET?:string; BLOGGER_PUBLISH_HMAC_KEY?:string;
  FEDERATION_RELAY_URL?:string; FEDERATION_RELAY_HMAC_KEY?:string; FEDERATION_RELAY_ACCESS_CLIENT_ID?:string; FEDERATION_RELAY_ACCESS_CLIENT_SECRET?:string;
  D1_JOURNAL_ENABLED?:string; D1_JOURNAL_URL?:string; D1_JOURNAL_ACCESS_CLIENT_ID?:string; D1_JOURNAL_ACCESS_CLIENT_SECRET?:string; D1_JOURNAL_HMAC_KEY?:string; BLUESKI_ACTIONS_WEBHOOK_TOKEN?:string; SERVICE_WEBHOOK_CONSUMERS?:string;
  FEDERATION_DELIVERY_QUEUE?:{send(message:FederationDeliveryWakeMessage):Promise<void>};
@@ -1047,6 +1047,12 @@ function buildTestagramBloggerPostMetadata(content:string,labels:string[],quoteO
  const media=extractBloggerMediaReferences(content).map(item=>({type:item.mediaType,url:item.url,nativeEmbed:!!item.nativeEmbed}));
  return mergeTestagramBloggerMetadata(existing,"post",{version:1,labels:labels.slice(0,50),media,quoteOf:quoteOf||null});
 }
+function buildDualRouteBloggerPostMetadata(content:string,labels:string[],idempotencyKey:string,quoteOf?:string|null,existing?:string|null):string{
+ const root=JSON.parse(buildTestagramBloggerPostMetadata(content,labels,quoteOf,existing)) as Record<string,unknown>;
+ root.blueskiPublishKey=idempotencyKey;
+ root.blueskiPublisher="blueski-fusion-v1";
+ return JSON.stringify(root);
+}
 async function findBloggerUploadDrafts(e:Env,userId:string,token:string,blogId:string,marker:string):Promise<{posts:any[];token:string}>{
  const api=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",userId);
  api.searchParams.set("status","draft");
@@ -1078,7 +1084,7 @@ async function resolveCanonicalBloggerMediaDraft(e:Env,userId:string,blogId:stri
  if(!response.ok)throw Error("Blogger could not confirm the exact media draft ("+response.status+").");
  const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(await readBoundedResponseBytes(response,1024*1024));
  const post=JSON.parse(raw);
- if(!post||String(post.id||"")!==String(source.provider_post_id)||String(post.blog?.id||"")!==blogId)throw Error("The selected Blogger media draft no longer matches its original blog and post identity.");
+ if(!post||String(post.id||"")!==String(source.provider_post_id)||(post.blog?.id&&String(post.blog.id)!==blogId))throw Error("The selected Blogger media draft no longer matches its original blog and post identity.");
  if(!Array.isArray(post.labels)||!post.labels.includes(source.provider_marker))throw Error("The selected Blogger media draft lost its Testagram upload ownership marker.");
  if(requireDraft&&!isUnpublishedBloggerDraft(post))throw Error("The media upload draft was published or changed outside Testagram. Re-import the Blogger post before continuing.");
  const candidates=discoverBloggerUploadCandidates(String(post.content||""),post.images,String(source.media_kind) as "image"|"video");
@@ -1925,14 +1931,14 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   accountStage="connected_blogs_read";
   const blogs=await e.DB.prepare("SELECT blog_id,name,url,role FROM connected_blogs WHERE user_id=? AND blog_id<>? AND upper(role) IN ('ADMIN','AUTHOR') ORDER BY name,blog_id").bind(me.id,platformBlogId).all();
   accountStage="blogger_onboarding_read";
-  const bloggerOnboarding=await e.DB.prepare("SELECT status,last_error_code,google_email,google_identity_verified_at,updated_at FROM blogger_onboarding WHERE user_id=?").bind(me.id).first<{status:string;last_error_code:string|null;google_email:string|null;google_identity_verified_at:string|null;updated_at:string}>();
+  const bloggerOnboarding=await e.DB.prepare("SELECT status,last_error_code,google_sub,google_email,google_identity_verified_at,updated_at FROM blogger_onboarding WHERE user_id=?").bind(me.id).first<{status:string;last_error_code:string|null;google_sub:string|null;google_email:string|null;google_identity_verified_at:string|null;updated_at:string}>();
   const storedOnboardingStatus=String(bloggerOnboarding?.status||(bloggerGrant?"blogger_setup_required":"authorization_required"));
   const resolvedOnboardingStatus=(blogs.results||[]).length?"connected":storedOnboardingStatus==="connected"?(bloggerGrant?"blogger_setup_required":"authorization_required"):storedOnboardingStatus;
   const preferredBlogId=String((blogs.results||[])[0]?.blog_id||"");
   accountStage="member_profile_read";
   const profile=await e.DB.prepare("SELECT p.blogger_profile_url,p.username,p.bio,d.website,d.location,d.cover_url,b.avatar_url AS profile_avatar_url,COALESCE(c.is_private,0) AS is_private,COALESCE(c.pinned_post_key,'') AS pinned_post_key,COALESCE(c.verified_at,'') AS verified_at FROM testagram_member_profiles p LEFT JOIN member_profile_details d ON d.user_id=p.user_id LEFT JOIN member_profile_branding b ON b.user_id=p.user_id LEFT JOIN member_profile_controls c ON c.user_id=p.user_id WHERE p.user_id=?").bind(me.id).first();
   accountStage="account_response";
-  return json({emailIdentity:emailIdentity||null,mediaIdentity:mediaIdentity||null,bloggerOnboarding:{status:resolvedOnboardingStatus,last_error_code:bloggerOnboarding?.last_error_code||null,googleEmail:bloggerOnboarding?.google_identity_verified_at?bloggerOnboarding.google_email||null:null,updated_at:bloggerOnboarding?.updated_at||null},user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:profile?.profile_avatar_url||me.avatar_url,customAvatarUrl:profile?.profile_avatar_url||"",locale:me.locale,isModerator:isModerator(me,e),profileSource:"Testagram",profileUrl:profile?.blogger_profile_url||null,handle:profile?.username||"member",username:profile?.username||"member",bio:profile?.bio||"",website:profile?.website||"",location:profile?.location||"",coverUrl:profile?.cover_url||"",isPrivate:!!profile?.is_private,pinnedPostKey:profile?.pinned_post_key||"",verifiedAt:profile?.verified_at||"",bloggerId:preferredBlogId||null,bloggerIds:(blogs.results||[]).map((blog:any)=>blog.blog_id)},blogs:blogs.results||[],preferredBlogId})}catch(error){const diagnosticCode=safeDiagnosticCode(error),requestId=r.headers.get("cf-ray")||crypto.randomUUID();console.error("Account session persistence failed",JSON.stringify({requestId,stage:accountStage,diagnosticCode}));return json({error:"Testagram could not safely load the account session. Retry shortly; existing member and Blogger records were not intentionally changed.",diagnosticCode,failureStage:accountStage,requestId,retryable:true},500)}}
+  return json({emailIdentity:emailIdentity||null,mediaIdentity:mediaIdentity||null,bloggerOnboarding:{status:resolvedOnboardingStatus,last_error_code:bloggerOnboarding?.last_error_code||null,googleEmail:bloggerOnboarding?.google_identity_verified_at?bloggerOnboarding.google_email||null:null,googleSubject:bloggerOnboarding?.google_identity_verified_at?bloggerOnboarding.google_sub||null:null,googleClientId:oauthClientId(e)||null,updated_at:bloggerOnboarding?.updated_at||null},user:{id:me.id,email:me.email,emailVerified:!!me.email_verified,displayName:me.display_name,avatarUrl:profile?.profile_avatar_url||me.avatar_url,customAvatarUrl:profile?.profile_avatar_url||"",locale:me.locale,isModerator:isModerator(me,e),profileSource:"Testagram",profileUrl:profile?.blogger_profile_url||null,handle:profile?.username||"member",username:profile?.username||"member",bio:profile?.bio||"",website:profile?.website||"",location:profile?.location||"",coverUrl:profile?.cover_url||"",isPrivate:!!profile?.is_private,pinnedPostKey:profile?.pinned_post_key||"",verifiedAt:profile?.verified_at||"",bloggerId:preferredBlogId||null,bloggerIds:(blogs.results||[]).map((blog:any)=>blog.blog_id)},blogs:blogs.results||[],preferredBlogId})}catch(error){const diagnosticCode=safeDiagnosticCode(error),requestId=r.headers.get("cf-ray")||crypto.randomUUID();console.error("Account session persistence failed",JSON.stringify({requestId,stage:accountStage,diagnosticCode}));return json({error:"Testagram could not safely load the account session. Retry shortly; existing member and Blogger records were not intentionally changed.",diagnosticCode,failureStage:accountStage,requestId,retryable:true},500)}}
  
 if(p==="/api/videos/sync"&&r.method==="POST"){
  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
@@ -2230,6 +2236,125 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const totalBlogs=Number(state?.total_blogs||0),readyBlogs=Number(state?.ready_blogs||0),pendingBlogs=Number(state?.pending_blogs||0);
   return json({syncing:pendingBlogs>0,ready:totalBlogs>0&&pendingBlogs===0,totalBlogs,readyBlogs,pendingBlogs,fullCrawlBlogs:Number(state?.full_crawl_blogs||0),indexedPosts:Number(indexed?.indexed_posts||0),lastSyncedAt:state?.last_synced_at||null});
  }
+ if(p==="/api/posts/direct-admit"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  let input:any;
+  try{const bytes=await readBoundedRequestBody(r,8*1024);input=JSON.parse(new TextDecoder().decode(bytes))}
+  catch(error){return json({error:error instanceof RangeError?"Direct publication admission is too large":"Invalid direct publication admission"},error instanceof RangeError?413:400)}
+  const blogId=String(input?.blogId||"").trim(),idempotencyKey=String(input?.idempotencyKey||"").trim();
+  const publishMarker="tgpub_"+(await digest(me.id+"|"+idempotencyKey)).slice(0,32);
+  if(!/^[0-9]{5,30}$/.test(blogId)||!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Blogger blog and operation identity are required"},400);
+  if(await rateLimited(r,e,"blogger:direct-admit:"+blogId,12,60,me.id))return json({error:"Direct Blogger admission is temporarily rate limited. Retry with the same operation key.",publishStatus:"failed"},429);
+  const owned=await e.DB.prepare("SELECT 1 AS ok FROM connected_blogs WHERE user_id=? AND blog_id=? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,blogId).first<{ok:number}>();
+  if(!owned)return json({error:"This Blogger blog is no longer connected with writable owner permissions"},403);
+  const attempt=await e.DB.prepare("SELECT owner_id,blog_id,status,response_json FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;status:string;response_json:string|null}>();
+  if(!attempt||attempt.owner_id!==me.id||attempt.blog_id!==blogId)return json({error:"The direct publication does not match an operation owned by this member and Blogger blog"},404);
+  let evidence:any=null;try{evidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{}
+  if(["processing","unknown"].includes(attempt.status)&&evidence?.route==="direct"&&["direct_admission","direct_provider_started"].includes(evidence?.failureStage)&&/^[A-Za-z0-9_-]{43}$/.test(String(evidence.receiptHash||"")))return json({accepted:true,publishStatus:attempt.status,route:"direct",providerStarted:evidence.failureStage==="direct_provider_started",publishMarker});
+  const hybridFailure=evidence?.route==="hybrid"&&["hybrid_admission","relay_unavailable"].includes(evidence?.failureStage);
+  const directProviderRetry=evidence?.route==="direct"&&evidence?.failureStage==="provider"&&Number(evidence?.upstreamStatus)===429;
+  if(attempt.status!=="failed"||(!hybridFailure&&!directProviderRetry)||!/^[A-Za-z0-9_-]{43}$/.test(String(evidence?.receiptHash||"")))return json({error:"Direct publishing can only claim a confirmed pre-provider hybrid failure or a recorded direct Blogger quota rejection. Ambiguous operations must be reconciled first.",publishStatus:attempt.status},409);
+  const directEvidence=JSON.stringify({route:"direct",failureStage:"direct_admission",receiptHash:evidence.receiptHash});
+  const claimed=await e.DB.prepare("UPDATE publish_requests SET status='processing',response_json=?,updated_at=? WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='failed' AND response_json=?").bind(directEvidence,Math.floor(Date.now()/1000),idempotencyKey,me.id,blogId,attempt.response_json).run();
+  if(Number(claimed.meta?.changes||0)!==1){
+   const latest=await e.DB.prepare("SELECT status,response_json FROM publish_requests WHERE idempotency_key=? AND owner_id=? AND blog_id=?").bind(idempotencyKey,me.id,blogId).first<{status:string;response_json:string|null}>();
+   if(latest?.status==="processing"&&latest.response_json===directEvidence)return json({accepted:true,publishStatus:"processing",route:"direct",publishMarker});
+   return json({error:"Another publishing route claimed or completed this operation. Do not create another post.",publishStatus:latest?.status||"unknown"},409);
+  }
+  return json({accepted:true,publishStatus:"processing",route:"direct",publishMarker});
+ }
+ if(p==="/api/posts/direct-provider-claim"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  let input:any;
+  try{const bytes=await readBoundedRequestBody(r,8*1024);input=JSON.parse(new TextDecoder().decode(bytes))}
+  catch(error){return json({error:error instanceof RangeError?"Direct provider claim is too large":"Invalid direct provider claim"},error instanceof RangeError?413:400)}
+  const blogId=String(input?.blogId||"").trim(),idempotencyKey=String(input?.idempotencyKey||"").trim();
+  if(!/^[0-9]{5,30}$/.test(blogId)||!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Blogger blog and operation identity are required"},400);
+  const owned=await e.DB.prepare("SELECT 1 AS ok FROM connected_blogs WHERE user_id=? AND blog_id=? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,blogId).first<{ok:number}>();
+  if(!owned)return json({error:"This Blogger blog is no longer connected with writable owner permissions"},403);
+  const attempt=await e.DB.prepare("SELECT owner_id,blog_id,status,response_json FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;status:string;response_json:string|null}>();
+  if(!attempt||attempt.owner_id!==me.id||attempt.blog_id!==blogId)return json({error:"The direct provider claim does not match an operation owned by this member and Blogger blog"},404);
+  let evidence:any=null;try{evidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{}
+  if(["processing","unknown"].includes(attempt.status)&&evidence?.route==="direct"&&evidence?.failureStage==="direct_provider_started")return json({claimed:false,providerStarted:true,publishStatus:attempt.status,route:"direct"},409);
+  if(!["processing","unknown"].includes(attempt.status)||evidence?.route!=="direct"||evidence?.failureStage!=="direct_admission"||!/^[A-Za-z0-9_-]{43}$/.test(String(evidence?.receiptHash||"")))return json({error:"The direct route no longer owns an unclaimed provider attempt. Reconcile the existing operation instead of inserting again.",publishStatus:attempt.status},409);
+  const providerEvidence=JSON.stringify({route:"direct",failureStage:"direct_provider_started",receiptHash:evidence.receiptHash});
+  const claimed=await e.DB.prepare("UPDATE publish_requests SET status='processing',response_json=?,updated_at=? WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status=? AND response_json=?").bind(providerEvidence,Math.floor(Date.now()/1000),idempotencyKey,me.id,blogId,attempt.status,attempt.response_json).run();
+  if(Number(claimed.meta?.changes||0)!==1)return json({claimed:false,providerStarted:true,publishStatus:"processing",route:"direct"},409);
+  return json({claimed:true,providerStarted:true,publishStatus:"processing",route:"direct"});
+ }
+ if(p==="/api/posts/direct-provider-failure"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  let input:any;
+  try{const bytes=await readBoundedRequestBody(r,8*1024);input=JSON.parse(new TextDecoder().decode(bytes))}
+  catch(error){return json({error:error instanceof RangeError?"Direct provider failure receipt is too large":"Invalid direct provider failure receipt"},error instanceof RangeError?413:400)}
+  const blogId=String(input?.blogId||"").trim(),idempotencyKey=String(input?.idempotencyKey||"").trim(),providerStatus=Number(input?.providerStatus);
+  const providerErrorCode=String(input?.providerErrorCode||"provider_rejected").replace(/[^A-Za-z0-9_.-]/g,"").slice(0,80)||"provider_rejected";
+  if(!/^[0-9]{5,30}$/.test(blogId)||!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey)||!Number.isInteger(providerStatus)||providerStatus<400||providerStatus>=500||providerStatus===408)return json({error:"A definitive Blogger provider rejection is required"},400);
+  const owned=await e.DB.prepare("SELECT 1 AS ok FROM connected_blogs WHERE user_id=? AND blog_id=? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,blogId).first<{ok:number}>();
+  if(!owned)return json({error:"This Blogger blog is no longer connected with writable owner permissions"},403);
+  const attempt=await e.DB.prepare("SELECT status,response_json FROM publish_requests WHERE idempotency_key=? AND owner_id=? AND blog_id=?").bind(idempotencyKey,me.id,blogId).first<{status:string;response_json:string|null}>();
+  let evidence:any=null;try{evidence=attempt?.response_json?JSON.parse(attempt.response_json):null}catch{}
+  if(attempt?.status==="failed"&&evidence?.route==="direct"&&evidence?.failureStage==="provider"&&Number(evidence?.upstreamStatus)===providerStatus)return json({recorded:true,publishStatus:"failed",route:"direct",failureStage:"provider",upstreamStatus:providerStatus});
+  if(attempt?.status!=="processing"||evidence?.route!=="direct"||evidence?.failureStage!=="direct_provider_started"||!/^[A-Za-z0-9_-]{43}$/.test(String(evidence?.receiptHash||"")))return json({error:"The direct provider attempt is not in a state that can accept a definitive provider rejection",publishStatus:attempt?.status||"missing"},409);
+  const failureEvidence=JSON.stringify({route:"direct",failureStage:"provider",receiptHash:evidence.receiptHash,upstreamStatus:providerStatus,providerErrorCode});
+  const recorded=await e.DB.prepare("UPDATE publish_requests SET status='failed',response_json=?,updated_at=? WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='processing' AND response_json=?").bind(failureEvidence,Math.floor(Date.now()/1000),idempotencyKey,me.id,blogId,attempt.response_json).run();
+  if(Number(recorded.meta?.changes||0)!==1)return json({recorded:false,publishStatus:"unknown"},409);
+  return json({recorded:true,publishStatus:"failed",route:"direct",failureStage:"provider",upstreamStatus:providerStatus});
+ }
+ if(p==="/api/posts/direct-reconcile"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  let input:any;
+  try{const bytes=await readBoundedRequestBody(r,8*1024);input=JSON.parse(new TextDecoder().decode(bytes))}
+  catch(error){return json({error:error instanceof RangeError?"Direct publication receipt is too large":"Invalid direct publication receipt"},error instanceof RangeError?413:400)}
+  const blogId=String(input?.blogId||"").trim(),postId=String(input?.postId||"").trim(),idempotencyKey=String(input?.idempotencyKey||"").trim();
+  if(!/^[0-9]{5,30}$/.test(blogId)||!/^[0-9]{5,30}$/.test(postId)||!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Blogger blog, post and operation identity are required"},400);
+  const attempt=await e.DB.prepare("SELECT owner_id,blog_id,status,response_json FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;status:string;response_json:string|null}>();
+  if(!attempt||attempt.owner_id!==me.id||attempt.blog_id!==blogId)return json({error:"The direct publication does not match an operation owned by this member and Blogger blog"},404);
+  if(attempt.status==="succeeded"&&attempt.response_json){try{const savedReceipt=JSON.parse(attempt.response_json);if(String(savedReceipt.id||"")!==postId)return json({error:"The operation key is already committed to a different Blogger post ID"},409);return json(savedReceipt)}catch{return json({error:"The saved publication receipt is unreadable"},500)}}
+  let failureEvidence:any=null;try{failureEvidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{}
+  const hybridAdmission=attempt.status==="failed"&&failureEvidence?.route==="hybrid"&&["hybrid_admission","relay_unavailable"].includes(failureEvidence?.failureStage);
+  const directAdmission=["processing","unknown"].includes(attempt.status)&&failureEvidence?.route==="direct"&&["direct_admission","direct_provider_started"].includes(failureEvidence?.failureStage);
+  if((!hybridAdmission&&!directAdmission)||!/^[A-Za-z0-9_-]{43}$/.test(String(failureEvidence?.receiptHash||"")))return json({error:"Only a server-recorded pre-provider route admission with a matching payload receipt can accept a direct Blogger result. Provider failures and unknown operations must be reconciled first.",publishStatus:attempt.status},409);
+  const owned=await e.DB.prepare("SELECT 1 AS ok FROM connected_blogs WHERE user_id=? AND blog_id=? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,blogId).first<{ok:number}>();
+  if(!owned)return json({error:"This Blogger blog is no longer connected with writable owner permissions"},403);
+  if(await rateLimited(r,e,"blogger:direct-reconcile:"+blogId,12,60,me.id))return json({error:"Direct publication reconciliation is temporarily rate limited. Retry with the same operation key.",publishStatus:"failed"},429);
+  let token:string;
+  try{token=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"The linked Blogger authorization is unavailable",publishStatus:"failed"},502)}
+  let provider:Response;
+  try{provider=await fetchBloggerApi(bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts/"+encodeURIComponent(postId),me.id),token,15000)}
+  catch(error){return json({error:error instanceof Error?error.message:"Blogger publication receipt could not be verified",publishStatus:"failed"},502)}
+  if(!provider.ok){await provider.body?.cancel().catch(()=>{});return json({error:"Blogger did not confirm the direct publication receipt",upstreamStatus:provider.status,publishStatus:"failed"},provider.status===429?429:provider.status===404?404:502)}
+  let providerText="";
+  try{providerText=await provider.text()}catch{return json({error:"Blogger publication receipt could not be read; retry the same operation key",publishStatus:"failed"},502)}
+  if(providerText.length>1024*1024)return json({error:"Blogger publication receipt exceeded the verification limit",publishStatus:"failed"},502);
+  let post:any;try{post=JSON.parse(providerText)}catch{return json({error:"Blogger returned an invalid publication receipt",publishStatus:"failed"},502)}
+  let metadata:any={};try{metadata=JSON.parse(String(post.customMetaData||"{}"))}catch{}
+  if(String(post.id||"")!==postId||String(post.blog?.id||"")!==blogId||metadata.blueskiPublishKey!==idempotencyKey||(!post.published&&String(post.status||"").toUpperCase()!=="LIVE"))return json({error:"The Blogger post does not prove this exact member-owned direct publication operation",publishStatus:"failed"},409);
+  let canonicalUrl="";
+  try{const url=new URL(String(post.url||""));if(url.protocol!=="https:"||url.username||url.password||url.port)throw new Error("invalid");canonicalUrl=url.href}catch{return json({error:"Blogger returned an unsafe or missing canonical post URL",publishStatus:"failed"},502)}
+  const title=String(post.title||""),content=String(post.content||""),providerLabels=Array.isArray(post.labels)?post.labels.filter((value:any)=>typeof value==="string"&&value.trim()).slice(0,50):[];
+  const publishMarker="tgpub_"+(await digest(me.id+"|"+idempotencyKey)).slice(0,32);
+  if(directAdmission&&!providerLabels.includes(publishMarker))return json({error:"The direct Blogger post is missing its server-issued operation marker.",publishStatus:"failed"},409);
+  const labels=providerLabels.filter((label:string)=>label!==publishMarker);
+  if(!title.trim()||title.length>300||!content.trim()||content.length>100000||!generalAudienceTextAllowed([title,content,...labels].join(" ")))return json({error:"The verified Blogger post does not meet Testagram publishing content requirements",publishStatus:"failed"},422);
+  const verifiedReceiptHash=await digest(JSON.stringify({blogId,title,content,labels:[...labels].sort(),draft:false}));
+  if(verifiedReceiptHash!==failureEvidence.receiptHash)return json({error:"The direct Blogger post does not match the original hybrid operation payload. No canonical receipt was committed.",publishStatus:"failed"},409);
+  if(extractYouTubeVideoIds(content).length||extractBloggerMediaReferences(content).length)return json({error:"The direct Blogger route currently accepts text and links only. Media posts must use the validated hybrid route.",publishStatus:"failed"},422);
+  const publishedAt=String(post.published||post.updated||new Date().toISOString()),responseBody={id:postId,url:canonicalUrl,title,draft:false,published:true,publishStatus:"succeeded",route:"direct"};
+  const receipt=JSON.stringify(responseBody),updatedAt=Math.floor(Date.now()/1000);
+  try{await e.DB.batch([
+   e.DB.prepare("UPDATE publish_requests SET status='succeeded',response_json=?,updated_at=? WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status=? AND response_json=?").bind(receipt,updatedAt,idempotencyKey,me.id,blogId,attempt.status,attempt.response_json),
+   e.DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) SELECT ?,?,?,?,? WHERE changes()=1 AND EXISTS(SELECT 1 FROM publish_requests WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='succeeded' AND response_json=?) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title").bind(canonicalUrl,me.id,blogId,postId,title,idempotencyKey,me.id,blogId,receipt),
+   e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,has_video,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP WHERE changes()=1 AND EXISTS(SELECT 1 FROM publish_requests WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='succeeded' AND response_json=?) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,source_updated_at=excluded.source_updated_at,has_video=excluded.has_video,updated_at=CURRENT_TIMESTAMP").bind(canonicalUrl,me.id,blogId,postId,title,content,JSON.stringify(labels),publishedAt,String(post.updated||publishedAt),isBloggerVideoPost(post)?1:0,idempotencyKey,me.id,blogId,receipt),
+   e.DB.prepare("INSERT INTO blogger_public_feed_revision(id,revision,updated_at) SELECT 1,1,CURRENT_TIMESTAMP WHERE changes()=1 AND EXISTS(SELECT 1 FROM publish_requests WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='succeeded' AND response_json=?) ON CONFLICT(id) DO UPDATE SET revision=revision+1,updated_at=CURRENT_TIMESTAMP").bind(idempotencyKey,me.id,blogId,receipt)
+  ]);}catch{
+   return json({error:"Blogger confirmed publication, but canonical Testagram reconciliation is not yet committed. Retry with the same operation key.",publishStatus:"unknown"},503);
+  }
+  await invalidateBloggerPublicPostsCache(r,ctx);
+  const saved=await e.DB.prepare("SELECT status,response_json FROM publish_requests WHERE idempotency_key=? AND owner_id=? AND blog_id=?").bind(idempotencyKey,me.id,blogId).first<{status:string;response_json:string|null}>();
+  if(saved?.status!=="succeeded"||saved.response_json!==receipt)return json({error:"Blogger confirmed publication, but canonical Testagram reconciliation is not yet committed. Retry with the same operation key.",publishStatus:"unknown"},503);
+  return json(responseBody);
+ }
  if(p==="/api/posts"&&r.method==="GET"){
   const postKey=(u.searchParams.get("postKey")||"").trim();
   if(!postKey||postKey.length>2048)return json({error:"A valid canonical postKey is required"},400);
@@ -2310,7 +2435,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   }
   const idempotencyKey=(r.headers.get("Idempotency-Key")||"").trim();
   if(!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Idempotency-Key is required for publishing"},400);
-  const payloadHash=await digest(JSON.stringify(b)),publishMarker="tgpub_"+(await digest(me.id+"|"+idempotencyKey)).slice(0,32),now=Math.floor(Date.now()/1000);
+  const payloadHash=await digest(JSON.stringify(b)),directReceiptHash=await digest(JSON.stringify({blogId:b.blogId,title:b.title,content:b.content,labels:[...b.labels].slice(0,19).sort(),draft:b.draft})),publishMarker="tgpub_"+(await digest(me.id+"|"+idempotencyKey)).slice(0,32),now=Math.floor(Date.now()/1000);
   await e.DB.prepare("DELETE FROM publish_requests WHERE created_at<? AND status='failed'").bind(now-30*86400).run();
   const reservation=await e.DB.prepare("INSERT OR IGNORE INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,created_at,updated_at) VALUES(?,?,?,?, 'processing',?,?)").bind(idempotencyKey,me.id,b.blogId,payloadHash,now,now).run();
   const ownsReservation=Number(reservation.meta?.changes||0)===1;
@@ -2322,6 +2447,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing' AND updated_at<?").bind(now,idempotencyKey,now-120).run();
    attempt=await e.DB.prepare("SELECT owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;payload_hash:string;status:string;response_json:string|null;created_at:number;updated_at:number}>();
   }
+  if(attempt?.status==="unknown"){let unknownEvidence:any=null;try{unknownEvidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{};if(unknownEvidence?.route==="direct"&&["direct_admission","direct_provider_started"].includes(unknownEvidence?.failureStage))return json({error:unknownEvidence.failureStage==="direct_provider_started"?"The direct Blogger provider attempt has an unknown outcome. Reconcile it using the same operation key; no new insert is permitted.":"The direct route remains reserved and no provider insert has started. Resume it using the same operation key.",publishStatus:"unknown",route:"direct",failureStage:unknownEvidence.failureStage},409);}
   if(attempt?.status==="unknown"){
    if(await rateLimited(r,e,"blogger:publish-reconcile:"+b.blogId,6,60,me.id))return json({error:"Publishing reconciliation is temporarily rate limited. Retry the same post shortly.",publishStatus:"unknown"},429);
    let reconcileToken:string;
@@ -2391,14 +2517,16 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    }
    return json({error:"Blogger has not yet returned a post with this request marker. Testagram retained the original request; retry this same post and key rather than creating another post.",publishStatus:"unknown",reconciliation:"pending"},409);
   }
-  if(attempt?.status==="processing"&&!ownsReservation)return json({error:"This publishing request is already being processed. Retry with the same key shortly.",publishStatus:"processing"},409);
+  if(attempt?.status==="processing"&&!ownsReservation){let routeEvidence:any=null;try{routeEvidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{};if(routeEvidence?.route==="direct"&&["direct_admission","direct_provider_started"].includes(routeEvidence?.failureStage))return json({error:"The direct Blogger route already owns this operation. Resume it with the same operation key; do not start a hybrid retry.",publishStatus:"processing",route:"direct",failureStage:routeEvidence.failureStage},409);return json({error:"This publishing request is already being processed. Retry with the same key shortly.",publishStatus:"processing"},409);}
   if(attempt?.status==="failed"){
-   const claimed=await e.DB.prepare("UPDATE publish_requests SET status='processing',updated_at=? WHERE idempotency_key=? AND status='failed'").bind(now,idempotencyKey).run();
+   let failedEvidence:any=null;try{failedEvidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{}
+   if(failedEvidence?.route==="direct"&&failedEvidence?.failureStage==="provider")return json({error:"Blogger rejected the direct provider insert. The direct route must be retried after the shared Blogger provider quota or permission issue is resolved; the hybrid relay cannot bypass it.",publishStatus:"failed",route:"direct",failureStage:"provider",upstreamStatus:Number(failedEvidence?.upstreamStatus)||null},Number(failedEvidence?.upstreamStatus)===429?429:409);
+   const claimed=await e.DB.prepare("UPDATE publish_requests SET status='processing',response_json=NULL,updated_at=? WHERE idempotency_key=? AND status='failed'").bind(now,idempotencyKey).run();
    if(Number(claimed.meta?.changes||0)!==1)return json({error:"This publishing request is changing state. Retry with the same key."},409);
   }
   if(await rateLimited(r,e,"blogger:publish:"+b.blogId,10,60,me.id)){
-   await e.DB.prepare("UPDATE publish_requests SET status='failed',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(now,idempotencyKey).run();
-   return json({error:"Blogger publishing is temporarily rate limited. Your post was not sent; try again shortly.",publishStatus:"failed"},429);
+   await e.DB.prepare("UPDATE publish_requests SET status='failed',response_json=?,updated_at=? WHERE idempotency_key=? AND status='processing'").bind(JSON.stringify({route:"hybrid",failureStage:"hybrid_admission",receiptHash:directReceiptHash}),now,idempotencyKey).run();
+   return json({error:"Hybrid Blogger publishing is temporarily rate limited before reaching Blogger. The direct Blogger route can be used with the same operation key.",publishStatus:"failed",route:"hybrid",failureStage:"hybrid_admission"},429);
   }
   let token:string;
   try{token=await accessToken(me.id,e)}catch(error){
@@ -2413,12 +2541,27 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   }
   let posted:Response;
   try{
-   if(sourceMediaDraft){
-    const sourceUrl=bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/"+encodeURIComponent(sourceMediaDraft.postId),me.id);
-    posted=await fetch(sourceUrl.href,{method:"PATCH",headers:{authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({id:sourceMediaDraft.postId,blog:{id:b.blogId},title:b.title,content:b.content,labels:[...b.labels,publishMarker,sourceMediaDraft.providerMarker],customMetaData:buildTestagramBloggerPostMetadata(b.content,[...b.labels,publishMarker,sourceMediaDraft.providerMarker],b.quoteOf,sourceMediaDraft.post?.customMetaData)}),signal:AbortSignal.timeout(15000),redirect:"manual"});
-    if(posted.ok&&!b.draft){await posted.body?.cancel();const publishUrl=bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/"+encodeURIComponent(sourceMediaDraft.postId)+"/publish",me.id);posted=await fetch(publishUrl.href,{method:"POST",headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(15000),redirect:"manual"})}
-   }else{
-    posted=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/",me.id),{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({kind:"blogger#post",title:b.title,content:b.content,labels:[...b.labels,publishMarker],customMetaData:buildTestagramBloggerPostMetadata(b.content,[...b.labels,publishMarker],b.quoteOf),...(b.draft?{isDraft:true}:{})}),signal:AbortSignal.timeout(15000),redirect:"manual"});
+   const publishLabels=[...b.labels].slice(0,sourceMediaDraft?18:19).concat(publishMarker,...(sourceMediaDraft?[sourceMediaDraft.providerMarker]:[]));
+   const customMetadata=buildDualRouteBloggerPostMetadata(b.content,publishLabels,idempotencyKey,b.quoteOf,sourceMediaDraft?.post?.customMetaData||null);
+   try{
+    posted=await publishBloggerViaVps(e,{
+     access_token:token,
+     blog_id:b.blogId,
+     idempotency_key:idempotencyKey,
+     title:b.title,
+     content:b.content,
+     labels:publishLabels,
+     draft:b.draft,
+     custom_metadata:customMetadata,
+     ...(sourceMediaDraft?{source_post_id:sourceMediaDraft.postId}:{})
+    });
+   }catch(error){
+    const routeError=error instanceof Error?error.message:"vps_publish_unavailable";
+    if(routeError!=="vps_publish_outcome_unknown"){
+     await e.DB.prepare("UPDATE publish_requests SET status='failed',response_json=?,updated_at=? WHERE idempotency_key=? AND status='processing'").bind(JSON.stringify({route:"hybrid",failureStage:"relay_unavailable",receiptHash:directReceiptHash}),Math.floor(Date.now()/1000),idempotencyKey).run();
+     return json({error:"The hybrid publishing relay is unavailable before Blogger was contacted. You can continue through the independent direct Blogger route using the same operation key.",publishStatus:"failed",route:"hybrid",failureStage:"relay_unavailable"},503);
+    }
+    throw error;
    }
   }catch(error){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
@@ -2432,15 +2575,20 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   }
   let result:any;try{result=JSON.parse(responseText)}catch{result={error:"Blogger returned an unreadable response"}}
   if(!posted.ok){
-   const uncertain=posted.status===408||posted.status>=500;
-   await e.DB.prepare("UPDATE publish_requests SET status=?,updated_at=? WHERE idempotency_key=? AND status='processing'").bind(uncertain?"unknown":"failed",Math.floor(Date.now()/1000),idempotencyKey).run();
-   return json({error:result.error?.message||result.error||"Blogger could not publish this post",upstreamStatus:posted.status,publishStatus:uncertain?"unknown":"failed"},posted.status===429?429:posted.status>=500?502:posted.status);
+   const providerFailure=result.failureStage==="provider";
+   const relayUnavailable=result.failureStage==="relay"||result.failureStage==="relay_unavailable"||
+    ([401,403,404].includes(posted.status)&&!providerFailure)||
+    (posted.status===429&&!providerFailure);
+   const uncertain=!relayUnavailable&&(posted.status===408||posted.status>=500||result.publishStatus==="unknown");
+   const failureEvidence=uncertain?null:{route:"hybrid",failureStage:relayUnavailable?"relay_unavailable":providerFailure?"provider":"hybrid_rejected",receiptHash:directReceiptHash};
+   await e.DB.prepare("UPDATE publish_requests SET status=?,response_json=?,updated_at=? WHERE idempotency_key=? AND status='processing'").bind(uncertain?"unknown":"failed",failureEvidence?JSON.stringify(failureEvidence):null,Math.floor(Date.now()/1000),idempotencyKey).run();
+   return json({error:providerFailure&&posted.status===429?"Blogger's shared Google API quota is rate-limited. The direct route uses the same provider quota and cannot bypass it. Retry the same operation after the quota window resets.":result.error?.message||result.error||"Blogger could not publish this post",upstreamStatus:posted.status,publishStatus:uncertain?"unknown":"failed",...(relayUnavailable?{route:"hybrid",failureStage:"relay_unavailable"}:providerFailure?{route:"hybrid",failureStage:"provider"}:{})},relayUnavailable?503:posted.status===429?429:posted.status>=500?502:posted.status);
   }
   if(!result.id||(!b.draft&&!result.url)){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
    return json({error:"Blogger accepted a response without the identifiers needed to confirm this post. Do not retry with a new key; reconcile the Blogger post.",publishStatus:"unknown"},502);
   }
-  const quoteSelfReference=!!b.quoteOf&&b.quoteOf===result.url;const responseBody={id:String(result.id),url:result.url||null,title:result.title||b.title,draft:b.draft,published:!b.draft,publishStatus:"succeeded",...(quoteSelfReference?{quoteWarning:"A post cannot quote itself; it was published without a quote relationship."}:{})};
+  const quoteSelfReference=!!b.quoteOf&&b.quoteOf===result.url;const responseBody={id:String(result.id),url:result.url||null,title:result.title||b.title,draft:b.draft,published:!b.draft,publishStatus:"succeeded",route:"hybrid",duplicate:!!result.duplicate,...(quoteSelfReference?{quoteWarning:"A post cannot quote itself; it was published without a quote relationship."}:{})};
   const statements=bloggerMediaSourceStatements(e,me.id,b.blogId,String(result.id),String(result.content||b.content),String(result.updated||result.published||new Date().toISOString()));
   if(!b.draft)statements.push(e.DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) VALUES(?,?,?,?,?) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title").bind(result.url,me.id,b.blogId,String(result.id),result.title||b.title));
   if(!b.draft)statements.push(e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,has_video,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,source_updated_at=excluded.source_updated_at,has_video=excluded.has_video,updated_at=CURRENT_TIMESTAMP").bind(result.url,me.id,b.blogId,String(result.id),result.title||b.title,String(result.content||b.content),JSON.stringify(b.labels),String(result.published||new Date().toISOString()),String(result.updated||result.published||new Date().toISOString()),isBloggerVideoPost(result)?1:0));

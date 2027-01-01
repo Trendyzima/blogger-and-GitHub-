@@ -482,7 +482,8 @@ test("post publishing rejects unregistered or cross-blog media before calling Bl
   assert.ok(route.includes("assets.size!==mediaReferences.length"));
   assert.ok(route.includes("verifyBloggerMediaReference(reference.url,reference.mediaType,\"auto\",null)"));
   assert.ok(route.includes("verifyBloggerNativeVideoEmbed(native.href)"));
-  assert.ok(route.indexOf("extractBloggerMediaReferences(b.content)")<route.indexOf("fetch(bloggerApiUrl"));
+  assert.ok(route.includes("publishBloggerViaVps(e"),"validated posts must use the hybrid VPS publishing relay");
+  assert.ok(route.indexOf("extractBloggerMediaReferences(b.content)")<route.indexOf("publishBloggerViaVps(e"));
   assert.ok(ui.includes('fetch(API_BASE+"/api/media/batch"'));
   assert.ok(ui.includes('fetch(API_BASE+"/api/posts"'));
 });
