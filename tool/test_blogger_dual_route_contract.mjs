@@ -114,7 +114,7 @@ test("direct Blogger success is verified and committed to the canonical Main led
   assert.match(worker, /p==="\/api\/posts\/direct-reconcile"/);
   assert.match(worker, /attempt\.owner_id!==me\.id\|\|attempt\.blog_id!==blogId/);
   assert.match(worker, /const hybridAdmission=/);
-  assert.match(worker, /const directAdmission=attempt\.status==="processing"&&failureEvidence\?\.route==="direct"/);
+  assert.match(worker, /const directAdmission=\["processing","unknown"\]\.includes\(attempt\.status\)&&failureEvidence\?\.route==="direct"/);
   assert.match(worker, /p==="\/api\/posts\/direct-admit"/);
   assert.match(worker, /failureEvidence\.failureStage/);
   assert.match(worker, /directReceiptHash=await digest/);
