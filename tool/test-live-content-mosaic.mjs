@@ -16,7 +16,8 @@ assert.ok(app.includes('(page==="profile"&&!!selectedProfile)'), "A selected cre
 assert.ok(app.includes('data-layout={(page==="home"||page==="posts")&&view==="latest"&&!activeFeedId&&!selectedProfile?"mosaic":"timeline"}'), "Only the default Home feed should use mosaic layout");
 assert.ok(app.includes('federatedPosts={visibleFederatedDiscoveryPosts} mixWindow={feedMixWindow}'), "Explore must receive the same live Fediverse inventory and mix window");
 assert.ok(app.includes('Math.floor(Date.now()/600000)'), "The source-mix window must rotate every ten minutes");
-assert.ok(app.includes('window.setInterval(syncVisibleMixWindow,60000)'), "The live refresh clock must be visibility-aware and checked at a lower-frequency cadence");
+assert.ok(app.includes('window.addEventListener("focus",syncVisibleMixWindow)') && app.includes('document.addEventListener("visibilitychange",syncVisibleMixWindow)'), "The live refresh clock must reconcile on focus and visibility restoration");
+assert.ok(!app.includes("setInterval(syncVisibleMixWindow"), "The ten-minute mix window must not create another periodic feed-request clock");
 assert.ok(app.includes('document.addEventListener("visibilitychange",syncVisibleMixWindow)'), "Returning to a visible tab must reconcile the refresh window");
 assert.ok(app.includes('if(page==="search"&&query.trim().length>=2)setSearchRefreshKey(current=>current+1)'), "Search results must refresh on the shared live window");
 assert.ok(!app.includes("Date.now()-lastRefresh<75_000"), "Discovery routes must not run a second competing polling clock");
