@@ -819,8 +819,9 @@ async function current(r:Request,e:Env){
   const token=authorization.slice(7).trim();
   if(token.startsWith("v2.")){
    const claims=await verifyStatelessAuthToken(e,token,"access");
-   if(!claims||await isAuthSessionRevoked(e,claims))return null;
-   return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=?").bind(claims.sub).first<User>();
+   if(!claims)return null;
+   const revocationKey=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti,now=Math.floor(Date.now()/1000);
+   return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM auth_session_revocations sr WHERE sr.revocation_key=? AND sr.expires_at>?)").bind(claims.sub,revocationKey,now).first<User>();
   }
   if(token.length<40||token.length>256)return null;
   return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM mobile_sessions ms JOIN users u ON u.id=ms.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE ms.access_token_hash=? AND ms.access_expires_at>? AND ms.revoked_at IS NULL").bind(await digest(token),Math.floor(Date.now()/1000)).first<User>();
@@ -828,8 +829,9 @@ async function current(r:Request,e:Env){
  const raw=getCookie(r,"flixnet_session")||"";
  if(raw.startsWith("v2.")){
   const claims=await verifyStatelessAuthToken(e,raw,"web");
-  if(!claims||await isAuthSessionRevoked(e,claims))return null;
-  return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=?").bind(claims.sub).first<User>();
+  if(!claims)return null;
+  const revocationKey=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti,now=Math.floor(Date.now()/1000);
+  return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM auth_session_revocations sr WHERE sr.revocation_key=? AND sr.expires_at>?)").bind(claims.sub,revocationKey,now).first<User>();
  }
  const [id,sig]=raw.split(".");
  if(!id||!sig||await sign(id,e)!==sig)return null;
