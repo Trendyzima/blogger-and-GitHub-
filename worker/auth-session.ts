@@ -9,6 +9,7 @@ export type StatelessAuthClaims = {
   iat: number;
   exp: number;
   jti: string;
+  sid?: string;
   challenge?: string;
   redirect_uri?: string;
 };
@@ -24,6 +25,10 @@ const decode = (value: string) => {
 };
 const randomId = () => encode(crypto.getRandomValues(new Uint8Array(18)));
 
+export function createAuthSessionId(): string {
+  return randomId();
+}
+
 async function signingKey(env: AuthSigningEnv) {
   const raw = await deriveAppCryptoSecret(env, "session-signing");
   return crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -31,13 +36,13 @@ async function signingKey(env: AuthSigningEnv) {
 
 export async function createStatelessAuthToken(
   env: AuthSigningEnv,
-  claims: Omit<StatelessAuthClaims, "v" | "jti"> & { jti?: string },
+  claims: Omit<StatelessAuthClaims, "v" | "jti" | "sid"> & { jti?: string; sid?: string },
 ): Promise<string> {
   if (!claims.sub || claims.sub.length > 160 || !Number.isSafeInteger(claims.iat) ||
       !Number.isSafeInteger(claims.exp) || claims.exp <= claims.iat) {
     throw new Error("invalid_stateless_auth_claims");
   }
-  const complete: StatelessAuthClaims = { ...claims, v: 2, jti: claims.jti || randomId() };
+  const complete: StatelessAuthClaims = { ...claims, v: 2, jti: claims.jti || randomId(), sid: claims.sid || randomId() };
   const payload = encode(encoder.encode(JSON.stringify(complete)));
   const message = "v2." + payload;
   const signature = encode(new Uint8Array(await crypto.subtle.sign("HMAC", await signingKey(env), encoder.encode(message))));
@@ -67,7 +72,8 @@ export async function verifyStatelessAuthToken(
         !Number.isSafeInteger(claims.iat) || !Number.isSafeInteger(claims.exp) ||
         claims.iat > now + 60 || claims.exp <= now || claims.exp <= claims.iat ||
         claims.exp - claims.iat > maxLifetime ||
-        typeof claims.jti !== "string" || claims.jti.length < 16) return null;
+        typeof claims.jti !== "string" || claims.jti.length < 16 ||
+        (claims.sid !== undefined && (typeof claims.sid !== "string" || claims.sid.length < 16 || claims.sid.length > 128))) return null;
     return claims;
   } catch {
     return null;
