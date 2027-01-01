@@ -83,7 +83,6 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
   React.useEffect(() => {
     if (!autoVerifyLink || mode !== "verify" || !token || !emailEnabled || !apiBase || autoVerificationAttempted.current) return;
     autoVerificationAttempted.current = true;
-    let active = true;
     setBusy(true);
     setError("");
     setNotice("Verifying your email address…");
@@ -100,20 +99,17 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
         const message = typeof apiError === "string" ? apiError : apiError?.message;
         throw new Error(message || "Testagram could not verify this email link.");
       }
-      if (!active) return;
       setToken("");
       setMode("signin");
       setNotice("Your email is verified. Sign in to continue.");
       window.history.replaceState({}, "", window.location.pathname + window.location.search + "#/home");
     }).catch(failure => {
-      if (!active) return;
       setAutoVerifyLink(false);
       setError((failure as Error).message || "This verification link is invalid or expired. Request a new verification email.");
       setNotice("");
     }).finally(() => {
-      if (active) setBusy(false);
+      setBusy(false);
     });
-    return () => { active = false; };
   }, [apiBase, autoVerifyLink, emailEnabled, mode, token]);
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
