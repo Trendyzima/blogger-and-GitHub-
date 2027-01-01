@@ -115,11 +115,13 @@ class BloggerPublicFeedTests(unittest.TestCase):
         self.assertIn("loadPublicPosts(500,API_BASE)", self.app)
         self.assertIn('cache:"no-store"', self.frontend)
 
-    def test_public_topics_filter_explicit_labels_and_bust_old_cache_namespace(self):
+    def test_public_topics_filter_explicit_labels_and_use_generation_keyed_cache(self):
         self.assertIn("function generalAudienceTopicAllowed", self.worker)
         self.assertIn("generalAudienceTextAllowed(value)", self.worker)
         self.assertIn("horny|blowjobs?|handjobs?|puss(?:y|ies)", self.worker)
-        self.assertIn('public-topics/v2', self.worker)
+        self.assertIn('public-topics/generation-v1', self.worker)
+        self.assertIn('cacheUrl.searchParams.set("generation",String(generation))', self.worker)
+        self.assertNotIn('public-topics/v2', self.worker)
         self.assertIn("!generalAudienceTopicAllowed(name)", self.worker)
         self.assertIn("item.topic_name&&generalAudienceTopicAllowed(item.topic_name)", self.worker)
         self.assertIn('.filter((row:any)=>generalAudienceTopicAllowed(String(row.topic||"")))', self.worker)
