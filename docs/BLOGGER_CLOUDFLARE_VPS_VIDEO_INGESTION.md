@@ -40,8 +40,8 @@ The last three are dedicated secret values and must not be copied from VIDEO_ING
 
 1. The browser requests a short-lived Blogger OAuth access token through Google Identity Services.
 2. Before a write, it verifies the Google sub, verified email and address against the canonical linked Google identity supplied by Main. The access token stays in memory only.
-3. The browser calls Blogger directly. It writes the same blueskiPublishKey into Blogger customMetaData and performs a complete paginated duplicate preflight before an insert.
-4. The client merges direct results by immutable (blogId, postId) and normalized canonical URL. Blogger WebSub and scheduled Main reconciliation subsequently populate the community-wide D1 feed under the existing privacy, follow, block, moderation and ranking rules.
+3. The browser calls Blogger directly. It writes the same blueskiPublishKey into Blogger customMetaData and performs a complete paginated duplicate preflight before an insert. An incomplete scan or multiple matching posts fails closed.
+4. The client submits a minimal direct receipt (blog ID, post ID and shared operation key) to Main. Main re-fetches the exact Blogger post using the member's server-held grant, verifies connected-blog ownership, provider identity, publication state and the matching custom metadata key, then atomically commits the D1 publication receipt, canonical owner mapping, public post index and feed revision. Feed caches are invalidated after commit. WebSub and scheduled reconciliation remain recovery paths if the client receipt call is interrupted. The client merges direct results by immutable (blogId, postId) and normalized canonical URL under the existing privacy, follow, block, moderation and ranking rules.
 
 ### Active-active and failure semantics
 
