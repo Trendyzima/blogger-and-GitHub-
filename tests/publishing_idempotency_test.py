@@ -222,7 +222,7 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertEqual(row, ("processing", direct_evidence))
         self.assertIn('p==="/api/posts/direct-admit"', WORKER)
         self.assertIn('failureStage==="direct_admission"', WORKER)
-        self.assertIn('labels:[...postPayload.labels,admission.publishMarker]', FRONTEND)
+        self.assertIn('labels:[admission.publishMarker,...postPayload.labels.slice(0,19)]', FRONTEND)
 
 
     def test_only_one_direct_client_can_claim_the_provider_insert(self):
