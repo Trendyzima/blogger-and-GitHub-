@@ -188,6 +188,42 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertEqual(db.execute("SELECT COUNT(*) FROM blogger_public_posts").fetchone()[0], 1)
         self.assertIn("WHERE changes()=1 AND EXISTS(SELECT 1 FROM publish_requests", WORKER)
 
+
+    def test_direct_admission_claim_blocks_a_competing_hybrid_retry(self):
+        self.reserve()
+        hybrid_evidence = '{"route":"hybrid","failureStage":"relay_unavailable","receiptHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+        self.db.execute(
+            "UPDATE publish_requests SET status='failed',response_json=? WHERE idempotency_key=? AND status='processing'",
+            (hybrid_evidence, "publish-attempt-0001"),
+        )
+        self.db.commit()
+        direct_evidence = '{"route":"direct","failureStage":"direct_admission","receiptHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+        claimed = self.db.execute(
+            "UPDATE publish_requests SET status='processing',response_json=? "
+            "WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='failed' AND response_json=?",
+            (direct_evidence, "publish-attempt-0001", "publisher", "12345678901", hybrid_evidence),
+        )
+        self.assertEqual(claimed.rowcount, 1)
+        hybrid_retry = self.db.execute(
+            "UPDATE publish_requests SET status='processing',response_json=NULL "
+            "WHERE idempotency_key=? AND status='failed'",
+            ("publish-attempt-0001",),
+        )
+        self.assertEqual(hybrid_retry.rowcount, 0)
+        duplicate_direct_claim = self.db.execute(
+            "UPDATE publish_requests SET status='processing' WHERE idempotency_key=? AND status='failed'",
+            ("publish-attempt-0001",),
+        )
+        self.assertEqual(duplicate_direct_claim.rowcount, 0)
+        row = self.db.execute(
+            "SELECT status,response_json FROM publish_requests WHERE idempotency_key=?",
+            ("publish-attempt-0001",),
+        ).fetchone()
+        self.assertEqual(row, ("processing", direct_evidence))
+        self.assertIn('p==="/api/posts/direct-admit"', WORKER)
+        self.assertIn('failureStage==="direct_admission"', WORKER)
+        self.assertIn('labels:[...postPayload.labels,admission.publishMarker]', FRONTEND)
+
     def test_d1_batch_failure_does_not_leave_a_false_success_receipt(self):
         db = sqlite3.connect(":memory:")
         db.execute("CREATE TABLE publish_requests(key TEXT PRIMARY KEY, status TEXT NOT NULL)")
