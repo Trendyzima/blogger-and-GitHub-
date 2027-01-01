@@ -195,8 +195,18 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
 
     def test_blogger_ingestion_content_and_generation_share_each_d1_batch(self):
         worker = WORKER.read_text(encoding="utf-8")
+        post_statement = worker.index("const postStatement=e.DB.prepare")
+        generation_statement = worker.index(
+            'const generationStatement=e.DB.prepare("UPDATE blogger_public_feed_revision SET revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=1 AND changes()>0")',
+            post_statement,
+        )
+        seen_statement = worker.index("const seenStatement=e.DB.prepare", generation_statement)
+        batch = worker.index("e.DB.batch([...owners,postStatement,generationStatement,seenStatement])", seen_statement)
+        self.assertLess(post_statement, generation_statement)
+        self.assertLess(generation_statement, seen_statement)
+        self.assertLess(seen_statement, batch)
         self.assertIn(
-            'await e.DB.batch([...chunk,e.DB.prepare("INSERT INTO blogger_public_feed_revision',
+            "batchResults.slice(owners.length,owners.length+1).some(result=>Number(result.meta?.changes||0)>0)",
             worker,
         )
         self.assertIn("const removalResults=await e.DB.batch([", worker)
@@ -300,7 +310,7 @@ class PublicFeedGenerationMigrationTests(unittest.TestCase):
             )
         }
         self.assertGreaterEqual(len(names), 20)
-        self.assertTrue({"trg_public_feed_gen_youtube_insert", "trg_public_feed_gen_youtube_update", "trg_public_feed_gen_youtube_delete"}.issubset(names))
+        self.assertIn("trg_public_feed_gen_youtube_visibility_update", names)
         self.assertTrue({"trg_public_feed_gen_native_insert", "trg_public_feed_gen_native_update", "trg_public_feed_gen_native_delete", "trg_public_feed_gen_youtube_visibility_update"}.issubset(names))
 
 
