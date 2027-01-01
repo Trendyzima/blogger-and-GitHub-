@@ -360,7 +360,7 @@ async function bloggerPublishAccessHeaders(
   const timestamp = String(Math.floor(Date.now() / 1000));
   const nonce = crypto.randomUUID().replaceAll("-", "");
   const bodyDigest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
-  const canonical = [method.toUpperCase(), path, timestamp, nonce, bodyDigest].join("\\n");
+  const canonical = [method.toUpperCase(), path, timestamp, nonce, bodyDigest].join("\n");
   const key = await crypto.subtle.importKey(
     "raw", new TextEncoder().encode(hmacKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
