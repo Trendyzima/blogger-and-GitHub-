@@ -110,7 +110,10 @@ export async function publishDirectToBlogger(token: string, input: DirectPublish
   if (!input.title.trim() || !input.content.trim() || input.title.length > 300 || input.content.length > 500000) throw new Error("The post needs a title and content within Blogger's supported limits.");
   let pageToken = "", pages = 0;
   do {
-    const query = new URLSearchParams({ maxResults: "100", fetchBodies: "false", status: "LIVE,DRAFT" });
+    const query = new URLSearchParams({ maxResults: "100", fetchBodies: "false" });
+    query.append("status", "LIVE");
+    query.append("status", "DRAFT");
+    query.append("status", "SCHEDULED");
     if (pageToken) query.set("pageToken", pageToken);
     const page = await bloggerRequest<BloggerListResponse>("/blogs/" + encodeURIComponent(blogId) + "/posts?" + query.toString(), token);
     const duplicate = (page.items || []).find(post => parseMeta(post).blueskiPublishKey === key);
