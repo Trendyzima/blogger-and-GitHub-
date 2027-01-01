@@ -223,7 +223,7 @@ jobs:
             "${{ inputs.apply_private_bookmark_collections_migration }}" \
             "${{ inputs.apply_creator_monetization_catalogue_migration }}" \
             "${{ inputs.apply_advertising_engine_foundation_migration }}" \
-            "${{ inputs.apply_blogger_websub_migration }}" \\
+            "${{ inputs.apply_blogger_websub_migration }}" \
             "${{ inputs.apply_service_event_outbox_migration }}" \
             "${{ inputs.apply_public_feed_generation_migration }}" \
             "${{ inputs.apply_auth_session_revocation_migration }}"; do
