@@ -64,3 +64,14 @@ assert.match(monetization, /void loadMoreCatalogue\(\)/);
 assert.match(monetization, /data-testid="monetization-catalogue-pagination"/);
 assert.match(monetization, /More eligible content will load as you scroll/);
 assert.match(monetization, /Load more articles and videos/);
+
+ 
+// A failed page request pauses automatic observation to avoid a hot retry loop;
+// the visible Retry/Load more control remains available to the user.
+assert.match(app, /!communityHasMore\|\|communityLoadingMore\|\|communityLoadError/);
+assert.match(app, /!questionHasMore\|\|questionLoadingMore\|\|questionLoadError/);
+assert.match(app, /!expanded\|\|!hasMore\|\|loading\|\|loadError/);
+assert.match(app, /communityLoadError\?"Retry"/);
+assert.match(app, /questionLoadError\?"Retry"/);
+assert.match(monetization, /!catalogueHasMore\|\|catalogueLoadingMore\|\|catalogueLoadError\|\|loading/);
+assert.match(monetization, /catalogueLoadError\?"Retry"/);
