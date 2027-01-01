@@ -2473,7 +2473,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   }
   let posted:Response;
   try{
-   const publishLabels=[...b.labels].slice(0,19).concat(publishMarker,...(sourceMediaDraft?[sourceMediaDraft.providerMarker]:[]));
+   const publishLabels=[...b.labels].slice(0,sourceMediaDraft?18:19).concat(publishMarker,...(sourceMediaDraft?[sourceMediaDraft.providerMarker]:[]));
    const customMetadata=buildDualRouteBloggerPostMetadata(b.content,publishLabels,idempotencyKey,b.quoteOf,sourceMediaDraft?.post?.customMetaData||null);
    try{
     posted=await publishBloggerViaVps(e,{
