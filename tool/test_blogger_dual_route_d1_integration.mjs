@@ -28,11 +28,12 @@ async function encryptRefreshToken(value, env) {
   return base64url(new Uint8Array([...iv, ...new Uint8Array(encrypted)]));
 }
 
-const [schema, identityMigration, feedMigration, sessionRevocationMigration] = await Promise.all([
+const [schema, identityMigration, feedMigration, sessionRevocationMigration, eventOutboxMigration] = await Promise.all([
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../worker/migrations/20261227_blogger_onboarding_google_identity_columns.sql", import.meta.url), "utf8"),
   readFile(new URL("../worker/migrations/20261231_public_feed_generation.sql", import.meta.url), "utf8"),
   readFile(new URL("../worker/migrations/20270101_auth_session_revocations.sql", import.meta.url), "utf8"),
+  readFile(new URL("../worker/migrations/20261231_platform_service_event_outbox.sql", import.meta.url), "utf8"),
 ]);
 const bundled = await build({
   entryPoints: [new URL("../worker/index.ts", import.meta.url).pathname],
@@ -136,6 +137,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
   await applySql(identityMigration);
   await applySql(feedMigration);
   await applySql(sessionRevocationMigration);
+  await applySql(eventOutboxMigration);
 
   const publishRateLimitKey = await sha256("blogger:publish:" + blogId + "|" + userId);
   let allowHybridRelay = false;
@@ -153,6 +155,13 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     BLOGGER_PUBLISH_ACCESS_CLIENT_ID: "controlled-access-client",
     BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET: "controlled-access-secret",
     BLOGGER_PUBLISH_HMAC_KEY: "controlled-dual-route-publish-hmac-key-with-32-bytes",
+    SERVICE_WEBHOOK_CONSUMERS: JSON.stringify({
+      "data-centre": {
+        endpoint: "https://data-centre.example.test/hooks",
+        active_key_id: "test-v1",
+        keys: { "test-v1": "controlled-service-event-test-key-with-at-least-32-bytes" },
+      },
+    }),
     BLOGGER_RATE_LIMITER: {
       async limit({ key }) {
         return { success: key !== publishRateLimitKey || allowHybridRelay };
@@ -217,6 +226,11 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
   );
   const row = async (key = operationKey) => db.prepare("SELECT status,response_json FROM publish_requests WHERE idempotency_key=?")
     .bind(key).first();
+  const outboxCounts = async () => {
+    const events = await db.prepare("SELECT COUNT(*) AS n FROM platform_service_events WHERE event_type='blogger.post.published'").first();
+    const deliveries = await db.prepare("SELECT COUNT(*) AS n FROM platform_service_event_deliveries d JOIN platform_service_events e ON e.event_id=d.event_id WHERE e.event_type='blogger.post.published' AND d.consumer_id='data-centre'").first();
+    return { events: Number(events?.n || 0), deliveries: Number(deliveries?.n || 0) };
+  };
 
   // Scenario 1: a relay-capacity failure is eligible for Route 2, but a
   // Blogger-provider quota rejection is not. Both routes share provider quota.
@@ -438,6 +452,11 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_public_posts WHERE post_key=?").bind(providerPost.url).first().then(x => x.n), 1);
     const revisionAfter = await db.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first();
     assert.equal(revisionAfter.revision, revisionBefore.revision + 1);
+    const outboxAfterFirstCommit = await outboxCounts();
+    assert.deepEqual(outboxAfterFirstCommit, { events: 1, deliveries: 1 }, "direct reconciliation must atomically emit exactly one Data Centre event");
+    const firstEvent = await db.prepare("SELECT canonical_payload FROM platform_service_events WHERE event_type='blogger.post.published'").first();
+    assert.ok(firstEvent?.canonical_payload);
+    assert.doesNotMatch(firstEvent.canonical_payload, /title|content|access_token|refresh_token|email/i, "service events must remain metadata-only");
     assert.equal(providerCalls.filter(call => call.url.includes("/token")).length, 1);
     assert.equal(providerCalls.filter(call => call.url.includes("/posts/" + postId)).length, 2);
 
@@ -446,6 +465,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     // exercise persistent relay state across process restarts and instances.
     // Main returns the original receipt and rejects a different post ID.
     const readsBeforeReplay = providerCalls.length;
+    const outboxBeforeReplay = await outboxCounts();
     const replayReceipt = await callWorker("/api/posts/direct-reconcile", { blogId, postId, idempotencyKey: operationKey });
     assert.equal(replayReceipt.status, 200);
     assert.equal((await replayReceipt.json()).id, postId);
@@ -454,6 +474,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     });
     assert.equal(conflictingDuplicate.status, 409);
     assert.equal(providerCalls.length, readsBeforeReplay, "committed replay must not contact Blogger again");
+    assert.deepEqual(await outboxCounts(), outboxBeforeReplay, "committed replay must not emit a second service event");
 
     // Scenario 6: Blogger has accepted a direct post, but Main's atomic D1
     // receipt batch fails. Keep the operation processing/ambiguous, then prove
@@ -498,6 +519,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
         return typeof value === "function" ? value.bind(target) : value;
       },
     });
+    const outboxBeforeFailedCommit = await outboxCounts();
     const failedCommit = await callWorker("/api/posts/direct-reconcile", {
       blogId, postId: commitFailPostId, idempotencyKey: commitFailKey,
     });
@@ -505,6 +527,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     const pendingAfterCommitFailure = await row(commitFailKey);
     assert.equal(pendingAfterCommitFailure.status, "processing");
     assert.equal(JSON.parse(pendingAfterCommitFailure.response_json).failureStage, "direct_provider_started");
+    assert.deepEqual(await outboxCounts(), outboxBeforeFailedCommit, "failed D1 batch must not leak a service event");
     env.DB = originalDb;
 
     const recoveredCommit = await callWorker("/api/posts/direct-reconcile", {
@@ -516,6 +539,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
       .bind(commitFailUrl).first().then(x => x.n), 1);
     assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_public_posts WHERE post_key=?")
       .bind(commitFailUrl).first().then(x => x.n), 1);
+    assert.deepEqual(await outboxCounts(), { events: outboxBeforeFailedCommit.events + 1, deliveries: outboxBeforeFailedCommit.deliveries + 1 }, "recovered direct reconciliation must emit exactly one event");
     // Scenario 7: Blogger definitively rejects the direct insert with 429,
     // but the client loses Main's acknowledgement. Replaying the exact failure
     // receipt must be idempotent and must leave the same operation eligible for
@@ -624,6 +648,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
       labels:[arbitrationMarker,...labels],
     });
     const revisionBeforeArbitration = await db.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first();
+    const outboxBeforeArbitration = await outboxCounts();
     let releaseArbitrationRead;
     let markArbitrationRead;
     const arbitrationReadStarted = new Promise(resolve=>{markArbitrationRead=resolve;});
@@ -653,6 +678,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_public_posts WHERE post_key=?").bind(arbitrationUrl).first().then(x=>x.n),0);
     const revisionAfterArbitration = await db.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first();
     assert.equal(revisionAfterArbitration.revision,revisionBeforeArbitration.revision);
+    assert.deepEqual(await outboxCounts(), outboxBeforeArbitration, "losing reconciliation must not emit an event");
 
     // A receipt arriving after successful canonical reconciliation cannot
     // retroactively turn the completed publication into a failed attempt.
@@ -673,8 +699,10 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
       status:"LIVE",customMetaData:JSON.stringify({blueskiPublishKey:successKey,blueskiPublisher:"blueski-direct-v1"}),
       labels:[successMarker,...labels],
     });
+    const outboxBeforeSuccessRace = await outboxCounts();
     const successReconcile = await callWorker("/api/posts/direct-reconcile",{blogId,postId:successPostId,idempotencyKey:successKey});
     assert.equal(successReconcile.status,200,await successReconcile.text());
+    assert.deepEqual(await outboxCounts(), { events: outboxBeforeSuccessRace.events + 1, deliveries: outboxBeforeSuccessRace.deliveries + 1 }, "successful reconciliation must create one event and one delivery");
     const losingLateFailure = await callWorker("/api/posts/direct-provider-failure",{
       blogId,idempotencyKey:successKey,providerAttemptId:successClaimBody.providerAttemptId,
       providerStatus:429,providerErrorCode:"provider_rejected",
