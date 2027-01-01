@@ -55,14 +55,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-flutter-client-
-          ref: dd8928a35b09e6b7ca7bf2192d7a5bb1d4df4ad5
+          ref: 8b9d67c01df3408cc989ea3c191c3f82ab4a2735
           path: flutter-client
           persist-credentials: false
       - name: Checkout pinned Data Centre conformance source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-data-centre-
-          ref: 6f1ac772040084ea234639ad6b6f0af7c74cb8a1
+          ref: 3e760914ca07f8fb707319edc12469cd13441065
           path: data-centre
           persist-credentials: false
       - name: Checkout pinned Algorithm offline evaluation source
