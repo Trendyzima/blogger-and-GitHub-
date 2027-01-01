@@ -58,7 +58,7 @@ test("registration records age and legal consent and does not activate before em
   assert.match(auth, /LEGAL_DOCUMENTS_UNAVAILABLE/);
   assert.match(worker, /startsWith\("local:"\)/);
   assert.match(worker, /if\(passwordUser&&!googleUser\)/);
-  assert.match(worker, /Persisting the optional Google-subject link is deferred until D1 can accept writes; login itself must remain read-only/);
+  assert.match(worker, /Persisting the optional Google-subject link is deferred\s+until D1 can accept writes; login itself must remain read-only/);
 });
 
 test("forgot-password responses do not reveal whether an account exists", () => {
