@@ -698,7 +698,6 @@ jobs:
               echo "Enabling the Blogger publishing relay requires all three dedicated repository secrets and sync_worker_secrets=true."
               exit 1
             fi
-            [[ "$BLOGGER_PUBLISH_VPS_URL" == "" ]] || true
             if [[ ${#BLOGGER_PUBLISH_HMAC_KEY} -lt 32 || "$BLOGGER_PUBLISH_ACCESS_CLIENT_ID" == "$VIDEO_INGEST_ACCESS_CLIENT_ID" ||
                   "$BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET" == "$VIDEO_INGEST_ACCESS_CLIENT_SECRET" ||
                   "$BLOGGER_PUBLISH_ACCESS_CLIENT_ID" == "$D1_JOURNAL_ACCESS_CLIENT_ID" ||
