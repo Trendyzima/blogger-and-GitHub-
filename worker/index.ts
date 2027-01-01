@@ -772,6 +772,24 @@ const rnd=(n=32)=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return b6
 async function digest(s:string){return b64(await crypto.subtle.digest("SHA-256",te.encode(s)))}
 async function deriveSecret(env:Env,purpose:string){return deriveAppCryptoSecret(env,purpose)}
 async function sign(s:string,env:Env){const raw=await deriveSecret(env,"session-signing");const k=await crypto.subtle.importKey("raw",raw,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return b64(await crypto.subtle.sign("HMAC",k,te.encode(s)))}
+async function revokeAuthSessions(e:Env,userId:string,claimsList:Array<{sid?:string;jti:string;exp:number}>){
+ const now=Math.floor(Date.now()/1000),unique=new Map<string,number>();
+ for(const claims of claimsList){const key=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti;unique.set(key,Math.max(unique.get(key)||0,claims.exp,now+30*24*60*60));}
+ if(!unique.size)return;
+ // D1 batch is transactional: old access and refresh tokens are either both
+ // revoked or neither is, so a retry can never strand a live refresh token.
+ await e.DB.batch([...unique.entries()].map(([key,expiresAt])=>e.DB.prepare("INSERT INTO auth_session_revocations(revocation_key,user_id,expires_at,revoked_at) VALUES(?,?,?,?) ON CONFLICT(revocation_key) DO UPDATE SET expires_at=MAX(expires_at,excluded.expires_at),revoked_at=excluded.revoked_at").bind(key,userId,expiresAt,now)));
+ // Expired rows are inert; reclaim them in small best-effort batches after the
+ // new revocation is safely committed so cleanup can never block sign-out.
+ await e.DB.prepare("DELETE FROM auth_session_revocations WHERE revocation_key IN (SELECT revocation_key FROM auth_session_revocations WHERE expires_at<=? ORDER BY expires_at LIMIT 25)").bind(now).run().catch(()=>{});
+}
+async function revokeAuthSession(e:Env,userId:string,claims:{sid?:string;jti:string;exp:number}){
+ return revokeAuthSessions(e,userId,[claims]);
+}
+async function isAuthSessionRevoked(e:Env,claims:{sid?:string;jti:string;sub:string;iat:number}){
+ const key=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti;
+ return !!(await e.DB.prepare("SELECT revocation_key FROM auth_session_revocations WHERE user_id=(SELECT id FROM users WHERE id=?) AND expires_at>? AND (revocation_key=? OR (revocation_key='user:'||? AND revoked_at>=?)) LIMIT 1").bind(claims.sub,Math.floor(Date.now()/1000),key,claims.sub,claims.iat).first());
+}
 async function aes(env:Env){const raw=await deriveSecret(env,"oauth-token-encryption");return crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt","decrypt"])}
 async function encrypt(s:string,env:Env){const iv=crypto.getRandomValues(new Uint8Array(12));const out=await crypto.subtle.encrypt({name:"AES-GCM",iv},await aes(env),te.encode(s));return b64(new Uint8Array([...iv,...new Uint8Array(out)]).buffer)}
 async function decrypt(s:string,env:Env){const a=un64(s);return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:a.slice(0,12)},await aes(env),a.slice(12)))}
@@ -811,7 +829,8 @@ async function current(r:Request,e:Env){
   if(token.startsWith("v2.")){
    const claims=await verifyStatelessAuthToken(e,token,"access");
    if(!claims)return null;
-   return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=?").bind(claims.sub).first<User>();
+   const revocationKey=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti,now=Math.floor(Date.now()/1000);
+   return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM auth_session_revocations sr WHERE sr.user_id=u.id AND sr.expires_at>? AND (sr.revocation_key=? OR (sr.revocation_key='user:'||u.id AND sr.revoked_at>=?)))").bind(claims.sub,now,revocationKey,claims.iat).first<User>();
   }
   if(token.length<40||token.length>256)return null;
   return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM mobile_sessions ms JOIN users u ON u.id=ms.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE ms.access_token_hash=? AND ms.access_expires_at>? AND ms.revoked_at IS NULL").bind(await digest(token),Math.floor(Date.now()/1000)).first<User>();
@@ -820,7 +839,8 @@ async function current(r:Request,e:Env){
  if(raw.startsWith("v2.")){
   const claims=await verifyStatelessAuthToken(e,raw,"web");
   if(!claims)return null;
-  return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=?").bind(claims.sub).first<User>();
+  const revocationKey=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti,now=Math.floor(Date.now()/1000);
+  return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM auth_session_revocations sr WHERE sr.user_id=u.id AND sr.expires_at>? AND (sr.revocation_key=? OR (sr.revocation_key='user:'||u.id AND sr.revoked_at>=?)))").bind(claims.sub,now,revocationKey,claims.iat).first<User>();
  }
  const [id,sig]=raw.split(".");
  if(!id||!sig||await sign(id,e)!==sig)return null;
@@ -830,31 +850,40 @@ async function currentUserId(r:Request,e:Env):Promise<string|null>{
  const authorization=r.headers.get("Authorization")||"";
  if(/^Bearer /i.test(authorization)){
   const token=authorization.slice(7).trim();
-  if(token.startsWith("v2.")){const claims=await verifyStatelessAuthToken(e,token,"access");return claims?.sub||null}
+  if(token.startsWith("v2.")){const authenticated=await current(r,e);return authenticated?.id||null}
   const legacy=await current(r,e);return legacy?.id||null;
  }
  const raw=getCookie(r,"flixnet_session")||"";
- if(raw.startsWith("v2.")){const claims=await verifyStatelessAuthToken(e,raw,"web");return claims?.sub||null}
+ if(raw.startsWith("v2.")){const authenticated=await current(r,e);return authenticated?.id||null}
  const legacy=await current(r,e);return legacy?.id||null;
 }
 const MOBILE_REDIRECT_URI="testagram://oauth/callback";
 const MOBILE_ACCESS_TTL=900;
 const MOBILE_REFRESH_TTL=2592000;
-async function issueMobileSession(e:Env,userId:string){
+async function issueMobileSession(e:Env,userId:string,legacyClaims?:{sid?:string;jti:string;exp:number}){
  const now=Math.floor(Date.now()/1000),sessionId="ms_"+rnd(18),accessToken=rnd(32),refreshToken=rnd(48);
  try{
-  await e.DB.batch([
+  const statements=[
    e.DB.prepare("INSERT INTO mobile_sessions(session_id,user_id,access_token_hash,access_expires_at,created_at,revoked_at) VALUES(?,?,?,?,?,NULL)").bind(sessionId,userId,await digest(accessToken),now+MOBILE_ACCESS_TTL,now),
    e.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) VALUES(?,?,?,?,NULL,NULL)").bind(await digest(refreshToken),sessionId,now+MOBILE_REFRESH_TTL,now)
-  ]);
+  ];
+  // Legacy stateless refresh migration is one transaction: either the new
+  // durable session exists and the old family is revoked, or neither changes.
+  if(legacyClaims){
+   const revocationKey=legacyClaims.sid?"sid:"+legacyClaims.sid:"jti:"+legacyClaims.jti;
+   statements.push(e.DB.prepare("INSERT INTO auth_session_revocations(revocation_key,user_id,expires_at,revoked_at) VALUES(?,?,?,?) ON CONFLICT(revocation_key) DO UPDATE SET expires_at=MAX(expires_at,excluded.expires_at),revoked_at=excluded.revoked_at").bind(revocationKey,userId,Math.max(legacyClaims.exp,now+30*24*60*60),now));
+  }
+  await e.DB.batch(statements);
   return {access_token:accessToken,refresh_token:refreshToken,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:MOBILE_REFRESH_TTL,token_type:"Bearer",session_mode:"durable"};
- }catch(error){
-  if(!isD1WriteCapacityError(error))throw error;
-  const refreshTtl=60*60;
-  const access=await createStatelessAuthToken(e,{typ:"access",sub:userId,iat:now,exp:now+MOBILE_ACCESS_TTL});
-  const refresh=await createStatelessAuthToken(e,{typ:"refresh",sub:userId,iat:now,exp:now+refreshTtl});
-  return {access_token:access,refresh_token:refresh,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:refreshTtl,token_type:"Bearer",session_mode:"stateless-degraded"};
+ }catch{
+  // Never mint an unrevocable fallback credential when durable session storage
+  // is unavailable. The caller returns a retryable 503 instead.
+  throw new Error("auth_session_store_unavailable");
  }
+}
+async function createMobileSessionResponse(e:Env,userId:string,legacyClaims?:{sid?:string;jti:string;exp:number}){
+ try{return json({ok:true,data:await issueMobileSession(e,userId,legacyClaims)});}
+ catch(error){if(error instanceof Error&&error.message==="auth_session_store_unavailable")return json({error:"Session storage is temporarily unavailable. Please retry sign-in shortly."},503);throw error;}
 }
 const COMMUNITY_PERMISSION_KEYS=["manage_members","manage_settings","moderate_content","review_submissions","review_appeals","pin_posts","feature_answers","view_analytics"] as const;
 type CommunityPermission=typeof COMMUNITY_PERMISSION_KEYS[number];
@@ -1789,7 +1818,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    if(!claims||claims.exp-now>90||claims.redirect_uri!==redirectUri||claims.challenge!==challenge)return json({error:"Mobile authorization code is invalid or expired"},401);
    const user=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(claims.sub).first<{id:string}>();
    if(!user)return json({error:"Mobile account is unavailable"},401);
-   return json({ok:true,data:await issueMobileSession(e,claims.sub)});
+   return await createMobileSessionResponse(e,claims.sub);
   }
   if(!/^[A-Za-z0-9_-]{40,128}$/.test(code))return json({error:"Invalid mobile authorization exchange"},400);
   const codeHash=await digest(code);
@@ -1799,7 +1828,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   const consumed=await e.DB.prepare("DELETE FROM mobile_auth_codes WHERE code_hash=? AND code_challenge=? AND redirect_uri=? AND expires_at>?").bind(codeHash,challenge,redirectUri,now).run();
   if(Number(consumed.meta?.changes||0)!==1)return json({error:"Mobile authorization code has already been used"},409);
   await e.DB.prepare("DELETE FROM mobile_auth_codes WHERE expires_at<=?").bind(now).run();
-  return json({ok:true,data:await issueMobileSession(e,pending.user_id)});
+  return await createMobileSessionResponse(e,pending.user_id);
  }
  if(p==="/api/mobile/auth/refresh"&&r.method==="POST"){
   let body:any;try{body=await r.json()}catch{return json({error:"Invalid mobile refresh request"},400)}
@@ -1807,12 +1836,10 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   if(refreshToken.startsWith("v2.")){
    const claims=await verifyStatelessAuthToken(e,refreshToken,"refresh",now);
    if(!claims)return json({error:"Mobile session is invalid. Sign in again."},401);
+   if(await isAuthSessionRevoked(e,claims))return json({error:"Mobile session has been revoked. Sign in again."},401);
    const user=await e.DB.prepare("SELECT id FROM users WHERE id=?").bind(claims.sub).first<{id:string}>();
    if(!user)return json({error:"Mobile account is unavailable"},401);
-   const refreshTtl=60*60;
-   const access=await createStatelessAuthToken(e,{typ:"access",sub:claims.sub,iat:now,exp:now+MOBILE_ACCESS_TTL});
-   const nextRefresh=await createStatelessAuthToken(e,{typ:"refresh",sub:claims.sub,iat:now,exp:now+refreshTtl});
-   return json({ok:true,data:{access_token:access,refresh_token:nextRefresh,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:refreshTtl,token_type:"Bearer",session_mode:"stateless-degraded"}});
+   return await createMobileSessionResponse(e,claims.sub,claims);
   }
   if(!/^[A-Za-z0-9_-]{40,128}$/.test(refreshToken))return json({error:"Invalid mobile refresh token"},401);
   const tokenHash=await digest(refreshToken);
@@ -1823,33 +1850,49 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
    return json({error:"Refresh-token reuse detected. This mobile session has been revoked."},401);
   }
   if(row.expires_at<=now||row.session_revoked!==null)return json({error:"Mobile session expired. Sign in again."},401);
-  const claimed=await e.DB.prepare("UPDATE mobile_refresh_tokens SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>? RETURNING session_id").bind(now,tokenHash,now).first<{session_id:string}>();
-  if(!claimed){
+  const accessToken=rnd(32),nextRefresh=rnd(48);
+  // Consume the presented refresh token, replace the access credential and
+  // insert its successor in one D1 transaction. A failed write leaves the
+  // previous refresh token usable instead of stranding the member mid-rotation.
+  const rotation=await e.DB.batch([
+   e.DB.prepare("UPDATE mobile_refresh_tokens SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>? AND EXISTS(SELECT 1 FROM mobile_sessions ms WHERE ms.session_id=mobile_refresh_tokens.session_id AND ms.revoked_at IS NULL)").bind(now,tokenHash,now),
+   e.DB.prepare("UPDATE mobile_sessions SET access_token_hash=?,access_expires_at=? WHERE session_id=? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM mobile_refresh_tokens rt WHERE rt.token_hash=? AND rt.consumed_at=? AND rt.revoked_at IS NULL)").bind(await digest(accessToken),now+MOBILE_ACCESS_TTL,row.session_id,tokenHash,now),
+   e.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) SELECT ?,rt.session_id,?,?,NULL,NULL FROM mobile_refresh_tokens rt JOIN mobile_sessions ms ON ms.session_id=rt.session_id WHERE rt.token_hash=? AND rt.consumed_at=? AND rt.revoked_at IS NULL AND ms.revoked_at IS NULL").bind(await digest(nextRefresh),now+MOBILE_REFRESH_TTL,now,tokenHash,now)
+  ]);
+  if(Number(rotation[0]?.meta?.changes||0)!==1){
    await e.DB.batch([e.DB.prepare("UPDATE mobile_sessions SET revoked_at=COALESCE(revoked_at,?) WHERE session_id=?").bind(now,row.session_id),e.DB.prepare("UPDATE mobile_refresh_tokens SET revoked_at=COALESCE(revoked_at,?) WHERE session_id=?").bind(now,row.session_id)]);
    return json({error:"Refresh-token reuse detected. This mobile session has been revoked."},401);
   }
-  const accessToken=rnd(32),nextRefresh=rnd(48);
-  await e.DB.batch([
-   e.DB.prepare("UPDATE mobile_sessions SET access_token_hash=?,access_expires_at=? WHERE session_id=? AND revoked_at IS NULL").bind(await digest(accessToken),now+MOBILE_ACCESS_TTL,row.session_id),
-   e.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) VALUES(?,?,?,?,NULL,NULL)").bind(await digest(nextRefresh),row.session_id,now+MOBILE_REFRESH_TTL,now)
-  ]);
+  if(Number(rotation[1]?.meta?.changes||0)!==1||Number(rotation[2]?.meta?.changes||0)!==1)throw new Error("mobile_session_rotation_incomplete");
   return json({ok:true,data:{access_token:accessToken,refresh_token:nextRefresh,expires_in:MOBILE_ACCESS_TTL,refresh_expires_in:MOBILE_REFRESH_TTL,token_type:"Bearer"}});
  }
  if(p==="/api/mobile/auth/logout"&&r.method==="POST"){
   const me=await current(r,e),authorization=r.headers.get("Authorization")||"";
   if(me&&/^Bearer /i.test(authorization)){
-   const token=authorization.slice(7).trim();
-   if(!token.startsWith("v2.")){
+   const token=authorization.slice(7).trim(),now=Math.floor(Date.now()/1000);
+   if(token.startsWith("v2.")){
+    const claims=await verifyStatelessAuthToken(e,token,"access");
+    if(!claims||claims.sub!==me.id)return json({error:"Mobile session is invalid"},401);
+    const body=await r.json().catch(()=>({})) as {refresh_token?:string};
+    const refreshClaims=body.refresh_token?await verifyStatelessAuthToken(e,String(body.refresh_token),"refresh",now):null;
+    if(body.refresh_token&&(!refreshClaims||refreshClaims.sub!==me.id))return json({error:"Refresh credential did not match this member session"},401);
+    if(!claims.sid&&!refreshClaims)return json({error:"Secure sign-out requires the paired refresh credential. Update the app and retry."},409);
+    try{
+     await revokeAuthSessions(e,me.id,refreshClaims?[claims,refreshClaims]:[claims]);
+    }catch(error){
+     console.warn("Mobile session revocation could not be persisted",safeDiagnosticCode(error));
+     return json({error:"Secure sign-out could not be confirmed. Check your connection and retry."},503);
+    }
+   }else{
     try{
      const tokenHash=await digest(token),row=await e.DB.prepare("SELECT session_id FROM mobile_sessions WHERE access_token_hash=? AND user_id=? AND revoked_at IS NULL").bind(tokenHash,me.id).first<{session_id:string}>();
-     if(row){const now=Math.floor(Date.now()/1000);await e.DB.batch([e.DB.prepare("UPDATE mobile_sessions SET revoked_at=? WHERE session_id=?").bind(now,row.session_id),e.DB.prepare("UPDATE mobile_refresh_tokens SET revoked_at=? WHERE session_id=?").bind(now,row.session_id)]);}
+     if(row){await e.DB.batch([e.DB.prepare("UPDATE mobile_sessions SET revoked_at=? WHERE session_id=?").bind(now,row.session_id),e.DB.prepare("UPDATE mobile_refresh_tokens SET revoked_at=? WHERE session_id=?").bind(now,row.session_id)]);}
     }catch(error){
-     if(!isD1WriteCapacityError(error))console.warn("Mobile logout revocation deferred",safeDiagnosticCode(error));
-     else console.warn("Mobile logout local credentials cleared; server revocation will expire with the session token");
+     console.warn("Mobile session revocation could not be persisted",safeDiagnosticCode(error));
+     return json({error:"Secure sign-out could not be confirmed. Check your connection and retry."},503);
     }
    }
   }
-  // The client must clear its local access/refresh tokens on every 204 response.
   return new Response(null,{status:204,headers:{"cache-control":"no-store"}});
  }
  if(p==="/api/mobile/auth/session"&&r.method==="GET"){
@@ -1859,17 +1902,17 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  if(p==="/auth/logout"&&r.method==="POST"){
   const raw=getCookie(r,"flixnet_session")||"",[sessionId,signature]=raw.split(".");
   const h=new Headers({"cache-control":"no-store"});
-  if(sessionId&&signature&&!raw.startsWith("v2.")){
-   try{
-    if(await sign(sessionId,e)===signature)await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await digest(sessionId)).run();
-   }catch(error){
-    const diagnosticCode=safeDiagnosticCode(error),requestId=r.headers.get("cf-ray")||crypto.randomUUID();
-    console.warn("Web session server revocation deferred after local logout",JSON.stringify({requestId,diagnosticCode}));
-    h.set("x-session-revocation","deferred-until-expiry");
+  try{
+   if(raw.startsWith("v2.")){
+    const claims=await verifyStatelessAuthToken(e,raw,"web");
+    if(claims)await revokeAuthSession(e,claims.sub,claims);
+   }else if(sessionId&&signature&&await sign(sessionId,e)===signature){
+    await e.DB.prepare("DELETE FROM sessions WHERE id_hash=?").bind(await digest(sessionId)).run();
    }
+  }catch(error){
+   console.warn("Web session revocation could not be persisted",safeDiagnosticCode(error));
+   return json({error:"Secure sign-out could not be confirmed. Check your connection and retry."},503);
   }
-  // Always clear this browser's credential. D1 quota exhaustion must never
-  // trap a member in a session or make the logout control return an error.
   h.append("set-cookie","flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0");
   h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");
   return new Response(null,{status:204,headers:h});
