@@ -105,7 +105,7 @@ export function Monetization({apiBase,signedIn,accountId,onSignIn,onCreateConten
   }catch(error){if(generation===accountRevision.current&&accountIdRef.current===requestAccountId)setMessage(error instanceof Error?error.message:"More creator content could not load")}
   finally{if(generation===accountRevision.current&&accountIdRef.current===requestAccountId)setCatalogueLoadingMore(false)}
  };
- React.useEffect(()=>{if(!catalogueHasMore||catalogueLoadingMore||loading)return;const node=catalogueSentinelRef.current;if(!node||typeof IntersectionObserver==="undefined")return;const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();void loadMoreCatalogue()}},{rootMargin:"700px 0px",threshold:0.01});observer.observe(node);return()=>observer.disconnect()},[catalogueHasMore,catalogueLoadingMore,loading,catalogueCursor,catalogue.length,accountId]);
+ React.useEffect(()=>{if(!catalogueHasMore||catalogueLoadingMore||loading)return;const node=catalogueSentinelRef.current;if(!node||typeof IntersectionObserver==="undefined")return;const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();void loadMoreCatalogue()}},{rootMargin:"800px 0px",threshold:0.01});observer.observe(node);return()=>observer.disconnect()},[catalogueHasMore,catalogueLoadingMore,loading,catalogueCursor,catalogue.length,accountId]);
  const saveMonetizationSettings=async(acceptTerms:boolean,enabled:boolean,adsEnabled?:boolean)=>{
   const requestAccountId=accountId,generation=accountRevision.current;setMonetizationBusy(true);setMessage("");
   try{
