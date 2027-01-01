@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dedupeBloggerPosts, publishDirectToBlogger } from "../src/blogger-direct.ts";
+import { dedupeBloggerPosts, loadDirectBloggerFeed, publishDirectToBlogger } from "../src/blogger-direct.ts";
 
 test("deduplicates by immutable blog ID and Blogger post ID across routes", () => {
   const merged = dedupeBloggerPosts([
@@ -62,4 +62,32 @@ test("fails closed when Blogger pagination is incomplete instead of risking a du
   try {
     await assert.rejects(() => publishDirectToBlogger("access-token", { blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-9" }), /Blogger returned more than 10,000 posts/);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test("direct sync reads each member-owned blog from Google and returns canonical source IDs", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async url => {
+    calls.push(String(url));
+    const blogId = new URL(String(url)).pathname.split("/")[4];
+    return new Response(JSON.stringify({ items: [
+      { id: "post-1", blog: { id: blogId }, title: "From Blogger", content: "<p>Direct</p>", url: "https://" + blogId + ".blogspot.com/p/one.html", published: "2027-01-01T10:00:00Z" },
+    ] }), { status: 200 });
+  };
+  try {
+    const result = await loadDirectBloggerFeed("access-token", ["blog-a", "blog-b"]);
+    assert.equal(calls.length, 2);
+    assert.ok(calls.every(url => url.startsWith("https://www.googleapis.com/blogger/v3/")));
+    assert.deepEqual(result.posts.map(post => post.id).sort(), ["blog-a:post-1", "blog-b:post-1"]);
+    assert.equal(result.posts[0].provider, "blogger");
+    assert.deepEqual(result.nextPageTokens, {});
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("direct feed de-duplication uses sourceBlogId plus Blogger post ID", () => {
+  const rows = dedupeBloggerPosts([
+    { sourceBlogId: "blog-a", id: "blog-a:post-1", url: "https://a.blogspot.com/p/1.html" },
+    { sourceBlogId: "blog-a", id: "blog-a:post-1", url: "https://a.blogspot.com/p/1.html?m=1" },
+  ]);
+  assert.equal(rows.length, 1);
 });
