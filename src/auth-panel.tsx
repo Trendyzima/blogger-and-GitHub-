@@ -231,11 +231,11 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
     : "Choose a new password. Existing sessions will be signed out.";
 
   return <section className="auth-panel" aria-label="Testagram authentication">
-    <div className="auth-panel__heading">
+    {mode !== "signin" && <div className="auth-panel__heading">
       <span className="auth-panel__eyebrow">YOUR WORLD. YOUR COMMUNITY.</span>
       <h2>{title}</h2>
       <p>{subtitle}</p>
-    </div>
+    </div>}
     {error && <div className="auth-panel__message auth-panel__message--error" role="alert">{error}</div>}
     {notice && <div className="auth-panel__message" role="status">{notice}</div>}
     <form className="auth-panel__form" onSubmit={submit}>
@@ -262,8 +262,8 @@ export function AuthPanel({ apiBase, googleUrl, onAuthenticated }: AuthPanelProp
       <button type="button" onClick={() => { clearFeedback(); setMode("signup"); }}>Create account</button>
     </div>}
     {mode === "signin" && <div className="auth-panel__google">
-      <span>OR</span>
-      <a className="account-option account-link" href={googleUrl}>Continue with Google <span>Existing members sign in; new members get a Testagram profile automatically.</span></a>
+      {emailEnabled && <span>OR</span>}
+      <a className="account-option account-link" href={googleUrl} aria-label="Continue securely with Google">Continue with Google <span>Existing members sign in; new members get a Testagram profile automatically.</span></a>
       {!emailEnabled && <p>Email/password registration and recovery will appear here once secure email delivery is enabled.</p>}
     </div>}
     {mode === "verify" && <div className="auth-panel__links">
