@@ -173,3 +173,7 @@ assert.ok(destination.includes("aria-expanded={expanded}") && destination.includ
 assert.ok(destination.includes("{expanded && <div className=\"explore-destination-groups\""), "Destination groups must only mount when the user expands the directory");
 assert.ok(destinationStyles.includes(".explore-destination-directory.is-collapsed") && destinationStyles.includes("flex-direction:row"), "The collapsed destination directory must remain a compact mobile row");
 console.log("Explore destination-directory contract passed: compact by default, accessible on-demand expansion.");
+
+assert.ok(styles.includes("height: 36px !important") && styles.includes("max-height: 36px !important"), "Mobile topic chips must have a fixed compact height even when global card styles apply");
+assert.ok(styles.includes("white-space: nowrap !important") && styles.includes("writing-mode: horizontal-tb !important"), "Mobile topic heading and chip labels must remain horizontal and unbroken");
+assert.ok(styles.includes("grid-column: 1 / -1 !important"), "The topic section must span the full Explore content width on mobile");
