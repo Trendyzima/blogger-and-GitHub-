@@ -1021,7 +1021,7 @@ function buildTestagramBloggerPostMetadata(content:string,labels:string[],quoteO
 function buildDualRouteBloggerPostMetadata(content:string,labels:string[],idempotencyKey:string,quoteOf?:string|null,existing?:string|null):string{
  const root=JSON.parse(buildTestagramBloggerPostMetadata(content,labels,quoteOf,existing)) as Record<string,unknown>;
  root.blueskiPublishKey=idempotencyKey;
- root.blueskiPublisher="blueski-hybrid-v1";
+ root.blueskiPublisher="blueski-fusion-v1";
  return JSON.stringify(root);
 }
 async function findBloggerUploadDrafts(e:Env,userId:string,token:string,blogId:string,marker:string):Promise<{posts:any[];token:string}>{
