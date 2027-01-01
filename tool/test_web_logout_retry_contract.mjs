@@ -10,14 +10,14 @@ const route = worker.slice(routeStart, routeEnd);
 
 test("web logout preserves the browser cookie for retry when D1 revocation writes are exhausted", () => {
   assert.ok(routeStart >= 0 && routeEnd > routeStart);
-  const revoke = route.indexOf('revokeAuthSession(e,claims.sub,claims)');
-  const deleteLegacy = route.indexOf('DELETE FROM sessions WHERE id_hash=?');
-  const clearCookie = route.indexOf('flixnet_session=;');
+  const revoke = route.indexOf("revokeAuthSession(e,claims.sub,claims)");
+  const deleteLegacy = route.indexOf("DELETE FROM sessions WHERE id_hash=?");
+  const clearCookie = route.indexOf("flixnet_session=;");
   assert.ok(revoke >= 0 && clearCookie > revoke);
   assert.ok(deleteLegacy >= 0 && clearCookie > deleteLegacy);
-  assert.match(route, /\\},503\\)/);
-  assert.match(route, /Max-Age=0/);
-  assert.match(route, /return new Response\\(null,\\{status:204/);
+  assert.ok(route.includes("},503)"));
+  assert.ok(route.includes("Max-Age=0"));
+  assert.ok(route.includes("return new Response(null,{status:204"));
   assert.doesNotMatch(route, /Always clear this browser's credential/);
 });
 
