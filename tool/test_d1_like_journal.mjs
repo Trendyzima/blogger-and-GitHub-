@@ -179,7 +179,7 @@ test("public feed reports exact D1 read exhaustion to the VPS without weakening 
   has(worker, "upper(cb.role) IN ('ADMIN','AUTHOR')");
 });
 
-test("public feed snapshots are separate, short-lived, exact-page and public-only", () => {
+test("public snapshot primitives stay isolated; Main fails closed without a verified revocation index", () => {
   for (const value of [
     '"/v1/continuity/public-snapshots/put"',
     '"/v1/continuity/public-snapshots/get"',
@@ -188,13 +188,13 @@ test("public feed snapshots are separate, short-lived, exact-page and public-onl
     'public_feed_snapshot_too_large',
     '300 * 1024'
   ]) has(client, value);
-  has(worker, 'const snapshotKey="public-posts:v1:"+maxResults+":"+startIndex');
-  has(worker, 'D1_PUBLIC_SNAPSHOT_READ_ENABLED?:string');
-  has(worker, 'e.D1_PUBLIC_SNAPSHOT_READ_ENABLED==="true"&&isD1JournalConfigured(e)');
-  has(worker, 'getPublicFeedSnapshot(e,snapshotKey)');
-  has(worker, 'putPublicFeedSnapshot(e,snapshotKey,payload)');
-  has(worker, 'entries.length<=100');
-  has(worker, 'x-testagram-cache":"VPS_PUBLIC_SNAPSHOT"');
+  assert.doesNotMatch(worker, /getPublicFeedSnapshot|putPublicFeedSnapshot|D1_PUBLIC_SNAPSHOT_READ_ENABLED|VPS_PUBLIC_SNAPSHOT/,
+    "Main must not serve or write VPS snapshots until privacy, deletion and moderation revocation are proven");
+  has(worker, 'cacheUrl.searchParams.set("generation",String(generation))');
+  has(worker, 'caches.default.match(generationCacheKey)');
+  has(worker, 'if(!generationRow)return json({error:"The public feed generation is not initialized.",code:"PUBLIC_FEED_GENERATION_UNAVAILABLE"},503)');
+  has(worker, '"cloudflare-cdn-cache-control":"no-store"');
+  has(worker, '"x-testagram-cache":"GENERATION_HIT"');
 });
 
 test("public snapshot client uses Access-authenticated private journal requests and treats misses as misses", async () => {
