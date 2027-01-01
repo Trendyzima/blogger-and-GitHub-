@@ -170,4 +170,4 @@ assert.match(ui,/catalogueSentinelRef=React\.useRef/);
 assert.match(ui,/!catalogueHasMore\|\|catalogueLoadingMore\|\|loading/);
 assert.match(ui,/rootMargin:"800px 0px"/);
 assert.match(ui,/data-testid="monetization-catalogue-pagination"/);
-assert.match(ui,/More articles and videos will load as you scroll/);
+assert.match(ui,/More eligible content will load as you scroll/);
