@@ -1295,7 +1295,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
  }
  if(p==="/api/internal/instabox/wake/ack"){
   if(r.method!=="POST")return json({error:"Method not allowed"},405);
-  if(!e.VIDEO_INGEST_ACCESS_CLIENT_ID||!e.VIDEO_INGEST_ACCESS_CLIENT_SECRET)return json({error:"Wake acknowledgment is not configured"},503);
+  if(!e.VIDEO_INGEST_ACCESS_CLIENT_ID||!e.VIDEO_INGEST_ACCESS_CLIENT_SECRET||!e.VIDEO_INGEST_HMAC_KEY)return json({error:"Wake acknowledgment is not configured"},503);
   const body=await r.text();
   if(body.length>1024)return json({error:"Wake acknowledgment body is too large"},413);
   const valid=await verifyVpsIngestAccessToken(e,r,body);
