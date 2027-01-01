@@ -1,12 +1,24 @@
-# Direct Blogger publishing and synchronization route
+# Active-active Blogger publishing and synchronization routes
 
 ## Purpose
 
-Provide a second publishing/read path that runs from the member's browser directly to Google's Blogger API. The request path is:
+Blueski/Testagram operates two live publishing routes at the same time:
 
-`Blueski client -> Google Identity Services -> Blogger API`
+- Route 1 (hybrid): Blueski client -> Cloudflare Main Worker -> signed private Instabox relay -> the member's Blogger blog.
+- Route 2 (direct): Blueski client -> Google Identity Services -> the member's Blogger API.
 
-The publish and read requests in `src/blogger-direct.ts` do not call the Blueski Worker, Cloudflare, or Instabox. Existing server-mediated Blogger publishing remains available as a separate route; this change does not replace it.
+Route 1 is the normal hybrid path for supported posts. Route 2 is an independently usable direct path and can take over when Main reports a definitive hybrid admission/routing failure before Blogger has been contacted. Route 2 is not a dormant manual fallback. Different post operations can use both routes concurrently.
+
+The direct route's actual Blogger write/read requests in src/blogger-direct.ts do not pass through the Blueski Worker, Cloudflare or Instabox. The two routes share a stable Blogger customMetaData operation key and canonical (blogId, postId) identity.
+
+## Shared operation identity and route coordination
+
+- Both routes carry the same Idempotency-Key into Blogger customMetaData as blueskiPublishKey.
+- Route 1 reserves the canonical D1 publish_requests operation, verifies the member-owned blog and sends a signed one-shot request to the VPS. The VPS performs a complete paginated Blogger preflight before a single insert.
+- Route 2 performs its own complete paginated preflight before inserting. It is invoked automatically only after a definitive hybrid admission/routing failure that proves the hybrid route did not contact Blogger.
+- Never start a direct insert after a hybrid timeout or unknown provider result. Reconcile the same key first. A Blogger provider quota/429 applies to both routes because both ultimately use the same Blogger API quota.
+- Blogger does not enforce unique idempotency keys. The shared metadata key and preflight reduce duplicates, but do not claim exactly-once behavior against every distributed race or unrelated publisher.
+- Main's D1 ledger remains the durable canonical publication receipt and community-feed authority. Direct-route posts are subsequently indexed by WebSub/scheduled reconciliation; client-side owner sync supplements, but never bypasses, privacy, moderation, follow, block or ranking policy.
 
 ## Identity and authentication
 
@@ -37,7 +49,7 @@ The account panel includes an explicit user-triggered direct synchronization act
 ## Remaining production boundaries
 
 - The authenticated `/api/me` response supplies the existing public Blogger OAuth client ID from the canonical Worker configuration, so no new frontend secret or duplicate client-ID configuration is required. An optional `VITE_GOOGLE_CLIENT_ID` fallback exists for development only. Confirm that the existing Google OAuth client has the exact Blueski web origins authorized; no OAuth client secret belongs in frontend configuration.
-- This direct route currently bypasses the Worker for text-post insertion and owner-side post reads. Media upload/registration, drafts, and non-text publishing still use their existing paths; the entire media pipeline is not yet independent.
+- The direct route bypasses Cloudflare and Instabox for its Blogger write/read requests. Media upload/registration, drafts, and media-draft finalization still use their existing supported paths; the entire media pipeline is not yet independent.
 - Blogger does not provide a server-enforced idempotency key. Metadata preflight plus same-browser Web Locks reduce duplicate risk, but cannot guarantee distributed exactly-once insertion across separate devices or unrelated publishers.
 - The direct route has mocked API regression coverage. A controlled real-account Blogger test and latest-head CI results are still required before production enablement.
 - No existing account records or Blogger ownership records are migrated or modified by this branch.
