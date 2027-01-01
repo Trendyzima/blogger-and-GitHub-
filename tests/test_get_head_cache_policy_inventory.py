@@ -258,6 +258,31 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
         self.assertIn('"cloudflare-cdn-cache-control":"no-store"', json_helper)
         self.assertIn('"cdn-cache-control":"no-store"', json_helper)
 
+    def test_federation_discovery_revalidates_privacy_before_internal_cache(self):
+        federation = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
+        helper_start = federation.index("function noStoreDiscoveryResponse")
+        helper_end = federation.index("export function filterWebFingerLinks", helper_start)
+        helpers = federation[helper_start:helper_end]
+        self.assertIn('headers.set("cache-control", "no-store")', helpers)
+        self.assertIn('headers.set("cloudflare-cdn-cache-control", "no-store")', helpers)
+        self.assertIn("return cached ? noStoreDiscoveryResponse(cached) : null", helpers)
+        self.assertIn("if (cached) return noStoreDiscoveryResponse(cached)", helpers)
+        self.assertIn("await cache.put(key, cacheable.clone())", helpers)
+        self.assertIn("return noStoreDiscoveryResponse(cacheable)", helpers)
+
+        webfinger_start = federation.index('if (path === "/.well-known/webfinger" && request.method === "GET")')
+        actor_start = federation.index('const actorMatch = /^\\/ap\\/actors\\/', webfinger_start)
+        webfinger = federation[webfinger_start:actor_start]
+        self.assertLess(webfinger.index("const profile = await localProfile"), webfinger.index("readPublicDiscoveryCache"))
+        self.assertIn("if (!profile || !profile.enabled || profile.is_private)", webfinger)
+
+        actor_end = federation.index('if ((path === "/inbox"', actor_start)
+        actor = federation[actor_start:actor_end]
+        self.assertLess(actor.index("const profile = await localProfileById"), actor.index("readPublicDiscoveryCache"))
+        self.assertLess(actor.index("if (revoking && collection)"), actor.index("readPublicDiscoveryCache"))
+        self.assertIn("if (!collection && !revoking)", actor)
+        self.assertIn("noStoreDiscoveryResponse", helpers)
+
     def test_mutable_public_blogger_feed_is_externally_no_store_on_every_cache_path(self):
         start = self.worker.index('if(p==="/api/public/feed"&&r.method==="GET"){')
         end = self.worker.index('if(p==="/api/blogs/refresh"', start)
