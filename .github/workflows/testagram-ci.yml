@@ -22,9 +22,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: 3f4e063f31f89af6bbcf3e8f10a434767dbfea7
+          ref: fusion-cache-continuity-final-20270101
           path: api-contracts
           persist-credentials: false
+      - name: Verify immutable API contract candidate
+        run: test "$(git -C api-contracts rev-parse HEAD)" = "3f4e063f31f89af6bbcf3e8f10a434767dbfea7"
       - name: Checkout pinned federation protocol tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
