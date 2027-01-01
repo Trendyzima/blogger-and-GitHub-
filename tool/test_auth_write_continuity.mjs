@@ -108,12 +108,12 @@ test("web and mobile logout persist server-side revocation before returning succ
   const mobileEnd = worker.indexOf('if(p==="/api/mobile/auth/session"', mobileStart);
   const mobile = worker.slice(mobileStart, mobileEnd);
   assert.match(web, /revokeAuthSession\(e,claims\.sub,claims\)/);
-  assert.match(web, /\\},503\\)/);
+  assert.ok(web.includes("},503)"));
   assert.match(web, /status:204/);
   assert.match(mobile, /revokeAuthSessions\(e,me\.id,refreshClaims\?\[claims,refreshClaims\]:\[claims\]\)/);
   assert.match(worker, /await e\.DB\.batch\(\[\.\.\.unique\.entries\(\)\.map/);
   assert.match(mobile, /if\(!claims\.sid&&!refreshClaims\)return json\(\{error:/);
-  assert.match(mobile, /\\},503\\)/);
+  assert.ok(mobile.includes("},503)"));
   assert.match(mobile, /status:204/);
   assert.match(worker, /async function isAuthSessionRevoked/);
   assert.match(worker, /async function revokeAuthSession/);
@@ -124,7 +124,7 @@ test("revocation ledger is bounded by token expiry and does not alter member or 
   assert.match(migration, /expires_at INTEGER NOT NULL/);
   assert.match(migration, /CREATE INDEX IF NOT EXISTS idx_auth_session_revocations_expiry/);
   assert.ok(worker.includes("DELETE FROM auth_session_revocations WHERE revocation_key IN (SELECT revocation_key FROM auth_session_revocations WHERE expires_at<=? ORDER BY expires_at LIMIT 25).bind(now)"));
-  assert.match(worker, /\.bind\(now\)\.run\(\)\.catch\(\(\)=>\{\}\)/);
+  assert.ok(worker.includes(".bind(now).run().catch(()=>{})"));
   assert.equal(migration.split("\\n").some(line => /^\\s*(INSERT\\s+INTO|UPDATE\\s+|DELETE\\s+FROM|DROP\\s+)/i.test(line)), false);
 });
 
