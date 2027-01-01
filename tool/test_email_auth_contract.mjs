@@ -139,7 +139,7 @@ test("email web sign-out confirms server-side revocation before clearing the bro
   assert.ok(start >= 0 && end > start);
   const logout = worker.slice(start, end);
   assert.ok(logout.includes("revokeAuthSession(e,claims.sub,claims)"));
-  assert.ok(logout.includes("status:503"), "failed server-side revocation must not be reported as successful logout");
+  assert.ok(logout.includes("},503)"), "failed server-side revocation must not be reported as successful logout");
   assert.ok(logout.includes("flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"));
   assert.ok(logout.includes("return new Response(null,{status:204"));
 });
