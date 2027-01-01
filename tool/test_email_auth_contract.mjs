@@ -122,13 +122,13 @@ test("hardening is server-side only and preserves the working authentication int
 });
 
 test("email verification links automatically verify and return members to sign-in", () => {
-  assert.match(panel, /setAutoVerifyLink\(true\)/);
-  assert.match(panel, /fetch\(apiBase \+ "\\/api\\/auth\\/verify-email"/);
-  assert.match(panel, /autoVerificationAttempted\.current = true/);
-  assert.match(panel, /setMode\("signin"\)/);
-  assert.match(panel, /Your email is verified\. Sign in to continue\./);
-  assert.match(panel, /window\.history\.replaceState\(\{\}, "", window\.location\.pathname \+ window\.location\.search \+ "#\\/home"\)/);
-  assert.match(panel, /This verification link is invalid or expired/);
+  assert.ok(panel.includes("setAutoVerifyLink(true)"));
+  assert.ok(panel.includes('fetch(apiBase + "/api/auth/verify-email"'));
+  assert.ok(panel.includes("autoVerificationAttempted.current = true"));
+  assert.ok(panel.includes('setMode("signin")'));
+  assert.ok(panel.includes("Your email is verified. Sign in to continue."));
+  assert.ok(panel.includes('window.history.replaceState({}, "", window.location.pathname + window.location.search + "#/home")'));
+  assert.ok(panel.includes("This verification link is invalid or expired"));
 });
 
 test("email sign-out clears the browser session even when server-side revocation is unavailable", () => {
@@ -136,6 +136,6 @@ test("email sign-out clears the browser session even when server-side revocation
   const end = worker.indexOf('if(p==="/api/me")', start);
   assert.ok(start >= 0 && end > start);
   const logout = worker.slice(start, end);
-  assert.match(logout, /flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=\/; Max-Age=0/);
-  assert.match(logout, /return new Response\(null,\{status:204/);
+  assert.ok(logout.includes("flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"));
+  assert.ok(logout.includes("return new Response(null,{status:204"));
 });
