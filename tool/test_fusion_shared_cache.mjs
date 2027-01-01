@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
+const design = readFileSync(new URL("../docs/capacity/fusion-shared-cache-architecture.md", import.meta.url), "utf8");
 
 test("public engagement cache uses a stable SHA-256 fingerprint without raw identity", () => {
   const start = worker.indexOf("async function feedEngagementCacheKeys");
@@ -71,4 +72,50 @@ test("generation cache key contains no account, session or credential material",
   for (const forbidden of ["cookie", "authorization", "bearer", "session", "user_id", "owner_id", "token"]) {
     assert.ok(!key.includes(forbidden), "forbidden cache-key material: " + forbidden);
   }
+});
+
+test("Worker Cache API hits are not counted as Worker-request bypasses", () => {
+  assert.ok(design.includes("A Worker Cache API hit still invokes the Worker and consumes a Worker request."));
+  assert.ok(design.includes("Do not use cache-hit percentage as proof that the 100K Worker request budget is met."));
+  assert.ok(design.includes("Do not certify 100,000 genuine DAU"));
+  assert.match(worker, /x-blueski-worker-execution-id/);
+});
+
+test("shared aggregate cache excludes all viewer-specific engagement state", () => {
+  const start = worker.indexOf("type CachedFeedEngagementCounts");
+  const end = worker.indexOf("async function feedEngagementCacheKeys", start);
+  const typeBlock = worker.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  for (const forbidden of ["liked", "reposted", "myVote", "viewerId", "userId", "voted"]) {
+    assert.doesNotMatch(typeBlock, new RegExp("\\\\b" + forbidden + "\\\\b", "i"));
+  }
+  const routeStart = worker.indexOf('if(p==="\\/api\\/feed\\/engagement"&&r.method==="GET")');
+  const routeEnd = worker.indexOf('if(p==="\\/api\\/comment-replies"&&r.method==="GET")', routeStart);
+  const route = worker.slice(routeStart, routeEnd);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart);
+  const aggregateRead = route.indexOf("getCachedFeedEngagementCounts");
+  const sessionRead = route.indexOf("current(r,e)");
+  const personalQuery = route.indexOf("FROM reactions WHERE user_id=?");
+  assert.ok(aggregateRead >= 0 && sessionRead > aggregateRead && personalQuery > sessionRead);
+});
+
+test("personalized engagement responses remain no-store after shared cache lookup", () => {
+  const helper = worker.match(/const json=\\(x:unknown,status=200\\)=>new Response\\(JSON\\.stringify\\(x\\),\\{status,headers:\\{([^}]+)\\}\\}\\)/);
+  assert.ok(helper, "response helper must be present");
+  assert.match(helper[1], /cache-control["']\\s*:\\s*["']no-store/);
+  const start = worker.indexOf('if(p==="\\/api\\/feed\\/engagement"&&r.method==="GET")');
+  const end = worker.indexOf('if(p==="\\/api\\/comment-replies"&&r.method==="GET")', start);
+  const route = worker.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(route, /result\\.headers\\.set\\("x-testagram-engagement-cache"/);
+  assert.doesNotMatch(route, /result\\.headers\\.set\\(["'](?:cache-control|cloudflare-cdn-cache-control)["']\\s*,\\s*["']public/);
+});
+
+test("Worker execution diagnostics identify each Worker invocation", () => {
+  const start = worker.indexOf("function response(");
+  const end = worker.indexOf("async function ensureTestagramProfile", start);
+  const wrapper = worker.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(wrapper, /x-blueski-worker-execution-id/);
+  assert.match(wrapper, /crypto\\.randomUUID\\(\\)/);
 });
