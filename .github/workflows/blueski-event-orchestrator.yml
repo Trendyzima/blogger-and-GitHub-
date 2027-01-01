@@ -64,7 +64,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: a90fdc0334927a3e858c63bf2314ad79f6fcd5b4
+          ref: 218db6d99739b4d870f466ed8b95070320256397
           path: actions-rank
           persist-credentials: false
       - name: Checkout canonical API event schema
