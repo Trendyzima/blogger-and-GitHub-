@@ -4,6 +4,38 @@
 
 The ten integrated repositories form one product through a contract-driven spider mesh: nine core product/integration repositories plus the supporting Data Centre repository. The mesh is a communication and verification topology, not a distributed application runtime. It connects repository owners through immutable source pins, versioned contracts, CI fan-out, and machine-readable compatibility results.
 
+
+## Fusion-first authority and credential hierarchy
+
+Fusion is the dominant integration model for Blueski. Individual repositories, services, clients, routes and credentials are components of one product; they are not independent authorities that negotiate product identity or create parallel backends.
+
+The hierarchy is:
+
+1. **Product and identity authority — Main.** Main owns member identity, authorization, connected-blog ownership, publication state, D1, feed visibility, reconciliation and the production API. No service credential or client-held key may override these decisions.
+2. **Canonical integration authority — API contracts + Fusion Mesh.** `testagram-api` defines versioned interfaces and event schemas. The ten-node Fusion Mesh verifies that each registered repository implements compatible contracts against immutable source pins. Actions Rank supplies read-only compatibility verification and offline evaluation; it does not become a second product runtime.
+3. **Runtime coordination — Main-owned workflows and state machines.** Publishing, fallback eligibility, feed admission and recovery are coordinated by Main using provider outcomes and durable operation state. A credential's presence, rotation or failure is never by itself proof that a route is eligible, that a member owns a blog, or that a publication succeeded.
+4. **Boundary credentials — narrowly scoped mechanisms.** Access credentials, HMAC signing secrets, OAuth grants, GitHub permissions and encryption secrets authenticate a specific boundary or protect data. Keep them least-privileged, independently rotatable and server-side where applicable. Never use one universal key as the platform's identity, authorization, routing or integration model.
+
+### Publishing routes under Fusion
+
+The hybrid Main → signed VPS relay → member-owned Blogger route and the independent direct client → Blogger route are two execution paths inside one Main-owned publication state machine. They are not separate publishing products and must not maintain competing identities, feed records or idempotency namespaces.
+
+- Main resolves the authenticated member, verified Google/Blogger grant, exact member-owned blog and canonical publication operation before either route is admitted.
+- The shared operation identifier is a **deduplication/reconciliation value**, not an authentication key, bearer credential, route-selection secret or proof of ownership.
+- HMAC and Cloudflare Access protect the hybrid relay boundary only. They do not authorize a Blogger blog on behalf of a member and must not be reused as client credentials.
+- The direct route uses the member's separately verified Google identity and provider grant. It must not depend on VPS credentials or a shared platform Blogger account.
+- Route choice is driven by explicit state-machine outcomes: a definitive pre-provider hybrid admission failure may hand the same operation to the direct route; an ambiguous provider write blocks a second insert until reconciliation; Blogger provider quota exhaustion is shared and cannot be bypassed by changing routes.
+- Both routes return provider evidence to Main. Main alone commits the canonical publication receipt and makes the post eligible for feeds after ownership, visibility and provider state are verified.
+- A failed credential check is an authentication failure at that boundary, not a generic invitation to try another route. Do not convert invalid credentials, revoked grants, ownership mismatch or authorization denial into fallback.
+- Logs and events carry opaque operation/correlation identifiers and outcome classifications only. They must never carry access tokens, HMAC secrets, cookies, private post bodies or raw credentials.
+
+### What Fusion does not mean
+
+Fusion does not mean one shared secret, one global API key, a distributed database, unrestricted service-to-service access, or a production runtime bus that lets repositories mutate one another's state. The existing GitHub event mesh remains a metadata-only CI/control-plane compatibility and reconciliation system. It is not evidence that production member activity events are transported across repositories in real time.
+
+A repository or route is considered integrated only when its contract, ownership boundary, failure semantics, observability and tests agree with the whole product. A passing local build or a valid key alone is insufficient.
+
+
 ## Current verified implementation state — 2026-12-26
 
 - The canonical API registry and Actions Rank fusion sweep contain ten nodes: nine core repositories plus `Trendyzima/Testagram-data-centre-` as a supporting data-lifecycle and migration-conformance node.
