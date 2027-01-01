@@ -23,6 +23,7 @@ export type VpsVideoIngestEnv = {
   VIDEO_INGEST_URL?: string;
   VIDEO_INGEST_ACCESS_CLIENT_ID?: string;
   VIDEO_INGEST_ACCESS_CLIENT_SECRET?: string;
+  VIDEO_INGEST_HMAC_KEY?: string;
 };
 
 const MAX_MANIFEST_BYTES = 256 * 1024;
@@ -34,7 +35,8 @@ const POST_ID = /^[0-9]{5,30}$/;
 const SHA256 = /^[a-f0-9]{64}$/i;
 
 function endpoint(env: VpsVideoIngestEnv, path: string): URL {
-  if (!env.VIDEO_INGEST_URL || !env.VIDEO_INGEST_ACCESS_CLIENT_ID || !env.VIDEO_INGEST_ACCESS_CLIENT_SECRET) {
+  if (!env.VIDEO_INGEST_URL || !env.VIDEO_INGEST_ACCESS_CLIENT_ID || !env.VIDEO_INGEST_ACCESS_CLIENT_SECRET ||
+      new TextEncoder().encode(env.VIDEO_INGEST_HMAC_KEY || "").length < 32) {
     throw new Error("vps_ingest_not_configured");
   }
   const base = new URL(env.VIDEO_INGEST_URL);
@@ -46,15 +48,33 @@ function endpoint(env: VpsVideoIngestEnv, path: string): URL {
   return new URL(path, base);
 }
 
-async function accessHeaders(env: VpsVideoIngestEnv): Promise<Record<string, string>> {
-  if (!env.VIDEO_INGEST_ACCESS_CLIENT_ID || !env.VIDEO_INGEST_ACCESS_CLIENT_SECRET) {
-    throw new Error("vps_ingest_access_token_missing");
+function hex(bytes: ArrayBuffer): string {
+  return Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, "0")).join("");
+}
+
+async function accessHeaders(
+  env: VpsVideoIngestEnv, method: string, path: string, body = ""
+): Promise<Record<string, string>> {
+  const clientId = env.VIDEO_INGEST_ACCESS_CLIENT_ID || "";
+  const clientSecret = env.VIDEO_INGEST_ACCESS_CLIENT_SECRET || "";
+  const hmacKey = env.VIDEO_INGEST_HMAC_KEY || "";
+  if (!clientId || !clientSecret || new TextEncoder().encode(hmacKey).length < 32) {
+    throw new Error("vps_ingest_access_credentials_missing");
   }
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const nonce = crypto.randomUUID().replaceAll("-", "");
+  const bodyDigest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
+  const canonical = [method.toUpperCase(), path, timestamp, nonce, bodyDigest].join("\n");
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(hmacKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const signature = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical)));
   return {
-    "X-Testagram-Timestamp": String(Math.floor(Date.now() / 1000)),
-    "X-Testagram-Nonce": crypto.randomUUID().replaceAll("-", ""),
-    "CF-Access-Client-Id": env.VIDEO_INGEST_ACCESS_CLIENT_ID,
-    "CF-Access-Client-Secret": env.VIDEO_INGEST_ACCESS_CLIENT_SECRET
+    "X-Testagram-Timestamp": timestamp,
+    "X-Testagram-Nonce": nonce,
+    "X-Testagram-Signature": signature,
+    "CF-Access-Client-Id": clientId,
+    "CF-Access-Client-Secret": clientSecret
   };
 }
 
@@ -204,7 +224,7 @@ export async function requestVpsVideoManifest(
     ...(input.etag ? { etag: input.etag } : {}),
     ...(input.last_modified ? { last_modified: input.last_modified } : {})
   });
-  const access = await accessHeaders(env);
+  const access = await accessHeaders(env, "POST", url.pathname, body);
   let response: Response;
   try {
     response = await fetch(url, {
@@ -245,7 +265,7 @@ export async function acknowledgeVpsVideoManifest(env: VpsVideoIngestEnv, jobId:
   if (!JOB_ID.test(jobId)) throw new Error("vps_ingest_job_identity_invalid");
   const path = "/v1/jobs/" + jobId;
   const url = endpoint(env, path);
-  const access = await accessHeaders(env);
+  const access = await accessHeaders(env, "DELETE", url.pathname, "");
   const response = await fetch(url, {
     method: "DELETE",
     headers: {
@@ -276,20 +296,33 @@ function constantTimeEqual(left: string, right: string): boolean {
 }
 
 /** Verify the dedicated Cloudflare Access service token and a fresh nonce-bearing request. */
-export function verifyVpsIngestAccessToken(
+export async function verifyVpsIngestAccessToken(
   env: VpsVideoIngestEnv,
-  headers: Headers,
+  request: Request,
+  body: string,
   nowMs = Date.now()
-): boolean {
+): Promise<boolean> {
   const expectedId = env.VIDEO_INGEST_ACCESS_CLIENT_ID || "";
   const expectedSecret = env.VIDEO_INGEST_ACCESS_CLIENT_SECRET || "";
+  const hmacKey = env.VIDEO_INGEST_HMAC_KEY || "";
+  const headers = request.headers;
   const suppliedId = headers.get("CF-Access-Client-Id") || "";
   const suppliedSecret = headers.get("CF-Access-Client-Secret") || "";
   const timestamp = headers.get("X-Testagram-Timestamp") || "";
   const nonce = headers.get("X-Testagram-Nonce") || "";
-  if (!expectedId || !expectedSecret || !constantTimeEqual(expectedId, suppliedId) ||
-      !constantTimeEqual(expectedSecret, suppliedSecret) ||
-      !/^[0-9]{10}$/.test(timestamp) || !/^[A-Za-z0-9_-]{16,128}$/.test(nonce)) return false;
+  const suppliedSignature = (headers.get("X-Testagram-Signature") || "").toLowerCase();
+  if (!expectedId || !expectedSecret || new TextEncoder().encode(hmacKey).length < 32 ||
+      !constantTimeEqual(expectedId, suppliedId) || !constantTimeEqual(expectedSecret, suppliedSecret) ||
+      !/^[0-9]{10}$/.test(timestamp) || !/^[A-Za-z0-9_-]{16,128}$/.test(nonce) ||
+      !/^[a-f0-9]{64}$/.test(suppliedSignature)) return false;
   const timestampMs = Number(timestamp) * 1000;
-  return Number.isSafeInteger(timestampMs) && Math.abs(nowMs - timestampMs) <= 300_000;
+  if (!Number.isSafeInteger(timestampMs) || Math.abs(nowMs - timestampMs) > 300_000) return false;
+  const path = new URL(request.url).pathname;
+  const bodyDigest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
+  const canonical = [request.method.toUpperCase(), path, timestamp, nonce, bodyDigest].join("\n");
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(hmacKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const expectedSignature = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical)));
+  return constantTimeEqual(expectedSignature, suppliedSignature);
 }
