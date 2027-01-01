@@ -337,6 +337,7 @@ export type VpsBloggerPublishInput = {
   labels: string[];
   draft: boolean;
   custom_metadata: string;
+  source_post_id?: string;
 };
 
 export type VpsBloggerPublishResult = {
