@@ -340,18 +340,18 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     const relayHandoff = await callWorker("/api/posts/direct-admit", { blogId, idempotencyKey: relayCapacityKey });
     assert.equal(relayHandoff.status, 200, await relayHandoff.text());
 
-    const providerQuotaKey = "dual-route-provider-quota-live-20270101";
+    const liveProviderQuotaKey = "dual-route-provider-quota-live-20270101";
     relayResponse = new Response(JSON.stringify({
       error: "Controlled Blogger provider quota exhaustion",
       failureStage: "provider",
     }), { status: 429, headers: { "content-type": "application/json" } });
     const providerQuota = await callWorker("/api/posts", {
       blogId, title, content: body, labels, draft: false,
-    }, { "Idempotency-Key": providerQuotaKey });
+    }, { "Idempotency-Key": liveProviderQuotaKey });
     const providerQuotaBody = await providerQuota.json();
     assert.equal(providerQuota.status, 429, JSON.stringify(providerQuotaBody));
     assert.equal(providerQuotaBody.failureStage, "provider");
-    const providerQuotaHandoff = await callWorker("/api/posts/direct-admit", { blogId, idempotencyKey: providerQuotaKey });
+    const providerQuotaHandoff = await callWorker("/api/posts/direct-admit", { blogId, idempotencyKey: liveProviderQuotaKey });
     assert.equal(providerQuotaHandoff.status, 409, "shared Blogger quota must not be bypassed by direct publishing");
 
     // A hybrid retry after direct admission must stop at Main's D1 claim and
