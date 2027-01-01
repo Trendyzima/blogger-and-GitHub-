@@ -94,7 +94,10 @@ async function bloggerRequest<T>(path: string, token: string, base = BLOGGER_API
   });
   const payload = await response.json().catch(() => ({})) as T & { error?: { message?: string } };
   if (!response.ok) {
-    const message = payload.error?.message || (response.status === 401 ? "Blogger authorization expired. Reconnect your Blogger account." : response.status === 403 ? "Google denied access to this Blogger blog." : "Blogger API request failed (" + response.status + ").");
+    const retryAfter = response.headers.get("retry-after");
+    const message = response.status === 429
+      ? "Blogger's shared Google API quota is rate-limited. Switching publishing routes cannot bypass this quota." + (retryAfter ? " Retry-After: " + retryAfter + "." : " Retry the same operation after the quota window resets.")
+      : payload.error?.message || (response.status === 401 ? "Blogger authorization expired. Reconnect your Blogger account." : response.status === 403 ? "Google denied access to this Blogger blog." : "Blogger API request failed (" + response.status + ").");
     throw new Error(message);
   }
   return payload;
