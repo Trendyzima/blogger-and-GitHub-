@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow,deployWorkflow,previewWorkflow,eventOrchestrator,fusionAdapter] = await Promise.all([
+const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow,deployWorkflow,previewWorkflow,eventOrchestrator,fusionAdapter,cryptoAudit] = await Promise.all([
   readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../wrangler.toml", import.meta.url), "utf8"),
@@ -14,6 +14,7 @@ const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow,depl
   readFile(new URL("../.github/workflows/inspect-cloudflare-preview-build.yml", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/blueski-event-orchestrator.yml", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/fusion-mesh-adapter.yml", import.meta.url), "utf8"),
+  readFile(new URL("../.github/workflows/crypto-root-audit.yml", import.meta.url), "utf8"),
 ]);
 
 test("Main CI uses HTTP-only smoke checks and never invokes browser automation", () => {
@@ -36,6 +37,14 @@ test("Main ten-node orchestrator pins current immutable Actions Rank and API rev
   assert.ok(!eventOrchestrator.includes("26d908dc6847866c2f74544be9cb34950b9da9f5"));
   assert.ok(!eventOrchestrator.includes("c271b06df4b2903973ffde45ea03c43fc22b5f89"));
   assert.ok(fusionAdapter.includes("reusable-fusion-check.yml@68d0df9df6811b34bb85cac00b67c68a1da402a0"));
+});
+
+
+test("production Worker identity compares immutable source separately from repository commit", () => {
+  assert.ok(cryptoAudit.includes("currentMainSourceMatch = body.sourceFingerprint === process.env.EXPECTED_WORKER_SOURCE_FINGERPRINT"));
+  assert.ok(cryptoAudit.includes("buildCommitMatch = body.buildSha === process.env.GITHUB_SHA"));
+  assert.ok(cryptoAudit.includes("&& !currentMainSourceMatch"));
+  assert.ok(cryptoAudit.includes("Build SHA is older than Main because intervening commits did not change worker/ or wrangler.toml"));
 });
 
 test("production Worker cutover is separately approved and uses fail-closed optional secret staging", () => {
