@@ -1,5 +1,4 @@
 import { deriveAppCryptoSecret } from "./app-crypto-secret";
-import { createStatelessAuthToken } from "./auth-session";
 
 interface EmailAuthEnv {
   DB: D1Database;
@@ -225,27 +224,36 @@ async function rateLimited(env: EmailAuthEnv, scope: string, subject: string, li
 
 async function issueMobileSession(env: EmailAuthEnv, userId: string) {
   const now = Math.floor(Date.now() / 1000);
-  // Signed credentials are stateless in normal operation as well as during
-  // D1 quota exhaustion. A sign-in never creates session or refresh-token rows.
-  const refreshTtl = 60 * 60;
-  const access = await createStatelessAuthToken(env, { typ: "access", sub: userId, iat: now, exp: now + MOBILE_ACCESS_TTL });
-  const refresh = await createStatelessAuthToken(env, { typ: "refresh", sub: userId, iat: now, exp: now + refreshTtl });
+  const sessionId = "ms_" + randomToken(18);
+  const accessToken = randomToken(32);
+  const refreshToken = randomToken(48);
+  const refreshTtl = 30 * 24 * 60 * 60;
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO mobile_sessions(session_id,user_id,access_token_hash,access_expires_at,created_at,revoked_at) VALUES(?,?,?,?,?,NULL)")
+      .bind(sessionId, userId, await digest(accessToken), now + MOBILE_ACCESS_TTL, now),
+    env.DB.prepare("INSERT INTO mobile_refresh_tokens(token_hash,session_id,expires_at,created_at,consumed_at,revoked_at) VALUES(?,?,?,?,NULL,NULL)")
+      .bind(await digest(refreshToken), sessionId, now + refreshTtl, now),
+  ]);
   return {
-    access_token: access,
-    refresh_token: refresh,
+    access_token: accessToken,
+    refresh_token: refreshToken,
     expires_in: MOBILE_ACCESS_TTL,
     refresh_expires_in: refreshTtl,
     token_type: "Bearer",
-    session_mode: "stateless",
+    session_mode: "durable",
   };
 }
 
 async function issueWebSession(env: EmailAuthEnv, userId: string) {
   const now = Math.floor(Date.now() / 1000);
-  // The verifier in auth-session.ts caps web credentials at one hour.
+  const sessionId = randomToken(32);
   const ttl = 60 * 60;
-  const token = await createStatelessAuthToken(env, { typ: "web", sub: userId, iat: now, exp: now + ttl });
-  return `flixnet_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`;
+  await env.DB.prepare("INSERT INTO sessions(id_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)")
+    .bind(await digest(sessionId), userId, now + ttl, now).run();
+  const raw = await deriveAppCryptoSecret(env, "session-signing");
+  const key = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = b64(new Uint8Array(await crypto.subtle.sign("HMAC", key, te.encode(sessionId))));
+  return `flixnet_session=${sessionId}.${signature}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${ttl}`;
 }
 
 async function handleSignup(request: Request, env: EmailAuthEnv) {
