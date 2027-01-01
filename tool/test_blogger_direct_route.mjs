@@ -45,6 +45,33 @@ test("direct publishing returns existing Blogger post carrying the same operatio
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("direct publishing finalizes a discovered draft instead of returning false success", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (calls.length === 1) return new Response(JSON.stringify({ items: [
+      { id: "existing-draft", blog: { id: "blog-1" }, status: "DRAFT",
+        customMetaData: JSON.stringify({ blueskiPublishKey: "operation-draft" }) },
+    ] }), { status: 200 });
+    return new Response(JSON.stringify({
+      id: "existing-draft", blog: { id: "blog-1" }, status: "LIVE",
+      published: "2027-01-01T10:00:00Z", url: "https://owner.blogspot.com/2027/01/existing.html",
+    }), { status: 200 });
+  };
+  try {
+    const result = await publishDirectToBlogger("access-token", {
+      blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-draft"
+    });
+    assert.equal(result.duplicate, true);
+    assert.equal(result.post.id, "existing-draft");
+    assert.equal(result.post.status, "LIVE");
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].init.method, "POST");
+    assert.match(calls[1].url, /\/posts\/existing-draft\/publish$/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("direct publishing fails closed when multiple Blogger posts carry the same operation key", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ items: [
