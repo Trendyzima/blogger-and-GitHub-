@@ -38,6 +38,14 @@ Static Pages assets and direct verified Blogger-hosted media continue to be deli
 - Mutable public post bodies and feed membership remain externally `no-store`. Do not rely on local Worker Cache API deletion, Cache-Tag headers, or an optional purge call as proof of global revocation. Do not serve a VPS snapshot when current D1 privacy/ownership state cannot be revalidated. D1 read-quota exhaustion therefore fails closed for the mutable feed until a generation-validated fallback is available.
 - Cache misses or cache failures fall back to the authoritative D1 aggregation path. Cache data is disposable and can be evicted without affecting correctness.
 
+## Per-request D1 read elimination
+
+The `/api/feed/engagement` handler must take public view totals from the same shared aggregate payload as reactions, reposts, comments, bookmarks, quotes, community activity and polls. It must not issue a second `post_view_daily_counts` query after the cache lookup. That duplicate query previously ran on every request, including fresh and stale Worker Cache API hits, even though the refresh query already populated `CachedFeedEngagementCounts.views`.
+
+The handler now reuses `cached.data.views`. This removes one D1 query operation per engagement request and removes the corresponding row reads on warm hits. On a cold miss, the refresh still performs the authoritative aggregate query once; the handler no longer repeats it. The personalised liked/reposted/voted overlay remains separate and authorized. This is a D1 read/query reduction, not a Worker-request bypass.
+
+Regression coverage asserts that the engagement route reads views from the shared payload and contains no second view-count SELECT. Track this independently from Worker Cache API hit rate and from any future CDN bypass measurement.
+
 ## Write amplification reduction
 
 Public aggregate invalidation previously incremented D1 version rows on likes, reposts, replies, comments and poll changes. The new 10-second TTL makes those per-mutation version writes unnecessary. Aggregate counters are intentionally eventually consistent within that short window. The authoritative mutation itself remains durable and is not delayed by cache refresh.
