@@ -119,22 +119,29 @@ function publicDiscoveryCacheKey(request: Request, variant = ""): Request {
   if (variant) keyUrl.searchParams.set("__testagram_ap_variant", variant);
   return new Request(keyUrl.toString(), { method: "GET" });
 }
+function noStoreDiscoveryResponse(response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.set("cache-control", "no-store");
+  headers.set("cloudflare-cdn-cache-control", "no-store");
+  headers.set("pragma", "no-cache");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
 async function readPublicDiscoveryCache(request: Request, variant = ""): Promise<Response | null> {
   if (request.method !== "GET" || typeof caches === "undefined") return null;
-  return (await caches.default.match(publicDiscoveryCacheKey(request, variant))) ?? null;
+  const cached = await caches.default.match(publicDiscoveryCacheKey(request, variant));
+  return cached ? noStoreDiscoveryResponse(cached) : null;
 }
 async function cachePublicDiscoveryResponse(request: Request, response: Response, variant = "", ttlSeconds = 20): Promise<Response> {
-  if (!response.ok || request.method !== "GET" || typeof caches === "undefined") return response;
+  if (!response.ok || request.method !== "GET" || typeof caches === "undefined") return noStoreDiscoveryResponse(response);
   const key = publicDiscoveryCacheKey(request, variant);
   const cache = caches.default;
   const cached = await cache.match(key);
-  if (cached) return cached;
+  if (cached) return noStoreDiscoveryResponse(cached);
   const headers = new Headers(response.headers);
   headers.set("cache-control", "public, max-age=" + ttlSeconds);
-  headers.set("cloudflare-cdn-cache-control", "public, max-age=" + ttlSeconds);
   const cacheable = new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   await cache.put(key, cacheable.clone());
-  return cacheable;
+  return noStoreDiscoveryResponse(cacheable);
 }
 
 export function filterWebFingerLinks<T extends { rel: string }>(links: T[], requestedRelations: string[]): T[] {
@@ -1396,10 +1403,10 @@ export async function handleFederationRequest(request: Request, env: FederationE
     if (!resource) return webfingerJson({ error: "resource parameter is required" }, 400);
     const target = parseLocalWebFingerTarget(resource, origin(env), publicOrigin(env));
     if (!target) return webfingerJson({ error: "Unknown WebFinger resource" }, 404);
-    const cachedDiscovery = await readPublicDiscoveryCache(request, "webfinger");
-    if (cachedDiscovery) return cachedDiscovery;
     const profile = await localProfile(env, target.username);
     if (!profile || !profile.enabled || profile.is_private) return webfingerJson({ error: "Federated account not found" }, 404);
+    const cachedDiscovery = await readPublicDiscoveryCache(request, "webfinger");
+    if (cachedDiscovery) return cachedDiscovery;
     const handle = profile.username + "@" + target.host;
     const links = [{ rel: "self", type: ACTIVITY_JSON, href: profile.actor_url }, { rel: "self", type: ACTIVITYPUB_POST_CONTENT_TYPE, href: profile.actor_url }];
     const requestedRelations = url.searchParams.getAll("rel").filter(Boolean);
@@ -1410,16 +1417,18 @@ export async function handleFederationRequest(request: Request, env: FederationE
   const actorMatch = /^\/ap\/actors\/([A-Za-z0-9_-]{8,128})(?:\/(inbox|outbox|followers|following))?$/.exec(path);
   if (actorMatch && request.method === "GET") {
     const accept = request.headers.get("accept");
-    if (!actorMatch[2]) {
-      const cachedActor = await readPublicDiscoveryCache(request, accept || "default");
-      if (cachedActor) return cachedActor;
-    }
     const profile = await localProfileById(env, actorMatch[1]);
     if (!profile) return json({ error: "Actor not found" }, 404);
     const revoking = (!profile.enabled || !!profile.is_private) && await hasPendingRevocation(env,profile.user_id);
     if ((!profile.enabled || profile.is_private) && !revoking) return json({ error: "Actor not found" }, 404);
     const collection = actorMatch[2];
     if (revoking && collection) return json({ error: "Actor collection unavailable during revocation" }, 404);
+    // Revalidate current D1 privacy/enablement before consulting the local cache.
+    // Cache deletion is POP-local and cannot be the privacy-revocation authority.
+    if (!collection && !revoking) {
+      const cachedActor = await readPublicDiscoveryCache(request, accept || "default");
+      if (cachedActor) return cachedActor;
+    }
     const actor = await actorDocument(env, profile);
     if (revoking) { actor.name = "Testagram account"; actor.summary = ""; }
     if (!collection) {
