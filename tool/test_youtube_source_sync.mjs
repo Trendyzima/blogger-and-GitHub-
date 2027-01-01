@@ -91,7 +91,7 @@ test("Worker exposes owner-scoped OAuth, sync, pause, exclude and disconnect con
     "crawl_started_at",
     "crawlStartedAt",
     "metadata_refreshed_at<datetime('now','-30 days')",
-    "syncConnectedYouTubeSources(e,dailyMaintenance)",
+    "syncConnectedYouTubeSources(e,dailyMaintenance,ctx)",
     "retentionRemoved",
     "Enforce Google's 30-day API-data retention once per UTC day, not on every queue tick",
     "checkedVideoIds",
