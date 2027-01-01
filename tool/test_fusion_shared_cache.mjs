@@ -157,6 +157,7 @@ test("public post-view tracking batches ownership checks and dedup writes", () =
   assert.match(route, /RETURNING post_key/);
   assert.match(route, /insertedKeys\.flatMap/);
   assert.match(route, /INSERT INTO post_view_daily_counts/);
+  assert.match(route, /e\.DB\.batch\(\[countUpdate,totalsQuery\]\)/);
   assert.doesNotMatch(route, /for\(const postKey of keys\)/);
   assert.doesNotMatch(route, /DELETE FROM post_view_dedup/);
   assert.match(worker, /DELETE FROM post_view_dedup WHERE rowid IN \(SELECT rowid FROM post_view_dedup WHERE created_at<datetime\('now','-2 days'\).*LIMIT 1000\)/);
