@@ -446,7 +446,7 @@ export async function publishBloggerViaVps(
   try { raw = await boundedText(response, 32 * 1024); }
   catch { throw new Error("vps_publish_outcome_unknown"); }
   if (response.status === 429) {
-    return new Response(raw || JSON.stringify({ publishStatus: "failed", failureStage: "provider" }), {
+    return new Response(raw || JSON.stringify({ publishStatus: "failed", failureStage: "relay" }), {
       status: 429, headers: { "content-type": "application/json", "cache-control": "no-store" }
     });
   }
