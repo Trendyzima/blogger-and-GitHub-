@@ -48,8 +48,8 @@ test("production D1 audit checks schema only and does not select member records"
 
 
 test("schema audit runs on main changes without deploying or mutating production", () => {
-  assert.match(workflow, /branches: \[main\]/);
-  assert.match(workflow, /pull_request:/);
+  assert.match(workflow, /push:\s*\n\s*branches: \[main\]/);
+  assert.match(workflow, /paths:/);
   assert.match(workflow, /workflow_dispatch/);
   assert.match(workflow, /Read-only production D1 account-session schema audit/);
   assert.doesNotMatch(workflow, /wrangler deploy|d1 execute .*--file|workers\/domains/);
