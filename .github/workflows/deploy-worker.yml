@@ -74,6 +74,11 @@ on:
         required: false
         default: false
         type: boolean
+      apply_auth_session_revocation_migration:
+        description: "Apply only the additive signed-session revocation ledger. Required before deploying code that checks the ledger; does not modify accounts, credentials or Blogger ownership."
+        required: false
+        default: false
+        type: boolean
       preflight_blogger_video_migration:
         description: "Run only the read-only Blogger video schema, index and ownership preflight. Requires audit_only=true; never applies D1 changes or deploys the Worker."
         required: false
@@ -209,7 +214,8 @@ jobs:
             "${{ inputs.apply_creator_monetization_catalogue_migration }}" \
             "${{ inputs.apply_advertising_engine_foundation_migration }}" \
             "${{ inputs.apply_blogger_websub_migration }}" \\
-            "${{ inputs.apply_public_feed_generation_migration }}"; do
+            "${{ inputs.apply_public_feed_generation_migration }}" \
+            "${{ inputs.apply_auth_session_revocation_migration }}"; do
             if [[ "$value" == "true" ]]; then
               selected=$((selected + 1))
             fi
@@ -957,6 +963,14 @@ jobs:
           npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20261231_blogger_websub_subscriptions.sql
           npx wrangler d1 execute blueski-core --remote --command="SELECT user_id,blog_id,topic_url,subscription_state,wake_pending,wake_sequence FROM blogger_websub_subscriptions LIMIT 0"
           npx wrangler d1 execute blueski-core --remote --command="SELECT id,revision FROM blogger_public_feed_revision LIMIT 0"
+      - name: Apply isolated signed-session revocation ledger migration
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_auth_session_revocation_migration && !inputs.audit_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute blueski-core --remote --file=worker/migrations/20270101_auth_session_revocations.sql
+          npx wrangler d1 execute blueski-core --remote --command="SELECT revocation_key,user_id,expires_at,revoked_at FROM auth_session_revocations LIMIT 0"
+          npx wrangler d1 execute blueski-core --remote --command="SELECT name FROM sqlite_master WHERE type='index' AND name='idx_auth_session_revocations_expiry'"
       - name: Apply isolated advertising engine and accounting foundation migration
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_advertising_engine_foundation_migration && !inputs.audit_only }}
         shell: bash
