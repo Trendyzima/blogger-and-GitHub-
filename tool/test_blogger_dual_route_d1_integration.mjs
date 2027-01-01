@@ -843,6 +843,71 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
       deliveries:successRaceOutboxBefore.deliveries+1,
     },"successful reconciliation must win the overlapping stale failure receipt and emit one canonical event");
 
+    // Scenario 11: both direct-route admission requests read the same
+    // pre-admission failure before either conditional D1 transition is allowed
+    // to proceed. Exactly one CAS wins; the loser observes the same accepted
+    // direct admission rather than creating a second operation identity.
+    const admissionRaceKey = "dual-route-simultaneous-direct-admission-20270102";
+    const admissionRaceBlogId = "123456789012347";
+    const admissionRacePayloadHash = await sha256(JSON.stringify({
+      blogId:admissionRaceBlogId,title,content:body,labels,draft:false,
+    }));
+    await db.prepare("INSERT INTO connected_blogs(blog_id,user_id,name,url,role) VALUES(?,?,?,?,?)")
+      .bind(admissionRaceBlogId,userId,"Member-owned admission race blog","https://admission-owner.blogspot.com","ADMIN").run();
+    await db.prepare("INSERT INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+      .bind(admissionRaceKey,userId,admissionRaceBlogId,admissionRacePayloadHash,"failed",
+        JSON.stringify({route:"hybrid",failureStage:"relay_unavailable",receiptHash:admissionRacePayloadHash}),now,now).run();
+    const originalAdmissionRaceDb = env.DB;
+    let admissionRaceArrivals = 0;
+    let releaseAdmissionRaceReads;
+    const admissionRaceReadGate = new Promise(resolve=>{releaseAdmissionRaceReads=resolve;});
+    env.DB = new Proxy(originalAdmissionRaceDb,{
+      get(target,property){
+        if(property==="prepare")return sql=>{
+          const statement=target.prepare(sql);
+          if(!String(sql).includes("SELECT owner_id,blog_id,status,response_json FROM publish_requests WHERE idempotency_key=?"))return statement;
+          return {
+            bind(...values){
+              const bound=statement.bind(...values);
+              return {
+                async first(...args){
+                  const result=await bound.first(...args);
+                  if(values[0]===admissionRaceKey&&admissionRaceArrivals<2){
+                    admissionRaceArrivals++;
+                    if(admissionRaceArrivals===2)releaseAdmissionRaceReads();
+                    await admissionRaceReadGate;
+                  }
+                  return result;
+                },
+              };
+            },
+          };
+        };
+        const value=Reflect.get(target,property,target);
+        return typeof value==="function"?value.bind(target):value;
+      },
+    });
+    let admissionRaceResults;
+    try {
+      admissionRaceResults=await Promise.all([
+        callWorker("/api/posts/direct-admit",{blogId:admissionRaceBlogId,idempotencyKey:admissionRaceKey}),
+        callWorker("/api/posts/direct-admit",{blogId:admissionRaceBlogId,idempotencyKey:admissionRaceKey}),
+      ]);
+    } finally {
+      env.DB=originalAdmissionRaceDb;
+    }
+    assert.equal(admissionRaceArrivals,2,"both admission requests must observe the pre-transition row");
+    assert.deepEqual(admissionRaceResults.map(response=>response.status),[200,200]);
+    const admissionRaceBodies=await Promise.all(admissionRaceResults.map(response=>response.json()));
+    assert.ok(admissionRaceBodies.every(value=>value.accepted===true&&value.route==="direct"));
+    assert.equal(new Set(admissionRaceBodies.map(value=>value.publishMarker)).size,1,"both requests must resolve to one canonical publish marker");
+    const admissionRaceState=await row(admissionRaceKey);
+    assert.equal(admissionRaceState.status,"processing");
+    const admissionRaceEvidence=JSON.parse(admissionRaceState.response_json);
+    assert.equal(admissionRaceEvidence.route,"direct");
+    assert.equal(admissionRaceEvidence.failureStage,"direct_admission");
+    assert.equal(admissionRaceEvidence.receiptHash,admissionRacePayloadHash);
+
     // Scenario 9: direct provider claim and a hybrid retry overlap on the same
     // already-admitted publication. The hybrid route must not reach the relay
     // or provider regardless of which request observes the D1 state first.
