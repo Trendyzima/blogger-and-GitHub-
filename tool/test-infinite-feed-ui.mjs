@@ -76,7 +76,7 @@ assert.match(app, /!questionHasMore\|\|questionLoadingMore\|\|questionLoadError/
 assert.match(app, /!expanded\|\|!hasMore\|\|loading\|\|loadError/);
 assert.match(app, /communityLoadError\?"Retry"/);
 assert.match(app, /questionLoadError\?"Retry"/);
-assert.match(monetization, /!catalogueHasMore\\|\\|catalogueLoadingMore\\|\\|loading/);
+assert.match(monetization, /!catalogueHasMore\|\|catalogueLoadingMore\|\|catalogueLoadError\|\|loading/);
 assert.match(monetization, /catalogueSentinelRef/);
 assert.match(monetization, /More eligible content will load as you scroll/);
 assert.match(monetization, /Load more articles and videos/);
