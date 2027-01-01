@@ -28,6 +28,8 @@ jobs:
         run: npm run typecheck
       - name: Test independent direct Blogger publish, retry and feed de-duplication
         run: node --experimental-strip-types --test tool/test_blogger_direct_route.mjs
+      - name: Test active-active Blogger hybrid/direct route coordination
+        run: node --experimental-strip-types --test tool/test_blogger_dual_route_contract.mjs
       - name: Test signed GitHub webhook intake and durable outbox
         run: npm run test:github-webhook
       - name: Test dedicated Worker crypto root and fail-closed behavior
