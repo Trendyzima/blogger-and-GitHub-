@@ -62,7 +62,9 @@ for (const token of [
   'Retry loading discoveries',
   'explore-studio-skeleton-grid',
 ]) assert.ok(component.includes(token), `Explore infinite discovery missing: ${token}`);
-assert.ok(app.includes('hasMore={feedHasMore} loadingMore={feedLoadingMore} loadError={feedLoadError}'));
+assert.ok(app.includes('hasMore={feedHasMore||federatedFeedHasMore} loadingMore={feedLoadingMore} loadError={feedLoadError}'), "Explore pagination must continue while either Blogger or federation has another page");
+assert.ok(app.includes('page==="explore"||page==="news"||page==="sports")&&federatedFeedHasMore'), "Explore must request subsequent federated discovery pages as well as Blogger pages");
+assert.ok(app.includes('page==="explore"&&<DeferredSectionBoundary') && app.includes('"explore", "news", "sports"'), "Explore remains inside the route-level lazy boundary while its feed paginates");
 assert.ok(app.includes('onLoadMore={()=>{setFeedLoadError(false);void loadMoreFeed()}}'));
 assert.ok(styles.includes('.explore-studio-post-play'));
 assert.ok(styles.includes('@media(prefers-reduced-motion:reduce)'));
