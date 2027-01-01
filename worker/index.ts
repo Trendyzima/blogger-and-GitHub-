@@ -2204,7 +2204,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   if(!attempt||attempt.owner_id!==me.id||attempt.blog_id!==blogId)return json({error:"The direct publication does not match an operation owned by this member and Blogger blog"},404);
   if(attempt.status==="succeeded"&&attempt.response_json){try{return json(JSON.parse(attempt.response_json))}catch{return json({error:"The saved publication receipt is unreadable"},500)}}
   let failureEvidence:any=null;try{failureEvidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{}
-  if(attempt.status!=="failed"||!failureEvidence||failureEvidence.route!=="hybrid"||!["hybrid_admission","relay_unavailable"].includes(failureEvidence.failureStage))return json({error:"Only a server-recorded pre-provider hybrid admission or relay failure can accept a direct Blogger receipt. Provider failures and unknown or in-flight operations must be reconciled first.",publishStatus:attempt.status},409);
+  if(attempt.status!=="failed"||!failureEvidence||failureEvidence.route!=="hybrid"||!["hybrid_admission","relay_unavailable"].includes(failureEvidence.failureStage)||!/^[a-f0-9]{64}$/.test(String(failureEvidence.receiptHash||"")))return json({error:"Only a server-recorded pre-provider hybrid admission or relay failure with a matching payload receipt can accept a direct Blogger result. Provider failures and unknown or in-flight operations must be reconciled first.",publishStatus:attempt.status},409);
   const owned=await e.DB.prepare("SELECT 1 AS ok FROM connected_blogs WHERE user_id=? AND blog_id=? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,blogId).first<{ok:number}>();
   if(!owned)return json({error:"This Blogger blog is no longer connected with writable owner permissions"},403);
   if(await rateLimited(r,e,"blogger:direct-reconcile:"+blogId,12,60,me.id))return json({error:"Direct publication reconciliation is temporarily rate limited. Retry with the same operation key.",publishStatus:"failed"},429);
@@ -2224,6 +2224,8 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   try{const url=new URL(String(post.url||""));if(url.protocol!=="https:"||url.username||url.password||url.port)throw new Error("invalid");canonicalUrl=url.href}catch{return json({error:"Blogger returned an unsafe or missing canonical post URL",publishStatus:"failed"},502)}
   const title=String(post.title||""),content=String(post.content||""),labels=Array.isArray(post.labels)?post.labels.filter((value:any)=>typeof value==="string"&&value.trim()).slice(0,50):[];
   if(!title.trim()||title.length>300||!content.trim()||content.length>100000||!generalAudienceTextAllowed([title,content,...labels].join(" ")))return json({error:"The verified Blogger post does not meet Testagram publishing content requirements",publishStatus:"failed"},422);
+  const verifiedReceiptHash=await digest(JSON.stringify({blogId,title,content,labels:[...labels].sort(),draft:false}));
+  if(verifiedReceiptHash!==failureEvidence.receiptHash)return json({error:"The direct Blogger post does not match the original hybrid operation payload. No canonical receipt was committed.",publishStatus:"failed"},409);
   if(extractYouTubeVideoIds(content).length||extractBloggerMediaReferences(content).length)return json({error:"The direct Blogger route currently accepts text and links only. Media posts must use the validated hybrid route.",publishStatus:"failed"},422);
   const publishedAt=String(post.published||post.updated||new Date().toISOString()),responseBody={id:postId,url:canonicalUrl,title,draft:false,published:true,publishStatus:"succeeded",route:"direct"};
   const receipt=JSON.stringify(responseBody),updatedAt=Math.floor(Date.now()/1000);
@@ -2318,7 +2320,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   }
   const idempotencyKey=(r.headers.get("Idempotency-Key")||"").trim();
   if(!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Idempotency-Key is required for publishing"},400);
-  const payloadHash=await digest(JSON.stringify(b)),publishMarker="tgpub_"+(await digest(me.id+"|"+idempotencyKey)).slice(0,32),now=Math.floor(Date.now()/1000);
+  const payloadHash=await digest(JSON.stringify(b)),directReceiptHash=await digest(JSON.stringify({blogId:b.blogId,title:b.title,content:b.content,labels:[...b.labels].sort(),draft:b.draft})),publishMarker="tgpub_"+(await digest(me.id+"|"+idempotencyKey)).slice(0,32),now=Math.floor(Date.now()/1000);
   await e.DB.prepare("DELETE FROM publish_requests WHERE created_at<? AND status='failed'").bind(now-30*86400).run();
   const reservation=await e.DB.prepare("INSERT OR IGNORE INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,created_at,updated_at) VALUES(?,?,?,?, 'processing',?,?)").bind(idempotencyKey,me.id,b.blogId,payloadHash,now,now).run();
   const ownsReservation=Number(reservation.meta?.changes||0)===1;
@@ -2405,7 +2407,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    if(Number(claimed.meta?.changes||0)!==1)return json({error:"This publishing request is changing state. Retry with the same key."},409);
   }
   if(await rateLimited(r,e,"blogger:publish:"+b.blogId,10,60,me.id)){
-   await e.DB.prepare("UPDATE publish_requests SET status='failed',response_json=?,updated_at=? WHERE idempotency_key=? AND status='processing'").bind(JSON.stringify({route:"hybrid",failureStage:"hybrid_admission"}),now,idempotencyKey).run();
+   await e.DB.prepare("UPDATE publish_requests SET status='failed',response_json=?,updated_at=? WHERE idempotency_key=? AND status='processing'").bind(JSON.stringify({route:"hybrid",failureStage:"hybrid_admission",receiptHash:directReceiptHash}),now,idempotencyKey).run();
    return json({error:"Hybrid Blogger publishing is temporarily rate limited before reaching Blogger. The direct Blogger route can be used with the same operation key.",publishStatus:"failed",route:"hybrid",failureStage:"hybrid_admission"},429);
   }
   let token:string;
@@ -2438,7 +2440,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    }catch(error){
     const routeError=error instanceof Error?error.message:"vps_publish_unavailable";
     if(routeError!=="vps_publish_outcome_unknown"){
-     await e.DB.prepare("UPDATE publish_requests SET status='failed',response_json=?,updated_at=? WHERE idempotency_key=? AND status='processing'").bind(JSON.stringify({route:"hybrid",failureStage:"relay_unavailable"}),Math.floor(Date.now()/1000),idempotencyKey).run();
+     await e.DB.prepare("UPDATE publish_requests SET status='failed',response_json=?,updated_at=? WHERE idempotency_key=? AND status='processing'").bind(JSON.stringify({route:"hybrid",failureStage:"relay_unavailable",receiptHash:directReceiptHash}),Math.floor(Date.now()/1000),idempotencyKey).run();
      return json({error:"The hybrid publishing relay is unavailable before Blogger was contacted. You can continue through the independent direct Blogger route using the same operation key.",publishStatus:"failed",route:"hybrid",failureStage:"relay_unavailable"},503);
     }
     throw error;
@@ -2460,7 +2462,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
     ([401,403,404].includes(posted.status)&&!providerFailure)||
     (posted.status===429&&!providerFailure);
    const uncertain=!relayUnavailable&&(posted.status===408||posted.status>=500||result.publishStatus==="unknown");
-   const failureEvidence=uncertain?null:{route:"hybrid",failureStage:relayUnavailable?"relay_unavailable":providerFailure?"provider":"hybrid_rejected"};
+   const failureEvidence=uncertain?null:{route:"hybrid",failureStage:relayUnavailable?"relay_unavailable":providerFailure?"provider":"hybrid_rejected",receiptHash:directReceiptHash};
    await e.DB.prepare("UPDATE publish_requests SET status=?,response_json=?,updated_at=? WHERE idempotency_key=? AND status='processing'").bind(uncertain?"unknown":"failed",failureEvidence?JSON.stringify(failureEvidence):null,Math.floor(Date.now()/1000),idempotencyKey).run();
    return json({error:providerFailure&&posted.status===429?"Blogger's shared Google API quota is rate-limited. The direct route uses the same provider quota and cannot bypass it. Retry the same operation after the quota window resets.":result.error?.message||result.error||"Blogger could not publish this post",upstreamStatus:posted.status,publishStatus:uncertain?"unknown":"failed",...(relayUnavailable?{route:"hybrid",failureStage:"relay_unavailable"}:providerFailure?{route:"hybrid",failureStage:"provider"}:{})},relayUnavailable?503:posted.status===429?429:posted.status>=500?502:posted.status);
   }
