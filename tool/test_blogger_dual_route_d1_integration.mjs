@@ -424,6 +424,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     assert.equal(JSON.parse(raceState.response_json).failureStage, "direct_admission");
 
     const revisionBefore = await db.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first();
+    const outboxBeforeFirstDirectCommit = await outboxCounts();
     // Scenario 3 + 4: hold both provider reads at a deterministic barrier so
     // the two direct receipts and a hybrid retry overlap on the same D1 key.
     providerReadBarrier = createBarrier(2);
@@ -453,7 +454,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     const revisionAfter = await db.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first();
     assert.equal(revisionAfter.revision, revisionBefore.revision + 1);
     const outboxAfterFirstCommit = await outboxCounts();
-    assert.deepEqual(outboxAfterFirstCommit, { events: 1, deliveries: 1 }, "direct reconciliation must atomically emit exactly one Data Centre event");
+    assert.deepEqual(outboxAfterFirstCommit, { events: outboxBeforeFirstDirectCommit.events + 1, deliveries: outboxBeforeFirstDirectCommit.deliveries + 1 }, "direct reconciliation must atomically emit exactly one Data Centre event");
     const firstEvent = await db.prepare("SELECT canonical_payload FROM platform_service_events WHERE event_type='blogger.post.published'").first();
     assert.ok(firstEvent?.canonical_payload);
     assert.doesNotMatch(firstEvent.canonical_payload, /title|content|access_token|refresh_token|email/i, "service events must remain metadata-only");
