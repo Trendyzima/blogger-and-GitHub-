@@ -82,6 +82,18 @@ Expired dedup rows are cleaned in the existing daily maintenance window, capped 
 
 This reduces SQL statement/round-trip amplification from per-key work to at most three statements for a 20-key batch. It does not magically reduce the number of dedup/count rows legitimately written, nor does it reduce the Worker invocation count. Monitor D1 rows read/written separately; the query planner and staged load test must confirm the expected row-read reduction.
 
+## 4B. Engagement read and qualified-view request reduction
+
+For v2 signed web/access tokens, the engagement endpoint verifies token claims without first reading the full user profile. The personalized liked/reposted/voted overlay query validates account existence and reads the three state types in one D1 query. This removes one user-profile SELECT per authenticated v2 engagement request; legacy sessions retain their compatibility lookup.
+
+The web feed batches qualified view keys for 250 ms, with no more than 20 keys per POST. This reduces Worker invocations when multiple posts cross the two-second/25%-visibility threshold within the same batching window. The client still sends a request when only one post qualifies; do not assume 20:1 savings. Server-side dedup and row-write costs remain separate.
+
+Measure:
+- qualified views per request and average batch fill;
+- `/api/post-views` requests per active web session;
+- engagement D1 query count split by v2 and legacy sessions;
+- D1 rows read/written for view dedup and aggregates.
+
 ## 5. Provider quota and background-work bounds
 
 The Main Worker already keeps scheduled provider work bounded rather than turning each feed request into an upstream Blogger call:
