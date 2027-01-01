@@ -441,9 +441,10 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     assert.equal(providerCalls.filter(call => call.url.includes("/token")).length, 1);
     assert.equal(providerCalls.filter(call => call.url.includes("/posts/" + postId)).length, 2);
 
-    // Scenario 5: simulate a retry from a restarted relay or a second relay
-    // instance. Main's durable operation ledger returns the original receipt
-    // for the same Blogger post and rejects a different post ID for that key.
+    // Scenario 5: replay Main's durable receipt after a client/relay restart.
+    // This exercises the Main/D1 half of recovery; the VPS Go tests separately
+    // exercise persistent relay state across process restarts and instances.
+    // Main returns the original receipt and rejects a different post ID.
     const readsBeforeReplay = providerCalls.length;
     const replayReceipt = await callWorker("/api/posts/direct-reconcile", { blogId, postId, idempotencyKey: operationKey });
     assert.equal(replayReceipt.status, 200);
