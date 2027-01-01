@@ -28,10 +28,11 @@ async function encryptRefreshToken(value, env) {
   return base64url(new Uint8Array([...iv, ...new Uint8Array(encrypted)]));
 }
 
-const [schema, identityMigration, feedMigration] = await Promise.all([
+const [schema, identityMigration, feedMigration, sessionRevocationMigration] = await Promise.all([
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../worker/migrations/20261227_blogger_onboarding_google_identity_columns.sql", import.meta.url), "utf8"),
   readFile(new URL("../worker/migrations/20261231_public_feed_generation.sql", import.meta.url), "utf8"),
+  readFile(new URL("../worker/migrations/20270101_auth_session_revocations.sql", import.meta.url), "utf8"),
 ]);
 const bundled = await build({
   entryPoints: [new URL("../worker/index.ts", import.meta.url).pathname],
@@ -134,6 +135,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
   await applySql(schema);
   await applySql(identityMigration);
   await applySql(feedMigration);
+  await applySql(sessionRevocationMigration);
 
   const publishRateLimitKey = await sha256("blogger:publish:" + blogId + "|" + userId);
   const env = {
