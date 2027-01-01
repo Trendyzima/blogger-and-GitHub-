@@ -395,7 +395,7 @@ test("Blogger is the canonical home for Testagram post metadata and uploaded med
   const publish = worker.slice(publishStart, publishStart + 50000);
   assert.match(publish, /buildDualRouteBloggerPostMetadata/);
   assert.match(helper, /extractBloggerMediaReferences\(content\)/);
-  assert.match(worker, /sourceMediaDraft\\?\\.post\\?\\.customMetaData/);
+  assert.match(worker, /sourceMediaDraft\?\.post\?\.customMetaData/);
 
   const sessionStart = worker.indexOf('if(p==="/api/media/upload-session"');
   const sessionEnd = worker.indexOf('if(p==="/api/media/upload"', sessionStart);
