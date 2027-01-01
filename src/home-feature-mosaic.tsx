@@ -1,3 +1,4 @@
+import React from "react";
 import type { AppPage } from "./app-navigation";
 
 type Feature = { page: AppPage; label: string; detail: string; icon: string; tone: string };
@@ -96,16 +97,18 @@ export function ExploreDestinationDirectory({ onNavigate, isModerator = false }:
   onNavigate: (page: AppPage) => void;
   isModerator?: boolean;
 }) {
+  const [expanded, setExpanded] = React.useState(false);
   const groups = EXPLORER_GROUPS.map(group => ({
     ...group,
     features: group.features.filter(feature => feature.page !== "moderation" || isModerator),
   }));
-  return <section className="explore-destination-directory" aria-labelledby="explore-destination-directory-title" data-testid="explore-destination-directory">
+  return <section className={"explore-destination-directory" + (expanded ? " is-expanded" : " is-collapsed")} aria-labelledby="explore-destination-directory-title" data-testid="explore-destination-directory">
     <header className="explore-destination-heading">
       <div><span className="home-feature-mosaic-kicker">YOUR TESTAGRAM · ALL DESTINATIONS</span><h3 id="explore-destination-directory-title">Explore all of Testagram</h3><p>Find your people, manage your space and build something new.</p></div>
       <span className="home-feature-mosaic-count">{groups.reduce((total, group) => total + group.features.length, 0)} destinations</span>
+      <button type="button" className="explore-destination-toggle" aria-expanded={expanded} aria-controls={expanded ? "explore-destination-groups" : undefined} onClick={() => setExpanded(value => !value)}>{expanded ? "Hide destinations" : "Browse destinations"} <span aria-hidden="true">{expanded ? "↑" : "↓"}</span></button>
     </header>
-    <div className="explore-destination-groups">
+    {expanded && <div className="explore-destination-groups" id="explore-destination-groups">
       {groups.map(group => <section className="explore-destination-group" key={group.id} aria-labelledby={"explore-destination-group-" + group.id}>
         <header><div><h4 id={"explore-destination-group-" + group.id}>{group.title}</h4><p>{group.description}</p></div><span>{group.features.length.toString().padStart(2, "0")}</span></header>
         <div className="home-feature-grid">
@@ -114,6 +117,6 @@ export function ExploreDestinationDirectory({ onNavigate, isModerator = false }:
           </button>)}
         </div>
       </section>)}
-    </div>
+    </div>}
   </section>;
 }

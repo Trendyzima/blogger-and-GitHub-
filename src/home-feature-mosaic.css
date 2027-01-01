@@ -56,3 +56,22 @@
 .explore-destination-group .home-feature-arrow{opacity:.7}
 @media(max-width:900px){.explore-destination-groups{grid-template-columns:repeat(2,minmax(0,1fr))}.explore-destination-group:last-child{grid-column:1/-1}.explore-destination-group:last-child .home-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.explore-destination-directory{gap:11px;padding:12px 0}.explore-destination-heading{align-items:flex-start;flex-direction:column}.explore-destination-groups{grid-template-columns:1fr;gap:9px}.explore-destination-group:last-child{grid-column:auto}.explore-destination-group:last-child .home-feature-grid{grid-template-columns:1fr}.explore-destination-group{padding:10px}.explore-destination-group>header{min-height:0}}
+
+
+/* Keep the all-destinations directory available without placing a full menu
+   ahead of the actual discovery feed on every Explore visit. */
+.explore-destination-toggle{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:7px 12px;border:1px solid var(--tg-line);border-radius:999px;background:var(--tg-surface);color:var(--tg-text);font:inherit;font-size:11px;font-weight:750;white-space:nowrap;cursor:pointer}
+.explore-destination-toggle:focus-visible{outline:2px solid var(--tg-accent);outline-offset:3px}
+.explore-destination-directory.is-collapsed{gap:8px;padding:10px 0}
+.explore-destination-directory.is-collapsed .explore-destination-heading{display:flex;align-items:center;flex-wrap:nowrap;gap:10px}
+.explore-destination-directory.is-collapsed .explore-destination-heading>div{flex:1 1 auto;min-width:0}
+.explore-destination-directory.is-collapsed .explore-destination-heading h3{margin:0;font-size:16px;line-height:1.25}
+.explore-destination-directory.is-collapsed .explore-destination-heading p{margin-top:3px;font-size:10px}
+.explore-destination-directory.is-collapsed .home-feature-mosaic-count{display:none}
+@media(max-width:600px){
+  .explore-destination-directory.is-collapsed .explore-destination-heading{align-items:center;flex-direction:row;gap:8px}
+  .explore-destination-directory.is-collapsed .explore-destination-heading>div{flex:1 1 auto;min-width:0}
+  .explore-destination-directory.is-collapsed .explore-destination-heading h3{font-size:15px}
+  .explore-destination-directory.is-collapsed .explore-destination-heading p{max-width:34ch;font-size:10px}
+  .explore-destination-toggle{min-height:34px;padding:6px 9px;font-size:10px}
+}
