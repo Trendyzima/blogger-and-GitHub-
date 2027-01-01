@@ -25,7 +25,10 @@ test("aggregate cache hits avoid D1 version reads and mutation-time version writ
   assert.match(block, /cache\.match\(cacheKeys\.fresh\)/);
   assert.match(block, /cache\.match\(cacheKeys\.stale\)/);
   assert.match(block, /ctx\.waitUntil\(refreshFeedEngagementCounts/);
-  assert.match(block, /feedEngagementRefreshes\.get\(key\)/);
+  const refreshStart = worker.indexOf("async function refreshFeedEngagementCounts");
+  const refreshBlock = worker.slice(refreshStart, start);
+  assert.ok(refreshStart >= 0 && start > refreshStart);
+  assert.match(refreshBlock, /feedEngagementRefreshes\.get\(key\)/);
   assert.match(block, /max-age=10/);
   assert.match(block, /max-age=60/);
   assert.match(block, /deliberately eventual-consistent/);
