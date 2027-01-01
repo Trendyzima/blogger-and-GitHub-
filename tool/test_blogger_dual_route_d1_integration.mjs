@@ -128,7 +128,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
   };
   const applySql = async sql => {
     for (const statement of splitSqlStatements(d1Sql(sql))) {
-      await db.exec(statement);
+      await db.prepare(statement).run();
     }
   };
   await applySql(schema);
