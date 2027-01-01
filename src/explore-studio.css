@@ -364,3 +364,5 @@
   .app-shell .explore-studio .explore-studio-topics { grid-column: 1 / -1 !important; }
   .app-shell .explore-studio .explore-studio-topics > .explore-studio-subhead h3 { font-size: 16px !important; }
 }
+
+.explore-studio-search-form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px}.explore-studio-search-all{min-height:46px;padding:0 15px;border:1px solid var(--accent,#635bdb);border-radius:13px;background:var(--accent,#635bdb);color:#fff;font:inherit;font-size:12px;font-weight:800;white-space:nowrap}.explore-studio-search-all:hover{filter:brightness(1.06)}@media(max-width:560px){.explore-studio-search-form{grid-template-columns:1fr}.explore-studio-search-all{width:100%}}
