@@ -108,7 +108,9 @@ test("web and mobile logout persist server-side revocation before returning succ
   assert.match(web, /revokeAuthSession\(e,claims\.sub,claims\)/);
   assert.match(web, /status:503/);
   assert.match(web, /status:204/);
-  assert.match(mobile, /revokeAuthSession\(e,me\.id,claims\)/);
+  assert.match(mobile, /revokeAuthSessions\(e,me\.id,refreshClaims\?\[claims,refreshClaims\]:\[claims\]\)/);
+  assert.match(worker, /await e\.DB\.batch\(\[\.\.\.unique\.entries\(\)\.map/);
+  assert.match(mobile, /if\(!claims\.sid&&!refreshClaims\)return json\(\{error:/);
   assert.match(mobile, /status:503/);
   assert.match(mobile, /status:204/);
   assert.match(worker, /async function isAuthSessionRevoked/);
