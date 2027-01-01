@@ -2247,7 +2247,10 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   if(String(post.id||"")!==postId||String(post.blog?.id||"")!==blogId||metadata.blueskiPublishKey!==idempotencyKey||(!post.published&&String(post.status||"").toUpperCase()!=="LIVE"))return json({error:"The Blogger post does not prove this exact member-owned direct publication operation",publishStatus:"failed"},409);
   let canonicalUrl="";
   try{const url=new URL(String(post.url||""));if(url.protocol!=="https:"||url.username||url.password||url.port)throw new Error("invalid");canonicalUrl=url.href}catch{return json({error:"Blogger returned an unsafe or missing canonical post URL",publishStatus:"failed"},502)}
-  const title=String(post.title||""),content=String(post.content||""),labels=Array.isArray(post.labels)?post.labels.filter((value:any)=>typeof value==="string"&&value.trim()).slice(0,50):[];
+  const title=String(post.title||""),content=String(post.content||""),providerLabels=Array.isArray(post.labels)?post.labels.filter((value:any)=>typeof value==="string"&&value.trim()).slice(0,50):[];
+  const publishMarker="tgpub_"+(await digest(me.id+"|"+idempotencyKey)).slice(0,32);
+  if(directAdmission&&!providerLabels.includes(publishMarker))return json({error:"The direct Blogger post is missing its server-issued operation marker.",publishStatus:"failed"},409);
+  const labels=providerLabels.filter((label:string)=>label!==publishMarker);
   if(!title.trim()||title.length>300||!content.trim()||content.length>100000||!generalAudienceTextAllowed([title,content,...labels].join(" ")))return json({error:"The verified Blogger post does not meet Testagram publishing content requirements",publishStatus:"failed"},422);
   const verifiedReceiptHash=await digest(JSON.stringify({blogId,title,content,labels:[...labels].sort(),draft:false}));
   if(verifiedReceiptHash!==failureEvidence.receiptHash)return json({error:"The direct Blogger post does not match the original hybrid operation payload. No canonical receipt was committed.",publishStatus:"failed"},409);
