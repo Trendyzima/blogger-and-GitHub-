@@ -263,5 +263,15 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertEqual(main_pin.group(1), "9b8992032d6cd4b4c39f556dd5b5ff44bac1c231", "Main CI must pin the reviewed API source-lock candidate aligned with the signed continuity contract")
         self.assertNotIn("ref: 31e7ab5049fd4067aee2532a0243c65bfee8c5a5", worker_workflow)
 
+    def test_read_only_production_d1_audit_checks_public_feed_generation_contract(self):
+        audit = (ROOT / "tool" / "audit-production-d1.sh").read_text(encoding="utf-8")
+        self.assertIn('probe "Public feed generation revision table"', audit)
+        self.assertIn('blogger_public_feed_revision', audit)
+        self.assertIn('probe "Public feed generation singleton revision row"', audit)
+        self.assertIn('probe "Public feed generation invalidation triggers"', audit)
+        self.assertIn("COUNT(*) = 20", audit)
+        self.assertIn("trg_public_feed_gen_youtube_visibility_update", audit)
+
+
 if __name__ == "__main__":
     unittest.main()
