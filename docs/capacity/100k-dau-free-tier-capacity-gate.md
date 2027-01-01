@@ -51,6 +51,15 @@ D1 writes have a separate constraint:
 
 At 100,000 DAU, 0.7 written rows per person consumes 70,000 rows before background work. One row per person consumes the entire 100,000-row allowance. Posting, comments, reactions, follows, notification fan-out and maintenance can push the total higher. Batching reduces statements and round trips but does not make written rows free.
 
+## Request-amplification work now in the integration branch
+
+The latest implementation work adds three independent reductions:
+- Web qualified-view events are coalesced for 250 ms and sent in batches of up to 20 post keys, after the existing two-second/25%-visible qualification rule.
+- Android qualified-view events are queued for 350 ms and sent in batches of up to 20 keys; duplicate pending post keys share one future and one batch entry.
+- Authenticated v2 feed-engagement requests verify the signed token in the Worker and fold account-existence validation into the personalized state query, removing the separate user-profile SELECT. Viewer-specific liked/reposted/voted state remains private and is never shared-cached.
+
+These are code-path reductions, not measured production savings. A single isolated qualified view still requires one request. Batch-fill rate, requests/session and D1 row counts must be measured under realistic scroll and playback sessions. The Android change is in Flutter PR #333 and must pass its own CI before the Main repository updates its immutable Flutter source pin.
+
 ## 3. What the architecture must do
 
 1. Serve the app shell, immutable bundles, fonts, thumbnails and other public static assets from the CDN/Pages asset path without invoking the API Worker.
