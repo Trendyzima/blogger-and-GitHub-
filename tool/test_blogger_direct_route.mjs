@@ -32,7 +32,7 @@ test("direct publishing returns existing Blogger post carrying the same operatio
   const calls = [];
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), init });
-    return new Response(JSON.stringify({ items: [{ id: "existing-7", blog: { id: "blog-1" }, customMetaData: JSON.stringify({ blueskiPublishKey: "operation-7" }) }] }), { status: 200, headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify({ items: [{ id: "existing-7", blog: { id: "blog-1" }, published: "2027-01-01T10:00:00Z", customMetaData: JSON.stringify({ blueskiPublishKey: "operation-7" }) }] }), { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
     const result = await publishDirectToBlogger("access-token", { blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-7" });
