@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 
 const component = readFileSync(new URL("../src/explore-studio.tsx", import.meta.url), "utf8");
 const styles = readFileSync(new URL("../src/explore-studio.css", import.meta.url), "utf8");
+const destination = readFileSync(new URL("../src/home-feature-mosaic.tsx", import.meta.url), "utf8");
+const destinationStyles = readFileSync(new URL("../src/home-feature-mosaic.css", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 
 for (const token of [
@@ -160,3 +162,9 @@ assert.ok(styles.includes("writing-mode:horizontal-tb") && styles.includes("whit
 assert.ok(styles.includes("max-height:88px"), "Trend cards must not stretch into oversized vertical pills on mobile");
 assert.ok(styles.includes("@media(max-width:360px)"), "Explore heading and topic controls must remain usable on very narrow devices");
 console.log("Explore mobile layout regression contract passed: horizontal headings, compact topic chips and bounded trend cards.");
+
+assert.ok(destination.includes("const [expanded, setExpanded] = React.useState(false)"), "The full destination directory must start collapsed so discovery content is not pushed below a navigation catalogue");
+assert.ok(destination.includes("aria-expanded={expanded}") && destination.includes('aria-controls="explore-destination-groups"'), "The destination directory toggle must expose accessible expanded state and its controlled region");
+assert.ok(destination.includes("{expanded && <div className=\"explore-destination-groups\""), "Destination groups must only mount when the user expands the directory");
+assert.ok(destinationStyles.includes(".explore-destination-directory.is-collapsed") && destinationStyles.includes("flex-direction:row"), "The collapsed destination directory must remain a compact mobile row");
+console.log("Explore destination-directory contract passed: compact by default, accessible on-demand expansion.");
