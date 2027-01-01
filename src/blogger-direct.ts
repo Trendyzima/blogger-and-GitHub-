@@ -72,7 +72,7 @@ export async function requestDirectBloggerAccessToken(clientId: string, identity
     client.requestAccessToken({ prompt: "", hint: identity.email });
   });
   const profile = await bloggerRequest<{ sub?: string; email?: string; email_verified?: boolean }>(
-    "/userinfo", token, "https://www.googleapis.com/oauth2/v3"
+    "/v1/userinfo", token, "https://openidconnect.googleapis.com"
   );
   if (profile.sub !== identity.sub || profile.email?.trim().toLowerCase() !== identity.email.trim().toLowerCase() || profile.email_verified !== true) {
     throw new Error("The authorized Google account does not match the Blogger identity linked to this Blueski account. No post was published.");
