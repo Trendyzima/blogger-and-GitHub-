@@ -1040,7 +1040,7 @@ test("active Flutter Main API consumers match the public OpenAPI and Worker rout
     assert.ok(contracted.has(operation), "Flutter Main API consumer is not contracted: " + operation);
     assert.ok(openapiOperations.has(operation), "Flutter Main API consumer is absent from OpenAPI: " + operation);
   }
-  assert.equal(consumerOperations.size, 55, "The active Flutter Main API surface changed; review and reconcile it explicitly.");
+  assert.equal(consumerOperations.size, 57, "The active Flutter Main API surface changed; review and reconcile it explicitly.");
 assert.ok(
   worker.includes("NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=f.owner_id) OR (b.blocker_id=f.owner_id AND b.blocked_id=?))"),
   "Custom-feed discovery must exclude owners blocked in either direction.",
