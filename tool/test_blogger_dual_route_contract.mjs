@@ -97,6 +97,7 @@ test("hybrid and direct routes share one Blogger custom-metadata operation key",
   assert.match(composer, /r\.json\(\)\.catch\(\(\)=>\(\{\}\)\)/);
   assert.match(composer, /!d\.failureStage\|\|d\.failureStage==="hybrid_admission"/);
   assert.match(composer, /failureStage==="relay_unavailable"/);
+  assert.doesNotMatch(composer, /canUseDirectRoute[^;]*!d\.failureStage/);
   assert.doesNotMatch(composer, /canUseDirectRoute[^;]*publishStatus==="unknown"/);
 });
 
