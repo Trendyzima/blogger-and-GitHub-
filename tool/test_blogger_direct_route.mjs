@@ -91,3 +91,11 @@ test("direct feed de-duplication uses sourceBlogId plus Blogger post ID", () => 
   ]);
   assert.equal(rows.length, 1);
 });
+
+test("deduplicates a direct canonical Blogger ID against a legacy URL-only feed row", () => {
+  const rows = dedupeBloggerPosts([
+    { sourceBlogId: "blog-a", id: "post-1", url: "https://owner.blogspot.com/2027/01/post.html" },
+    { id: "legacy-row", url: "https://owner.blogspot.com/2027/01/post.html#comments" },
+  ]);
+  assert.equal(rows.length, 1);
+});
