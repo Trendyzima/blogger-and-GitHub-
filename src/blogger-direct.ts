@@ -181,7 +181,7 @@ function isSafeBloggerMediaUrl(value: string): boolean {
   } catch { return false; }
 }
 function sanitizeDirectBloggerHtml(value: string): string {
-  if (typeof DOMParser === "undefined") return value.replace(/<\\s*(script|style|object|embed|form|svg|math|iframe)\\b[\\s\\S]*?<\\/\\s*\\1\\s*>/gi, "");
+  if (typeof DOMParser === "undefined") return value.replace(/<\s*(script|style|object|embed|form|svg|math|iframe)\b[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, "");
   const parsed = new DOMParser().parseFromString(value, "text/html");
   parsed.querySelectorAll("script,style,object,embed,form,svg,math,meta,link,base,noscript").forEach(node => node.remove());
   const allowed = new Set(["P","BR","STRONG","B","EM","I","U","S","UL","OL","LI","BLOCKQUOTE","H2","H3","A","IMG","VIDEO","TRACK","IFRAME"]);
