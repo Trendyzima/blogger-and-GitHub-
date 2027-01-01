@@ -2207,7 +2207,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const attempt=await e.DB.prepare("SELECT owner_id,blog_id,status,response_json FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;status:string;response_json:string|null}>();
   if(!attempt||attempt.owner_id!==me.id||attempt.blog_id!==blogId)return json({error:"The direct publication does not match an operation owned by this member and Blogger blog"},404);
   let evidence:any=null;try{evidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{}
-  if(attempt.status==="processing"&&evidence?.route==="direct"&&evidence?.failureStage==="direct_admission"&&/^[a-f0-9]{64}$/.test(String(evidence.receiptHash||"")))return json({accepted:true,publishStatus:"processing",route:"direct",publishMarker});
+  if(["processing","unknown"].includes(attempt.status)&&evidence?.route==="direct"&&["direct_admission","direct_provider_started"].includes(evidence?.failureStage)&&/^[a-f0-9]{64}$/.test(String(evidence.receiptHash||"")))return json({accepted:true,publishStatus:attempt.status,route:"direct",providerStarted:evidence.failureStage==="direct_provider_started",publishMarker});
   if(attempt.status!=="failed"||evidence?.route!=="hybrid"||!["hybrid_admission","relay_unavailable"].includes(evidence?.failureStage)||!/^[a-f0-9]{64}$/.test(String(evidence?.receiptHash||"")))return json({error:"Direct publishing can only claim a server-confirmed pre-provider hybrid failure. In-flight, provider-failed and ambiguous operations must be reconciled first.",publishStatus:attempt.status},409);
   const directEvidence=JSON.stringify({route:"direct",failureStage:"direct_admission",receiptHash:evidence.receiptHash});
   const claimed=await e.DB.prepare("UPDATE publish_requests SET status='processing',response_json=?,updated_at=? WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='failed' AND response_json=?").bind(directEvidence,Math.floor(Date.now()/1000),idempotencyKey,me.id,blogId,attempt.response_json).run();
@@ -2217,6 +2217,23 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    return json({error:"Another publishing route claimed or completed this operation. Do not create another post.",publishStatus:latest?.status||"unknown"},409);
   }
   return json({accepted:true,publishStatus:"processing",route:"direct",publishMarker});
+ }
+ if(p==="/api/posts/direct-provider-claim"&&r.method==="POST"){
+  const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
+  let input:any;
+  try{const bytes=await readBoundedRequestBody(r,8*1024);input=JSON.parse(new TextDecoder().decode(bytes))}
+  catch(error){return json({error:error instanceof RangeError?"Direct provider claim is too large":"Invalid direct provider claim"},error instanceof RangeError?413:400)}
+  const blogId=String(input?.blogId||"").trim(),idempotencyKey=String(input?.idempotencyKey||"").trim();
+  if(!/^[0-9]{5,30}$/.test(blogId)||!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Blogger blog and operation identity are required"},400);
+  const attempt=await e.DB.prepare("SELECT owner_id,blog_id,status,response_json FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;status:string;response_json:string|null}>();
+  if(!attempt||attempt.owner_id!==me.id||attempt.blog_id!==blogId)return json({error:"The direct provider claim does not match an operation owned by this member and Blogger blog"},404);
+  let evidence:any=null;try{evidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{}
+  if(attempt.status==="processing"&&evidence?.route==="direct"&&evidence?.failureStage==="direct_provider_started")return json({claimed:false,providerStarted:true,publishStatus:"processing",route:"direct"},409);
+  if(attempt.status!=="processing"||evidence?.route!=="direct"||evidence?.failureStage!=="direct_admission"||!/^[a-f0-9]{64}$/.test(String(evidence?.receiptHash||"")))return json({error:"The direct route no longer owns an unclaimed provider attempt. Reconcile the existing operation instead of inserting again.",publishStatus:attempt.status},409);
+  const providerEvidence=JSON.stringify({route:"direct",failureStage:"direct_provider_started",receiptHash:evidence.receiptHash});
+  const claimed=await e.DB.prepare("UPDATE publish_requests SET response_json=?,updated_at=? WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='processing' AND response_json=?").bind(providerEvidence,Math.floor(Date.now()/1000),idempotencyKey,me.id,blogId,attempt.response_json).run();
+  if(Number(claimed.meta?.changes||0)!==1)return json({claimed:false,providerStarted:true,publishStatus:"processing",route:"direct"},409);
+  return json({claimed:true,providerStarted:true,publishStatus:"processing",route:"direct"});
  }
  if(p==="/api/posts/direct-reconcile"&&r.method==="POST"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
