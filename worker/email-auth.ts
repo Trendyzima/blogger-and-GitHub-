@@ -19,7 +19,6 @@ const EMAIL_AUTH_ITERATIONS = 310000;
 const VERIFY_TTL = 24 * 60 * 60;
 const RESET_TTL = 30 * 60;
 const MOBILE_ACCESS_TTL = 900;
-const MOBILE_REFRESH_TTL = 30 * 24 * 60 * 60;
 const AUTH_BODY_MAX_BYTES = 16 * 1024;
 const authFallbackBuckets = new Map<string, { windowStart: number; hits: number }>();
 
