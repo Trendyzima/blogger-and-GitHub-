@@ -271,6 +271,11 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn('probe "Public feed generation invalidation triggers"', audit)
         self.assertIn("COUNT(*) = 20", audit)
         self.assertIn("trg_public_feed_gen_youtube_visibility_update", audit)
+        self.assertIn('probe "Transactional service-event outbox"', audit)
+        self.assertIn('probe "Transactional service-event consumer deliveries"', audit)
+        self.assertIn("20261231_platform_service_event_outbox.sql", audit)
+        self.assertIn("platform_service_events", audit)
+        self.assertIn("platform_service_event_deliveries", audit)
 
 
 if __name__ == "__main__":
