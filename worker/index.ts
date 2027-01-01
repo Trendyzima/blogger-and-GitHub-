@@ -2383,7 +2383,6 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   }
   if(attempt?.status==="unknown"){let unknownEvidence:any=null;try{unknownEvidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{};if(unknownEvidence?.route==="direct"&&unknownEvidence?.failureStage==="direct_provider_started")return json({error:"The direct Blogger provider attempt has an unknown outcome. Reconcile it using the same operation key; no new insert is permitted.",publishStatus:"unknown",route:"direct",failureStage:"direct_provider_started"},409);}
   if(attempt?.status==="unknown"){
-  if(attempt?.status==="unknown"){
    if(await rateLimited(r,e,"blogger:publish-reconcile:"+b.blogId,6,60,me.id))return json({error:"Publishing reconciliation is temporarily rate limited. Retry the same post shortly.",publishStatus:"unknown"},429);
    let reconcileToken:string;
    try{reconcileToken=await accessToken(me.id,e)}catch(error){return json({error:error instanceof Error?error.message:"Google authorization is required to reconcile this post.",publishStatus:"unknown"},502)}
