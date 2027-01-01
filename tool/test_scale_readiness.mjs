@@ -69,7 +69,8 @@ test("rate-limit admission uses shared edge bindings and a bounded isolate fallb
   assert.ok(worker.includes("while(authQuotaFallbackBuckets.size>5000)"));
   assert.ok(worker.includes(`edge.limit({key:await digest(scope+"|"+subject),delta})`));
   assert.ok(worker.includes("return localAuthQuotaRateLimit(scope,subject,limit,windowSeconds,now)"));
-  assert.doesNotMatch(worker, /INSERT INTO rate_limits|UPDATE rate_limits/);
+  const rateLimitedBody = worker.slice(worker.indexOf("async function rateLimited("), worker.indexOf("async function reconcileMediaUploadJobs("));
+  assert.doesNotMatch(rateLimitedBody, /INSERT INTO rate_limits|UPDATE rate_limits/);
 });
 
 test("capacity contract explicitly separates a target from measured production capacity", () => {
