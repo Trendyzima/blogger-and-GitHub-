@@ -126,7 +126,10 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.equal(sourceLock.repositories["community-notes"].ref, communityNotesPin, "Community Notes CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["video-worker"].ref, videoWorkerPin, "Video worker CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["video-worker"].candidateRef, null, "Merged Backend worker must not remain in a candidate source slot");
-  assert.equal(sourceLock.repositories.main.ref, "c3fc67cd5c23e51e843eb69512e7373715b4251b", "API source lock must pin the accepted Main mainline snapshot");
+  assert.equal(sourceLock.repositories.main.ref, "8b2418f5ce9552bb2047ecde87bf493cd4fcd18c", "API source lock must pin the merged Main continuity/cache release");
+  for (const path of ["tool/test-live-content-mosaic.mjs", "tool/test_d1_quota_classifier.mjs", "tool/test_scale_readiness.mjs"]) {
+    assert.ok(sourceLock.repositories.main.sourcePaths.includes(path), "Main source lock must include newly merged contract-critical test source: " + path);
+  }
   assert.equal(sourceLock.repositories.main.candidateRef, null, "Merged Main routes must not remain in a candidate source slot");
   assert.deepEqual(sourceLock.repositories.main.candidateSourcePaths, []);
   assert.ok(sourceLock.repositories.main.sourcePaths.includes("worker/d1-journal.ts"));
