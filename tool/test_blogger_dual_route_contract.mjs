@@ -96,6 +96,12 @@ test("hybrid and direct routes share one Blogger custom-metadata operation key",
   assert.match(composer, /failureStage==="hybrid_admission"/);
   assert.match(composer, /failureStage==="relay_unavailable"/);
   assert.match(composer, /direct-admit/);
+  assert.match(composer, /direct-provider-claim/);
+  assert.match(composer, /providerStarted!==true/);
+  assert.match(direct, /options\.allowInsert === false/);
+  assert.match(direct, /options\.beforeInsert/);
+  assert.match(worker, /p==="\/api\/posts\/direct-provider-claim"/);
+  assert.match(worker, /failureStage:"direct_provider_started"/);
   assert.match(composer, /labels:\[\.\.\.postPayload\.labels,admission\.publishMarker\]/);
   assert.match(worker, /p==="\/api\/posts\/direct-admit"/);
   assert.match(worker, /failureStage==="direct_admission"/);
