@@ -156,7 +156,7 @@ async function publishDirectToBloggerOnce(token: string, input: DirectPublishInp
   if (options.allowInsert === false) throw new Error("Blogger has not yet confirmed the earlier direct publishing attempt. No second insert was made; retry reconciliation with the same operation key.");
   if (options.beforeInsert && !(await options.beforeInsert())) throw new Error("Another direct publishing attempt already claimed this provider operation. No second Blogger insert was made.");
 
-  const customMetaData = JSON.stringify({ blueskiPublishKey: key, blueskiPublisher: "blueski-direct-v1" });
+  const customMetaData = JSON.stringify({ blueskiPublishKey: key, blueskiPublisher: "blueski-fusion-v1" });
   const body = { kind: "blogger#post", blog: { id: blogId }, title: input.title.trim(), content: input.content,
     labels: Array.from(new Set((input.labels || []).map(label => label.trim()).filter(Boolean))).slice(0, 20),
     customMetaData };
