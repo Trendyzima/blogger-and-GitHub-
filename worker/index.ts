@@ -775,7 +775,7 @@ async function sign(s:string,env:Env){const raw=await deriveSecret(env,"session-
 async function revokeAuthSession(e:Env,userId:string,claims:{sid?:string;jti:string;exp:number}){
  const key=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti,now=Math.floor(Date.now()/1000);
  await e.DB.prepare("INSERT INTO auth_session_revocations(revocation_key,user_id,expires_at,revoked_at) VALUES(?,?,?,?) ON CONFLICT(revocation_key) DO UPDATE SET expires_at=MAX(expires_at,excluded.expires_at),revoked_at=excluded.revoked_at")
-  .bind(key,userId,claims.exp,now).run();
+  .bind(key,userId,Math.max(claims.exp,now+30*24*60*60),now).run();
 }
 async function isAuthSessionRevoked(e:Env,claims:{sid?:string;jti:string}){
  const key=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti;
