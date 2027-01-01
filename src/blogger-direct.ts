@@ -29,6 +29,8 @@ export type BloggerPost = {
 type BloggerListResponse = { items?: BloggerPost[]; nextPageToken?: string; error?: { message?: string } };
 export type DirectPublishInput = { blogId: string; title: string; content: string; labels?: string[]; draft?: boolean; idempotencyKey: string };
 export type DirectPublishResult = { post: BloggerPost; duplicate: boolean };
+type CachedBloggerToken = { token: string; expiresAt: number };
+const directBloggerTokens = new Map<string, CachedBloggerToken>();
 
 let gisLoad: Promise<void> | null = null;
 function loadGoogleIdentityServices(): Promise<void> {
@@ -56,6 +58,8 @@ function loadGoogleIdentityServices(): Promise<void> {
 export async function requestDirectBloggerAccessToken(clientId: string, identity: LinkedBloggerIdentity): Promise<string> {
   if (!clientId.trim() || !identity.sub.trim() || !identity.email.trim()) throw new Error("A configured Google OAuth client and verified linked Blogger identity are required.");
   await loadGoogleIdentityServices();
+  const cached = directBloggerTokens.get(identity.sub);
+  if (cached && cached.expiresAt > Date.now() + 60_000) return cached.token;
   const oauth = window.google?.accounts?.oauth2;
   if (!oauth) throw new Error("Google authorization is unavailable.");
   const token = await new Promise<string>((resolve, reject) => {
@@ -65,7 +69,7 @@ export async function requestDirectBloggerAccessToken(clientId: string, identity
       callback: response => response.access_token ? resolve(response.access_token) : reject(new Error(response.error_description || response.error || "Google did not grant Blogger access.")),
       error_callback: error => reject(new Error(error.message || "Google authorization was interrupted.")),
     });
-    client.requestAccessToken({ prompt: "consent", hint: identity.email });
+    client.requestAccessToken({ prompt: "", hint: identity.email });
   });
   const profile = await bloggerRequest<{ sub?: string; email?: string; email_verified?: boolean }>(
     "/userinfo", token, "https://www.googleapis.com/oauth2/v3"
@@ -73,7 +77,12 @@ export async function requestDirectBloggerAccessToken(clientId: string, identity
   if (profile.sub !== identity.sub || profile.email?.trim().toLowerCase() !== identity.email.trim().toLowerCase() || profile.email_verified !== true) {
     throw new Error("The authorized Google account does not match the Blogger identity linked to this Blueski account. No post was published.");
   }
+  directBloggerTokens.set(identity.sub, { token, expiresAt: Date.now() + 3_300_000 });
   return token;
+}
+
+export function clearDirectBloggerToken(googleSubject: string): void {
+  directBloggerTokens.delete(googleSubject);
 }
 
 async function bloggerRequest<T>(path: string, token: string, base = BLOGGER_API_BASE, init: RequestInit = {}): Promise<T> {
@@ -153,6 +162,59 @@ export async function listDirectBloggerPosts(token: string, blogId: string, page
   if (pageToken) query.set("pageToken", pageToken);
   const page = await bloggerRequest<BloggerListResponse>("/blogs/" + encodeURIComponent(blogId) + "/posts?" + query.toString(), token);
   return { posts: (page.items || []).filter(post => !!post.id && !!(post.blog?.id || blogId)), nextPageToken: page.nextPageToken || "" };
+}
+
+export type DirectBloggerFeedPost = {
+  provider: "blogger"; id: string; sourceBlogId: string; title: string; html: string;
+  author: string; authorUrl: string; authorImage?: string; published: string; url: string;
+  labels: string[]; image?: string; images: string[]; commentsUrl: string;
+};
+export type DirectBloggerFeedBatch = { posts: DirectBloggerFeedPost[]; nextPageTokens: Record<string, string> };
+
+function isSafeBloggerMediaUrl(value: string): boolean {
+  try {
+    const url = new URL(value), host = url.hostname.toLowerCase();
+    return url.protocol === "https:" && !url.username && !url.password && !url.port &&
+      (host === "blogger.googleusercontent.com" || host.endsWith(".blogger.googleusercontent.com") ||
+       host === "bp.blogspot.com" || host.endsWith(".bp.blogspot.com"));
+  } catch { return false; }
+}
+function toDirectFeedPost(blogId: string, post: BloggerPost): DirectBloggerFeedPost | null {
+  if (!post.id || (post.blog?.id && post.blog.id !== blogId) || !post.url) return null;
+  try { const url = new URL(post.url); if (url.protocol !== "https:" || url.username || url.password || url.port) return null; }
+  catch { return null; }
+  const html = post.content || "";
+  const media = typeof DOMParser !== "undefined" ? new DOMParser().parseFromString(html, "text/html") : null;
+  const images = Array.from(new Set([
+    ...(post.images || []).map(item => item.url || ""),
+    ...Array.from(media?.querySelectorAll("img[src]") || []).map(node => node.getAttribute("src") || ""),
+  ].filter(isSafeBloggerMediaUrl))).slice(0, 10);
+  return {
+    provider: "blogger", id: blogId + ":" + post.id, sourceBlogId: blogId,
+    title: post.title?.trim() || "Untitled update", html,
+    author: post.author?.displayName || "Blogger member", authorUrl: post.author?.url || post.url,
+    authorImage: post.author?.image?.url, published: post.published || post.updated || "",
+    url: post.url, labels: Array.isArray(post.labels) ? post.labels.filter(Boolean) : [],
+    image: images[0], images, commentsUrl: post.url + "#comment-form",
+  };
+}
+
+/** Read each member-owned blog directly from Blogger, then merge on canonical source identity. */
+export async function loadDirectBloggerFeed(
+  token: string, blogIds: string[], pageTokens: Record<string, string> = {}, pageSize = 50,
+): Promise<DirectBloggerFeedBatch> {
+  const uniqueBlogIds = Array.from(new Set(blogIds.map(id => id.trim()).filter(Boolean))).slice(0, 20);
+  const batches = await Promise.all(uniqueBlogIds.map(async blogId => ({
+    blogId, page: await listDirectBloggerPosts(token, blogId, pageTokens[blogId] || "", pageSize),
+  })));
+  const posts = dedupeBloggerPosts(batches.flatMap(({ blogId, page }) =>
+    page.posts.map(post => toDirectFeedPost(blogId, post)).filter((post): post is DirectBloggerFeedPost => !!post)
+  ));
+  posts.sort((a, b) => Date.parse(b.published || "") - Date.parse(a.published || ""));
+  return {
+    posts,
+    nextPageTokens: Object.fromEntries(batches.filter(batch => batch.page.nextPageToken).map(batch => [batch.blogId, batch.page.nextPageToken])),
+  };
 }
 
 /** Merge direct Blogger reads with indexed feed rows by immutable Blogger identity and canonical URL. */
