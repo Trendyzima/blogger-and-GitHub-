@@ -255,7 +255,8 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertIn("options.allowInsert === false", (ROOT / "src/blogger-direct.ts").read_text(encoding="utf-8"))
 
     def test_worker_reports_unknown_when_provider_succeeded_but_d1_batch_failed(self):
-        self.assertIn("try{await e.DB.batch([", WORKER)
+        self.assertIn("try{await admitBloggerPublicationEvent(e,[", WORKER)
+        self.assertIn("return admitServiceEvent(e.DB,statements", WORKER)
         self.assertIn('publishStatus:"unknown"},503)', WORKER)
         self.assertIn("Retry with the same operation key", WORKER)
 
