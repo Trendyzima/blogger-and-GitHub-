@@ -108,6 +108,13 @@ async function resolveOwnedBloggerImageAsset(db:any,ownerId:string,assetId?:stri
  return null;
 }
 
+function noStorePublicResponse(response:Response):Response{
+ const headers=new Headers(response.headers);
+ headers.set("cache-control","no-store");
+ headers.set("cloudflare-cdn-cache-control","no-store");
+ headers.set("pragma","no-cache");
+ return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+}
 async function refreshPublicFeed(cache:Cache,freshKey:Request,staleKey:Request,upstreamUrl:string):Promise<Response>{
  const key=freshKey.url,existing=publicFeedRefreshes.get(key);if(existing)return existing;
  const task=(async()=>{
@@ -1896,13 +1903,29 @@ if(p==="/api/public/videos"&&r.method==="GET"){
   const entries=(rows.results||[]).map((row:any)=>{let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string"&&generalAudienceTopicAllowed(value)).slice(0,50)}catch{}const authorUrl=String(row.blogger_profile_url||"").trim()||((e.APP_ORIGIN||"https://blueski.top").replace(/\/+$/,"")+"/#/profile?author="+encodeURIComponent(String(row.owner_id)));return {id:{$t:String(row.post_key)},provider:"blogger",title:{$t:String(row.title||"Video")},content:{$t:String(row.content_html||"")},published:{$t:String(row.published_at)},updated:{$t:String(row.source_updated_at||row.published_at)},author:[{name:{$t:String(row.display_name||"Testagram creator")},uri:{$t:authorUrl},"gd$image":{src:row.avatar_url||undefined}}],category:labels.map(term=>({term})),...(row.thumbnail_url?{"media$thumbnail":{url:String(row.thumbnail_url)}}:{}),link:[{rel:"alternate",type:"text/html",href:String(row.post_key)}]};}); return new Response(JSON.stringify({feed:{title:{$t:"Testagram public videos"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","x-content-type-options":"nosniff"}});
 }
 if(p==="/api/public/topics"&&r.method==="GET"){
- const topicCacheKey=new Request(new URL("/__testagram_cache/public-topics/v2",r.url).toString(),{method:"GET"});
- const topicCache=caches.default;const cachedTopics=await topicCache.match(topicCacheKey);
- if(cachedTopics)return new Response(cachedTopics.body,{status:cachedTopics.status,headers:cachedTopics.headers});
+ // The topic aggregate is public only for the current privacy/ownership generation.
+ // A fixed cache key could retain labels from a member who has since gone private.
+ let generation:number|null=null;
+ try{
+  const revision=await e.DB.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first<{revision:number}>();
+  const value=Number(revision?.revision);
+  if(Number.isSafeInteger(value)&&value>0)generation=value;
+ }catch(error){console.warn("Public topic generation unavailable; bypassing local cache",error instanceof Error?error.name:"unknown")}
+ let topicCacheKey:Request|null=null;
+ if(generation!==null){
+  const cacheUrl=new URL("/__testagram_cache/public-topics/generation-v1",r.url);
+  cacheUrl.searchParams.set("generation",String(generation));
+  topicCacheKey=new Request(cacheUrl.toString(),{method:"GET"});
+  try{
+   const cachedTopics=await caches.default.match(topicCacheKey);
+   if(cachedTopics)return noStorePublicResponse(cachedTopics);
+  }catch(error){console.warn("Public topic generation cache lookup deferred",error instanceof Error?error.name:"unknown")}
+ }
  const rows=await e.DB.prepare("WITH topic_posts AS (SELECT trim(j.value) AS topic,p.published_at FROM blogger_public_posts p JOIN connected_blogs cb ON cb.blog_id=p.blog_id AND cb.user_id=p.owner_id AND upper(cb.role) IN ('ADMIN','AUTHOR') JOIN oauth_credentials oc ON oc.user_id=p.owner_id JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id JOIN json_each(CASE WHEN json_valid(p.labels_json) THEN p.labels_json ELSE '[]' END) j WHERE COALESCE(c.is_private,0)=0 AND typeof(j.value)='text' AND length(trim(j.value)) BETWEEN 2 AND 48) SELECT MIN(topic) AS topic,lower(topic) AS normalized,COUNT(*) AS count,SUM(CASE WHEN datetime(published_at)>=datetime('now','-24 hours') THEN 1 ELSE 0 END) AS recent,SUM(CASE WHEN datetime(published_at)>=datetime('now','-48 hours') AND datetime(published_at)<datetime('now','-24 hours') THEN 1 ELSE 0 END) AS previous FROM topic_posts GROUP BY lower(topic) ORDER BY recent DESC,count DESC,normalized ASC LIMIT 40").all<{topic:string;normalized:string;count:number;recent:number;previous:number}>();
  const topics=(rows.results||[]).filter((row:any)=>generalAudienceTopicAllowed(String(row.topic||""))).map(row=>({name:String(row.topic),count:Number(row.count||0),recent:Number(row.recent||0),previous:Number(row.previous||0),rising:Number(row.recent||0)>Number(row.previous||0),emerging:Number(row.recent||0)>=2&&Number(row.previous||0)===0}));
- const topicResponse=new Response(JSON.stringify({topics,updatedAt:new Date().toISOString()}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=300, stale-while-revalidate=600","cloudflare-cdn-cache-control":"public, max-age=300, stale-while-revalidate=600","x-content-type-options":"nosniff"}});
- await topicCache.put(topicCacheKey,topicResponse.clone());return topicResponse;
+ const cacheable=new Response(JSON.stringify({topics,updatedAt:new Date().toISOString()}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=300","x-content-type-options":"nosniff"}});
+ if(topicCacheKey)await caches.default.put(topicCacheKey,cacheable.clone()).catch(error=>console.warn("Public topic generation cache write deferred",error instanceof Error?error.name:"unknown"));
+ return noStorePublicResponse(cacheable);
 }
 
 if(p==="/api/public/blogger-video"&&r.method==="GET"){
