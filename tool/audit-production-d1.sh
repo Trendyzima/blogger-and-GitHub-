@@ -10,7 +10,7 @@ echo "Production D1 migration-ledger metadata (migration names and timestamps on
 ledger_json="$(npx wrangler "${DB_ARGS[@]}" --json --command="SELECT id,name,applied_at FROM d1_migrations ORDER BY id")"
 jq -e '.[0].results | type == "array"' <<<"$ledger_json" >/dev/null || { echo "Could not read production migration-ledger rows."; exit 1; }
 echo "Recorded Wrangler migration ledger (id, name, applied_at):"
-jq -r '.[0].results[] | "  (.id) | (.name) | (.applied_at // "timestamp unavailable")"' <<<"$ledger_json"
+jq -r '.[0].results[] | [.id, .name, (.applied_at // "timestamp unavailable")] | @tsv' <<<"$ledger_json"
 echo "Recorded Wrangler migrations: $(jq '.[0].results | length' <<<"$ledger_json")"
 echo "Checking critical Worker schema contracts using SELECT-only probes:"
 missing=0
