@@ -49,6 +49,22 @@ test("hybrid Blogger route signs the exact VPS publish request and preserves the
   }
 });
 
+test("Blogger publishing and video-feed ingestion use isolated signing credentials", async () => {
+  const worker = await readFile(new URL("../worker/video-ingest-vps.ts", import.meta.url), "utf8");
+  const publishStart = worker.indexOf("export async function publishBloggerViaVps(");
+  const publishEnd = worker.indexOf("\n}", publishStart);
+  const videoStart = worker.indexOf("export async function requestVpsVideoManifest(");
+  const videoEnd = worker.indexOf("\n}", videoStart);
+  assert.ok(publishStart >= 0 && publishEnd > publishStart);
+  assert.ok(videoStart >= 0 && videoEnd > videoStart);
+  const publish = worker.slice(publishStart, publishEnd);
+  const video = worker.slice(videoStart, videoEnd);
+  assert.match(publish, /bloggerPublishAccessHeaders\(env, "POST", url\.pathname, body\)/);
+  assert.doesNotMatch(publish, /(?<!bloggerPublish)accessHeaders\(env, "POST", url\.pathname, body\)/);
+  assert.match(video, /accessHeaders\(env, "POST", url\.pathname, body\)/);
+  assert.doesNotMatch(video, /bloggerPublishAccessHeaders\(env, "POST", url\.pathname, body\)/);
+});
+
 test("hybrid route rejects missing VPS configuration before any network request", async () => {
   await assert.rejects(() => publishBloggerViaVps({}, {
     access_token: "short-lived-google-token",
