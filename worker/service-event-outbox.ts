@@ -146,12 +146,15 @@ function constantTimeEqual(a: string, b: string): boolean {
 }
 
 /** Call with the product mutation statements so mutation + event + recipient rows commit in one D1 batch. */
+export type ServiceEventAdmissionGuard = { sql: string; bindings: unknown[] };
+
 export async function admitServiceEvent(
   db: D1Database,
   mutationStatements: D1PreparedStatement[],
   event: ServiceEventEnvelope,
   consumers: string[],
-  now = Math.floor(Date.now() / 1000)
+  now = Math.floor(Date.now() / 1000),
+  admissionGuard?: ServiceEventAdmissionGuard
 ): Promise<{ event_id: string; payload_sha256: string; admitted: boolean }> {
   const eventKeys = Object.keys(event).sort().join(",");
   const createdAt = Date.parse(event.created_at);
@@ -168,15 +171,23 @@ export async function admitServiceEvent(
   }
   const canonical = stable(event);
   const digest = await sha256(canonical);
+  const eventInsert = admissionGuard
+    ? db.prepare("INSERT INTO platform_service_events(event_id,event_type,producer,schema_version,canonical_payload,payload_sha256,created_at,expires_at) SELECT ?,?,?,?,?,?,?,? WHERE " + admissionGuard.sql + " ON CONFLICT(event_id) DO NOTHING")
+        .bind(event.id, event.type, event.producer, event.version, canonical, digest, now, now + 7 * 86400, ...admissionGuard.bindings)
+    : db.prepare("INSERT INTO platform_service_events(event_id,event_type,producer,schema_version,canonical_payload,payload_sha256,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(event_id) DO NOTHING")
+        .bind(event.id, event.type, event.producer, event.version, canonical, digest, now, now + 7 * 86400);
   const statements = [
     ...mutationStatements,
-    db.prepare("INSERT INTO platform_service_events(event_id,event_type,producer,schema_version,canonical_payload,payload_sha256,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(event_id) DO NOTHING")
-      .bind(event.id, event.type, event.producer, event.version, canonical, digest, now, now + 7 * 86400),
-    ...uniqueConsumers.map(consumer => db.prepare("INSERT INTO platform_service_event_deliveries(event_id,consumer_id,state,next_attempt_at) VALUES(?,?,'pending',?) ON CONFLICT(event_id,consumer_id) DO NOTHING").bind(event.id, consumer, now))
+    eventInsert,
+    ...uniqueConsumers.map(consumer => db.prepare("INSERT INTO platform_service_event_deliveries(event_id,consumer_id,state,next_attempt_at) SELECT ?,?,'pending',? WHERE EXISTS(SELECT 1 FROM platform_service_events WHERE event_id=?) ON CONFLICT(event_id,consumer_id) DO NOTHING").bind(event.id, consumer, now, event.id))
   ];
   await db.batch(statements);
   const stored = await db.prepare("SELECT payload_sha256 FROM platform_service_events WHERE event_id=?").bind(event.id).first<{ payload_sha256: string }>();
-  if (!stored || stored.payload_sha256 !== digest) throw new Error("service_event_id_digest_conflict");
+  if (!stored) {
+    if (admissionGuard) return { event_id: event.id, payload_sha256: digest, admitted: false };
+    throw new Error("service_event_id_digest_conflict");
+  }
+  if (stored.payload_sha256 !== digest) throw new Error("service_event_id_digest_conflict");
   return { event_id: event.id, payload_sha256: digest, admitted: true };
 }
 
