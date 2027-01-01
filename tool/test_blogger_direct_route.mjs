@@ -72,6 +72,32 @@ test("direct publishing finalizes a discovered draft instead of returning false 
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("direct retry discovers an insert accepted before the provider response was lost", async () => {
+  const originalFetch = globalThis.fetch;
+  let inserted = null, inserts = 0, loseInsertResponse = true;
+  globalThis.fetch = async (url, init = {}) => {
+    const parsed = new URL(String(url));
+    if (init.method === "POST") {
+      inserts++;
+      inserted = { id: "accepted-before-disconnect", blog: { id: "blog-1" },
+        title: "A post", url: "https://owner.blogspot.com/2027/01/recovered.html",
+        published: "2027-01-01T10:00:00Z",
+        customMetaData: JSON.parse(init.body).customMetaData };
+      if (loseInsertResponse) { loseInsertResponse = false; throw new TypeError("connection lost after provider accepted insert"); }
+      return new Response(JSON.stringify(inserted), { status: 200 });
+    }
+    return new Response(JSON.stringify({ items: inserted ? [inserted] : [] }), { status: 200 });
+  };
+  try {
+    const input = { blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-lost-response" };
+    await assert.rejects(() => publishDirectToBlogger("access-token", input), /connection lost after provider accepted insert/);
+    const recovered = await publishDirectToBlogger("access-token", input, { allowInsert: false });
+    assert.equal(recovered.duplicate, true);
+    assert.equal(recovered.post.id, "accepted-before-disconnect");
+    assert.equal(inserts, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("direct publishing fails closed when multiple Blogger posts carry the same operation key", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ items: [
