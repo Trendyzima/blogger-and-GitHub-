@@ -60,7 +60,7 @@ test("stateless Google web sessions are checked against the shared revocation le
   const current = worker.slice(start, end);
   assert.match(current, /verifyStatelessAuthToken\(e,token,"access"\)/);
   assert.match(current, /verifyStatelessAuthToken\(e,raw,"web"\)/);
-  assert.match(current, /isAuthSessionRevoked\(e,claims\)/);
+  assert.match(current, /NOT EXISTS\(SELECT 1 FROM auth_session_revocations sr WHERE sr\.revocation_key=\? AND sr\.expires_at>\?\)/);
   assert.match(worker, /CREATE TABLE IF NOT EXISTS auth_session_revocations/);
   assert.match(schema, /CREATE TABLE IF NOT EXISTS auth_session_revocations/);
   assert.match(migration, /revocation_key TEXT PRIMARY KEY/);
