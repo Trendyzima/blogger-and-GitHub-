@@ -2230,7 +2230,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   if(attempt.status==="succeeded"&&attempt.response_json){try{const savedReceipt=JSON.parse(attempt.response_json);if(String(savedReceipt.id||"")!==postId)return json({error:"The operation key is already committed to a different Blogger post ID"},409);return json(savedReceipt)}catch{return json({error:"The saved publication receipt is unreadable"},500)}}
   let failureEvidence:any=null;try{failureEvidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{}
   const hybridAdmission=attempt.status==="failed"&&failureEvidence?.route==="hybrid"&&["hybrid_admission","relay_unavailable"].includes(failureEvidence?.failureStage);
-  const directAdmission=attempt.status==="processing"&&failureEvidence?.route==="direct"&&failureEvidence?.failureStage==="direct_admission";
+  const directAdmission=["processing","unknown"].includes(attempt.status)&&failureEvidence?.route==="direct"&&failureEvidence?.failureStage==="direct_admission";
   if((!hybridAdmission&&!directAdmission)||!/^[a-f0-9]{64}$/.test(String(failureEvidence?.receiptHash||"")))return json({error:"Only a server-recorded pre-provider route admission with a matching payload receipt can accept a direct Blogger result. Provider failures and unknown operations must be reconciled first.",publishStatus:attempt.status},409);
   const owned=await e.DB.prepare("SELECT 1 AS ok FROM connected_blogs WHERE user_id=? AND blog_id=? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,blogId).first<{ok:number}>();
   if(!owned)return json({error:"This Blogger blog is no longer connected with writable owner permissions"},403);
