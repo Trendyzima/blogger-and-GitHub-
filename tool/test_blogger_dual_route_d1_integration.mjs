@@ -47,11 +47,22 @@ const worker = workerModule.default;
 
 test("Main Worker + real D1 serialize direct admission, provider claim and concurrent receipts across both routes", async t => {
   const miniflare = new Miniflare({
-    modules: true,
-    script: "export default { fetch() { return new Response('D1 fixture ready'); } };",
-    compatibilityDate: "2026-11-01",
-    d1Databases: { DB: "dual-route-publishing-integration" },
-    d1Persist: false,
+    workers: [{
+      config: {
+        name: "",
+        compatibilityDate: "2026-11-01",
+        manifest: {
+          mainModule: "index.mjs",
+          modules: {
+            "index.mjs": {
+              type: "esm",
+              contents: "export default { fetch() { return new Response('D1 fixture ready'); } };",
+            },
+          },
+        },
+        env: { DB: { type: "d1", id: "dual-route-publishing-integration" } },
+      },
+    }],
   });
   t.after(() => miniflare.dispose());
 
