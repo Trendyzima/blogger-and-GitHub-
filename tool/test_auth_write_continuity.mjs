@@ -61,7 +61,8 @@ test("stateless Google web sessions are checked against the shared revocation le
   const current = worker.slice(start, end);
   assert.match(current, /verifyStatelessAuthToken\(e,token,"access"\)/);
   assert.match(current, /verifyStatelessAuthToken\(e,raw,"web"\)/);
-  assert.match(current, /sr\.revocation_key=\? OR \(sr\.revocation_key=/);\n  assert.match(current, /sr\.revoked_at>=\?/);
+  assert.ok(current.includes("sr.revocation_key=? OR (sr.revocation_key="));
+  assert.ok(current.includes("sr.revoked_at>=?"));
   assert.match(worker, /CREATE TABLE IF NOT EXISTS auth_session_revocations/);
   assert.match(schema, /CREATE TABLE IF NOT EXISTS auth_session_revocations/);
   assert.match(migration, /revocation_key TEXT PRIMARY KEY/);
@@ -134,7 +135,7 @@ test("password reset invalidates every signed session for the account", () => {
   assert.match(reset, /INSERT INTO auth_session_revocations/);
   assert.match(reset, /"user:" \+ pending\.user_id/);
   assert.match(reset, /now \+ 30 \* 24 \* 60 \* 60/);
-  assert.match(worker, /sr\.revocation_key='user:'\|\|u\.id AND sr\.revoked_at>=\?/);
+  assert.ok(worker.includes("sr.revocation_key='user:'||u.id AND sr.revoked_at>=?"));
 });
 
 test("both Blogger synchronization routes resolve the same canonical Testagram owner", () => {
