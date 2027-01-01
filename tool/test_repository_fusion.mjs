@@ -124,11 +124,13 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.equal(sourceLock.repositories.algorithm.ref, algorithmPin, "Algorithm CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["community-notes"].ref, communityNotesPin, "Community Notes CI pin must match the central API source lock");
   assert.equal(sourceLock.repositories["video-worker"].ref, videoWorkerPin, "Video worker CI pin must match the central API source lock");
+  assert.equal(sourceLock.repositories["video-worker"].candidateRef, null, "Merged Backend worker must not remain in a candidate source slot");
   assert.equal(sourceLock.repositories.main.ref, "c3fc67cd5c23e51e843eb69512e7373715b4251b", "API source lock must pin the accepted Main mainline snapshot");
   assert.equal(sourceLock.repositories.main.candidateRef, null, "Merged Main routes must not remain in a candidate source slot");
   assert.deepEqual(sourceLock.repositories.main.candidateSourcePaths, []);
   assert.ok(sourceLock.repositories.main.sourcePaths.includes("worker/d1-journal.ts"));
   assert.ok(sourceLock.repositories["video-worker"].sourcePaths.includes("cmd/d1-journal/main.go"));
+  assert.ok(sourceLock.repositories["video-worker"].sourcePaths.includes("cmd/video-feed-ingest/main.go"));
   assert.equal(sourceLock.repositories["video-worker"].d1Journal.runtimeEnabled, false);
   assert.equal(sourceLock.repositories["video-worker"].d1Journal.hmacSha256Required, true);
   const privateJournalContract = read("api-contracts/contracts/internal/openapi/d1-journal-v1.yaml");
