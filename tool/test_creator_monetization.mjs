@@ -165,3 +165,9 @@ assert.match(worker,/LEFT JOIN member_profile_controls pc ON pc.user_id=b.owner_
 assert.match(worker,/nextCursor,hasMore/);
 assert.match(ui,/Load more articles and videos/);
 assert.match(ui,/catalogue\?limit=200/);
+
+assert.match(ui,/catalogueSentinelRef=React\.useRef/);
+assert.match(ui,/!catalogueHasMore\|\|catalogueLoadingMore\|\|loading/);
+assert.match(ui,/rootMargin:"700px 0px"/);
+assert.match(ui,/data-testid="monetization-catalogue-pagination"/);
+assert.match(ui,/More articles and videos will load as you scroll/);
