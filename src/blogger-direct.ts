@@ -1,0 +1,156 @@
+/**
+ * Direct Blogger route: browser -> Google Identity Services -> Blogger API.
+ *
+ * No Blueski Worker, Cloudflare Worker, or Instabox endpoint participates in
+ * publishing or reading posts. The caller must obtain the linked Blogger
+ * identity from the canonical account authority before requesting a token.
+ * OAuth access tokens are held in memory only and never persisted.
+ */
+export const BLOGGER_API_BASE = "https://www.googleapis.com/blogger/v3";
+export const BLOGGER_SCOPE = "https://www.googleapis.com/auth/blogger";
+
+type GoogleTokenResponse = { access_token?: string; expires_in?: number; error?: string; error_description?: string };
+type GoogleTokenClient = { requestAccessToken(options?: { prompt?: string; hint?: string }): void };
+declare global {
+  interface Window {
+    google?: { accounts?: { oauth2?: { initTokenClient(options: {
+      client_id: string; scope: string; callback(response: GoogleTokenResponse): void;
+      error_callback?(error: { type?: string; message?: string }): void;
+    }): GoogleTokenClient } } };
+  }
+}
+export type LinkedBloggerIdentity = { sub: string; email: string };
+export type BloggerPost = {
+  kind?: string; id: string; blog?: { id?: string }; title?: string; content?: string;
+  url?: string; published?: string; updated?: string; labels?: string[];
+  customMetaData?: string; author?: { id?: string; displayName?: string; url?: string; image?: { url?: string } };
+  images?: Array<{ url?: string }>; status?: string;
+};
+type BloggerListResponse = { items?: BloggerPost[]; nextPageToken?: string; error?: { message?: string } };
+export type DirectPublishInput = { blogId: string; title: string; content: string; labels?: string[]; draft?: boolean; idempotencyKey: string };
+export type DirectPublishResult = { post: BloggerPost; duplicate: boolean };
+
+let gisLoad: Promise<void> | null = null;
+function loadGoogleIdentityServices(): Promise<void> {
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
+  if (gisLoad) return gisLoad;
+  gisLoad = new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>('script[data-blueski-google-identity="true"]');
+    const script = existing || document.createElement("script");
+    const loaded = () => window.google?.accounts?.oauth2 ? resolve() : reject(new Error("Google Identity Services did not initialize."));
+    const failed = () => reject(new Error("Google sign-in could not be loaded. Check your connection and retry."));
+    script.addEventListener("load", loaded, { once: true });
+    script.addEventListener("error", failed, { once: true });
+    if (!existing) {
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.defer = true;
+      script.dataset.blueskiGoogleIdentity = "true";
+      document.head.appendChild(script);
+    }
+  }).catch(error => { gisLoad = null; throw error; });
+  return gisLoad;
+}
+
+export async function requestDirectBloggerAccessToken(clientId: string, identity: LinkedBloggerIdentity): Promise<string> {
+  if (!clientId.trim() || !identity.sub.trim() || !identity.email.trim()) throw new Error("A configured Google OAuth client and verified linked Blogger identity are required.");
+  await loadGoogleIdentityServices();
+  const oauth = window.google?.accounts?.oauth2;
+  if (!oauth) throw new Error("Google authorization is unavailable.");
+  const token = await new Promise<string>((resolve, reject) => {
+    const client = oauth.initTokenClient({
+      client_id: clientId,
+      scope: BLOGGER_SCOPE + " https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile",
+      callback: response => response.access_token ? resolve(response.access_token) : reject(new Error(response.error_description || response.error || "Google did not grant Blogger access.")),
+      error_callback: error => reject(new Error(error.message || "Google authorization was interrupted.")),
+    });
+    client.requestAccessToken({ prompt: "consent", hint: identity.email });
+  });
+  const profile = await bloggerRequest<{ sub?: string; email?: string; email_verified?: boolean }>(
+    "/userinfo", token, "https://www.googleapis.com/oauth2/v3"
+  );
+  if (profile.sub !== identity.sub || profile.email?.trim().toLowerCase() !== identity.email.trim().toLowerCase() || profile.email_verified !== true) {
+    throw new Error("The authorized Google account does not match the Blogger identity linked to this Blueski account. No post was published.");
+  }
+  return token;
+}
+
+async function bloggerRequest<T>(path: string, token: string, base = BLOGGER_API_BASE, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(base + path, {
+    ...init,
+    headers: { accept: "application/json", authorization: "Bearer " + token, ...(init.body ? { "content-type": "application/json" } : {}), ...init.headers },
+    cache: "no-store",
+  });
+  const payload = await response.json().catch(() => ({})) as T & { error?: { message?: string } };
+  if (!response.ok) {
+    const message = payload.error?.message || (response.status === 401 ? "Blogger authorization expired. Reconnect your Blogger account." : response.status === 403 ? "Google denied access to this Blogger blog." : "Blogger API request failed (" + response.status + ").");
+    throw new Error(message);
+  }
+  return payload;
+}
+
+function parseMeta(post: BloggerPost): Record<string, unknown> {
+  try { const value = JSON.parse(post.customMetaData || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; }
+  catch { return {}; }
+}
+function directKey(post: BloggerPost): string {
+  const blogId = post.blog?.id || "";
+  return blogId && post.id ? blogId + ":" + post.id : "";
+}
+
+/**
+ * Blogger does not expose a server-enforced idempotency-key parameter.
+ * We persist our operation key in Blogger's customMetaData and search the
+ * complete paginated post list before retrying. If pagination is incomplete,
+ * fail closed rather than risk inserting a second post.
+ */
+export async function publishDirectToBlogger(token: string, input: DirectPublishInput): Promise<DirectPublishResult> {
+  const blogId = input.blogId.trim(), key = input.idempotencyKey.trim();
+  if (!token || !blogId || !key || key.length > 160) throw new Error("A valid Blogger token, destination blog and idempotency key are required.");
+  if (!input.title.trim() || !input.content.trim() || input.title.length > 300 || input.content.length > 500000) throw new Error("The post needs a title and content within Blogger's supported limits.");
+  let pageToken = "", pages = 0;
+  do {
+    const query = new URLSearchParams({ maxResults: "100", fetchBodies: "false", status: "LIVE,DRAFT" });
+    if (pageToken) query.set("pageToken", pageToken);
+    const page = await bloggerRequest<BloggerListResponse>("/blogs/" + encodeURIComponent(blogId) + "/posts?" + query.toString(), token);
+    const duplicate = (page.items || []).find(post => parseMeta(post).blueskiPublishKey === key);
+    if (duplicate) return { post: duplicate, duplicate: true };
+    pageToken = page.nextPageToken || "";
+    pages++;
+    if (pages >= 100 && pageToken) throw new Error("Blogger returned more than 10,000 posts. Retry from Blogger after checking the post list; Blueski stopped to avoid duplicate publication.");
+  } while (pageToken);
+
+  const customMetaData = JSON.stringify({ blueskiPublishKey: key, blueskiPublisher: "blueski-direct-v1" });
+  const body = { kind: "blogger#post", blog: { id: blogId }, title: input.title.trim(), content: input.content,
+    labels: Array.from(new Set((input.labels || []).map(label => label.trim()).filter(Boolean))).slice(0, 20),
+    customMetaData };
+  const post = await bloggerRequest<BloggerPost>("/blogs/" + encodeURIComponent(blogId) + "/posts" + (input.draft ? "?isDraft=true" : ""), token, BLOGGER_API_BASE, {
+    method: "POST", body: JSON.stringify(body),
+  });
+  if (!post.id || (post.blog?.id && post.blog.id !== blogId)) throw new Error("Blogger returned an invalid post identity. Check Blogger before retrying.");
+  return { post, duplicate: false };
+}
+
+export async function listDirectBloggerPosts(token: string, blogId: string, pageToken = "", pageSize = 50): Promise<{ posts: BloggerPost[]; nextPageToken: string }> {
+  if (!token || !blogId.trim()) throw new Error("A Blogger token and blog ID are required.");
+  const query = new URLSearchParams({ maxResults: String(Math.max(1, Math.min(100, Math.floor(pageSize)))), fetchBodies: "true", orderBy: "PUBLISHED" });
+  if (pageToken) query.set("pageToken", pageToken);
+  const page = await bloggerRequest<BloggerListResponse>("/blogs/" + encodeURIComponent(blogId) + "/posts?" + query.toString(), token);
+  return { posts: (page.items || []).filter(post => !!post.id && !!(post.blog?.id || blogId)), nextPageToken: page.nextPageToken || "" };
+}
+
+/** Merge direct Blogger reads with indexed feed rows by immutable Blogger identity and canonical URL. */
+export function dedupeBloggerPosts<T extends { id?: string; blogId?: string; blog?: { id?: string }; url?: string }>(posts: T[]): T[] {
+  const seen = new Set<string>(), result: T[] = [];
+  for (const post of posts) {
+    const blogId = post.blogId || post.blog?.id || "";
+    const identity = blogId && post.id ? "blogger:" + blogId + ":" + post.id : "";
+    let url = "";
+    try { if (post.url) { const parsed = new URL(post.url); parsed.hash = ""; url = parsed.href.replace(/\/$/, ""); } } catch { /* invalid URLs do not form a canonical key */ }
+    const key = identity || (url ? "url:" + url : "");
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    result.push(post);
+  }
+  return result;
+}
