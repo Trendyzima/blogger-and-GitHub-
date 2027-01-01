@@ -26,6 +26,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Typecheck frontend and Worker
         run: npm run typecheck
+      - name: Test independent direct Blogger publish, retry and feed de-duplication
+        run: npm run test:direct-blogger-route
       - name: Test signed GitHub webhook intake and durable outbox
         run: npm run test:github-webhook
       - name: Test dedicated Worker crypto root and fail-closed behavior
