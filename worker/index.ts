@@ -2416,7 +2416,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   if(!posted.ok){
    const uncertain=posted.status===408||posted.status>=500;
    await e.DB.prepare("UPDATE publish_requests SET status=?,updated_at=? WHERE idempotency_key=? AND status='processing'").bind(uncertain?"unknown":"failed",Math.floor(Date.now()/1000),idempotencyKey).run();
-   return json({error:result.error?.message||result.error||"Blogger could not publish this post",upstreamStatus:posted.status,publishStatus:uncertain?"unknown":"failed",...(posted.status===429?{route:"hybrid",failureStage:"provider"}:{})},posted.status===429?429:posted.status>=500?502:posted.status);
+   const relayUnavailable=[401,403,404].includes(posted.status);return json({error:result.error?.message||result.error||"Blogger could not publish this post",upstreamStatus:posted.status,publishStatus:uncertain?"unknown":"failed",...(posted.status===429?{route:"hybrid",failureStage:"provider"}:relayUnavailable?{route:"hybrid",failureStage:"relay_unavailable"}:{})},relayUnavailable?503:posted.status===429?429:posted.status>=500?502:posted.status);
   }
   if(!result.id||(!b.draft&&!result.url)){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
