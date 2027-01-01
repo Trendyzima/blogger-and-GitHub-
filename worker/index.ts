@@ -778,7 +778,7 @@ async function revokeAuthSession(e:Env,userId:string,claims:{sid?:string;jti:str
   .bind(key,userId,Math.max(claims.exp,now+30*24*60*60),now).run();
  // Expired rows are inert; reclaim them in small best-effort batches after the
  // new revocation is safely committed so cleanup can never block sign-out.
- await e.DB.prepare("DELETE FROM auth_session_revocations WHERE revocation_key IN (SELECT revocation_key FROM auth_session_revocations WHERE expires_at<=? ORDER BY expires_at LIMIT 100)").bind(now).run().catch(()=>{});
+ await e.DB.prepare("DELETE FROM auth_session_revocations WHERE revocation_key IN (SELECT revocation_key FROM auth_session_revocations WHERE expires_at<=? ORDER BY expires_at LIMIT 25)").bind(now).run().catch(()=>{});
 }
 async function isAuthSessionRevoked(e:Env,claims:{sid?:string;jti:string}){
  const key=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti;
