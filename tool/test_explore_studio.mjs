@@ -164,7 +164,7 @@ assert.ok(styles.includes("@media(max-width:360px)"), "Explore heading and topic
 console.log("Explore mobile layout regression contract passed: horizontal headings, compact topic chips and bounded trend cards.");
 
 assert.ok(destination.includes("const [expanded, setExpanded] = React.useState(false)"), "The full destination directory must start collapsed so discovery content is not pushed below a navigation catalogue");
-assert.ok(destination.includes("aria-expanded={expanded}") && destination.includes('aria-controls="explore-destination-groups"'), "The destination directory toggle must expose accessible expanded state and its controlled region");
+assert.ok(destination.includes("aria-expanded={expanded}") && destination.includes('aria-controls={expanded ? "explore-destination-groups" : undefined}'), "The destination directory toggle must expose accessible expanded state and its controlled region");
 assert.ok(destination.includes("{expanded && <div className=\"explore-destination-groups\""), "Destination groups must only mount when the user expands the directory");
 assert.ok(destinationStyles.includes(".explore-destination-directory.is-collapsed") && destinationStyles.includes("flex-direction:row"), "The collapsed destination directory must remain a compact mobile row");
 console.log("Explore destination-directory contract passed: compact by default, accessible on-demand expansion.");
