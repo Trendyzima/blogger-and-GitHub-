@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow,deployWorkflow,previewWorkflow,eventOrchestrator,fusionAdapter] = await Promise.all([
+const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow,deployWorkflow,previewWorkflow,eventOrchestrator,fusionAdapter,cryptoAudit] = await Promise.all([
   readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   readFile(new URL("../worker/schema.sql", import.meta.url), "utf8"),
   readFile(new URL("../wrangler.toml", import.meta.url), "utf8"),
@@ -14,6 +14,7 @@ const [worker,schema,wrangler,scaleContract,webhook,webhookSmoke,ciWorkflow,depl
   readFile(new URL("../.github/workflows/inspect-cloudflare-preview-build.yml", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/blueski-event-orchestrator.yml", import.meta.url), "utf8"),
   readFile(new URL("../.github/workflows/fusion-mesh-adapter.yml", import.meta.url), "utf8"),
+  readFile(new URL("../.github/workflows/crypto-root-audit.yml", import.meta.url), "utf8"),
 ]);
 
 test("Main CI uses HTTP-only smoke checks and never invokes browser automation", () => {
@@ -29,13 +30,21 @@ test("Cloudflare Worker preview checks follow the current PR branch and deployab
 });
 
 test("Main ten-node orchestrator pins current immutable Actions Rank and API revisions", () => {
-  assert.ok(eventOrchestrator.includes("ref: 68d0df9df6811b34bb85cac00b67c68a1da402a0"));
+  assert.ok(eventOrchestrator.includes("ref: a90fdc0334927a3e858c63bf2314ad79f6fcd5b4"));
   assert.ok(eventOrchestrator.includes("ref: 22f1c58bdaee0ccd705cce83cf90e6b2c1c2cedd"));
   assert.ok(eventOrchestrator.includes("inputs.source_commit"));
   assert.ok(eventOrchestrator.includes("cancel-in-progress: false"));
   assert.ok(!eventOrchestrator.includes("26d908dc6847866c2f74544be9cb34950b9da9f5"));
   assert.ok(!eventOrchestrator.includes("c271b06df4b2903973ffde45ea03c43fc22b5f89"));
   assert.ok(fusionAdapter.includes("reusable-fusion-check.yml@68d0df9df6811b34bb85cac00b67c68a1da402a0"));
+});
+
+
+test("production Worker identity compares immutable source separately from repository commit", () => {
+  assert.ok(cryptoAudit.includes("currentMainSourceMatch = body.sourceFingerprint === process.env.EXPECTED_WORKER_SOURCE_FINGERPRINT"));
+  assert.ok(cryptoAudit.includes("buildCommitMatch = body.buildSha === process.env.GITHUB_SHA"));
+  assert.ok(cryptoAudit.includes("&& !currentMainSourceMatch"));
+  assert.ok(cryptoAudit.includes("Build SHA is older than Main because intervening commits did not change worker/ or wrangler.toml"));
 });
 
 test("production Worker cutover is separately approved and uses fail-closed optional secret staging", () => {
@@ -91,7 +100,7 @@ test("Main owns the bounded, read-only ten-node GitHub webhook orchestrator", ()
   assert.ok(webhook.includes("Producer commit mismatch"));
   assert.ok(webhook.includes("push producer mismatch"));
   assert.ok(webhook.includes("repository.replace('/', ':')"), "correlation IDs must satisfy the canonical schema character allowlist");
-  assert.ok(webhook.includes("ref: 68d0df9df6811b34bb85cac00b67c68a1da402a0"), "the mesh must use the immutable verifier with payload-size and media-reference validation");
+  assert.ok(webhook.includes("ref: a90fdc0334927a3e858c63bf2314ad79f6fcd5b4"), "the mesh must use the immutable verifier with payload-size and media-reference validation");
   assert.equal((webhook.match(/repository: Trendyzima\/testagram-api\n\s+ref: 22f1c58bdaee0ccd705cce83cf90e6b2c1c2cedd/g) || []).length, 2, "validation and matrix jobs must use the same immutable API registry revision");
   assert.ok(!webhook.includes("repository: Trendyzima/testagram-api\n          ref: main"), "the matrix must not drift to a mutable API registry");
   assert.ok(webhook.includes("cancel-in-progress: false"), "in-flight producer checks must not be cancelled");

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 const app = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
 const styles = readFileSync(new URL("../src/x-social-experience.css", import.meta.url), "utf8");
 const videoStyles = readFileSync(new URL("../src/video-experience.css", import.meta.url), "utf8");
+const monetization = readFileSync(new URL("../src/monetization.tsx", import.meta.url), "utf8");
 assert.match(app, /feedSentinelRef=React\.useRef/);
 assert.match(app, /new IntersectionObserver/);
 assert.match(app, /rootMargin:"900px 0px"/);
@@ -29,3 +30,48 @@ assert.doesNotMatch(app, /activePages=\["home","posts","videos"/, "The document-
 assert.match(videoStyles, /short-video-infinite-sentinel/);
 
 assert.match(app, /scroller\.scrollHeight-scroller\.scrollTop-scroller\.clientHeight<Math\.max\(1200,scroller\.clientHeight\*2\)/, "Reels must prefetch even if nested IntersectionObserver is unavailable or delayed");
+
+ 
+// Community and Q&A directories use their existing server cursors for automatic
+// scroll pagination, while retaining explicit controls as an accessible fallback.
+assert.match(app, /communitySentinelRef=React\.useRef/);
+assert.match(app, /questionSentinelRef=React\.useRef/);
+assert.match(app, /page!=="communities"\|\|!communityHasMore\|\|communityLoadingMore/);
+assert.match(app, /page!=="questions"\|\|selectedQuestion\|\|!questionHasMore\|\|questionLoadingMore/);
+assert.match(app, /void loadMoreCommunities\(\)/);
+assert.match(app, /void loadMoreQuestions\(\)/);
+assert.match(app, /data-testid="community-pagination"/);
+assert.match(app, /data-testid="question-pagination"/);
+assert.match(app, /More communities will load as you scroll/);
+assert.match(app, /More questions will load as you scroll/);
+
+ 
+// Nested conversation threads also continue automatically with their stable
+// (created_at,id) cursor and keep a manual fallback for assistive/legacy clients.
+assert.match(app, /replySentinelRef=React\.useRef/);
+assert.match(app, /!expanded\|\|!hasMore\|\|loading/);
+assert.match(app, /void load\(true\)/);
+assert.match(app, /data-testid="thread-reply-pagination"/);
+assert.match(app, /More replies will load as you scroll/);
+
+ 
+// Creator catalogue uses the API's opaque cursor and loads another page before
+// the user reaches the end, without removing its explicit accessible fallback.
+assert.match(monetization, /catalogueSentinelRef=React\.useRef/);
+assert.match(monetization, /!catalogueHasMore\|\|catalogueLoadingMore\|\|loading/);
+assert.match(monetization, /rootMargin:"800px 0px"/);
+assert.match(monetization, /void loadMoreCatalogue\(\)/);
+assert.match(monetization, /data-testid="monetization-catalogue-pagination"/);
+assert.match(monetization, /More eligible content will load as you scroll/);
+assert.match(monetization, /Load more articles and videos/);
+
+ 
+// A failed page request pauses automatic observation to avoid a hot retry loop;
+// the visible Retry/Load more control remains available to the user.
+assert.match(app, /!communityHasMore\|\|communityLoadingMore\|\|communityLoadError/);
+assert.match(app, /!questionHasMore\|\|questionLoadingMore\|\|questionLoadError/);
+assert.match(app, /!expanded\|\|!hasMore\|\|loading\|\|loadError/);
+assert.match(app, /communityLoadError\?"Retry"/);
+assert.match(app, /questionLoadError\?"Retry"/);
+assert.match(monetization, /!catalogueHasMore\|\|catalogueLoadingMore\|\|catalogueLoadError\|\|loading/);
+assert.match(monetization, /catalogueLoadError\?"Retry"/);
