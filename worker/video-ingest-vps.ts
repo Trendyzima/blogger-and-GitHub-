@@ -393,7 +393,9 @@ export async function publishBloggerViaVps(
     // automatically switch routes after an ambiguous result.
     throw new Error("vps_publish_outcome_unknown");
   }
-  const raw = await boundedText(response, 32 * 1024);
+  let raw: string;
+  try { raw = await boundedText(response, 32 * 1024); }
+  catch { throw new Error("vps_publish_outcome_unknown"); }
   if (response.status === 429) {
     return new Response(raw || JSON.stringify({ publishStatus: "failed", failureStage: "provider" }), {
       status: 429, headers: { "content-type": "application/json", "cache-control": "no-store" }
