@@ -479,34 +479,21 @@ function localAuthQuotaRateLimit(scope:string,subject:string,limit:number,window
 }
 async function rateLimited(r:Request,e:Env,scope:string,limit:number,windowSeconds:number,identity?:string){
  const ip=r.headers.get("CF-Connecting-IP")||"unknown",subject=identity||getCookie(r,"flixnet_session")||ip,now=Math.floor(Date.now()/1000);
- // Most write and inbox checks use Cloudflare's low-latency edge limiter rather
- // than spending multiple D1 operations on every incoming request.
  const edge=scope.startsWith("federation")?e.FEDERATION_RATE_LIMITER:scope.startsWith("blogger:")?e.BLOGGER_RATE_LIMITER:e.API_RATE_LIMITER;
- if(edge&&windowSeconds===60){
-  // Every short-window admission check uses the already-provisioned edge
-  // limiter. Persisting a D1 rate_limits row for ordinary reads/actions would
-  // multiply writes by request volume and make the free-tier ceiling arrive
-  // long before actual product data needs it.
+ // Never persist per-request rate-limit counters in D1. Edge bindings provide
+ // shared coarse admission control; the bounded isolate bucket preserves each
+ // route's requested longer window when the binding is absent or unavailable.
+ if(edge){
   const capacity=scope.startsWith("federation")?60:scope.startsWith("blogger:")?20:90;
-  const delta=Math.max(1,Math.ceil(capacity/limit));
-  try{const result=await edge.limit({key:await digest(scope+"|"+subject),delta});return !result.success}
-  catch(error){
+  const delta=windowSeconds===60?Math.max(1,Math.ceil(capacity/limit)):1;
+  try{
+   const result=await edge.limit({key:await digest(scope+"|"+subject),delta});
+   if(!result.success)return true;
+  }catch(error){
    console.warn("Edge rate limiter unavailable; using bounded local throttle",error instanceof Error?error.name:"unknown");
-   return localAuthQuotaRateLimit(scope,subject,limit,windowSeconds,now);
   }
  }
- const bucket=await digest(scope+"|"+subject),windowStart=Math.floor(now/windowSeconds)*windowSeconds;
- try{
-  await e.DB.prepare("INSERT INTO rate_limits(bucket_key,window_start,hits) VALUES(?,?,1) ON CONFLICT(bucket_key) DO UPDATE SET window_start=CASE WHEN rate_limits.window_start<? THEN excluded.window_start ELSE rate_limits.window_start END,hits=CASE WHEN rate_limits.window_start<? THEN 1 ELSE rate_limits.hits+1 END").bind(bucket,windowStart,windowStart,windowStart).run();
-  const row=await e.DB.prepare("SELECT hits FROM rate_limits WHERE bucket_key=?").bind(bucket).first<{hits:number}>();return Number(row?.hits||0)>limit
- }catch(error){
-  // Auth availability is preserved only for explicit D1 daily write exhaustion.
-  // The fallback is a bounded isolate-local abuse guard, not a distributed limiter.
-  if(isD1WriteCapacityError(error))return localAuthQuotaRateLimit(scope,subject,limit,windowSeconds,now);
-  const fallback=await oauthD1ReadQuotaFallback({scope,error,subject,now,limiter:scope.startsWith("blogger:")?(e.BLOGGER_RATE_LIMITER||e.API_RATE_LIMITER):e.API_RATE_LIMITER,digest});
-  if(fallback!==null)return fallback;
-  throw error;
- }
+ return localAuthQuotaRateLimit(scope,subject,limit,windowSeconds,now);
 }
 async function reconcileMediaUploadJobs(e:Env,purgeTerminal:boolean){
  // A worker may be evicted after Blogger accepts a request. Never retry an
