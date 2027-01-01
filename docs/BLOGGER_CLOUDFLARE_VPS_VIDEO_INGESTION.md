@@ -21,6 +21,7 @@ The VPS is not required for login, ordinary feed reads, inbound federation or pl
 ### Route 1 — Cloudflare + Instabox + Blogger
 
 Main Worker configuration for this route is separate from metadata ingestion:
+- BLOGGER_PUBLISH_RELAY_ENABLED=true (explicit VPS opt-in; keep false/unset until the dedicated secrets and Main bindings are configured)
 - BLOGGER_PUBLISH_VPS_URL=https://ingest.blueski.top
 - BLOGGER_PUBLISH_ACCESS_CLIENT_ID
 - BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET
