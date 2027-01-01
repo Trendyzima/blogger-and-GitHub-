@@ -140,8 +140,9 @@ export function ExploreStudio({
   const loadMoreSentinelRef = React.useRef<HTMLDivElement | null>(null);
   const onLoadMoreRef = React.useRef(onLoadMore);
   React.useEffect(() => { onLoadMoreRef.current = onLoadMore; }, [onLoadMore]);
+  const deferredQuery = React.useDeferredValue(query);
   const parsedSearch = React.useMemo(() => parseAdvancedSearchQuery(query), [query]);
-  const deferredSearch = React.useDeferredValue(parsedSearch);
+  const deferredSearch = React.useMemo(() => parseAdvancedSearchQuery(deferredQuery), [deferredQuery]);
   React.useEffect(() => {
     let active = true;
     if (!signedIn) { setSavedSearches([]); setSavedSearchLoading(false); setSavedSearchAvailable(false); return () => { active = false; }; }
