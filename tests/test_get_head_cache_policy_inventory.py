@@ -258,6 +258,27 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
         self.assertIn('"cloudflare-cdn-cache-control":"no-store"', json_helper)
         self.assertIn('"cdn-cache-control":"no-store"', json_helper)
 
+    def test_public_topic_cache_is_generation_keyed_and_external_no_store(self):
+        start = self.worker.index('if(p==="/api/public/topics"&&r.method==="GET"){')
+        end = self.worker.index('if(p==="/api/public/blogger-video"&&r.method==="GET"){', start)
+        route = self.worker[start:end]
+        self.assertLess(
+            route.index('SELECT revision FROM blogger_public_feed_revision'),
+            route.index("caches.default.match(topicCacheKey)"),
+            "current durable generation must be read before any topic cache lookup",
+        )
+        self.assertIn('cacheUrl.searchParams.set("generation",String(generation))', route)
+        self.assertNotIn("/__testagram_cache/public-topics/v2", route)
+        self.assertIn("if(generation!==null)", route)
+        self.assertIn("return noStorePublicResponse(cachedTopics)", route)
+        self.assertIn("return noStorePublicResponse(cacheable)", route)
+        self.assertIn("if(topicCacheKey)await caches.default.put(topicCacheKey,cacheable.clone())", route)
+        helper_start = self.worker.index("function noStorePublicResponse")
+        helper_end = self.worker.index("async function refreshPublicFeed", helper_start)
+        helper = self.worker[helper_start:helper_end]
+        self.assertIn('headers.set("cache-control","no-store")', helper)
+        self.assertIn('headers.set("cloudflare-cdn-cache-control","no-store")', helper)
+
     def test_federation_discovery_revalidates_privacy_before_internal_cache(self):
         federation = (ROOT / "worker" / "federation.ts").read_text(encoding="utf-8")
         helper_start = federation.index("function noStoreDiscoveryResponse")
