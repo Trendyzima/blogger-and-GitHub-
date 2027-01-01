@@ -145,6 +145,8 @@ jobs:
           node-version: 22
       - name: Run Testagram automation unit and safety tests
         run: python3 -m unittest discover -s tests -p '*_test.py' -v
+      - name: Verify GET/HEAD route inventory and privacy-safe cache boundaries
+        run: python3 tests/test_get_head_cache_policy_inventory.py
       - name: Test social discovery pagination and personalized feed preferences
         run: python3 -m unittest tests.social_discovery_personalized_feeds_test -v
       - name: Test discovery ranking, phrase boundaries and place signals
