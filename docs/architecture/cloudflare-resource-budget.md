@@ -58,7 +58,7 @@ The retention indexes are included in the canonical schema and in `20261226_boun
 
 Cloudflare's published limits and prices can change. Do not assume any free tier is permanent.
 
-- Keep Worker admission limiters and D1 fallback rate limits enabled.
+- Use the existing edge admission bindings with a bounded isolate-local fallback; never persist per-request rate-limit counters in D1.
 - Keep scheduled maintenance bounded; do not add per-minute table scans.
 - Use existing indexes for cleanup predicates.
 - Cache public feed responses briefly and serve stale responses where policy allows; do not cache authenticated or private responses.
