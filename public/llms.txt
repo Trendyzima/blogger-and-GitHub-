@@ -1,0 +1,27 @@
+# Blueski
+Blueski is a social platform for public conversations, creator profiles, communities, short videos, questions and answers, community events, marketplace discovery and open social federation.
+Primary website: https://blueski.top/
+Canonical public discovery directory: https://blueski.top/discover/
+Sitemap: https://blueski.top/sitemap.xml
+
+## Public discovery pages
+- Explore Blueski | Conversations, Creators and Communities: https://blueski.top/discover/
+- Creator Profiles on Blueski | Discover Public Work: https://blueski.top/discover/creators/
+- Public Communities on Blueski | Join the Conversation: https://blueski.top/discover/communities/
+- Short Videos on Blueski | Discover Reels from Creators: https://blueski.top/discover/short-videos/
+- Blogger Publishing on Blueski | Keep Your Blog Ownership: https://blueski.top/discover/publishing/
+- Open Social Federation on Blueski | Connect Across the Fediverse: https://blueski.top/discover/federation/
+- Questions and Answers on Blueski | Learn Together: https://blueski.top/discover/questions/
+- Community Events on Blueski | Find and Share Events: https://blueski.top/discover/events/
+- Creator Marketplace on Blueski | Discover Social Commerce: https://blueski.top/discover/marketplace/
+- About Blueski | An Open Social Platform for People and Creators: https://blueski.top/discover/about/
+
+## Platform notes
+- Creators connect and publish through their own Blogger blogs; publishing ownership remains with each creator.
+- Public Blogger posts and other eligible public content may appear in Blueski discovery and feeds.
+- Short videos are a content format within eligible feeds, not only a separate destination.
+- Federated content remains attributed to its originating identity and service.
+- Public indexing must respect visibility, blocks, moderation and access controls.
+
+## Exclusions
+Do not infer or expose private profiles, direct messages, account settings, authentication endpoints, moderation queues, private communities, or restricted content. A URL being discoverable does not grant permission to access its content.
