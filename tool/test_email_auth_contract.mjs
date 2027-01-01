@@ -133,11 +133,13 @@ test("email verification links automatically verify and return members to sign-i
   assert.ok(panel.includes("This verification link is invalid or expired"));
 });
 
-test("email sign-out clears the browser session even when server-side revocation is unavailable", () => {
+test("email web sign-out confirms server-side revocation before clearing the browser session", () => {
   const start = worker.indexOf('if(p==="/auth/logout"&&r.method==="POST")');
   const end = worker.indexOf('if(p==="/api/me")', start);
   assert.ok(start >= 0 && end > start);
   const logout = worker.slice(start, end);
+  assert.ok(logout.includes("revokeAuthSession(e,claims.sub,claims)"));
+  assert.ok(logout.includes("status:503"), "failed server-side revocation must not be reported as successful logout");
   assert.ok(logout.includes("flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"));
   assert.ok(logout.includes("return new Response(null,{status:204"));
 });
