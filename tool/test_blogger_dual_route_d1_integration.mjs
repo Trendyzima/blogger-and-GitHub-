@@ -534,11 +534,11 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     const receiptAdmission = await callWorker("/api/posts/direct-admit", {
       blogId, idempotencyKey: providerReceiptKey,
     });
-    assert.equal(receiptAdmission.status, 200, await receiptAdmission.text());
+    assert.equal(receiptAdmission.status, 200);
     const receiptClaim = await callWorker("/api/posts/direct-provider-claim", {
       blogId, idempotencyKey: providerReceiptKey,
     });
-    assert.equal(receiptClaim.status, 200, await receiptClaim.text());
+    assert.equal(receiptClaim.status, 200);
 
     const providerFailurePayload = {
       blogId,
@@ -550,7 +550,7 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
       "/api/posts/direct-provider-failure",
       providerFailurePayload,
     );
-    assert.equal(firstFailureReceipt.status, 200, await firstFailureReceipt.text());
+    assert.equal(firstFailureReceipt.status, 200);
     assert.equal((await firstFailureReceipt.json()).recorded, true);
 
     // Simulate the mobile client retrying because the first 200 response was
@@ -575,11 +575,11 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     const retryAdmission = await callWorker("/api/posts/direct-admit", {
       blogId, idempotencyKey: providerReceiptKey,
     });
-    assert.equal(retryAdmission.status, 200, await retryAdmission.text());
+    assert.equal(retryAdmission.status, 200);
     const retryClaim = await callWorker("/api/posts/direct-provider-claim", {
       blogId, idempotencyKey: providerReceiptKey,
     });
-    assert.equal(retryClaim.status, 200, await retryClaim.text());
+    assert.equal(retryClaim.status, 200);
 
   } finally {
     globalThis.fetch = originalFetch;
