@@ -41,7 +41,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: 8d7944b4662b1652eec14de4cf3483d50e45d2e8
+          ref: ca663fe0aaad2aed817a8a9b289308d7462268fc
           path: actions-rank-contract
           persist-credentials: false
       - name: Checkout pinned Blogger media delivery compatibility tests
@@ -62,7 +62,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-data-centre-
-          ref: add777ebbc0c3e8bf609163cde6672a03f83603f
+          ref: 72105443493097a9ce8d41ef1909f7ad428f0a68
           path: data-centre
           persist-credentials: false
       - name: Checkout pinned Algorithm offline evaluation source
