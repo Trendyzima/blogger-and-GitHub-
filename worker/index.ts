@@ -2425,7 +2425,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    }
    return json({error:"Blogger has not yet returned a post with this request marker. Testagram retained the original request; retry this same post and key rather than creating another post.",publishStatus:"unknown",reconciliation:"pending"},409);
   }
-  if(attempt?.status==="processing"&&!ownsReservation)return json({error:"This publishing request is already being processed. Retry with the same key shortly.",publishStatus:"processing"},409);
+  if(attempt?.status==="processing"&&!ownsReservation){let routeEvidence:any=null;try{routeEvidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{};if(routeEvidence?.route==="direct"&&routeEvidence?.failureStage==="direct_admission")return json({error:"The direct Blogger route already owns this operation. Resume it with the same operation key; do not start a hybrid retry.",publishStatus:"processing",route:"direct",failureStage:"direct_admission"},409);return json({error:"This publishing request is already being processed. Retry with the same key shortly.",publishStatus:"processing"},409);}
   if(attempt?.status==="failed"){
    const claimed=await e.DB.prepare("UPDATE publish_requests SET status='processing',response_json=NULL,updated_at=? WHERE idempotency_key=? AND status='failed'").bind(now,idempotencyKey).run();
    if(Number(claimed.meta?.changes||0)!==1)return json({error:"This publishing request is changing state. Retry with the same key."},409);
