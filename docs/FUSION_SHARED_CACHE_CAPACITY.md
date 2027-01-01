@@ -29,6 +29,14 @@ The Main Worker response wrapper supplies both browser `Cache-Control: no-store`
 | Backend/VPS | No general-purpose cache, no D1 mirror and no media-byte cache; retains only bounded temporary video metadata/staging |
 | Data Centre | Retention, deletion and privacy conformance; verifies that cache invalidation cannot resurrect deleted/private data |
 
+## 15,000-user shared-cache target
+
+The target for a popular, eligible public representation is one canonical shared cache entry reused by at least 15,000 distinct users. This is a scale target, not a hard per-entry user limit and not evidence that 15,000 users have already been measured. The CDN may serve substantially more consumers where demand and edge capacity permit. A cache entry is keyed only by canonical public representation inputs (route, schema version, normalized bounded query/page, public feature flags and, where safe, a durable content generation). Never include viewer IDs, cookies, Authorization, session identifiers, follows, blocks, private membership or viewer-specific engagement flags.
+
+The current `caches.default` feed-engagement aggregate cache is inside the Worker. It can reuse one aggregate object across users and reduce repeated D1 aggregate queries, but every request still invokes the Worker. It is not the Worker-independent CDN delivery path and must not be counted as a Worker bypass. The 15,000-user target applies to the shared representation at the CDN serving layer once an independently served public route is implemented and verified. Do not promote `/api/public/posts` to shared CDN caching until all generation, privacy, deletion, ownership and moderation invalidation gates below pass.
+
+Measure this target with synthetic and staged load: distinct consumers, same canonical cache key, CDN HIT ratio by region, Worker invocation count, origin requests, stale age, invalidation propagation and privacy-isolation tests. Do not infer 15,000 users from a unit test or a cache-hit ratio alone.
+
 ## Cache classes
 
 ### A. Immutable public assets
