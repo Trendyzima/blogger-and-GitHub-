@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { publishBloggerViaVps } from "../worker/video-ingest-vps.ts";
+
+test("hybrid Blogger route signs the exact VPS publish request and preserves the shared operation key", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured = null;
+  globalThis.fetch = async (url, init) => {
+    captured = { url: String(url), init };
+    return new Response(JSON.stringify({
+      id: "123456789012345",
+      url: "https://owner.blogspot.com/2027/01/hybrid.html",
+      title: "Hybrid post",
+      draft: false,
+      published: true,
+      publishStatus: "succeeded"
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const response = await publishBloggerViaVps({
+      VIDEO_INGEST_URL: "https://ingest.blueski.top/",
+      VIDEO_INGEST_ACCESS_CLIENT_ID: "access-client-id",
+      VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret",
+      VIDEO_INGEST_HMAC_KEY: "test-hmac-key-with-more-than-thirty-two-bytes"
+    }, {
+      access_token: "short-lived-google-token",
+      blog_id: "123456789012345",
+      idempotency_key: "same-operation-key-123456789",
+      title: "Hybrid post",
+      content: "<p>Body</p>",
+      labels: ["test"],
+      draft: false,
+      custom_metadata: JSON.stringify({ blueskiPublishKey: "same-operation-key-123456789" })
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).publishStatus, "succeeded");
+    assert.equal(captured.url, "https://ingest.blueski.top/v1/publish");
+    assert.equal(captured.init.method, "POST");
+    const body = JSON.parse(captured.init.body);
+    assert.equal(body.idempotency_key, "same-operation-key-123456789");
+    assert.equal(body.custom_metadata.includes("same-operation-key-123456789"), true);
+    assert.ok(captured.init.headers["X-Testagram-Signature"]);
+    assert.ok(captured.init.headers["X-Testagram-Nonce"]);
+    assert.equal(captured.init.headers["CF-Access-Client-Id"], "access-client-id");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("hybrid route rejects missing VPS configuration before any network request", async () => {
+  await assert.rejects(() => publishBloggerViaVps({}, {
+    access_token: "short-lived-google-token",
+    blog_id: "123456789012345",
+    idempotency_key: "same-operation-key-123456789",
+    title: "Hybrid post",
+    content: "<p>Body</p>",
+    labels: [],
+    draft: false,
+    custom_metadata: "{}"
+  }), /vps_ingest_not_configured/);
+});
+
+test("hybrid and direct routes share one Blogger custom-metadata operation key", async () => {
+  const [worker, direct, composer] = await Promise.all([
+    readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/blogger-direct.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/main.tsx", import.meta.url), "utf8")
+  ]);
+  assert.match(worker, /root\.blueskiPublishKey=idempotencyKey/);
+  assert.match(worker, /publishBloggerViaVps\(e/);
+  assert.match(direct, /blueskiPublishKey: key/);
+  assert.match(composer, /failureStage==="hybrid_admission"/);
+  assert.match(composer, /failureStage==="relay_unavailable"/);
+  assert.doesNotMatch(composer, /canUseDirectRoute[^;]*publishStatus==="unknown"/);
+});
+
+test("provider quota failures and ambiguous hybrid outcomes do not automatically race a direct insert", async () => {
+  const [worker, composer] = await Promise.all([
+    readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/main.tsx", import.meta.url), "utf8")
+  ]);
+  assert.match(worker, /failureStage:"provider"/);
+  assert.match(worker, /publishStatus:"unknown"/);
+  assert.match(composer, /d\.failureStage==="hybrid_admission"/);
+  assert.match(composer, /d\.failureStage==="relay_unavailable"/);
+  assert.doesNotMatch(composer, /canUseDirectRoute\s*=\s*[^;]*failureStage==="provider"/);
+});
