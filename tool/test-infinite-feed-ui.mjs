@@ -58,7 +58,7 @@ assert.match(app, /More replies will load as you scroll/);
 // Creator catalogue uses the API's opaque cursor and loads another page before
 // the user reaches the end, without removing its explicit accessible fallback.
 assert.match(monetization, /catalogueSentinelRef=React\.useRef/);
-assert.match(monetization, /!catalogueHasMore\|\|catalogueLoadingMore\|\|loading/);
+assert.match(monetization, /!catalogueHasMore\|\|catalogueLoadingMore\|\|catalogueLoadError\|\|loading/);
 assert.match(monetization, /rootMargin:"900px 0px"/);
 assert.match(monetization, /void loadMoreCatalogue\(\)/);
 assert.match(monetization, /data-testid="monetization-catalogue-pagination"/);
