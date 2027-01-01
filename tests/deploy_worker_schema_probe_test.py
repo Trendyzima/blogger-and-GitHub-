@@ -260,7 +260,7 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIsNotNone(worker_pin, "Worker release must pin the central ten-repository API contract immutably")
         self.assertEqual(worker_pin.group(1), "3c36c9a0628f25c88273d26e780f520b34413fa3", "Production Worker must remain on the accepted API mainline during candidate validation")
         self.assertNotEqual(worker_pin.group(1), main_pin.group(1), "Main CI candidate pins must not silently move the production Worker")
-        self.assertEqual(main_pin.group(1), "cfab5c526925c595a7b2e5733a7f621e20801612", "Main CI must pin the reviewed API source-lock candidate aligned with the signed continuity contract")
+        self.assertEqual(main_pin.group(1), "17880a7da16a2f635831c9d0bad0e5ee06d554f1", "Main CI must pin the reviewed API source-lock candidate aligned with the signed continuity contract")
         self.assertNotIn("ref: 31e7ab5049fd4067aee2532a0243c65bfee8c5a5", worker_workflow)
 
 if __name__ == "__main__":
