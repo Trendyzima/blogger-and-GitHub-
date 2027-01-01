@@ -17,7 +17,7 @@ const accessEnv = {
 const hex = (bytes) => Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, "0")).join("");
 async function signedRequest(env, method, path, body = "", timestamp = String(Math.floor(Date.now() / 1000)), requestNonce = nonce) {
   const bodyDigest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
-  const canonical = [method.toUpperCase(), path, timestamp, requestNonce, bodyDigest].join("\\n");
+  const canonical = [method.toUpperCase(), path, timestamp, requestNonce, bodyDigest].join("\n");
   const key = await crypto.subtle.importKey(
     "raw", new TextEncoder().encode(env.VIDEO_INGEST_HMAC_KEY),
     { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
