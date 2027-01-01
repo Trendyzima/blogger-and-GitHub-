@@ -41,7 +41,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: 0e8ee87aa6f8c3663e27931ac9d4952a6f70ca66
+          ref: a2eae25201c5121355e252b033d160fa509c4956
           path: actions-rank-contract
           persist-credentials: false
       - name: Checkout pinned Blogger media delivery compatibility tests
@@ -83,7 +83,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-backend-
-          ref: 7b081fd560775b26cf488187162f62dd3a42735d
+          ref: 4d55095477e82d2832d4a01139f7bbba01e2f493
           path: video-worker
           persist-credentials: false
       - name: Set up Go for CDN compatibility tests
