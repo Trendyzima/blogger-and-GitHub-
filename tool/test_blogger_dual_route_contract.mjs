@@ -71,6 +71,7 @@ test("hybrid and direct routes share one Blogger custom-metadata operation key",
   assert.match(worker, /root\.blueskiPublishKey=idempotencyKey/);
   assert.match(worker, /publishBloggerViaVps\(e/);
   assert.match(worker, /googleSubject:bloggerOnboarding\?\.google_identity_verified_at/);
+  assert.match(worker, /BLOGGER_PUBLISH_RELAY_ENABLED/);
   assert.match(worker, /BLOGGER_PUBLISH_ACCESS_CLIENT_ID/);
   assert.match(worker, /BLOGGER_PUBLISH_HMAC_KEY/);
   assert.match(worker, /bloggerPublishEndpoint\(env, "\/v1\/publish"\)/);
