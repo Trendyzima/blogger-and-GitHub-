@@ -154,3 +154,9 @@ assert.ok(component.includes("response.status === 404") && component.includes("s
 
 assert.match(component, /posts = Array\.isArray\(posts\) \? posts : \[\]/, "Explore must tolerate an unavailable or malformed post collection");
 assert.match(component, /creators = Array\.isArray\(creators\) \? creators : \[\]/, "Explore must tolerate malformed creator suggestions");
+
+assert.ok(styles.includes(".explore-studio-topics>.explore-studio-subhead>div{display:block;flex:1 1 auto;width:auto;min-width:0}"), "Mobile topic heading must retain a usable flex width instead of collapsing into a vertical word");
+assert.ok(styles.includes("writing-mode:horizontal-tb") && styles.includes("white-space:nowrap"), "Topic chips must retain horizontal, single-line labels on narrow screens");
+assert.ok(styles.includes("max-height:88px"), "Trend cards must not stretch into oversized vertical pills on mobile");
+assert.ok(styles.includes("@media(max-width:360px)"), "Explore heading and topic controls must remain usable on very narrow devices");
+console.log("Explore mobile layout regression contract passed: horizontal headings, compact topic chips and bounded trend cards.");
