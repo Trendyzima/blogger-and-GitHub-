@@ -24,6 +24,7 @@ export type VpsVideoIngestEnv = {
   VIDEO_INGEST_ACCESS_CLIENT_ID?: string;
   VIDEO_INGEST_ACCESS_CLIENT_SECRET?: string;
   VIDEO_INGEST_HMAC_KEY?: string;
+  BLOGGER_PUBLISH_RELAY_ENABLED?: string;
   BLOGGER_PUBLISH_VPS_URL?: string;
   BLOGGER_PUBLISH_ACCESS_CLIENT_ID?: string;
   BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET?: string;
@@ -333,7 +334,7 @@ export async function verifyVpsIngestAccessToken(
 
 
 function bloggerPublishEndpoint(env: VpsVideoIngestEnv, path: string): URL {
-  if (!env.BLOGGER_PUBLISH_VPS_URL ||
+  if (env.BLOGGER_PUBLISH_RELAY_ENABLED !== "true" || !env.BLOGGER_PUBLISH_VPS_URL ||
       !env.BLOGGER_PUBLISH_ACCESS_CLIENT_ID ||
       !env.BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET ||
       new TextEncoder().encode(env.BLOGGER_PUBLISH_HMAC_KEY || "").length < 32) {
