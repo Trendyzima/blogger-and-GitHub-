@@ -272,7 +272,7 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
                     route.count(directive), 3,
                     "fresh HIT, stale HIT and MISS must all override internal cache headers",
                 )
-        self.assertNotRegex(route, r'headers\\.set\\("cache-control","public')
+        self.assertNotRegex(route, r'headers\.set\("cache-control","public')
         self.assertIn("cache.put(freshKey,fresh.clone())", self.worker)
         self.assertIn("cache.put(staleKey,stale)", self.worker)
 
