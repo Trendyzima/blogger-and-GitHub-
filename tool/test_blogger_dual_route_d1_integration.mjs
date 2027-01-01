@@ -540,10 +540,14 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
       blogId, idempotencyKey: providerReceiptKey,
     });
     assert.equal(receiptClaim.status, 200);
+    const receiptClaimBody = await receiptClaim.json();
+    assert.equal(receiptClaimBody.claimed, true);
+    assert.match(receiptClaimBody.providerAttemptId, /^[A-Za-z0-9_-]{32,64}$/);
 
     const providerFailurePayload = {
       blogId,
       idempotencyKey: providerReceiptKey,
+      providerAttemptId: receiptClaimBody.providerAttemptId,
       providerStatus: 429,
       providerErrorCode: "provider_rejected",
     };
@@ -581,6 +585,127 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
       blogId, idempotencyKey: providerReceiptKey,
     });
     assert.equal(retryClaim.status, 200);
+    const retryClaimBody = await retryClaim.json();
+    assert.notEqual(retryClaimBody.providerAttemptId, receiptClaimBody.providerAttemptId);
+
+    // A delayed 429 receipt from the previous attempt must not be allowed to
+    // poison the new provider claim under the same publication identity.
+    const staleFailureReceipt = await callWorker(
+      "/api/posts/direct-provider-failure",
+      providerFailurePayload,
+    );
+    assert.equal(staleFailureReceipt.status, 409);
+    const retriedProviderState = await row(providerReceiptKey);
+    assert.equal(retriedProviderState.status, "processing");
+    assert.equal(JSON.parse(retriedProviderState.response_json).failureStage, "direct_provider_started");
+    assert.equal(JSON.parse(retriedProviderState.response_json).providerAttemptId, retryClaimBody.providerAttemptId);
+
+    // Scenario 8: hold successful Blogger verification while the definitive
+    // provider-failure receipt wins the D1 compare-and-swap. The losing
+    // reconciliation must leave all canonical feed tables untouched.
+    const arbitrationKey = "dual-route-receipt-reconcile-race-20270101";
+    const arbitrationPostId = "987654321098768";
+    const arbitrationUrl = "https://owner.blogspot.com/2027/01/receipt-reconcile-race.html";
+    const arbitrationMarker = "tgpub_" + (await sha256(userId + "|" + arbitrationKey)).slice(0, 32);
+    await db.prepare("INSERT INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+      .bind(arbitrationKey,userId,blogId,payloadHash,"failed",
+        JSON.stringify({route:"hybrid",failureStage:"relay_unavailable",receiptHash}),now,now).run();
+    const arbitrationAdmission = await callWorker("/api/posts/direct-admit",{blogId,idempotencyKey:arbitrationKey});
+    assert.equal(arbitrationAdmission.status,200);
+    const arbitrationClaim = await callWorker("/api/posts/direct-provider-claim",{blogId,idempotencyKey:arbitrationKey});
+    assert.equal(arbitrationClaim.status,200);
+    const arbitrationClaimBody = await arbitrationClaim.json();
+    providerPosts.set(arbitrationPostId,{
+      id:arbitrationPostId,blog:{id:blogId},title,content:body,
+      url:arbitrationUrl,published:"2027-01-01T19:10:00.000Z",updated:"2027-01-01T19:10:00.000Z",
+      status:"LIVE",customMetaData:JSON.stringify({blueskiPublishKey:arbitrationKey,blueskiPublisher:"blueski-direct-v1"}),
+      labels:[arbitrationMarker,...labels],
+    });
+    const revisionBeforeArbitration = await db.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first();
+    let releaseArbitrationRead;
+    let markArbitrationRead;
+    const arbitrationReadStarted = new Promise(resolve=>{markArbitrationRead=resolve;});
+    providerReadBarrier = {
+      async arrive(){
+        markArbitrationRead();
+        await new Promise(resolve=>{releaseArbitrationRead=resolve;});
+      },
+    };
+    const losingReconcilePromise = callWorker("/api/posts/direct-reconcile",{
+      blogId,postId:arbitrationPostId,idempotencyKey:arbitrationKey,
+    });
+    await arbitrationReadStarted;
+    const winningFailureReceipt = await callWorker("/api/posts/direct-provider-failure",{
+      blogId,idempotencyKey:arbitrationKey,providerAttemptId:arbitrationClaimBody.providerAttemptId,
+      providerStatus:429,providerErrorCode:"provider_rejected",
+    });
+    assert.equal(winningFailureReceipt.status,200,await winningFailureReceipt.text());
+    releaseArbitrationRead();
+    const losingReconcile = await losingReconcilePromise;
+    providerReadBarrier = null;
+    assert.equal(losingReconcile.status,503,await losingReconcile.text());
+    const arbitrationState = await row(arbitrationKey);
+    assert.equal(arbitrationState.status,"failed");
+    assert.equal(JSON.parse(arbitrationState.response_json).failureStage,"provider");
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_post_owners WHERE post_key=?").bind(arbitrationUrl).first().then(x=>x.n),0);
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_public_posts WHERE post_key=?").bind(arbitrationUrl).first().then(x=>x.n),0);
+    const revisionAfterArbitration = await db.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first();
+    assert.equal(revisionAfterArbitration.revision,revisionBeforeArbitration.revision);
+
+    // A receipt arriving after successful canonical reconciliation cannot
+    // retroactively turn the completed publication into a failed attempt.
+    const successKey = "dual-route-reconcile-wins-receipt-race-20270101";
+    const successPostId = "987654321098769";
+    const successUrl = "https://owner.blogspot.com/2027/01/reconcile-wins.html";
+    const successMarker = "tgpub_" + (await sha256(userId + "|" + successKey)).slice(0, 32);
+    await db.prepare("INSERT INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+      .bind(successKey,userId,blogId,payloadHash,"failed",
+        JSON.stringify({route:"hybrid",failureStage:"relay_unavailable",receiptHash}),now,now).run();
+    assert.equal((await callWorker("/api/posts/direct-admit",{blogId,idempotencyKey:successKey})).status,200);
+    const successClaim = await callWorker("/api/posts/direct-provider-claim",{blogId,idempotencyKey:successKey});
+    assert.equal(successClaim.status,200);
+    const successClaimBody = await successClaim.json();
+    providerPosts.set(successPostId,{
+      id:successPostId,blog:{id:blogId},title,content:body,
+      url:successUrl,published:"2027-01-01T19:15:00.000Z",updated:"2027-01-01T19:15:00.000Z",
+      status:"LIVE",customMetaData:JSON.stringify({blueskiPublishKey:successKey,blueskiPublisher:"blueski-direct-v1"}),
+      labels:[successMarker,...labels],
+    });
+    const successReconcile = await callWorker("/api/posts/direct-reconcile",{blogId,postId:successPostId,idempotencyKey:successKey});
+    assert.equal(successReconcile.status,200,await successReconcile.text());
+    const losingLateFailure = await callWorker("/api/posts/direct-provider-failure",{
+      blogId,idempotencyKey:successKey,providerAttemptId:successClaimBody.providerAttemptId,
+      providerStatus:429,providerErrorCode:"provider_rejected",
+    });
+    assert.equal(losingLateFailure.status,409);
+    const successState = await row(successKey);
+    assert.equal(successState.status,"succeeded");
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_post_owners WHERE post_key=?").bind(successUrl).first().then(x=>x.n),1);
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_public_posts WHERE post_key=?").bind(successUrl).first().then(x=>x.n),1);
+
+    // Scenario 9: direct provider claim and a hybrid retry overlap on the same
+    // already-admitted publication. The hybrid route must not reach the relay
+    // or provider regardless of which request observes the D1 state first.
+    const claimRaceKey = "dual-route-claim-hybrid-retry-race-20270101";
+    await db.prepare("INSERT INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+      .bind(claimRaceKey,userId,blogId,payloadHash,"failed",
+        JSON.stringify({route:"hybrid",failureStage:"relay_unavailable",receiptHash}),now,now).run();
+    assert.equal((await callWorker("/api/posts/direct-admit",{blogId,idempotencyKey:claimRaceKey})).status,200);
+    const providerCallsBeforeClaimRace = providerCalls.length;
+    const [claimRaceClaim,claimRaceHybrid] = await Promise.all([
+      callWorker("/api/posts/direct-provider-claim",{blogId,idempotencyKey:claimRaceKey}),
+      callWorker("/api/posts",{blogId,title,content:body,labels,draft:false},{"Idempotency-Key":claimRaceKey}),
+    ]);
+    assert.equal(claimRaceClaim.status,200,await claimRaceClaim.text());
+    const claimRaceClaimBody = await claimRaceClaim.json();
+    assert.equal(claimRaceClaimBody.claimed,true);
+    const claimRaceHybridBody = await claimRaceHybrid.json();
+    assert.equal(claimRaceHybrid.status,409,JSON.stringify(claimRaceHybridBody));
+    assert.equal(claimRaceHybridBody.route,"direct");
+    assert.equal(providerCalls.length,providerCallsBeforeClaimRace,"hybrid retry must not call relay or Blogger after direct provider claim");
+    const claimRaceState = await row(claimRaceKey);
+    assert.equal(JSON.parse(claimRaceState.response_json).failureStage,"direct_provider_started");
+    assert.equal(JSON.parse(claimRaceState.response_json).providerAttemptId,claimRaceClaimBody.providerAttemptId);
 
   } finally {
     globalThis.fetch = originalFetch;
