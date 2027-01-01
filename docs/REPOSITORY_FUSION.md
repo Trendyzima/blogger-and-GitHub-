@@ -1,6 +1,6 @@
 # Testagram ten-repository fusion contract
 
-Machine-readable contract version: 123.
+Machine-readable contract version: 124.
 
 The current Main CI Actions Rank source pin is `68d0df9df6811b34bb85cac00b67c68a1da402a0` (contract v124 merged mainline; CI pin synchronized).
 
