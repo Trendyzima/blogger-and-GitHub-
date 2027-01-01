@@ -220,5 +220,43 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
         self.assertIn('headers.set("cloudflare-cdn-cache-control","no-store")', self.worker)
         self.assertIn('headers.set("x-blueski-worker-execution-id",crypto.randomUUID())', self.worker)
 
+    def test_dynamic_and_delegated_get_head_routes_are_classified_and_no_store(self):
+        worker = WORKER.read_text(encoding="utf-8")
+        inventory = INVENTORY.read_text(encoding="utf-8")
+        dynamic_routes = {
+            "/api/stories/{id}": r'if(p.match(/^\/api\/stories\/[A-Za-z0-9_-]{1,128}$/)&&r.method==="GET")',
+            "/api/stories/{id}/viewers": r'if(p.match(/^\/api\/stories\/[A-Za-z0-9_-]{1,128}\/viewers$/)&&r.method==="GET")',
+            "/media/{assetId}": 'if(p.startsWith("/media/")&&(r.method==="GET"||r.method==="HEAD"))',
+            "/media/proxy?url=...": 'if(p==="/media/proxy"&&(r.method==="GET"||r.method==="HEAD"))',
+        }
+        for route, marker in dynamic_routes.items():
+            self.assertIn(marker, worker, f"dynamic/delegated route missing from source: {route}")
+            row = next((line for line in inventory.splitlines() if route in line), "")
+            self.assertTrue(row, f"dynamic/delegated route missing from cache inventory: {route}")
+            self.assertIn("no-store", row.lower(), f"dynamic/delegated route must remain no-store: {route}")
+
+        story_start = worker.index(dynamic_routes["/api/stories/{id}"])
+        story_end = worker.index('if(p=="=/api/stories/replies"', story_start) if 'if(p=="=/api/stories/replies"' in worker else worker.index('if(p==="/api/stories/replies"', story_start)
+        self.assertIn("return json(", worker[story_start:story_end])
+
+        viewers_start = worker.index(dynamic_routes["/api/stories/{id}/viewers"])
+        viewers_end = worker.index('if(p==="/api/communities/events"', viewers_start)
+        self.assertIn("return json(", worker[viewers_start:viewers_end])
+
+        proxy_start = worker.index("async function proxyBloggerVideo")
+        proxy_end = worker.index("\nasync function run(", proxy_start)
+        proxy = worker[proxy_start:proxy_end]
+        self.assertIn('"cache-control":"no-store"', proxy)
+        self.assertIn('"cloudflare-cdn-cache-control":"no-store"', proxy)
+        self.assertIn('"cdn-cache-control":"no-store"', proxy)
+        self.assertIn("proxyBloggerVideo(r,target)", worker)
+
+        json_start = worker.index("const json=(x:unknown")
+        json_end = worker.index(";", json_start)
+        json_helper = worker[json_start:json_end]
+        self.assertIn('"cache-control":"no-store"', json_helper)
+        self.assertIn('"cloudflare-cdn-cache-control":"no-store"', json_helper)
+        self.assertIn('"cdn-cache-control":"no-store"', json_helper)
+
 if __name__ == "__main__":
     unittest.main()
