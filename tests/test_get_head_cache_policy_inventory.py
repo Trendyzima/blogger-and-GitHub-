@@ -258,6 +258,23 @@ class GetHeadCachePolicyInventoryTests(unittest.TestCase):
         self.assertIn('"cloudflare-cdn-cache-control":"no-store"', json_helper)
         self.assertIn('"cdn-cache-control":"no-store"', json_helper)
 
+    def test_blogger_backfills_advance_generation_atomically_with_content(self):
+        posts_start = self.worker.index("function schedulePublicPostsBackfill")
+        videos_start = self.worker.index("function schedulePublicVideoIndexRepair", posts_start)
+        posts = self.worker[posts_start:videos_start]
+        self.assertIn("backfillRows.push(", posts)
+        self.assertIn("await e.DB.batch([insert,e.DB.prepare(", posts)
+        self.assertIn("WHERE id=1 AND changes()>0", posts)
+        self.assertNotIn("INSERT OR IGNORE INTO blogger_public_posts", posts.split("if(backfillRows.length)")[0])
+
+        video_end = self.worker.index("type CachedPollCounts", videos_start)
+        videos = self.worker[videos_start:video_end]
+        self.assertIn("videoBackfillRows.push(", videos)
+        self.assertIn("await e.DB.batch([insert,e.DB.prepare(", videos)
+        self.assertIn("staleUpdates.push(", videos)
+        self.assertIn("await e.DB.batch([...staleUpdates,generation])", videos)
+        self.assertIn("WHERE post_key IN (\"+marks+\") AND has_video=1", videos)
+
     def test_public_topic_cache_is_generation_keyed_and_external_no_store(self):
         start = self.worker.index('if(p==="/api/public/topics"&&r.method==="GET"){')
         end = self.worker.index('if(p==="/api/public/blogger-video"&&r.method==="GET"){', start)
