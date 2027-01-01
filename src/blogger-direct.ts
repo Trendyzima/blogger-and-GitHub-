@@ -62,22 +62,23 @@ export async function requestDirectBloggerAccessToken(clientId: string, identity
   if (cached && cached.expiresAt > Date.now() + 60_000) return cached.token;
   const oauth = window.google?.accounts?.oauth2;
   if (!oauth) throw new Error("Google authorization is unavailable.");
-  const token = await new Promise<string>((resolve, reject) => {
+  const granted = await new Promise<{ token: string; expiresIn: number }>((resolve, reject) => {
     const client = oauth.initTokenClient({
       client_id: clientId,
       scope: BLOGGER_SCOPE + " https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile",
-      callback: response => response.access_token ? resolve(response.access_token) : reject(new Error(response.error_description || response.error || "Google did not grant Blogger access.")),
+      callback: response => response.access_token ? resolve({ token: response.access_token, expiresIn: Math.max(60, Math.min(Number(response.expires_in) || 3600, 3600)) }) : reject(new Error(response.error_description || response.error || "Google did not grant Blogger access.")),
       error_callback: error => reject(new Error(error.message || "Google authorization was interrupted.")),
     });
     client.requestAccessToken({ prompt: "", hint: identity.email });
   });
+  const token = granted.token;
   const profile = await bloggerRequest<{ sub?: string; email?: string; email_verified?: boolean }>(
     "/v1/userinfo", token, "https://openidconnect.googleapis.com"
   );
   if (profile.sub !== identity.sub || profile.email?.trim().toLowerCase() !== identity.email.trim().toLowerCase() || profile.email_verified !== true) {
     throw new Error("The authorized Google account does not match the Blogger identity linked to this Blueski account. No post was published.");
   }
-  directBloggerTokens.set(identity.sub, { token, expiresAt: Date.now() + 3_300_000 });
+  directBloggerTokens.set(identity.sub, { token, expiresAt: Date.now() + Math.max(60, granted.expiresIn - 60) * 1000 });
   return token;
 }
 
