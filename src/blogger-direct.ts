@@ -34,7 +34,7 @@ let gisLoad: Promise<void> | null = null;
 function loadGoogleIdentityServices(): Promise<void> {
   if (window.google?.accounts?.oauth2) return Promise.resolve();
   if (gisLoad) return gisLoad;
-  gisLoad = new Promise((resolve, reject) => {
+  const loading = new Promise<void>((resolve, reject) => {
     const existing = document.querySelector<HTMLScriptElement>('script[data-blueski-google-identity="true"]');
     const script = existing || document.createElement("script");
     const loaded = () => window.google?.accounts?.oauth2 ? resolve() : reject(new Error("Google Identity Services did not initialize."));
@@ -49,7 +49,8 @@ function loadGoogleIdentityServices(): Promise<void> {
       document.head.appendChild(script);
     }
   }).catch(error => { gisLoad = null; throw error; });
-  return gisLoad;
+  gisLoad = loading;
+  return loading;
 }
 
 export async function requestDirectBloggerAccessToken(clientId: string, identity: LinkedBloggerIdentity): Promise<string> {
@@ -92,10 +93,6 @@ async function bloggerRequest<T>(path: string, token: string, base = BLOGGER_API
 function parseMeta(post: BloggerPost): Record<string, unknown> {
   try { const value = JSON.parse(post.customMetaData || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; }
   catch { return {}; }
-}
-function directKey(post: BloggerPost): string {
-  const blogId = post.blog?.id || "";
-  return blogId && post.id ? blogId + ":" + post.id : "";
 }
 
 /**
