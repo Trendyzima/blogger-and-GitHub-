@@ -62,7 +62,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-data-centre-
-          ref: 788140cb69100721ea08a0ed774c874d880fa26c
+          ref: 788140cb69100721ea08a0ed813c2a5d2c078a86
           path: data-centre
           persist-credentials: false
       - name: Checkout pinned Algorithm offline evaluation source
