@@ -7,7 +7,7 @@ const videoStyles = readFileSync(new URL("../src/video-experience.css", import.m
 const monetization = readFileSync(new URL("../src/monetization.tsx", import.meta.url), "utf8");
 assert.match(app, /feedSentinelRef=React\.useRef/);
 assert.match(app, /new IntersectionObserver/);
-assert.match(app, /rootMargin:"900px 0px"/);
+assert.match(app, /rootMargin:"800px 0px"/);
 assert.match(app, /loadBloggerFeedBatch\(30,feedCursor,API_BASE\)/);
 assert.match(app, /new Set\(current\.map\(post=>post\.url\)\)/, "Appended pages must deduplicate by canonical post URL");
 assert.match(app, /setFeedCursor\(r\.nextStartIndex\)/, "Pagination must advance using the server cursor");
