@@ -826,6 +826,17 @@ async function current(r:Request,e:Env){
  if(!id||!sig||await sign(id,e)!==sig)return null;
  return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>();
 }
+async function currentUserId(r:Request,e:Env):Promise<string|null>{
+ const authorization=r.headers.get("Authorization")||"";
+ if(/^Bearer /i.test(authorization)){
+  const token=authorization.slice(7).trim();
+  if(token.startsWith("v2.")){const claims=await verifyStatelessAuthToken(e,token,"access");return claims?.sub||null}
+  const legacy=await current(r,e);return legacy?.id||null;
+ }
+ const raw=getCookie(r,"flixnet_session")||"";
+ if(raw.startsWith("v2.")){const claims=await verifyStatelessAuthToken(e,raw,"web");return claims?.sub||null}
+ const legacy=await current(r,e);return legacy?.id||null;
+}
 const MOBILE_REDIRECT_URI="testagram://oauth/callback";
 const MOBILE_ACCESS_TTL=900;
 const MOBILE_REFRESH_TTL=2592000;
@@ -2554,10 +2565,10 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
    // View totals are already part of the shared aggregate payload. Re-reading them
    // outside the cache defeated the cache on every request, including warm hits.
    const views=cached.data.views||{};
-   let me:User|null=null,stateAvailable=true;
-   try{me=await current(r,e)}catch(error){stateAvailable=false;console.warn("Feed engagement session lookup unavailable",error instanceof Error?error.name:"unknown")}
+   let viewerId:string|null=null,stateAvailable=true;
+   try{viewerId=await currentUserId(r,e)}catch(error){stateAvailable=false;console.warn("Feed engagement session verification unavailable",error instanceof Error?error.name:"unknown")}
    let personalRows:{results?:Array<{kind:string;post_key:string;poll_id:string|null;option_id:string|null}>}={results:[]};
-   if(me){try{personalRows=await e.DB.prepare("WITH requested(post_key) AS (SELECT value FROM json_each(?)) SELECT 'liked' AS kind,post_key,NULL AS poll_id,NULL AS option_id FROM reactions WHERE user_id=? AND post_key IN (SELECT post_key FROM requested) UNION ALL SELECT 'reposted' AS kind,post_key,NULL AS poll_id,NULL AS option_id FROM reposts WHERE user_id=? AND post_key IN (SELECT post_key FROM requested) UNION ALL SELECT 'voted' AS kind,p.post_key,pv.poll_id,pv.option_id FROM poll_votes pv JOIN polls p ON p.id=pv.poll_id WHERE pv.user_id=? AND p.post_key IN (SELECT post_key FROM requested)").bind(JSON.stringify(keys),me.id,me.id,me.id).all<{kind:string;post_key:string;poll_id:string|null;option_id:string|null}>()}catch(error){stateAvailable=false;console.warn("Feed engagement personal state unavailable",error instanceof Error?error.name:"unknown")}}
+   if(viewerId){try{personalRows=await e.DB.prepare("WITH viewer AS (SELECT id FROM users WHERE id=?),requested(post_key) AS (SELECT value FROM json_each(?)) SELECT 'liked' AS kind,post_key,NULL AS poll_id,NULL AS option_id FROM reactions WHERE user_id=(SELECT id FROM viewer) AND post_key IN (SELECT post_key FROM requested) UNION ALL SELECT 'reposted' AS kind,post_key,NULL AS poll_id,NULL AS option_id FROM reposts WHERE user_id=(SELECT id FROM viewer) AND post_key IN (SELECT post_key FROM requested) UNION ALL SELECT 'voted' AS kind,p.post_key,pv.poll_id,pv.option_id FROM poll_votes pv JOIN polls p ON p.id=pv.poll_id WHERE pv.user_id=(SELECT id FROM viewer) AND p.post_key IN (SELECT post_key FROM requested)").bind(viewerId,JSON.stringify(keys)).all<{kind:string;post_key:string;poll_id:string|null;option_id:string|null}>()}catch(error){stateAvailable=false;console.warn("Feed engagement personal state unavailable",error instanceof Error?error.name:"unknown")}}
    const liked=new Set<string>(),reposted=new Set<string>(),votes=new Map<string,string>();
    for(const row of personalRows.results||[]){if(row.kind==="liked")liked.add(row.post_key);else if(row.kind==="reposted")reposted.add(row.post_key);else if(row.kind==="voted"&&row.poll_id&&row.option_id)votes.set(row.poll_id,row.option_id)}
    const reactions:Record<string,{count:number;liked:boolean}>={},repostsMap:Record<string,{count:number;reposted:boolean}>={};
