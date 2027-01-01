@@ -216,7 +216,7 @@ function isSafeBloggerVideoEmbed(value: string): boolean {
     const url = new URL(value);
     return url.protocol === "https:" && !url.username && !url.password && !url.port &&
       ((url.hostname === "www.blogger.com" && url.pathname === "/video.g" && (url.searchParams.get("token") || "").length >= 8) ||
-       (url.hostname === "www.youtube-nocookie.com" && /^\\/embed\\/[A-Za-z0-9_-]{11}$/.test(url.pathname)));
+       (url.hostname === "www.youtube-nocookie.com" && /^\/embed\/[A-Za-z0-9_-]{11}$/.test(url.pathname)));
   } catch { return false; }
 }
 
