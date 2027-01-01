@@ -437,10 +437,10 @@ async function listAllBloggerBlogs(userId:string,token:string,e:Env,refreshToken
  const seen=new Set<string>();return pages.filter(blog=>{const id=String(blog?.id||"");if(!id||seen.has(id))return false;seen.add(id);return true});
 }
 
-async function admitBloggerPublicationEvent(e:Env,statements:D1PreparedStatement[],ownerId:string,blogId:string,postKey:string){
+async function admitBloggerPublicationEvent(e:Env,statements:D1PreparedStatement[],ownerId:string,blogId:string,postKey:string,admissionGuard?:{sql:string;bindings:unknown[]}){
  if(!hasConfiguredServiceEventConsumer(e,"data-centre")){await e.DB.batch(statements);return;}
  const now=Math.floor(Date.now()/1000),resourceRef=await digest("blogger-publication:"+ownerId+":"+blogId+":"+postKey);
- const eventId="evt_"+crypto.randomUUID().replace(/-/g,"");return admitServiceEvent(e.DB,statements,{version:1,id:eventId,producer:"main",type:"blogger.post.published",created_at:new Date(now*1000).toISOString(),correlation_id:"blogger-publish:"+eventId,data:{resource_ref:resourceRef,reason_code:"blogger_publication_verified",count:1}},["data-centre"],now);
+ const eventId="evt_"+crypto.randomUUID().replace(/-/g,"");return admitServiceEvent(e.DB,statements,{version:1,id:eventId,producer:"main",type:"blogger.post.published",created_at:new Date(now*1000).toISOString(),correlation_id:"blogger-publish:"+eventId,data:{resource_ref:resourceRef,reason_code:"blogger_publication_verified",count:1}},["data-centre"],now,admissionGuard);
 }
 async function persistConnectedBloggerBlogs(e:Env,userId:string,blogs:BloggerBlogRecord[]){
  const platformBlogId=platformBloggerBlogId(e),discovered=blogs.filter(blog=>typeof blog.id==="string"&&/^[0-9]{5,30}$/.test(blog.id)&&blog.id!==platformBlogId&&typeof blog.url==="string"&&normalizeBloggerBlogUrl(blog.url)!==null&&isWritableBloggerRole(blog.role));
@@ -2353,7 +2353,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
    e.DB.prepare("INSERT INTO blogger_post_owners(post_key,owner_id,blog_id,blogger_post_id,title) SELECT ?,?,?,?,? WHERE changes()=1 AND EXISTS(SELECT 1 FROM publish_requests WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='succeeded' AND response_json=?) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title").bind(canonicalUrl,me.id,blogId,postId,title,idempotencyKey,me.id,blogId,receipt),
    e.DB.prepare("INSERT INTO blogger_public_posts(post_key,owner_id,blog_id,blogger_post_id,title,content_html,labels_json,published_at,source_updated_at,has_video,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP WHERE changes()=1 AND EXISTS(SELECT 1 FROM publish_requests WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='succeeded' AND response_json=?) ON CONFLICT(post_key) DO UPDATE SET owner_id=excluded.owner_id,blog_id=excluded.blog_id,blogger_post_id=excluded.blogger_post_id,title=excluded.title,content_html=excluded.content_html,labels_json=excluded.labels_json,published_at=excluded.published_at,source_updated_at=excluded.source_updated_at,has_video=excluded.has_video,updated_at=CURRENT_TIMESTAMP").bind(canonicalUrl,me.id,blogId,postId,title,content,JSON.stringify(labels),publishedAt,String(post.updated||publishedAt),isBloggerVideoPost(post)?1:0,idempotencyKey,me.id,blogId,receipt),
    e.DB.prepare("INSERT INTO blogger_public_feed_revision(id,revision,updated_at) SELECT 1,1,CURRENT_TIMESTAMP WHERE changes()=1 AND EXISTS(SELECT 1 FROM publish_requests WHERE idempotency_key=? AND owner_id=? AND blog_id=? AND status='succeeded' AND response_json=?) ON CONFLICT(id) DO UPDATE SET revision=revision+1,updated_at=CURRENT_TIMESTAMP").bind(idempotencyKey,me.id,blogId,receipt)
-  ],me.id,blogId,canonicalUrl);}catch{
+  ],me.id,blogId,canonicalUrl,{sql:"changes()=1",bindings:[]});}catch{
    return json({error:"Blogger confirmed publication, but canonical Testagram reconciliation is not yet committed. Retry with the same operation key.",publishStatus:"unknown"},503);
   }
   await invalidateBloggerPublicPostsCache(r,ctx);
