@@ -42,7 +42,7 @@ type Props = {
   onOpenHashtag: (tag: string) => void;
   onOpenCreator: (url: string) => void;
   onFollowCreator: (url: string, currentlyFollowing: boolean) => Promise<void>;
-  onNavigate: (page: string) => void;
+  onNavigate: (page: string, query?: string) => void;
   isModerator?: boolean;
   initialCategory?: ExploreCategory;
   hasMore: boolean;
@@ -140,7 +140,8 @@ export function ExploreStudio({
   const loadMoreSentinelRef = React.useRef<HTMLDivElement | null>(null);
   const onLoadMoreRef = React.useRef(onLoadMore);
   React.useEffect(() => { onLoadMoreRef.current = onLoadMore; }, [onLoadMore]);
-  const parsedSearch = React.useMemo(() => parseAdvancedSearchQuery(query), [query]);
+  const deferredQuery = React.useDeferredValue(query);
+  const parsedSearch = React.useMemo(() => parseAdvancedSearchQuery(deferredQuery), [deferredQuery]);
   React.useEffect(() => {
     let active = true;
     if (!signedIn) { setSavedSearches([]); setSavedSearchLoading(false); setSavedSearchAvailable(false); return () => { active = false; }; }
@@ -347,11 +348,14 @@ export function ExploreStudio({
         </button></div>
       </div>
 
-      <label className="explore-studio-search">
-        <span aria-hidden="true">⌕</span>
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search posts · from:alice #Kenya has:video" aria-label="Search discovery posts and creators" />
-        {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search">×</button>}
-      </label>
+      <form className="explore-studio-search-form" role="search" onSubmit={(event) => { event.preventDefault(); const text = parsedSearch.terms.join(" ").trim(); if (text) onNavigate("search", text); }}>
+        <label className="explore-studio-search">
+          <span aria-hidden="true">⌕</span>
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search posts · from:alice #Kenya has:video" aria-label="Search discovery posts and creators" />
+          {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search">×</button>}
+        </label>
+        {parsedSearch.terms.length > 0 && <button className="explore-studio-search-all" type="submit">Search all Testagram <span aria-hidden="true">→</span></button>}
+      </form>
       <p className="explore-studio-search-help">Search operators: <code>from:handle</code> <code>to:handle</code> <code>#hashtag</code> <code>topic:name</code> <code>since:YYYY-MM-DD</code> <code>until:YYYY-MM-DD</code> <code>has:media|image|video|audio|document|link</code> <code>source:blogger|federation</code>. Filters apply to the loaded discovery window.</p>
       {parsedSearch.invalid.length > 0 && <p className="explore-studio-search-error" role="alert">Check these search filters: {parsedSearch.invalid.join(", ")}</p>}
       {query.trim() && parsedSearch.invalid.length === 0 && <p className="explore-studio-search-count" aria-live="polite">{visibleEntries.length.toLocaleString()} matching posts in the loaded discovery window</p>}
