@@ -19,10 +19,10 @@ test("hybrid Blogger route signs the exact VPS publish request and preserves the
   };
   try {
     const response = await publishBloggerViaVps({
-      VIDEO_INGEST_URL: "https://ingest.blueski.top/",
-      VIDEO_INGEST_ACCESS_CLIENT_ID: "access-client-id",
-      VIDEO_INGEST_ACCESS_CLIENT_SECRET: "access-client-secret",
-      VIDEO_INGEST_HMAC_KEY: "test-hmac-key-with-more-than-thirty-two-bytes"
+      BLOGGER_PUBLISH_VPS_URL: "https://ingest.blueski.top/",
+      BLOGGER_PUBLISH_ACCESS_CLIENT_ID: "publish-access-client-id",
+      BLOGGER_PUBLISH_ACCESS_CLIENT_SECRET: "publish-access-client-secret",
+      BLOGGER_PUBLISH_HMAC_KEY: "test-publish-hmac-key-with-more-than-thirty-two-bytes"
     }, {
       access_token: "short-lived-google-token",
       blog_id: "123456789012345",
@@ -42,7 +42,7 @@ test("hybrid Blogger route signs the exact VPS publish request and preserves the
     assert.equal(body.custom_metadata.includes("same-operation-key-123456789"), true);
     assert.ok(captured.init.headers["X-Testagram-Signature"]);
     assert.ok(captured.init.headers["X-Testagram-Nonce"]);
-    assert.equal(captured.init.headers["CF-Access-Client-Id"], "access-client-id");
+    assert.equal(captured.init.headers["CF-Access-Client-Id"], "publish-access-client-id");
   } finally {
     globalThis.fetch = originalFetch;
   }
