@@ -1129,7 +1129,7 @@ const r=await fetch(API_BASE+"/api/posts",{method:"POST",credentials:"include",h
   const admission=await admissionResponse.json().catch(()=>({}));
   if(!admissionResponse.ok||admission.accepted!==true||typeof admission.publishMarker!=="string"||!admission.publishMarker.startsWith("tgpub_"))throw Error(admission.error||"The direct Blogger route could not reserve this publishing operation safely.");
   const directToken=await requestDirectBloggerAccessToken(directClientId,{sub:directGoogleSubject,email:directGoogleEmail});
-  const directResult=await publishDirectToBlogger(directToken,{blogId:draftBlogId,title:postTitle,content:postPayload.content.trim(),labels:[...postPayload.labels,admission.publishMarker],draft:false,idempotencyKey:publishAttempt.key});
+  const directResult=await publishDirectToBlogger(directToken,{blogId:draftBlogId,title:postTitle,content:postPayload.content.trim(),labels:[admission.publishMarker,...postPayload.labels.slice(0,19)],draft:false,idempotencyKey:publishAttempt.key});
   let receiptPending=false;
   try{
    const receiptResponse=await fetch(API_BASE+"/api/posts/direct-reconcile",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({blogId:draftBlogId,postId:directResult.post.id,idempotencyKey:publishAttempt.key})});
