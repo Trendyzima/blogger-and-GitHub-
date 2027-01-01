@@ -751,29 +751,46 @@ React.useEffect(()=>{const accountKey=accountUser?.id||"anonymous";setVideoHisto
 React.useEffect(()=>{if(!API_BASE||!accountUser||feedLearningReadyUser!==accountUser.id)return;const timer=window.setTimeout(()=>{const exposureSignals=summarizeFeedExposures(readFeedExposures(undefined,accountUser?.id||"anonymous"),Date.now());fetch(API_BASE+"/api/feed-learning",{method:"PUT",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({notInterestedIds,preferredMedia,readAuthors:exposureSignals.readAuthors,engagedTopics:exposureSignals.engagedTopics})}).then(async response=>{if(!response.ok)return;const data=await response.json();setSyncedReadAuthors(current=>{const next=Array.isArray(data.readAuthors)?data.readAuthors.filter((item:unknown)=>typeof item==="string").slice(-300):current;return current.join("\\0")===next.join("\\0")?current:next});setSyncedEngagedTopics(current=>{const next=Array.isArray(data.engagedTopics)?data.engagedTopics.filter((item:unknown)=>typeof item==="string").slice(-100):current;return current.join("\\0")===next.join("\\0")?current:next})}).catch(()=>{})},30000);return()=>window.clearTimeout(timer)},[accountUser?.id,accountUser?.location,feedLearningReadyUser,notInterestedIds,preferredMedia,feedExposureVersion]);
 React.useEffect(()=>{if(page!=="home"||view!=="latest")return;const root=document.querySelector<HTMLElement>(".main-feed");if(!root||typeof IntersectionObserver==="undefined")return;const active=new Map<Element,number>();const persist=(node:Element,started:number)=>{const elapsed=Date.now()-started;if(elapsed<1200)return;const id=(node as HTMLElement).dataset.testagramPost||"";if(!id)return;const post=posts.find(item=>item.id===id);const federatedPost=federatedDiscoveryPosts.find(item=>item.url===id);if(!post&&!federatedPost)return;recordFeedExposure({id,authorKey:post?.authorUrl||federatedPost?.actorUrl||"",topics:post?.labels||federatedPost?.labels||[],mediaType:post?(post.video?"video":(post.image||post.images?.length)?"image":"text"):"text",visibleMs:Math.min(elapsed,120000)},Date.now(),undefined,accountUser?.id||"anonymous");setFeedExposureVersion(value=>value+1)};const observer=new IntersectionObserver(entries=>{for(const entry of entries){if(document.visibilityState==="visible"&&entry.isIntersecting&&entry.intersectionRatio>=0.25){if(!active.has(entry.target))active.set(entry.target,Date.now())}else{const started=active.get(entry.target);if(started){persist(entry.target,started);active.delete(entry.target)}}}},{root:null,threshold:[0,0.25,0.5,1]});const flushActive=()=>{for(const [node,started] of active){persist(node,started);active.delete(node)}};const handleVisibility=()=>{if(document.visibilityState==="hidden"){flushActive();return}root.querySelectorAll<HTMLElement>("[data-testagram-post]").forEach(node=>{observer.unobserve(node);observer.observe(node)})};document.addEventListener("visibilitychange",handleVisibility);root.querySelectorAll<HTMLElement>("[data-testagram-post]").forEach(node=>observer.observe(node));return()=>{document.removeEventListener("visibilitychange",handleVisibility);observer.disconnect();flushActive()}},[page,view,posts,federatedDiscoveryPosts,accountUser?.id]);
  
- // Count a qualified public view only after a post remains at least 25% visible for two seconds.
- // The server stores daily aggregate counts and short-lived, salted deduplication hashes only.
+ // Count qualified views after two seconds of meaningful visibility, then coalesce
+ // nearby events into one bounded request instead of one Worker invocation per post.
  React.useEffect(()=>{
-  const root=document.querySelector<HTMLElement>(".main-feed");if(!root||typeof IntersectionObserver==="undefined")return;
+  const root=document.querySelector<HTMLElement>(".main-feed");if(!root||typeof IntersectionObserver==="undefined"||!API_BASE)return;
   const active=new Map<Element,number>(),sent=new Set<string>(),timers=new Map<Element,number>();
-  const sendView=async(node:Element)=>{
-   const id=(node as HTMLElement).dataset.testagramPost||"",post=posts.find(item=>item.id===id);if(!post?.url)return;
-   const day=new Date().toISOString().slice(0,10),key="testagram:view:"+day+":"+(accountUser?.id||"anonymous")+":"+post.url;
-   try{if(sessionStorage.getItem(key))return}catch{}
-   if(sent.has(post.url))return;sent.add(post.url);
+  const pending=new Map<string,{storageKey:string}>();
+  let flushTimer:number|undefined,flushing=false;
+  const flushViews=async()=>{
+   if(flushTimer!==undefined){window.clearTimeout(flushTimer);flushTimer=undefined}
+   if(flushing||!pending.size)return;
+   flushing=true;
    try{
-    const response=await fetch(API_BASE+"/api/post-views",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({postKeys:[post.url]})});
-    const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||"View could not be recorded");
-    try{sessionStorage.setItem(key,"1")}catch{}
-    if(data.views&&typeof data.views[post.url]==="number")setViewCountState(current=>({...current,[post.url]:data.views[post.url]}));
-   }catch(error){sent.delete(post.url);console.warn("Qualified post view deferred",error)}
+    while(pending.size){
+     const batch=Array.from(pending.entries()).slice(0,20);
+     for(const [url] of batch)pending.delete(url);
+     try{
+      const response=await fetch(API_BASE+"/api/post-views",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({postKeys:batch.map(([url])=>url)}),keepalive:document.visibilityState==="hidden"});
+      const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||"View could not be recorded");
+      for(const [,item] of batch){try{sessionStorage.setItem(item.storageKey,"1")}catch{}}
+      if(data.views&&typeof data.views==="object")setViewCountState(current=>({...current,...data.views}));
+     }catch(error){for(const [url] of batch)sent.delete(url);console.warn("Qualified post-view batch deferred",error)}
+    }
+   }finally{
+    flushing=false;
+    if(pending.size&&!flushTimer)flushTimer=window.setTimeout(()=>void flushViews(),250);
+   }
+  };
+  const queueView=(node:Element)=>{
+   const id=(node as HTMLElement).dataset.testagramPost||"",post=posts.find(item=>item.id===id);if(!post?.url)return;
+   const day=new Date().toISOString().slice(0,10),storageKey="testagram:view:"+day+":"+(accountUser?.id||"anonymous")+":"+post.url;
+   try{if(sessionStorage.getItem(storageKey))return}catch{}
+   if(sent.has(post.url))return;sent.add(post.url);pending.set(post.url,{storageKey});
+   if(pending.size>=20)void flushViews();else if(flushTimer===undefined)flushTimer=window.setTimeout(()=>void flushViews(),250);
   };
   const observer=new IntersectionObserver(entries=>{
    for(const entry of entries){
     if(document.visibilityState==="visible"&&entry.isIntersecting&&entry.intersectionRatio>=0.25){
      if(active.has(entry.target))continue;
      active.set(entry.target,Date.now());
-     const timer=window.setTimeout(()=>{timers.delete(entry.target);if(active.has(entry.target)&&document.visibilityState==="visible")void sendView(entry.target)},2000);
+     const timer=window.setTimeout(()=>{timers.delete(entry.target);if(active.has(entry.target)&&document.visibilityState==="visible")queueView(entry.target)},2000);
      timers.set(entry.target,timer);
     }else{
      active.delete(entry.target);const timer=timers.get(entry.target);if(timer!==undefined)window.clearTimeout(timer);timers.delete(entry.target);
@@ -782,9 +799,9 @@ React.useEffect(()=>{if(page!=="home"||view!=="latest")return;const root=documen
   },{threshold:[0,0.25,0.5,1]});
   const observe=()=>root.querySelectorAll<HTMLElement>("[data-testagram-post]").forEach(node=>observer.observe(node));
   observe();const mutation=new MutationObserver(observe);mutation.observe(root,{childList:true,subtree:true});
-  const visibility=()=>{if(document.visibilityState==="hidden"){for(const timer of timers.values())window.clearTimeout(timer);timers.clear();active.clear()}else observe()};
+  const visibility=()=>{if(document.visibilityState==="hidden"){for(const timer of timers.values())window.clearTimeout(timer);timers.clear();active.clear();void flushViews()}else observe()};
   document.addEventListener("visibilitychange",visibility);
-  return()=>{document.removeEventListener("visibilitychange",visibility);mutation.disconnect();observer.disconnect();for(const timer of timers.values())window.clearTimeout(timer)};
+  return()=>{document.removeEventListener("visibilitychange",visibility);mutation.disconnect();observer.disconnect();for(const timer of timers.values())window.clearTimeout(timer);void flushViews()};
  },[page,view,posts,accountUser?.id]);
  React.useEffect(()=>{try{localStorage.setItem("testagram:theme",theme)}catch{}},[theme]);
  React.useEffect(()=>{document.documentElement.dataset.theme=theme;document.body.dataset.theme=theme;document.documentElement.style.colorScheme=theme;},[theme]);
