@@ -59,7 +59,7 @@ class WorkerDeploymentSchemaProbeTests(unittest.TestCase):
         self.assertIn('npx wrangler secret list --name "$API_WORKER_SERVICE" --config wrangler.toml', audit)
         self.assertIn("WORKER_SECRET_BINDING", audit)
         self.assertIn("Worker release identity: NOT VERIFIED", audit)
-        self.assertIn("dedicated production release gate remains blocked", audit)
+        self.assertIn("the dedicated production release gate must remain blocked", audit)
         self.assertIn('PRODUCTION_WORKER_SERVICE="blogger-and-github"', audit)
         self.assertIn('Reviewed deployment target blogger-and-github matches live service', audit)
 
