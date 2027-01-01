@@ -21,7 +21,7 @@ import { isAllowedOrigin, withCorsResponse } from "./cors";
 import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidates } from "./feed-topic-ai";
 import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
-import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, verifyVpsIngestAccessToken } from "./video-ingest-vps";
+import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, verifyVpsIngestAccessToken, publishBloggerViaVps } from "./video-ingest-vps";
 import { isD1JournalConfigured, submitD1JournalCommand, reportD1QuotaFailure, dispatchVpsWakeSignal, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest } from "./d1-journal";
 import { classifyD1QuotaFailure, isD1ReadCapacityError, isD1WriteCapacityError } from "./d1-quota";
 import { createStatelessAuthToken, verifyStatelessAuthToken } from "./auth-session";
@@ -1017,6 +1017,12 @@ function mergeTestagramBloggerMetadata(existing:string|null|undefined,namespace:
 function buildTestagramBloggerPostMetadata(content:string,labels:string[],quoteOf?:string|null,existing?:string|null):string{
  const media=extractBloggerMediaReferences(content).map(item=>({type:item.mediaType,url:item.url,nativeEmbed:!!item.nativeEmbed}));
  return mergeTestagramBloggerMetadata(existing,"post",{version:1,labels:labels.slice(0,50),media,quoteOf:quoteOf||null});
+}
+function buildDualRouteBloggerPostMetadata(content:string,labels:string[],idempotencyKey:string,quoteOf?:string|null,existing?:string|null):string{
+ const root=JSON.parse(buildTestagramBloggerPostMetadata(content,labels,quoteOf,existing)) as Record<string,unknown>;
+ root.blueskiPublishKey=idempotencyKey;
+ root.blueskiPublisher="blueski-hybrid-v1";
+ return JSON.stringify(root);
 }
 async function findBloggerUploadDrafts(e:Env,userId:string,token:string,blogId:string,marker:string):Promise<{posts:any[];token:string}>{
  const api=bloggerApiUrl("blogs/"+encodeURIComponent(blogId)+"/posts",userId);
@@ -2355,7 +2361,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   }
   if(await rateLimited(r,e,"blogger:publish:"+b.blogId,10,60,me.id)){
    await e.DB.prepare("UPDATE publish_requests SET status='failed',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(now,idempotencyKey).run();
-   return json({error:"Blogger publishing is temporarily rate limited. Your post was not sent; try again shortly.",publishStatus:"failed"},429);
+   return json({error:"Hybrid Blogger publishing is temporarily rate limited before reaching Blogger. The direct Blogger route can be used with the same operation key.",publishStatus:"failed",route:"hybrid",failureStage:"hybrid_admission"},429);
   }
   let token:string;
   try{token=await accessToken(me.id,e)}catch(error){
@@ -2375,7 +2381,26 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
     posted=await fetch(sourceUrl.href,{method:"PATCH",headers:{authorization:"Bearer "+token,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({id:sourceMediaDraft.postId,blog:{id:b.blogId},title:b.title,content:b.content,labels:[...b.labels,publishMarker,sourceMediaDraft.providerMarker],customMetaData:buildTestagramBloggerPostMetadata(b.content,[...b.labels,publishMarker,sourceMediaDraft.providerMarker],b.quoteOf,sourceMediaDraft.post?.customMetaData)}),signal:AbortSignal.timeout(15000),redirect:"manual"});
     if(posted.ok&&!b.draft){await posted.body?.cancel();const publishUrl=bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/"+encodeURIComponent(sourceMediaDraft.postId)+"/publish",me.id);posted=await fetch(publishUrl.href,{method:"POST",headers:{authorization:"Bearer "+token,accept:"application/json"},signal:AbortSignal.timeout(15000),redirect:"manual"})}
    }else{
-    posted=await fetch(bloggerApiUrl("blogs/"+encodeURIComponent(b.blogId)+"/posts/",me.id),{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({kind:"blogger#post",title:b.title,content:b.content,labels:[...b.labels,publishMarker],customMetaData:buildTestagramBloggerPostMetadata(b.content,[...b.labels,publishMarker],b.quoteOf),...(b.draft?{isDraft:true}:{})}),signal:AbortSignal.timeout(15000),redirect:"manual"});
+    const customMetadata=buildDualRouteBloggerPostMetadata(b.content,[...b.labels,publishMarker],idempotencyKey,b.quoteOf);
+    try{
+     posted=await publishBloggerViaVps(e,{
+      access_token:token,
+      blog_id:b.blogId,
+      idempotency_key:idempotencyKey,
+      title:b.title,
+      content:b.content,
+      labels:[...b.labels,publishMarker],
+      draft:b.draft,
+      custom_metadata:customMetadata
+     });
+    }catch(error){
+     const routeError=error instanceof Error?error.message:"vps_publish_unavailable";
+     if(routeError!=="vps_publish_outcome_unknown"){
+      await e.DB.prepare("UPDATE publish_requests SET status='failed',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
+      return json({error:"The hybrid publishing relay is unavailable before Blogger was contacted. You can continue through the independent direct Blogger route using the same operation key.",publishStatus:"failed",route:"hybrid",failureStage:"relay_unavailable"},503);
+     }
+     throw error;
+    }
    }
   }catch(error){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
@@ -2391,7 +2416,7 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   if(!posted.ok){
    const uncertain=posted.status===408||posted.status>=500;
    await e.DB.prepare("UPDATE publish_requests SET status=?,updated_at=? WHERE idempotency_key=? AND status='processing'").bind(uncertain?"unknown":"failed",Math.floor(Date.now()/1000),idempotencyKey).run();
-   return json({error:result.error?.message||result.error||"Blogger could not publish this post",upstreamStatus:posted.status,publishStatus:uncertain?"unknown":"failed"},posted.status===429?429:posted.status>=500?502:posted.status);
+   return json({error:result.error?.message||result.error||"Blogger could not publish this post",upstreamStatus:posted.status,publishStatus:uncertain?"unknown":"failed",...(posted.status===429?{route:"hybrid",failureStage:"provider"}:{})},posted.status===429?429:posted.status>=500?502:posted.status);
   }
   if(!result.id||(!b.draft&&!result.url)){
    await e.DB.prepare("UPDATE publish_requests SET status='unknown',updated_at=? WHERE idempotency_key=? AND status='processing'").bind(Math.floor(Date.now()/1000),idempotencyKey).run();
