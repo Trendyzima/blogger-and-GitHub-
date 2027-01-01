@@ -48,7 +48,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/cdn-
-          ref: bac7b96d64050668447635145d00b075c2398cf3
+          ref: 0402978816b4147976e13d3829bdaa8c234b27d3
           path: cdn-compat
           persist-credentials: false
       - name: Checkout pinned Flutter client contract tests
@@ -69,14 +69,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/the-algorithm
-          ref: 6d09ca6fc6c212bcc854d57b384edcdf824bab84
+          ref: 0def3c93079285eb1e2771fffe3f2022540f80a0
           path: algorithm
           persist-credentials: false
       - name: Checkout pinned Community Notes research source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/communitynotes
-          ref: b3c61719e32d29345ef7339eb56ddcbfabf4d6ae
+          ref: 2acf2fa382dc2bf491d4f5e59bd4ca6cbc823628
           path: community-notes
           persist-credentials: false
       - name: Checkout pinned bounded video metadata worker source
