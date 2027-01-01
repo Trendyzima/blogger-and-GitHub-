@@ -111,6 +111,7 @@ test("web and mobile logout persist server-side revocation before returning succ
   assert.match(mobile, /status:204/);
   assert.match(worker, /async function isAuthSessionRevoked/);
   assert.match(worker, /async function revokeAuthSession/);
+  assert.match(worker, /Math\.max\(claims\.exp,now\+30\*24\*60\*60\)/, "session-family revocations must outlive every short-lived refresh credential");
 });
 
 test("revocation ledger is bounded by token expiry and does not alter member or Blogger records", () => {
