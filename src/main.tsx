@@ -1126,7 +1126,7 @@ const r=await fetch(API_BASE+"/api/posts",{method:"POST",credentials:"include",h
  const canUseDirectRoute=directRouteEligible&&((r.status===429&&d.failureStage==="hybrid_admission")||(r.status===503&&d.failureStage==="relay_unavailable"));
  if(canUseDirectRoute){
   const directToken=await requestDirectBloggerAccessToken(directClientId,{sub:directGoogleSubject,email:directGoogleEmail});
-  const directResult=await publishDirectToBlogger(directToken,{blogId:draftBlogId,title:postTitle,content,labels:postPayload.labels,draft:false,idempotencyKey:publishAttempt.key});
+  const directResult=await publishDirectToBlogger(directToken,{blogId:draftBlogId,title:postTitle,content:postPayload.content.trim(),labels:postPayload.labels,draft:false,idempotencyKey:publishAttempt.key});
   let receiptPending=false;
   try{
    const receiptResponse=await fetch(API_BASE+"/api/posts/direct-reconcile",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({blogId:draftBlogId,postId:directResult.post.id,idempotencyKey:publishAttempt.key})});
