@@ -755,6 +755,87 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_post_owners WHERE post_key=?").bind(successUrl).first().then(x=>x.n),1);
     assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_public_posts WHERE post_key=?").bind(successUrl).first().then(x=>x.n),1);
 
+    // Scenario 10: overlap a definitive failure receipt with successful
+    // reconciliation, but pause the failure's conditional UPDATE after its
+    // initial read. Reconciliation commits first; the delayed stale UPDATE
+    // must then lose its compare-and-swap without changing the canonical feed.
+    const successRaceKey = "dual-route-reconcile-wins-overlapping-failure-20270102";
+    const successRacePostId = "987654321098770";
+    const successRaceUrl = "https://owner.blogspot.com/2027/01/reconcile-wins-overlapping-failure.html";
+    const successRaceMarker = "tgpub_" + (await sha256(userId + "|" + successRaceKey)).slice(0, 32);
+    await db.prepare("INSERT INTO publish_requests(idempotency_key,owner_id,blog_id,payload_hash,status,response_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)")
+      .bind(successRaceKey,userId,blogId,payloadHash,"failed",
+        JSON.stringify({route:"hybrid",failureStage:"relay_unavailable",receiptHash}),now,now).run();
+    assert.equal((await callWorker("/api/posts/direct-admit",{blogId,idempotencyKey:successRaceKey})).status,200);
+    const successRaceClaim = await callWorker("/api/posts/direct-provider-claim",{blogId,idempotencyKey:successRaceKey});
+    assert.equal(successRaceClaim.status,200);
+    const successRaceClaimBody = await successRaceClaim.json();
+    providerPosts.set(successRacePostId,{
+      id:successRacePostId,blog:{id:blogId},title,content:body,
+      url:successRaceUrl,published:"2027-01-01T19:20:00.000Z",updated:"2027-01-01T19:20:00.000Z",
+      status:"LIVE",customMetaData:JSON.stringify({blueskiPublishKey:successRaceKey,blueskiPublisher:"blueski-direct-v1"}),
+      labels:[successRaceMarker,...labels],
+    });
+    const successRaceRevisionBefore = await db.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first();
+    const successRaceOutboxBefore = await outboxCounts();
+    const originalSuccessRaceDb = env.DB;
+    let releaseDelayedFailureUpdate;
+    let markDelayedFailureUpdateReached;
+    const delayedFailureUpdateGate = new Promise(resolve=>{releaseDelayedFailureUpdate=resolve;});
+    const delayedFailureUpdateReached = new Promise(resolve=>{markDelayedFailureUpdateReached=resolve;});
+    let delayedFailureUpdateReleased = false;
+    try {
+      env.DB = new Proxy(originalSuccessRaceDb,{
+        get(target,property){
+          if(property==="prepare")return sql=>{
+            const statement=target.prepare(sql);
+            if(!String(sql).trimStart().startsWith("UPDATE publish_requests SET status='failed'"))return statement;
+            return {
+              bind(...values){
+                const bound=statement.bind(...values);
+                return {
+                  async run(){
+                    markDelayedFailureUpdateReached();
+                    await delayedFailureUpdateGate;
+                    return bound.run();
+                  },
+                };
+              },
+            };
+          };
+          const value=Reflect.get(target,property,target);
+          return typeof value==="function"?value.bind(target):value;
+        },
+      });
+      const delayedFailureReceipt = callWorker("/api/posts/direct-provider-failure",{
+        blogId,idempotencyKey:successRaceKey,providerAttemptId:successRaceClaimBody.providerAttemptId,
+        providerStatus:429,providerErrorCode:"provider_rejected",
+      });
+      await delayedFailureUpdateReached;
+      const winningSuccessReconcile = await callWorker("/api/posts/direct-reconcile",{
+        blogId,postId:successRacePostId,idempotencyKey:successRaceKey,
+      });
+      assert.equal(winningSuccessReconcile.status,200,await winningSuccessReconcile.text());
+      releaseDelayedFailureUpdate();
+      delayedFailureUpdateReleased = true;
+      const losingFailureReceipt = await delayedFailureReceipt;
+      assert.equal(losingFailureReceipt.status,409,await losingFailureReceipt.text());
+    } finally {
+      if(!delayedFailureUpdateReleased)releaseDelayedFailureUpdate();
+      env.DB = originalSuccessRaceDb;
+    }
+    const successRaceState = await row(successRaceKey);
+    assert.equal(successRaceState.status,"succeeded");
+    assert.equal(JSON.parse(successRaceState.response_json).id,successRacePostId);
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_post_owners WHERE post_key=?").bind(successRaceUrl).first().then(x=>x.n),1);
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM blogger_public_posts WHERE post_key=?").bind(successRaceUrl).first().then(x=>x.n),1);
+    const successRaceRevisionAfter = await db.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first();
+    assert.equal(successRaceRevisionAfter.revision,successRaceRevisionBefore.revision+1);
+    assert.deepEqual(await outboxCounts(),{
+      events:successRaceOutboxBefore.events+1,
+      deliveries:successRaceOutboxBefore.deliveries+1,
+    },"successful reconciliation must win the overlapping stale failure receipt and emit one canonical event");
+
     // Scenario 9: direct provider claim and a hybrid retry overlap on the same
     // already-admitted publication. The hybrid route must not reach the relay
     // or provider regardless of which request observes the D1 state first.
