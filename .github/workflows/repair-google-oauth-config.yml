@@ -544,6 +544,7 @@ jobs:
           echo "- Existing credentials: preserved; only missing names were restored from existing GitHub repository secrets" >> "$GITHUB_STEP_SUMMARY"
           echo "- No account records, Blogger connections, D1 data, routes, Worker code or cryptographic root were changed" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify live Google sign-in redirect, client identity and PKCE
+        if: github.event_name != 'pull_request'
         env:
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
         shell: bash
