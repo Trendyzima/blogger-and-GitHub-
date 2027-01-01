@@ -736,7 +736,7 @@ pendingFeedRefreshRef.current=false}catch(e){const message=e instanceof Error?e.
  
  
  React.useEffect(()=>{setCommunityPostSearch("");setCommunityPostSort("newest")},[activeCommunity]);
- React.useEffect(()=>{const livePages=["home","posts","saved","explore","hashtags","trending","search"];if(!livePages.includes(page))return;const syncVisibleMixWindow=()=>{if(document.visibilityState!=="visible")return;const next=Math.floor(Date.now()/600000);setFeedMixWindow(current=>current===next?current:next)};const refreshClock=window.setInterval(syncVisibleMixWindow,60000);document.addEventListener("visibilitychange",syncVisibleMixWindow);window.addEventListener("focus",syncVisibleMixWindow);syncVisibleMixWindow();return()=>{window.clearInterval(refreshClock);document.removeEventListener("visibilitychange",syncVisibleMixWindow);window.removeEventListener("focus",syncVisibleMixWindow)}},[page]);
+ React.useEffect(()=>{const livePages=["home","posts","saved","explore","hashtags","trending","search"];if(!livePages.includes(page))return;const syncVisibleMixWindow=()=>{if(document.visibilityState!=="visible")return;const next=Math.floor(Date.now()/600000);setFeedMixWindow(current=>current===next?current:next)};document.addEventListener("visibilitychange",syncVisibleMixWindow);window.addEventListener("focus",syncVisibleMixWindow);syncVisibleMixWindow();return()=>{document.removeEventListener("visibilitychange",syncVisibleMixWindow);window.removeEventListener("focus",syncVisibleMixWindow)}},[page]);
 
  const videoPostsRef=React.useRef<SocialPost[]>([]);
  React.useEffect(()=>{videoPostsRef.current=posts.filter(post=>!!post.video)},[posts]);
