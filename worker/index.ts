@@ -2527,16 +2527,16 @@ if(p==="/api/profiles/link"&&r.method==="POST"){
   const me=await current(r,e),day=new Date().toISOString().slice(0,10);
   const ip=r.headers.get("CF-Connecting-IP")||"unknown",agent=(r.headers.get("User-Agent")||"").slice(0,300);
   const viewerHash=await digest("post-view|"+day+"|"+(me?"member:"+me.id:"ip:"+ip)+"|"+agent+"|"+e.APP_CRYPTO_SECRET);
-  let recorded=0;
-  for(const postKey of keys){
-   const owner=await e.DB.prepare("SELECT p.owner_id FROM blogger_public_posts p JOIN connected_blogs cb ON cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR') LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.post_key=? AND COALESCE(c.is_private,0)=0 UNION ALL SELECT p.owner_id FROM testagram_native_posts p LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.post_key=? AND p.status='published' AND COALESCE(c.is_private,0)=0 UNION ALL SELECT p.owner_id FROM youtube_public_videos p LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.canonical_url=? AND p.excluded_at IS NULL AND p.privacy_status='public' AND COALESCE(c.is_private,0)=0 LIMIT 1").bind(postKey,postKey,postKey).first<{owner_id:string}>();
-   if(!owner||me?.id===owner.owner_id)continue;
-   const inserted=await e.DB.prepare("INSERT OR IGNORE INTO post_view_dedup(post_key,viewer_hash,view_day) VALUES(?,?,?)").bind(postKey,viewerHash,day).run();
-   if(Number(inserted.meta?.changes||0)!==1)continue;
-   await e.DB.prepare("INSERT INTO post_view_daily_counts(post_key,view_day,views) VALUES(?,?,1) ON CONFLICT(post_key,view_day) DO UPDATE SET views=views+1").bind(postKey,day).run();
-   recorded++;
+  // Validate public ownership and deduplicate the whole bounded batch in one
+  // INSERT..SELECT. RETURNING identifies only newly accepted views.
+  const inserted=await e.DB.prepare("WITH requested(post_key) AS (SELECT value FROM json_each(?)), eligible(post_key,owner_id) AS (SELECT p.post_key,p.owner_id FROM blogger_public_posts p JOIN connected_blogs cb ON cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR') LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.post_key IN (SELECT post_key FROM requested) AND COALESCE(c.is_private,0)=0 UNION ALL SELECT p.post_key,p.owner_id FROM testagram_native_posts p LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.post_key IN (SELECT post_key FROM requested) AND p.status='published' AND COALESCE(c.is_private,0)=0 UNION ALL SELECT p.canonical_url,p.owner_id FROM youtube_public_videos p LEFT JOIN member_profile_controls c ON c.user_id=p.owner_id WHERE p.canonical_url IN (SELECT post_key FROM requested) AND p.excluded_at IS NULL AND p.privacy_status='public' AND p.embeddable=1 AND COALESCE(c.is_private,0)=0) INSERT OR IGNORE INTO post_view_dedup(post_key,viewer_hash,view_day) SELECT DISTINCT post_key,?,?,? FROM eligible WHERE owner_id<>? RETURNING post_key").bind(JSON.stringify(keys),viewerHash,day,me?.id||"").all<{post_key:string}>();
+  const insertedKeys=(inserted.results||[]).map(row=>row.post_key);
+  if(insertedKeys.length){
+   const values=insertedKeys.map(()=>"(?,?,1)").join(",");
+   const bindings=insertedKeys.flatMap(postKey=>[postKey,day]);
+   await e.DB.prepare("INSERT INTO post_view_daily_counts(post_key,view_day,views) VALUES "+values+" ON CONFLICT(post_key,view_day) DO UPDATE SET views=views+excluded.views").bind(...bindings).run();
   }
-  await e.DB.prepare("DELETE FROM post_view_dedup WHERE view_day<date('now','-2 days')").run();
+  const recorded=insertedKeys.length;
   const totals=await e.DB.prepare("SELECT post_key,SUM(views) AS count FROM post_view_daily_counts WHERE post_key IN (SELECT value FROM json_each(?)) GROUP BY post_key").bind(JSON.stringify(keys)).all<{post_key:string;count:number}>();
   const views:Record<string,number>={};for(const key of keys)views[key]=0;for(const row of totals.results||[])views[row.post_key]=Number(row.count||0);
   return json({recorded,views});
