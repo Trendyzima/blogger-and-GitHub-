@@ -130,6 +130,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(sourceLock.repositories.main.sourcePaths.includes("worker/d1-journal.ts"));
   assert.ok(sourceLock.repositories["video-worker"].sourcePaths.includes("cmd/d1-journal/main.go"));
   assert.equal(sourceLock.repositories["video-worker"].d1Journal.runtimeEnabled, false);
+  assert.equal(sourceLock.repositories["video-worker"].d1Journal.hmacSha256Required, true);
   const privateJournalContract = read("api-contracts/contracts/internal/openapi/d1-journal-v1.yaml");
   const publicApiContract = read("api-contracts/contracts/openapi/testagram-v1.yaml");
   const apiGovernance = JSON.parse(read("api-contracts/contracts/registry/api-governance.json"));
