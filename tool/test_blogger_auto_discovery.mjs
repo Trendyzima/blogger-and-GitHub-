@@ -390,12 +390,12 @@ test("Blogger is the canonical home for Testagram post metadata and uploaded med
   assert.match(helper, /labels:labels\.slice\(0,50\)/);
   assert.match(helper, /testagram_blogger_metadata_too_large/);
 
-  const publishStart = worker.indexOf('if(p==="/api/blogs/refresh"');
+  const publishStart = worker.indexOf('if(p==="/api/posts"&&r.method==="POST")');
   assert.ok(publishStart >= 0, "Blogger publishing route exists");
   const publish = worker.slice(publishStart, publishStart + 50000);
   assert.match(publish, /buildDualRouteBloggerPostMetadata/);
   assert.match(helper, /extractBloggerMediaReferences\(content\)/);
-  assert.match(worker, /sourceMediaDraft\?\.post\?\.customMetaData/);
+  assert.match(publish, /sourceMediaDraft\?\.post\?\.customMetaData/);
 
   const sessionStart = worker.indexOf('if(p==="/api/media/upload-session"');
   const sessionEnd = worker.indexOf('if(p==="/api/media/upload"', sessionStart);
