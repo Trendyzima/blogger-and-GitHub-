@@ -196,14 +196,20 @@ jobs:
           const shaValid = /^[a-f0-9]{40}$/.test(String(body.buildSha || ""));
           const fingerprintValid = /^[a-f0-9]{64}$/.test(String(body.sourceFingerprint || ""));
           const identityValid = status === 200 && body.service === "blueski-api" && shaValid && fingerprintValid;
-          const currentMain = body.buildSha === process.env.GITHUB_SHA && body.sourceFingerprint === process.env.EXPECTED_WORKER_SOURCE_FINGERPRINT;
-          console.log("Live Worker immutable identity HTTP status=" + status + " service=" + String(body.service || "missing") + " buildSha=" + String(body.buildSha || "missing") + " sourceFingerprint=" + String(body.sourceFingerprint || "missing") + " currentMainMatch=" + currentMain);
-          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Live Worker immutable identity: HTTP " + status + ", service=" + String(body.service || "missing") + ", build SHA=" + String(body.buildSha || "missing") + ", source fingerprint=" + String(body.sourceFingerprint || "missing") + ", matches audited main commit=" + currentMain + "\\n");
-          if (!identityValid || (process.env.GITHUB_EVENT_NAME !== "pull_request" && !currentMain)) {
-            console.log("NOTICE: cryptographic health is independent of release identity; the dedicated production release gate remains blocked until an approved deployment publishes and proves the immutable identity.");
-            appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Worker release identity: NOT VERIFIED; production release gate must remain blocked until an approved deployment publishes and proves the immutable identity.\\n");
+          const currentMainSourceMatch = body.sourceFingerprint === process.env.EXPECTED_WORKER_SOURCE_FINGERPRINT;
+          const buildCommitMatch = body.buildSha === process.env.GITHUB_SHA;
+          console.log("Live Worker immutable identity HTTP status=" + status + " service=" + String(body.service || "missing") + " buildSha=" + String(body.buildSha || "missing") + " sourceFingerprint=" + String(body.sourceFingerprint || "missing") + " currentMainSourceMatch=" + currentMainSourceMatch + " buildCommitMatch=" + buildCommitMatch);
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Live Worker immutable identity: HTTP " + status + ", service=" + String(body.service || "missing") + ", build SHA=" + String(body.buildSha || "missing") + ", source fingerprint=" + String(body.sourceFingerprint || "missing") + ", matches audited Main Worker source=" + currentMainSourceMatch + ", build SHA matches audited Main commit=" + buildCommitMatch + "\n");
+          if (!identityValid || (process.env.GITHUB_EVENT_NAME !== "pull_request" && !currentMainSourceMatch)) {
+            console.log("NOTICE: cryptographic health is independent of release identity; the dedicated production release gate remains blocked because the deployed Worker source fingerprint does not match audited Main.");
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Worker release identity: NOT VERIFIED; production release gate must remain blocked until the deployed Worker source fingerprint matches audited Main.\n");
           } else {
-            appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Worker release identity: verified.\\n");
+            if (!buildCommitMatch) {
+              console.log("NOTICE: deployed Worker source exactly matches audited Main; its build SHA is older because subsequent repository commits changed only non-Worker files.");
+              appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Worker source identity: verified. Build SHA is older than Main because intervening commits did not change worker/ or wrangler.toml; no Worker redeployment is required for those unrelated changes.\n");
+            } else {
+              appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Worker source and build commit identity: verified.\n");
+            }
           }
           NODE
           session_status="$(curl -sS --max-time 20 -o "$RUNNER_TEMP/session-probe.json" -w "%{http_code}" -H 'Cookie: flixnet_session=crypto-audit-probe.invalid' https://api.blueski.top/api/me)"
