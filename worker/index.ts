@@ -2202,6 +2202,8 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const publishMarker="tgpub_"+(await digest(me.id+"|"+idempotencyKey)).slice(0,32);
   if(!/^[0-9]{5,30}$/.test(blogId)||!/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey))return json({error:"A valid Blogger blog and operation identity are required"},400);
   if(await rateLimited(r,e,"blogger:direct-admit:"+blogId,12,60,me.id))return json({error:"Direct Blogger admission is temporarily rate limited. Retry with the same operation key.",publishStatus:"failed"},429);
+  const owned=await e.DB.prepare("SELECT 1 AS ok FROM connected_blogs WHERE user_id=? AND blog_id=? AND upper(role) IN ('ADMIN','AUTHOR') LIMIT 1").bind(me.id,blogId).first<{ok:number}>();
+  if(!owned)return json({error:"This Blogger blog is no longer connected with writable owner permissions"},403);
   const attempt=await e.DB.prepare("SELECT owner_id,blog_id,status,response_json FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;status:string;response_json:string|null}>();
   if(!attempt||attempt.owner_id!==me.id||attempt.blog_id!==blogId)return json({error:"The direct publication does not match an operation owned by this member and Blogger blog"},404);
   let evidence:any=null;try{evidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{}
