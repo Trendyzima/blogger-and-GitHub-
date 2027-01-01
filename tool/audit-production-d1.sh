@@ -6,10 +6,18 @@ DB_ARGS=(d1 execute blueski-core --remote --config "$D1_CONFIG_PATH")
 echo "Production D1 object inventory (schema metadata only; no member records):"
 npx wrangler "${DB_ARGS[@]}" --command="SELECT type,name,tbl_name FROM sqlite_master WHERE type IN ('table','view','index','trigger') AND name NOT LIKE 'sqlite_%' ORDER BY type,name"
 
-echo "Production D1 migration-ledger metadata (count only; no row contents):"
-ledger_json="$(npx wrangler "${DB_ARGS[@]}" --json --command="SELECT COUNT(*) AS recorded_migrations FROM d1_migrations")"
-recorded_migrations="$(printf '%s' "$ledger_json" | jq -r '.[0].results[0].recorded_migrations')"
-[[ "$recorded_migrations" =~ ^[0-9]+$ ]] || { echo "Could not read the production D1 migration-ledger count."; exit 1; }
+echo "Production D1 migration-ledger metadata (migration names and applied timestamps only):"
+ledger_columns="$(npx wrangler "${DB_ARGS[@]}" --json --command="PRAGMA table_info(d1_migrations)")"
+jq -e '.[0].results | any(.name=="name") and any(.name=="applied_at")' <<<"$ledger_columns" >/dev/null || {
+  echo "Migration ledger does not expose the expected name/applied_at columns; refusing to guess."
+  jq -c '.[0].results | map(.name)' <<<"$ledger_columns"
+  exit 1
+}
+ledger_json="$(npx wrangler "${DB_ARGS[@]}" --json --command="SELECT name, applied_at FROM d1_migrations ORDER BY applied_at, name")"
+jq -e '.[0].results | type=="array"' <<<"$ledger_json" >/dev/null || { echo "Could not read production migration ledger rows."; exit 1; }
+echo "Recorded Wrangler migrations (exact ledger rows):"
+jq -r '.[0].results[] | "  \(.name) | \(.applied_at)"' <<<"$ledger_json"
+recorded_migrations="$(jq -r '.[0].results | length' <<<"$ledger_json")"
 echo "Recorded Wrangler migrations: $recorded_migrations"
 echo "Checking critical Worker schema contracts using SELECT-only probes:"
 missing=0
@@ -45,6 +53,14 @@ probe "published policy document records" "20261222_dynamic_legal_documents.sql"
 probe "local comment reply hierarchy" "20261208_recursive_social_comment_replies.sql" "SELECT id,parent_reply_id FROM social_comment_replies LIMIT 0"
 probe "bounded comment reply triggers" "20261224_bounded_comment_reply_depth.sql" "SELECT CASE WHEN COUNT(*)=2 THEN 1 ELSE json_extract('invalid-json', char(36)) END FROM sqlite_master WHERE type='trigger' AND name IN ('social_comment_replies_depth_limit_insert','social_comment_replies_depth_limit_update')"
 probe "connected member-owned Blogger blogs" "worker/schema.sql" "SELECT blog_id,user_id,role FROM connected_blogs LIMIT 0"
+probe "connected Blogger blog public-feed generation fields" "worker/schema.sql" "SELECT blog_id,user_id,role,name,url FROM connected_blogs LIMIT 0"
+probe "member privacy trigger dependency" "worker/schema.sql" "SELECT user_id,is_private FROM member_profile_controls LIMIT 0"
+probe "public author identity trigger dependency" "worker/schema.sql" "SELECT id,display_name,avatar_url FROM users LIMIT 0"
+probe "profile branding trigger dependency" "20261208_member_profile_branding.sql" "SELECT user_id,avatar_url FROM member_profile_branding LIMIT 0"
+probe "Testagram profile trigger dependency" "20261210_testagram_permanent_handles.sql" "SELECT user_id,handle,bio FROM testagram_profiles LIMIT 0"
+probe "social profile trigger dependency" "worker/schema.sql" "SELECT user_id,blogger_profile_url FROM social_profiles LIMIT 0"
+probe "native post trigger dependency" "worker/schema.sql and native-post migrations" "SELECT post_key,owner_id,title,content_html,labels_json,published_at,status FROM testagram_native_posts LIMIT 0"
+probe "YouTube visibility trigger dependency" "20261213_youtube_source_sync.sql and follow-up YouTube migrations" "SELECT privacy_status,embeddable,excluded_at FROM youtube_public_videos LIMIT 0"
 probe "encrypted Blogger OAuth credentials" "worker/schema.sql" "SELECT user_id,encrypted_refresh_token FROM oauth_credentials LIMIT 0"
 probe "Blogger post ownership map" "worker/schema.sql" "SELECT post_key,owner_id,blog_id,blogger_post_id FROM blogger_post_owners LIMIT 0"
 probe "Blogger video sync lease and retry state" "20261211_public_video_discovery.sql / 20261218_blogger_sync_lease_retry.sql" "SELECT page_token,completed,last_synced_at,lease_token,lease_expires_at,retry_after,failure_count,last_error_code FROM blogger_video_sync_state LIMIT 0"
