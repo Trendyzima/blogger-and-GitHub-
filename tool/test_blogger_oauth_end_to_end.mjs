@@ -224,8 +224,8 @@ test("web logout clears private client state and retains a retry action when the
 });
 
 test("web logout requires durable server revocation before clearing the HttpOnly cookie", () => {
-  const start = worker.indexOf('if(p==="\\/auth\\/logout"&&r.method==="POST")');
-  const end = worker.indexOf('if(p==="\\/api\\/me")', start);
+  const start = worker.indexOf('if(p==="/auth/logout"&&r.method==="POST")');
+  const end = worker.indexOf('if(p==="/api/me")', start);
   assert.ok(start >= 0 && end > start);
   const route = worker.slice(start, end);
   assert.match(route, /verifyStatelessAuthToken\\(e,raw,"web"\\)/);
