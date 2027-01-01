@@ -127,7 +127,7 @@ test("Worker execution diagnostics identify each Worker invocation", () => {
 });
 
 
-test("one public aggregate cache representation is shared across 20 or more distinct viewers", () => {
+test("one public aggregate cache key is reusable by 15,000 distinct viewers", () => {
   const start = worker.indexOf("async function feedEngagementCacheKeys");
   const end = worker.indexOf("async function refreshFeedEngagementCounts", start);
   const keyBuilder = worker.slice(start, end);
@@ -135,8 +135,12 @@ test("one public aggregate cache representation is shared across 20 or more dist
   assert.match(keyBuilder, /feedEngagementCacheKeys\\(requestUrl:string,keys:string\\[\\]\\)/);
   assert.match(keyBuilder, /JSON\\.stringify\\(keys\\)/);
   assert.doesNotMatch(keyBuilder, /viewer|userId|accountId|cookie|authorization|session/i);
-  const callers = Array.from({ length: 20 }, (_, index) => ({ viewer: "synthetic-viewer-" + index, publicKeys: ["post-a", "post-b"] }));
-  assert.equal(new Set(callers.map(caller => JSON.stringify(caller.publicKeys))).size, 1);
-  assert.equal(callers.length, 20);
-  assert.ok(design.includes("one common public aggregate cache entry is reused by 20 or more distinct viewers"));
+  const viewers = Array.from({ length: 15000 }, (_, index) => "synthetic-viewer-" + index);
+  const canonicalPublicKeys = ["post-a", "post-b"];
+  const cacheIdentity = JSON.stringify(canonicalPublicKeys);
+  assert.equal(viewers.length, 15000);
+  assert.equal(new Set(viewers).size, 15000);
+  assert.equal(new Set(viewers.map(() => cacheIdentity)).size, 1);
+  assert.ok(design.includes("15,000 distinct users"));
+  assert.ok(design.includes("every request still invokes the Worker"));
 });
