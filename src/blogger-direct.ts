@@ -185,7 +185,10 @@ async function publishDirectToBloggerOnce(token: string, input: DirectPublishInp
     // Only a definitive 4xx provider response (never a timeout, 408, or 5xx)
     // can release the exact claimed provider attempt for safe retry.
     if (error instanceof BloggerApiError && error.status >= 400 && error.status < 500 && error.status !== 408) {
-      try { await options.onProviderFailure?.(error.status, error.providerErrorCode); } catch { /* keep the original provider error; the claim remains fail-closed */ }
+      // A provider rejection is retryable only after Main durably records the
+      // exact providerAttemptId. If that acknowledgement fails, surface it and
+      // keep the D1 claim fenced rather than pretending the failure was saved.
+      await options.onProviderFailure?.(error.status, error.providerErrorCode);
     }
     throw error;
   }
