@@ -6,7 +6,7 @@ Testagram is the social platform: members have Testagram identities, profiles, t
 
 ## Repository ownership and project scope
 
-The owner-directed ten-node fusion mesh (nine core repositories plus the supporting Data Centre node) and ownership boundaries are documented in [docs/REPOSITORY-OWNERSHIP.md](docs/REPOSITORY-OWNERSHIP.md) and [docs/REPOSITORY_FUSION_MESH.md](docs/REPOSITORY_FUSION_MESH.md). All ten nodes participate in CI/contract verification; Main remains the sole product/runtime authority.
+The owner-directed fusion mesh contains exactly ten authoritative platform repositories, including Federated Content. Data Centre is auxiliary read-only conformance support outside the ten and is not a mesh receiver. Ownership boundaries are documented in [docs/REPOSITORY-OWNERSHIP.md](docs/REPOSITORY-OWNERSHIP.md) and [docs/REPOSITORY_FUSION_MESH.md](docs/REPOSITORY_FUSION_MESH.md). Main remains the sole product/runtime authority.
 
 ## Canonical ten-node fusion mesh (nine core repositories plus one supporting node)
 
