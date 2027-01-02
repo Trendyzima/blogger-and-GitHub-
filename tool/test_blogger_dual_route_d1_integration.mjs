@@ -271,7 +271,10 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
     "resume must preserve the exact fenced provider attempt for failure receipts");
   const replayClaim = await callWorker("/api/posts/direct-provider-claim", { blogId, idempotencyKey: operationKey });
   assert.equal(replayClaim.status, 409);
-  assert.equal((await replayClaim.json()).claimed, false);
+  const replayClaimBody = await replayClaim.json();
+  assert.equal(replayClaimBody.claimed, false);
+  assert.equal(replayClaimBody.providerAttemptId, winningClaim.providerAttemptId,
+    "a repeated provider claim must expose the same fenced attempt, never mint a new one");
 
   const originalFetch = globalThis.fetch;
   const originalCaches = globalThis.caches;
