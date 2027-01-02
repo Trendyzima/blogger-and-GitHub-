@@ -1123,7 +1123,7 @@ const directGoogleSubject=accountUser.bloggerGoogleSubject||"";
 const directGoogleEmail=accountUser.bloggerGoogleEmail||"";
 const directRouteEligible=!isDraft&&draftType==="post"&&!draftPollEnabled&&!quotedPost&&mediaItems.length===0&&!/<(?:img|video|iframe)\b/i.test(content)&&!postPayload.sourceMediaAssetId&&!!directClientId&&!!directGoogleSubject&&!!directGoogleEmail;
 const r=await fetch(API_BASE+"/api/posts",{method:"POST",credentials:"include",headers:{"content-type":"application/json","idempotency-key":publishAttempt.key},body:JSON.stringify(postPayload)});const d=await r.json().catch(()=>({}));if(!r.ok){
- const canUseDirectRoute=directRouteEligible&&((r.status===429&&d.failureStage==="hybrid_admission")||(r.status===503&&d.failureStage==="relay_unavailable")||(r.status===409&&d.route==="direct"&&["direct_admission","direct_provider_started"].includes(d.failureStage)));
+ const canUseDirectRoute=directRouteEligible&&((r.status===429&&d.failureStage==="hybrid_admission")||(r.status===503&&d.failureStage==="relay_unavailable")||(r.status===409&&d.route==="direct"&&["direct_admission","direct_provider_started"].includes(d.failureStage))||(r.status===429&&d.route==="direct"&&d.failureStage==="provider"&&Number(d.upstreamStatus)===429));
  if(canUseDirectRoute){
   const admissionResponse=await fetch(API_BASE+"/api/posts/direct-admit",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({blogId:draftBlogId,idempotencyKey:publishAttempt.key})});
   const admission=await admissionResponse.json().catch(()=>({}));
