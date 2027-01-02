@@ -62,7 +62,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-data-centre-
-          ref: 814e78c781203e609392b268672caac987c7eaa2
+          ref: fd10d97298f17724d816aef0139714f4dc35c65f
           path: data-centre
           persist-credentials: false
       - name: Checkout pinned Federated Content reference and conformance source
