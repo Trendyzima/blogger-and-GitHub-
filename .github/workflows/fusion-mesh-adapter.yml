@@ -23,10 +23,10 @@ permissions:
 
 jobs:
   node:
-    uses: Trendyzima/actions-rank/.github/workflows/reusable-fusion-check.yml@7cbf2312d505ccbdd20b7a1e3bc7b7d7dcb72c8f
+    uses: Trendyzima/actions-rank/.github/workflows/reusable-fusion-check.yml@35616a576243babd1775ffa9ea67a42de988508b
     with:
       node_id: main
       repository: Trendyzima/blogger-and-GitHub-
-      orchestrator_ref: 7cbf2312d505ccbdd20b7a1e3bc7b7d7dcb72c8f
+      orchestrator_ref: 35616a576243babd1775ffa9ea67a42de988508b
       event_payload: ${{ github.event_name == 'repository_dispatch' && toJSON(github.event.client_payload) || '{}' }}
       dispatch_action: ${{ github.event_name == 'repository_dispatch' && github.event.action || '' }}
