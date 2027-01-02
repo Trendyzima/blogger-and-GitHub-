@@ -659,7 +659,7 @@ jobs:
           ref: c8aa01fb1c5d4e86fac0848d448089efb54129d9
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@d35f5d8b7d5d9e9c7c9b7c6c2b4a1d3f2e1a0b9c # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.3"
           cache: true
