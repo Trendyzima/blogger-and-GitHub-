@@ -176,5 +176,6 @@ test("provider quota failures and ambiguous hybrid outcomes do not automatically
   assert.match(worker, /publishStatus:"unknown"/);
   assert.match(composer, /d\.failureStage==="hybrid_admission"/);
   assert.match(composer, /d\.failureStage==="relay_unavailable"/);
-  assert.doesNotMatch(composer, /canUseDirectRoute\s*=\s*[^;]*failureStage==="provider"/);
+  assert.match(composer, /r\.status===429&&d\.route==="direct"&&d\.failureStage==="provider"/, "only a previously recorded direct-provider quota rejection may resume Route Two");
+  assert.doesNotMatch(composer, /r\.status===429&&d\.failureStage==="provider"\s*\)/, "a hybrid Blogger-provider quota rejection must never switch transports");
 });
