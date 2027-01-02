@@ -1,8 +1,8 @@
-# Canonical Testagram nine-core plus one supporting repository ownership
+# Canonical Testagram ten-repository ownership
 
-This is the authoritative owner-directed repository boundary for Testagram. Nine repositories own the core product/client/protocol responsibilities, and `Trendyzima/Testagram-data-centre-` is the tenth supporting integration repository. All ten participate in the CI mesh, but Main owns the sole product runtime and Cloudflare/D1 authority; the VPS is an auxiliary, bounded video-ingestion worker only. They are integrated as one product through versioned contracts, immutable source pins and coordinated GitHub Actions checks—not ten separate production systems.
+This is the authoritative owner-directed repository boundary for Testagram. Exactly ten repositories own the platform's product, client, contract, protocol, evaluation and bounded worker responsibilities. `Trendyzima/federated-content` is the tenth authoritative organ. `Trendyzima/Testagram-data-centre-` is auxiliary read-only conformance support outside the ten and is not a mesh receiver. Main owns the sole production runtime and D1 authority.
 
-## The nine integrated repositories
+## The ten authoritative integrated repositories
 
 | Repository | Role | Ownership boundary |
 |---|---|---|
@@ -14,14 +14,15 @@ This is the authoritative owner-directed repository boundary for Testagram. Nine
 | [Trendyzima/cdn-](https://github.com/Trendyzima/cdn-) | `TESTAGRAM-CDN-COMPAT` | Blogger-origin delivery compatibility fixtures and authorization/range/cache-isolation tests. No canonical storage or separate API. |
 | [Trendyzima/the-algorithm](https://github.com/Trendyzima/the-algorithm) | `TESTAGRAM-ALGORITHM` | Ranking research, deterministic ranking components and offline evaluation. No standalone Docker/VPS service or production endpoint. |
 | [Trendyzima/communitynotes](https://github.com/Trendyzima/communitynotes) | `TESTAGRAM-COMMUNITY-NOTES` | Community context, notes/rating/scoring research and offline evaluation. Main owns product records, permissions, moderation, appeals and APIs. |
-| [Trendyzima/Testagram-backend-](https://github.com/Trendyzima/Testagram-backend-) | `TESTAGRAM-VIDEO-INGESTION-SOURCE` | Ninth repository: source for the isolated, metadata-only Blogger video-feed ingestion worker on the Instabox VPS. The historical Go/PostgreSQL/Compose stack is not a second product backend. |
+| [Trendyzima/Testagram-backend-](https://github.com/Trendyzima/Testagram-backend-) | `TESTAGRAM-VIDEO-INGESTION-SOURCE` | Bounded metadata-only Blogger video-feed ingestion/staging worker; no general backend or media origin. |
+| [Trendyzima/federated-content](https://github.com/Trendyzima/federated-content) | `TESTAGRAM-FEDERATED-CONTENT` | Go reference implementation for signed ActivityPub inbox/outbox processing and delivery-state conformance; no independent production runtime or local identity authority. |
 
-## Tenth repository: supporting Data Centre source and conformance
+## Auxiliary conformance support outside the ten
 
-`Trendyzima/Testagram-data-centre-` is the tenth repository in the programme, but it is not a tenth core product runtime. Its defined responsibilities are:
+`Trendyzima/Testagram-data-centre-` is outside the authoritative ten. It may supply read-only lifecycle/recovery conformance fixtures, but it is not a platform organ or mesh receiver. Its defined auxiliary role is:
 
 - Preserve historical media/video/realtime infrastructure source for forensic comparison; do not delete its source or migration history.
-- Participate in the ten-node Actions Rank control-plane mesh through an immutable source pin and a repository-local, metadata-only acknowledgment branch.
+- Supply optional read-only data-lifecycle and recovery conformance fixtures when explicitly referenced by a reviewed contract; it has no authoritative mesh receiver slot.
 - Run read-only architecture-boundary checks that keep its standalone PostgreSQL/B2/R2 media service, FFmpeg/HLS video platform, node agents and historical realtime Worker out of production.
 - Supply reference material only. Any compatible capability must first be redesigned as a Main-owned versioned contract and implemented in the appropriate core repository.
 
@@ -44,7 +45,7 @@ Its standalone media and video services are explicitly archive-only; the obsolet
 
 1. API registry and OpenAPI define each reviewed contract, including ownership, auth, visibility, error and compatibility semantics.
 2. Producer changes are implemented in Main or the relevant protocol/research library; consumer changes are coordinated in Flutter or other approved consumers.
-3. Actions Rank checks immutable commit SHAs, schemas, producer/consumer compatibility, privacy invariants and deterministic feed/notes quality fixtures. Its ten-node mesh sweep validates all nine core repositories plus the supporting Data Centre receiver; acknowledgments remain metadata-only CI evidence.
+3. Actions Rank checks immutable commit SHAs, schemas, producer/consumer compatibility, privacy invariants and deterministic feed/notes quality fixtures. Its ten-node mesh sweep validates the exact ten authoritative repositories, including federated-content; acknowledgments remain metadata-only CI evidence.
 4. Each repository runs its own CI. A green documentation-only check is not evidence that a product feature is implemented.
 5. Main alone deploys the production webapp and Worker through its approved GitHub Actions workflow.
 6. Production acceptance requires live verification of the actual feature and provider behavior; source inspection or a successful build alone is insufficient.
