@@ -70,7 +70,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(fusionDocs, /16 MiB\/1,000 commands/);
   assert.match(fusionDocs, /reaction\.set\.v1, blogger\.blogs\.reconcile\.v1 and blogger\.blog\.sync\.v1/);
   assert.match(fusionDocs, /distinct HMAC-SHA256 key/);
-  assert.match(fusionDocs, /Testagram-data-centre-` is auxiliary read-only conformance support outside the authoritative ten/);
+  assert.match(fusionDocs, /Auxiliary Data Centre conformance source is pinned to .* and is not a mesh receiver/i);
   assert.match(fusionDocs, /federated-content/);
   const tenRepoRegistry = JSON.parse(read("api-contracts/contracts/registry/ten-repository-architecture.json"));
   assert.equal(tenRepoRegistry.repositories.length, 10);
