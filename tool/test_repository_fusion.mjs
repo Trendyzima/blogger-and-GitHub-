@@ -89,7 +89,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(fusionDocs.includes(actionsRankPin), "fusion documentation must match the Actions Rank CI candidate pin");
   const actionsRankContract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
   assert.equal(actionsRankContract.contract_version, 126);
-  assert.equal(actionsRankContract.vps_blogger_publishing.source_commit, "ca33bd8c350525645b6ecb21382deb1a3dad38f6");
+  assert.equal(actionsRankContract.vps_blogger_publishing.source_commit, "3216b906c30770f1c45d1fc35602472cc3ae8adf");
   assert.equal(actionsRankContract.vps_blogger_publishing.enabled_by_default, false);
   assert.equal(actionsRankContract.vps_blogger_publishing.production_enabled, false);
   assert.equal(actionsRankContract.vps_blogger_publishing.writes_d1, false);
