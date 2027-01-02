@@ -95,9 +95,15 @@ test("Blogger account discovery follows every page and rejects broken pagination
 });
 
 test("OAuth callback, legacy recovery and manual refresh reject read-only Blogger blogs", () => {
-  assert.equal((worker.match(/isWritableBloggerRole\(blog\.role\)/g) || []).length, 1, "shared discovery persistence enforces writable roles for every OAuth path");
+  assert.equal((worker.match(/isWritableBloggerRole\(blog\.role\)/g) || []).length, 2, "shared discovery persistence and first-grant replay both enforce writable roles");
   assert.ok((worker.match(/normalizeBloggerBlogUrl\(blog\.url\)!==null/g) || []).length >= 1, "shared discovery persistence and quota-recovery enqueue safely normalize HTTP and HTTPS blog URLs");
-  assert.ok((worker.match(/persistConnectedBloggerBlogs\(e,/g) || []).length >= 4, "web OAuth, native OAuth, legacy recovery, manual refresh and journal replay must persist the complete discovered account blog list");
+  assert.ok((worker.match(/persistConnectedBloggerBlogs\(e,/g) || []).length >= 3, "web OAuth, native OAuth, legacy recovery and manual refresh use the shared complete-list persistence path");
+  const grantReplayStart=worker.indexOf('if(command.operation==="blogger.blogs.reconcile.v1"&&command.encrypted_refresh_token)');
+  const grantReplayEnd=worker.indexOf('if(command.operation==="blogger.blogs.reconcile.v1"){',grantReplayStart+20);
+  const grantReplay=worker.slice(grantReplayStart,grantReplayEnd);
+  assert.match(grantReplay,/INSERT INTO connected_blogs/,"first-grant journal replay persists the complete discovered writable-blog set");
+  assert.match(grantReplay,/ownedReadback/);
+  assert.match(grantReplay,/d1_journal_blogger_grant_apply_ledger_missing/);
   assert.doesNotMatch(worker, /DELETE FROM connected_blogs WHERE user_id=\?/,"Blogger refresh must not cascade-delete media or publishing history");
   const identityGuard = worker.slice(worker.indexOf("async function enforceBloggerIdentityBinding"), worker.indexOf("async function accessToken"));
   assert.match(identityGuard, /openidconnect\.googleapis\.com\/v1\/userinfo/, "legacy grants without identity proof must be rechecked with Google's OIDC userinfo");

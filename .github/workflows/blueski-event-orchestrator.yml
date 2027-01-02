@@ -29,7 +29,7 @@ on:
         description: Registered producer ID to verify.
         required: true
         type: choice
-        options: [main, flutter, api-contracts, actions-rank, federation, cdn-compat, algorithm, community-notes, video-staging, data-centre]
+        options: [main, flutter, api-contracts, actions-rank, federation, cdn-compat, algorithm, community-notes, video-staging, federated-content]
       source_commit:
         description: Full immutable 40-character commit SHA.
         required: true
@@ -64,14 +64,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: 218db6d99739b4d870f466ed8b95070320256397
+          ref: 29e8b7fd1832996b630a112c437a592b4c241d38
           path: actions-rank
           persist-credentials: false
       - name: Checkout canonical API event schema
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: c9db89d837b661961417ee5bf9ab89972e8afa09
+          ref: 7d6ab9d51162d4ed908c9b41e914d0b43a2a9158
           path: api-contracts
           persist-credentials: false
       - name: Build and validate event envelope
@@ -83,7 +83,7 @@ jobs:
           PRODUCER_SOURCE_COMMIT: ${{ inputs.source_commit || github.sha }}
           CONTRACT_VERSION: ${{ inputs.contract_version || '1' }}
           DISPATCH_ACTION: ${{ github.event.action || 'repository.changed' }}
-          VERIFIER_COMMIT: a90fdc0334927a3e858c63bf2314ad79f6fcd5b4
+          VERIFIER_COMMIT: 29e8b7fd1832996b630a112c437a592b4c241d38
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == "repository_dispatch" ]]; then
@@ -161,20 +161,20 @@ jobs:
           - {node_id: algorithm, repository: Trendyzima/the-algorithm}
           - {node_id: community-notes, repository: Trendyzima/communitynotes}
           - {node_id: video-staging, repository: Trendyzima/Testagram-backend-}
-          - {node_id: data-centre, repository: Trendyzima/Testagram-data-centre-}
+          - {node_id: federated-content, repository: Trendyzima/federated-content}
     steps:
       - name: Checkout immutable Actions Rank verifier
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: a90fdc0334927a3e858c63bf2314ad79f6fcd5b4
+          ref: 29e8b7fd1832996b630a112c437a592b4c241d38
           path: actions-rank
           persist-credentials: false
       - name: Checkout canonical API registry and schema
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: c9db89d837b661961417ee5bf9ab89972e8afa09
+          ref: 2995cc1525990116971147c40d4ac6b3eb141812
           path: api-contracts
           persist-credentials: false
       - name: Checkout registered repository at producer SHA or current main

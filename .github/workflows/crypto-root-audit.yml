@@ -227,8 +227,9 @@ jobs:
           const status = Number(process.env.FEED_HTTP_STATUS || "0");
           const body = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/public-feed.json", "utf8"));
           const total = Number(body.feed?.["openSearch$totalResults"]?.$t ?? body.feed?.entry?.length ?? 0);
-          console.log("Public feed index HTTP status=" + status + " total=" + total);
-          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Public feed index: HTTP " + status + ", indexed public posts=" + total + (total === 0 ? " (empty-feed state is expected)" : "") + "\n");
+          const errorCode = String(body.errorCode ?? body.code ?? body.error ?? "none").replace(/[^A-Za-z0-9_.-]/g, "_").slice(0, 80);
+          console.log("Public feed index HTTP status=" + status + " total=" + total + " errorCode=" + errorCode);
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Public feed index: HTTP " + status + ", indexed public posts=" + total + ", error code=" + errorCode + (total === 0 ? " (empty-feed state is expected)" : "") + "\n");
           if (status !== 200) process.exit(1);
           NODE
 

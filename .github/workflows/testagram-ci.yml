@@ -22,48 +22,55 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: 335be7d1cc25acc97bcd3e82620856d22ce94973
+          ref: 7d6ab9d51162d4ed908c9b41e914d0b43a2a9158
           path: api-contracts
           persist-credentials: false
       - name: Verify immutable API contract candidate
         run: |
           actual="$(git -C api-contracts rev-parse HEAD)"
-          echo "API contract checkout: actual=$actual expected=335be7d1cc25acc97bcd3e82620856d22ce94973"
-          test "$actual" = "335be7d1cc25acc97bcd3e82620856d22ce94973"
+          echo "API contract checkout: actual=$actual expected=7d6ab9d51162d4ed908c9b41e914d0b43a2a9158"
+          test "$actual" = "7d6ab9d51162d4ed908c9b41e914d0b43a2a9158"
       - name: Checkout pinned federation protocol tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/federation
-          ref: 2029e9f90b5f6f3f39cececf1650f2f8622a1786
+          ref: 220a5b621b5fc7378c829bf98a2a3405fd468bf0
           path: federation-protocol
           persist-credentials: false
       - name: Checkout pinned Actions Rank integration contract
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/actions-rank
-          ref: 70ba746b707f33ac78707432236997890387ac41
+          ref: 29e8b7fd1832996b630a112c437a592b4c241d38
           path: actions-rank-contract
           persist-credentials: false
       - name: Checkout pinned Blogger media delivery compatibility tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/cdn-
-          ref: 0402978816b4147976e13d3829bdaa8c234b27d3
+          ref: 8567a0baf1b19813d38c83fe1bd18708c9ec6295
           path: cdn-compat
           persist-credentials: false
       - name: Checkout pinned Flutter client contract tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-flutter-client-
-          ref: 642f4cd0adc545d7cdf8da76479965d6f4d3d4f6
+          ref: 8f1210f6a626eb8954ce97fc3b79411ee8745393
           path: flutter-client
           persist-credentials: false
-      - name: Checkout pinned Data Centre conformance source
+      - name: Checkout auxiliary Data Centre conformance source (outside the ten)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-data-centre-
-          ref: d3f923e7013efc4ee8a01bb8ed6cd240df10ece6
+          ref: 74d19fe6ee28593bfca5b00ea6e0a78058f16912
           path: data-centre
+          persist-credentials: false
+      - name: Checkout pinned Federated Content reference and conformance source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Trendyzima/federated-content
+          ref: 99a7d91c7b0c2b7c302d59d35a5ffe8ed564ea9d
+          path: federated-content
           persist-credentials: false
       - name: Checkout pinned Algorithm offline evaluation source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -76,14 +83,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/communitynotes
-          ref: 2acf2fa382dc2bf491d4f5e59bd4ca6cbc823628
+          ref: 099a5a58ead7e20b9e87a99f58983372683535fc
           path: community-notes
           persist-credentials: false
       - name: Checkout pinned bounded video metadata worker source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-backend-
-          ref: d007497138ab4d8bd34f0441d7f8dbb1465de567
+          ref: 3216b906c30770f1c45d1fc35602472cc3ae8adf
           path: video-worker
           persist-credentials: false
       - name: Set up Go for CDN compatibility tests
@@ -108,7 +115,7 @@ jobs:
         run: |
           go test -race -count=1 ./cmd/d1-journal
           go vet ./cmd/d1-journal
-      - name: Link Main, Flutter, CDN, Data Centre and Federation sources for ten-repository contract verification
+      - name: Link Main, Flutter, CDN, Federation, Federated Content and auxiliary Data Centre sources for ten-repository contract verification
         run: |
           rm -rf actions-rank-contract/testagram-source \
             actions-rank-contract/api-contracts-source \
@@ -125,6 +132,7 @@ jobs:
           ln -s "$GITHUB_WORKSPACE/flutter-client" actions-rank-contract/flutter-source
           ln -s "$GITHUB_WORKSPACE/cdn-compat" actions-rank-contract/cdn-compat-source
           ln -s "$GITHUB_WORKSPACE/data-centre" actions-rank-contract/data-centre-source
+          ln -s "$GITHUB_WORKSPACE/federated-content" actions-rank-contract/federated-content-source
           ln -s "$GITHUB_WORKSPACE/algorithm" actions-rank-contract/algorithm-source
           ln -s "$GITHUB_WORKSPACE/community-notes" actions-rank-contract/community-notes-source
           ln -s "$GITHUB_WORKSPACE/video-worker" actions-rank-contract/video-worker-source
@@ -133,7 +141,7 @@ jobs:
         run: python3 tool/verify_integration_contract.py
       - name: Audit all ten integrated repositories and their production ownership boundaries
         working-directory: api-contracts
-        run: node scripts/check-nine-repository-architecture.mjs
+        run: node scripts/check-ten-repository-architecture.mjs
       - name: Verify candidate Main Worker implements centrally contracted routes
         working-directory: api-contracts
         env:
@@ -212,7 +220,7 @@ jobs:
           npx wrangler deploy --dry-run --config wrangler.blueski.toml --outdir /tmp/blueski-worker-dry-run
       - name: Check bounded public-feed benchmark syntax
         run: node --check tool/benchmark_public_feed.mjs
-      - name: Test nine-core production ownership plus supporting Data Centre contract
+      - name: Test ten-organ production ownership plus auxiliary Data Centre boundary and Federated Content reference contract
         run: node --experimental-strip-types tool/test_repository_fusion.mjs && npm run test:federation-runtime
       - name: Test ten-node fusion mesh and event safety
         run: node --test tool/test_repository_fusion_mesh.mjs
@@ -623,3 +631,51 @@ jobs:
           echo "PASS: SPA root, viewport metadata, built JavaScript bundle, manifest, icon and service worker returned successfully without browser automation."
       - name: Check patch whitespace
         run: git diff --check
+
+  federated-content-conformance:
+    name: Federated Content signed ingress and delivery conformance
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: federation
+          POSTGRES_PASSWORD: federation-test-password
+          POSTGRES_DB: federation_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U federation -d federation_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      FEDERATION_TEST_DATABASE_URL: postgres://federation:federation-test-password@localhost:5432/federation_test?sslmode=disable
+    steps:
+      - name: Checkout pinned Federated Content source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Trendyzima/federated-content
+          ref: 99a7d91c7b0c2b7c302d59d35a5ffe8ed564ea9d
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.3"
+          cache: true
+      - name: Verify Go formatting
+        shell: bash
+        run: |
+          unformatted="$(gofmt -l $(find . -type f -name '*.go'))"
+          if [[ -n "$unformatted" ]]; then
+            echo "Go files require gofmt:"
+            printf '%s\\n' "$unformatted"
+            gofmt -d $unformatted
+            exit 1
+          fi
+      - name: Vet
+        run: go vet ./...
+      - name: Test signed ingress, persistence, replay and delivery
+        run: go test -race -cover ./...
+      - name: Build reference API
+        run: go build ./cmd/federation-api
