@@ -1,7 +1,22 @@
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { publishBloggerViaVps } from "../worker/video-ingest-vps.ts";
+
+test("authenticated Main profile exposes the public OAuth audience required by direct Route 2", async () => {
+  const worker = await readFile(new URL("../worker/index.ts", import.meta.url), "utf8");
+  const start = worker.indexOf('if(p==="/api/me")');
+  assert.ok(start >= 0, "Main /api/me route must exist");
+  const nextRoute = worker.indexOf('\n if(p===', start + 1);
+  const meRoute = worker.slice(start, nextRoute > start ? nextRoute : undefined);
+  assert.match(worker, /function publicOAuthClientId\(env:Env\):string\|null/);
+  assert.match(meRoute, /googleClientId:publicOAuthClientId\(e\)/);
+  assert.match(meRoute, /googleSubject:bloggerOnboarding\?\.google_identity_verified_at/);
+  assert.match(meRoute, /googleEmail:bloggerOnboarding\?\.google_identity_verified_at\?bloggerOnboarding\.google_email/);
+  assert.doesNotMatch(meRoute, /BLOGGER_CLIENT_SECRET|client_secret/);
+});
+
 
 test("hybrid Blogger route signs the exact VPS publish request and preserves the shared operation key", async () => {
   const originalFetch = globalThis.fetch;
