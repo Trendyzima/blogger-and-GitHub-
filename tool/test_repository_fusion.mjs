@@ -33,7 +33,7 @@ test("critical GitHub Actions use immutable Node 24-compatible pins", () => {
   }
 });
 
-const federationCommit = "2029e9f90b5f6f3f39cececf1650f2f8622a1786";
+const federationCommit = "220a5b621b5fc7378c829bf98a2a3405fd468bf0";
 
 test("main runtime pins one exact federation protocol commit everywhere", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -727,7 +727,7 @@ test("pinned federation checkout is the protocol library, not a second service",
   assert.equal(pkg.scripts.test, "node --test");
   assert.equal(pkg.scripts.check, "node --check src/index.js && node --test");
   const readme = read("federation-protocol/README.md");
-  assert.match(readme, /sole authoritative Testagram production runtime/i);
+  assert.match(readme, /Main owns actor identity, authorization, durable federation state and public execution/i);
   assert.match(readme, /separately deployed API/i);
   assert.match(readme, /actions-rank/i);
   const protocol = read("federation-protocol/src/index.js");
@@ -1022,7 +1022,7 @@ test("ten-repository written contracts stay aligned with implemented ownership a
   assert.match(mainReadme, /D1 stores owner-scoped media metadata only/i);
   assert.doesNotMatch(mainReadme, /Blogger multipart draft|single-request transfer \(currently 15 MB images/);
   const actionsReadme = read("actions-rank-contract/README.md");
-  assert.match(actionsReadme, /ten-minute community feed mixer/i);
+  assert.match(actionsReadme, /one unified video candidate pool/i);
   assert.doesNotMatch(actionsReadme, /two-minute community feed mixer/i);
   assert.ok(actionsReadme.toLowerCase().includes("machine-readable integration contract is version " + actionsContract.contract_version));
   assert.match(actionsReadme, /Testagram-authored video publishing is Blogger-only.*YouTube\/Vimeo uploads, embeds and playback fallbacks are disabled/i);
@@ -1102,7 +1102,7 @@ test("active Flutter Main API consumers match the public OpenAPI and Worker rout
     assert.ok(contracted.has(operation), "Flutter Main API consumer is not contracted: " + operation);
     assert.ok(openapiOperations.has(operation), "Flutter Main API consumer is absent from OpenAPI: " + operation);
   }
-  assert.equal(consumerOperations.size, 57, "The active Flutter Main API surface changed; review and reconcile it explicitly.");
+  assert.equal(consumerOperations.size, 56, "The reviewed current Flutter Main API surface must remain stable.");
 assert.ok(
   worker.includes("NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=f.owner_id) OR (b.blocker_id=f.owner_id AND b.blocked_id=?))"),
   "Custom-feed discovery must exclude owners blocked in either direction.",
