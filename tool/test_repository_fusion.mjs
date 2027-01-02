@@ -133,13 +133,13 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   }
   const sourceLock = JSON.parse(read("api-contracts/contracts/sources.lock.json"));
   assert.equal(sourceLock.repositories["flutter-client"].ref, flutterPin);
-  assert.equal(actionsRankPin, "d3567d6488fc48e8510b80ed0ddad9ccb058275b", "Main CI uses the immutable Actions Rank v126 candidate for this PR");
+  assert.equal(actionsRankPin, "745b57beeb892e332a14f524a163f779aca7c78d", "Main CI checks the immutable Actions Rank v126 integration-contract source for this PR");
   assert.equal(sourceLock.repositories["actions-rank"].ref, "91d2665b40332b7da771e69815d9e624ecb275b9", "source lock records the latest audited Actions Rank mainline separately from the PR candidate");
   assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, "70ba746b707f33ac78707432236997890387ac41", "Main's last accepted stable Actions Rank integration remains distinct until the candidate is merged");
   assert.equal(sourceLock.repositories["actions-rank"].candidateRef, null);
   assert.deepEqual(sourceLock.repositories["actions-rank"].candidateSourcePaths, []);
   assert.equal(sourceLock.repositories.federation.ref, federationCommit, "API source lock current Federation candidate pin must match Main package and CI");
-  assert.equal(sourceLock.repositories.federation.mainIntegratedRef, "2029e9f90b5f6f3f39cececf1650f2f8622a1786", "accepted Federation baseline remains separately recorded until the candidate is integrated");
+  assert.equal(sourceLock.repositories.federation.mainIntegratedRef, "220a5b621b5fc7378c829bf98a2a3405fd468bf0", "Main package and accepted federation integration must share the reviewed protocol pin");
   assert.equal(sourceLock.repositories.cdn.ref, cdnPin);
   assert.equal(sourceLock.auxiliaryRepositories[0].fullName, "Trendyzima/Testagram-data-centre-");
   assert.equal(sourceLock.auxiliaryRepositories[0].ref, "814e78c781203e609392b268672caac987c7eaa2", "stable auxiliary source-lock pin remains separate from the open Data Centre documentation candidate");
