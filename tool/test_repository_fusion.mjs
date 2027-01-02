@@ -138,6 +138,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.equal(sourceLock.repositories.algorithm.ref, algorithmPin);
   assert.equal(sourceLock.repositories["community-notes"].ref, communityNotesPin);
   assert.equal(sourceLock.repositories["video-worker"].ref, videoWorkerPin);
+  assert.equal(actionsRankContract.vps_video_ingestion.source_commit, videoWorkerPin, "Actions Rank video staging contract and Main checkout must use the same reviewed source");
   assert.equal(sourceLock.repositories["video-worker"].candidateRef, null);
   assert.equal(sourceLock.repositories["federated-content"].ref, federatedContentPin);
   assert.equal(Object.hasOwn(sourceLock.repositories, "data-centre"), false);
