@@ -1,4 +1,4 @@
-Machine-readable contract version: 125
+Machine-readable contract version: 126
 
 # Actions Rank — fused into the authoritative Testagram repository
 
@@ -6,7 +6,11 @@ Machine-readable contract version: 125
 
 The implementation lives in this repository, `Trendyzima/blogger-and-GitHub-`. The separate [`actions-rank` repository](https://github.com/Trendyzima/actions-rank) is a companion contract and contributor-check repository, not a second runtime.
 
-## Optional bounded Blogger video discovery (v96)
+## Route One: bounded VPS Blogger publishing relay and video discovery
+
+Route One uses the separately authenticated `POST /v1/publish` VPS relay after Main has admitted the member-owned blog and operation. Main remains the only identity, ownership, authorization and durable-state authority. The relay uses dedicated Access and HMAC credentials, a fixed Blogger API origin, nonce/timestamp replay protection, shared Blogger `blueskiPublishKey` idempotency, bounded durable receipt metadata and restart-safe recovery. It is disabled by default until the private tunnel, credentials, persistent state and real member-owned Blogger acceptance are independently verified. Route Two publishes directly from the client to that member's Blogger API, but still requires Main admission and canonical receipt reconciliation. Neither route bypasses Blogger provider quota or retries an ambiguous insert blindly.
+
+## Bounded Blogger video discovery (v96)
 
 The separate repository-nine VPS worker is optional, metadata-only and disabled until its reviewed Tunnel, Access, HMAC and Main-owned D1 prerequisites are configured. Main owns the durable admission budget (six jobs per rolling hour, 30-minute per-blog cooldown), the 500-row/four-hour D1 candidate queue, and exact Blogger ownership/publication revalidation. Verification runs in batches of ten, concurrency five, with five-second request timeouts. The worker's independent hard ceiling is 12 jobs/hour, 15-minute per-blog cooldown, one concurrent job, 10 MiB/100-file scratch envelope and four-hour maximum TTL; it deletes its manifest after Main durably acknowledges the D1 queue commit. It never stores video bytes, credentials, private content or playback URLs. Blogger remains the durable media origin, and ingestion outages defer only new discovery.
 
