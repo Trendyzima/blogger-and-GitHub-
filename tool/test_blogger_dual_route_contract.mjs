@@ -1,3 +1,9 @@
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { publishBloggerViaVps } from "../worker/video-ingest-vps.ts";
+
 test("authenticated Main profile exposes the public OAuth audience required by direct Route 2", async () => {
   const worker = await readFile(new URL("../worker/index.ts", import.meta.url), "utf8");
   const start = worker.indexOf('if(p==="/api/me")');
@@ -10,10 +16,6 @@ test("authenticated Main profile exposes the public OAuth audience required by d
   assert.doesNotMatch(meRoute, /BLOGGER_CLIENT_SECRET|client_secret/);
 });
 
-import test from "node:test";
-import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { publishBloggerViaVps } from "../worker/video-ingest-vps.ts";
 
 test("hybrid Blogger route signs the exact VPS publish request and preserves the shared operation key", async () => {
   const originalFetch = globalThis.fetch;
