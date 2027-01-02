@@ -95,7 +95,7 @@ test("Blogger account discovery follows every page and rejects broken pagination
 });
 
 test("OAuth callback, legacy recovery and manual refresh reject read-only Blogger blogs", () => {
-  assert.equal((worker.match(/isWritableBloggerRole\(blog\.role\)/g) || []).length, 1, "shared discovery persistence enforces writable roles for every OAuth path");
+  assert.equal((worker.match(/isWritableBloggerRole\(blog\.role\)/g) || []).length, 2, "shared discovery persistence and first-grant replay both enforce writable roles");
   assert.ok((worker.match(/normalizeBloggerBlogUrl\(blog\.url\)!==null/g) || []).length >= 1, "shared discovery persistence and quota-recovery enqueue safely normalize HTTP and HTTPS blog URLs");
   assert.ok((worker.match(/persistConnectedBloggerBlogs\(e,/g) || []).length >= 3, "web OAuth, native OAuth, legacy recovery and manual refresh use the shared complete-list persistence path");
   const grantReplayStart=worker.indexOf('if(command.operation==="blogger.blogs.reconcile.v1"&&command.encrypted_refresh_token)');
