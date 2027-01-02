@@ -213,7 +213,9 @@ class PublishingIdempotencyTests(unittest.TestCase):
 
     def test_direct_route_never_reclaims_an_ambiguous_provider_attempt(self):
         self.assertIn('["processing","unknown"].includes(attempt.status)', WORKER)
-        self.assertIn('providerStarted:evidence.failureStage==="direct_provider_started"', WORKER)
+        self.assertIn('const providerStarted=evidence.failureStage==="direct_provider_started"', WORKER)
+        self.assertIn('providerAttemptId=String(evidence.providerAttemptId||"")', WORKER)
+        self.assertIn('if(providerStarted&&!/^[A-Za-z0-9_-]{32,64}$/.test(providerAttemptId))', WORKER)
         self.assertIn('p==="/api/posts/direct-provider-claim"', WORKER)
         self.assertIn('p==="/api/posts/direct-provider-failure"', WORKER)
         self.assertIn('p==="/api/posts/direct-reconcile"', WORKER)
