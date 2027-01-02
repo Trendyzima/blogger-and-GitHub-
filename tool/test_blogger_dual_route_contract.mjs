@@ -13,7 +13,7 @@ test("authenticated Main profile exposes the public OAuth audience required by d
   assert.match(worker, /function publicOAuthClientId\(env:Env\):string\|null/);
   assert.match(meRoute, /googleClientId:publicOAuthClientId\(e\)/);
   assert.match(meRoute, /googleSubject:bloggerOnboarding\?\.google_identity_verified_at/);
-  assert.match(meRoute, /googleEmail:bloggerOnboarding\?\.google_email/);
+  assert.match(meRoute, /googleEmail:bloggerOnboarding\?\.google_identity_verified_at\?bloggerOnboarding\.google_email/);
   assert.doesNotMatch(meRoute, /BLOGGER_CLIENT_SECRET|client_secret/);
 });
 
