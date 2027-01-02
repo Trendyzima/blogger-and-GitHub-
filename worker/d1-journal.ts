@@ -199,7 +199,7 @@ function validJournalBlog(blog: D1JournalBlog): boolean {
   if (Object.keys(blog).some(key => !["id", "name", "url", "role"].includes(key))) return false;
   return typeof blog.id === "string" && /^[0-9]{5,30}$/.test(blog.id) &&
     typeof blog.name === "string" && blog.name.length <= 200 &&
-    typeof blog.url === "string" && blog.url.length <= 2048 && /^https?:\\/\\//i.test(blog.url) &&
+    typeof blog.url === "string" && blog.url.length <= 2048 && /^https?:\/\/.test(blog.url) &&
     (blog.role === "ADMIN" || blog.role === "AUTHOR");
 }
 
