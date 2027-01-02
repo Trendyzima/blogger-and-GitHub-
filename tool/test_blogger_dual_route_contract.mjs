@@ -179,3 +179,23 @@ test("provider quota failures and ambiguous hybrid outcomes do not automatically
   assert.match(composer, /r\.status===429&&d\.route==="direct"&&d\.failureStage==="provider"/, "only a previously recorded direct-provider quota rejection may resume Route Two");
   assert.doesNotMatch(composer, /r\.status===429&&d\.failureStage==="provider"\s*\)/, "a hybrid Blogger-provider quota rejection must never switch transports");
 });
+
+test("direct provider failures are durably fenced and pending receipts retain the same operation key", async () => {
+  const [composer, direct] = await Promise.all([
+    readFile(new URL("../src/main.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/blogger-direct.ts", import.meta.url), "utf8"),
+  ]);
+  assert.match(direct, /recordProviderFailure\?: \(statusCode: number\) => Promise<void>/);
+  assert.match(direct, /method === "POST" && response\.status >= 400 && response\.status < 500/);
+  assert.match(direct, /response\.status !== 408 && recordProviderFailure/);
+  assert.match(composer, /recordProviderFailure:async providerStatus/);
+  assert.match(composer, /\/api\/posts\/direct-provider-failure/);
+  assert.match(composer, /Number\(d\.upstreamStatus\)===429/);
+  const start = composer.indexOf("let receiptPending=false;");
+  const end = composer.indexOf("return;", start);
+  assert.ok(start >= 0 && end > start);
+  const flow = composer.slice(start, end);
+  assert.match(flow, /if\(receiptPending\)/);
+  assert.match(flow, /Keep the original payload and operation key/);
+  assert.ok(flow.indexOf("if(receiptPending)") < flow.indexOf("localStorage.removeItem(publishStorageKey)"), "do not clear the operation key until Main commits the canonical receipt");
+});
