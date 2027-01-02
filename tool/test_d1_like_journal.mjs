@@ -182,7 +182,7 @@ test("public feed reports exact D1 read exhaustion to the VPS without weakening 
   has(worker, "upper(cb.role) IN ('ADMIN','AUTHOR')");
 });
 
-test("public feed snapshots are written only from the filtered public feed and bounded to five minutes", () => {
+test("VPS public snapshot primitives remain isolated until privacy and revocation invalidation is proven", () => {
   for (const value of [
     '"/v1/continuity/public-snapshots/put"',
     '"/v1/continuity/public-snapshots/get"',
@@ -191,18 +191,14 @@ test("public feed snapshots are written only from the filtered public feed and b
     'public_feed_snapshot_too_large',
     '300 * 1024'
   ]) has(client, value);
-  has(worker, "getPublicFeedSnapshot");
-  has(worker, "putPublicFeedSnapshot");
-  has(worker, 'const publicSnapshotKey="public-posts:v1:"+maxResults+":"+startIndex');
-  has(worker, 'if(maxResults<=100&&entries.length<=100');
-  has(worker, 'new TextEncoder().encode(serialized).byteLength<=256*1024');
-  has(worker, 'x-testagram-cache":"VPS_PUBLIC_SNAPSHOT"');
-  has(worker, 'return await d1Unavailable(error)');
-  has(worker, 'loadVpsSnapshot("generation_row_missing")');
-  has(worker, 'COALESCE(c.is_private,0)=0');
-  has(worker, "upper(cb.role) IN ('ADMIN','AUTHOR')");
+  assert.doesNotMatch(worker, /getPublicFeedSnapshot|putPublicFeedSnapshot|VPS_PUBLIC_SNAPSHOT/,
+    "Do not serve cached feed bodies from the VPS until privacy, deletion and moderation invalidation are durable and acknowledged");
   has(worker, 'cacheUrl.searchParams.set("generation",String(generation))');
   has(worker, 'caches.default.match(generationCacheKey)');
+  has(worker, 'if(!generationRow)return json({error:"The public feed generation is not initialized. Apply the isolated public-feed generation migration before serving community posts.",code:"PUBLIC_FEED_GENERATION_UNAVAILABLE"},503)');
+  has(worker, 'code:"PUBLIC_FEED_SCHEMA_UNAVAILABLE"');
+  has(worker, 'COALESCE(c.is_private,0)=0');
+  has(worker, "upper(cb.role) IN ('ADMIN','AUTHOR')");
   has(worker, '"cloudflare-cdn-cache-control":"no-store"');
   has(worker, '"x-testagram-cache":"GENERATION_HIT"');
 });
