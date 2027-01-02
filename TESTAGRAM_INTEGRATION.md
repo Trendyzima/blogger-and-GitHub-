@@ -1,8 +1,8 @@
 # Testagram ten-repository integration
 
-This repository remains the sole production product runtime and source of truth. The ten integrated repositories communicate through the contract-driven fusion mesh documented in [REPOSITORY_FUSION_MESH.md](docs/REPOSITORY_FUSION_MESH.md). The mesh is a versioned, read-only compatibility and orchestration fabric; it does not create ten runtimes or duplicate product state. `Testagram-data-centre-` is an auxiliary conformance repository outside the authoritative ten and is not a platform organ or runtime.
+This repository remains the sole production product runtime and source of truth. The ten integrated repositories communicate through the contract-driven fusion mesh documented in [REPOSITORY_FUSION_MESH.md](docs/REPOSITORY_FUSION_MESH.md). The mesh is a versioned, read-only compatibility and orchestration fabric; it does not create ten runtimes or duplicate product state. `Testagram-data-centre-` is auxiliary read-only conformance support outside the ten and is not a platform organ or runtime.
 
-## Exactly ten authoritative integrated repositories
+## Exactly ten authoritative repositories
 
 1. `Trendyzima/blogger-and-GitHub-` — product UI, Cloudflare Worker/D1, identity, authorization, social graph, feeds, publishing, media verification, production APIs and deployment.
 2. `Trendyzima/testagram-flutter-client-` — Android client; consumes Main's contracted APIs.
