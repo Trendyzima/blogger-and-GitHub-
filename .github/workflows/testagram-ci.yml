@@ -22,19 +22,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-api
-          ref: 2995cc1525990116971147c40d4ac6b3eb141812
+          ref: d5d0398f932fc30d612f575eb01ca4b55f4badda
           path: api-contracts
           persist-credentials: false
       - name: Verify immutable API contract candidate
         run: |
           actual="$(git -C api-contracts rev-parse HEAD)"
-          echo "API contract checkout: actual=$actual expected=2995cc1525990116971147c40d4ac6b3eb141812"
-          test "$actual" = "2995cc1525990116971147c40d4ac6b3eb141812"
+          echo "API contract checkout: actual=$actual expected=d5d0398f932fc30d612f575eb01ca4b55f4badda"
+          test "$actual" = "d5d0398f932fc30d612f575eb01ca4b55f4badda"
       - name: Checkout pinned federation protocol tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/federation
-          ref: 2029e9f90b5f6f3f39cececf1650f2f8622a1786
+          ref: 220a5b621b5fc7378c829bf98a2a3405fd468bf0
           path: federation-protocol
           persist-credentials: false
       - name: Checkout pinned Actions Rank integration contract
@@ -55,7 +55,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-flutter-client-
-          ref: 3727444e34ec36e31aacc5cbab04ee2680b0d32a
+          ref: cca732240899f7ce04e919888bb2a2889ba64d80
           path: flutter-client
           persist-credentials: false
       - name: Checkout auxiliary Data Centre conformance source (outside the ten)
@@ -69,7 +69,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/federated-content
-          ref: c8aa01fb1c5d4e86fac0848d448089efb54129d9
+          ref: 99a7d91c7b0c2b7c302d59d35a5ffe8ed564ea9d
           path: federated-content
           persist-credentials: false
       - name: Checkout pinned Algorithm offline evaluation source
@@ -90,7 +90,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-backend-
-          ref: 1b87c9c3225237c21d370110f62b36083815671f
+          ref: ca33bd8c350525645b6ecb21382deb1a3dad38f6
           path: video-worker
           persist-credentials: false
       - name: Set up Go for CDN compatibility tests
@@ -656,7 +656,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/federated-content
-          ref: c8aa01fb1c5d4e86fac0848d448089efb54129d9
+          ref: 99a7d91c7b0c2b7c302d59d35a5ffe8ed564ea9d
           persist-credentials: false
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
