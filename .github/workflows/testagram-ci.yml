@@ -55,7 +55,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/testagram-flutter-client-
-          ref: cca732240899f7ce04e919888bb2a2889ba64d80
+          ref: 8f1210f6a626eb8954ce97fc3b79411ee8745393
           path: flutter-client
           persist-credentials: false
       - name: Checkout auxiliary Data Centre conformance source (outside the ten)
