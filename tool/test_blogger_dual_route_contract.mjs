@@ -10,7 +10,7 @@ test("authenticated Main profile exposes the public OAuth audience required by d
   assert.ok(start >= 0, "Main /api/me route must exist");
   const nextRoute = worker.indexOf('\n if(p===', start + 1);
   const meRoute = worker.slice(start, nextRoute > start ? nextRoute : undefined);
-  assert.match(worker, /function publicOAuthClientId\(env:Env\):string\\|null/);
+  assert.match(worker, /function publicOAuthClientId\(env:Env\):string\|null/);
   assert.match(meRoute, /googleClientId:publicOAuthClientId\(e\)/);
   assert.match(meRoute, /googleSubject:bloggerOnboarding\?\.google_identity_verified_at/);
   assert.match(meRoute, /googleEmail:bloggerOnboarding\?\.google_email/);
