@@ -622,7 +622,7 @@ async function replayD1Journal(e:Env){
      ];
      if(hasConfiguredServiceEventConsumer(e,"data-centre")&&!preserveExisting&&normalized.length){
       const eventId="evt_"+(await digest("d1-journal-blogger-grant:"+command.command_id)).slice(0,48);
-      await admitServiceEvent(e.DB,replayStatements,{version:1,id:eventId,producer:"main",type:"blogger.blogs.reconcile.applied",created_at:new Date(now*1000).toISOString(),correlation_id:"blogger-grant:"+command.command_id,data:{resource_ref:resourceRef,reason_code:"verified_first_grant_reconciliation",count:normalized.length}},["data-centre"],now);
+      await admitServiceEvent(e.DB,replayStatements,{version:1,id:eventId,producer:"main",type:"blogger.blogs.reconcile.applied",created_at:new Date(now*1000).toISOString(),correlation_id:"blogger-grant:"+command.command_id,data:{resource_ref:resourceRef,reason_code:"verified_owner_reconciliation",count:normalized.length}},["data-centre"],now);
      }else await e.DB.batch(replayStatements);
      bloggerTokenCache.delete(command.actor_id);
     }
