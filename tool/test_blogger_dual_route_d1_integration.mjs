@@ -257,6 +257,8 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
   assert.equal(claimPayloads.filter(value => value.claimed === true).length, 1);
   assert.equal(claimPayloads.filter(value => value.claimed === false).length, 1);
   assert.equal(claims.filter(response => response.status === 200).length, 1);
+  const winningClaim = claimPayloads.find(value => value.claimed === true);
+  assert.match(winningClaim.providerAttemptId, /^[A-Za-z0-9_-]{32,64}$/);
 
   // Scenario 2: model a connection loss after Blogger may have accepted the
   // insert. The durable provider-started claim prevents any second insert;
@@ -265,6 +267,8 @@ test("Main Worker + real D1 serialize direct admission, provider claim and concu
   const replayAdmissionBody = await replayAdmission.json();
   assert.equal(replayAdmission.status, 200);
   assert.equal(replayAdmissionBody.providerStarted, true);
+  assert.equal(replayAdmissionBody.providerAttemptId, winningClaim.providerAttemptId,
+    "resume must preserve the exact fenced provider attempt for failure receipts");
   const replayClaim = await callWorker("/api/posts/direct-provider-claim", { blogId, idempotencyKey: operationKey });
   assert.equal(replayClaim.status, 409);
   assert.equal((await replayClaim.json()).claimed, false);
