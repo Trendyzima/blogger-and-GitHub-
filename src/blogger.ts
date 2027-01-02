@@ -13,7 +13,7 @@ type BloggerEntry = {
   "media$thumbnail"?: { url?: string; width?: string; height?: string };
   "media$content"?: Array<{ url?: string; type?: string }>;
 };
-type BloggerFeed = { feed?: { entry?: BloggerEntry[]; title?: { $t?: string }; "openSearch$totalResults"?: { $t?: string } }; error?: { message?: string } };
+type BloggerFeed = { feed?: { entry?: BloggerEntry[]; title?: { $t?: string }; "openSearch$totalResults"?: { $t?: string } }; error?: string | { message?: string }; code?: string; message?: string };
 export type VideoCaptionTrack = { src:string; srclang:string; label:string; kind:"captions"|"subtitles"; default?:boolean };
 export type SocialPost = { provider?:"blogger"|"youtube"|"testagram"; id:string; title:string; html:string; author:string; authorUrl:string; authorImage?:string; published:string; url:string; labels:string[]; image?:string; images?:string[]; linkPreview?:{url:string;title:string;domain:string}; video?:string; captionTracks?:VideoCaptionTrack[]; commentsUrl:string };
 declare global { interface Window { [key:string]: unknown } }
@@ -83,7 +83,7 @@ function isGeneralAudiencePost(post:SocialPost):boolean{
 }
 async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBase:string,resolveVideoSources=false):Promise<{posts:SocialPost[];total:number}>{
  const {response,data:payload}=await fetchJsonWithTimeout<BloggerFeed>(apiBase.replace(/\/+$/,"")+"/api/public/posts?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},12000);
- if(!response.ok)throw new Error(payload.error?.message||"Testagram posts are temporarily unavailable.");
+ if(!response.ok){const errorMessage=typeof payload.error==="string"?payload.error:payload.error?.message;throw new Error(errorMessage||payload.message||(payload.code?"Testagram posts are temporarily unavailable ("+payload.code+").":"Testagram posts are temporarily unavailable."));}
  const feed=payload.feed;
  return {posts:await parseFeedEntries(feed?.entry||[],apiBase,resolveVideoSources),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)};
 }
