@@ -199,7 +199,7 @@ export function isD1JournalConfigured(env: D1JournalEnv): boolean {
 function validJournalBlog(blog: D1JournalBlog): boolean {
   if (!blog || typeof blog !== "object" || Array.isArray(blog)) return false;
   if (Object.keys(blog).some(key => !["id", "name", "url", "role"].includes(key))) return false;
-  if (typeof blog.url !== "string" || blog.url.length > 2048) return false;
+  if (typeof blog.url !== "string" || blog.url.length > 2048 || /[\r\n\u0000]/.test(blog.url)) return false;
   let parsed: URL;
   try { parsed = new URL(blog.url); } catch { return false; }
   return typeof blog.id === "string" && /^[0-9]{5,30}$/.test(blog.id) &&
