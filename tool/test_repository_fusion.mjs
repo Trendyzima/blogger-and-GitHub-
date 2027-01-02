@@ -139,7 +139,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.equal(sourceLock.repositories["actions-rank"].candidateRef, null);
   assert.deepEqual(sourceLock.repositories["actions-rank"].candidateSourcePaths, []);
   assert.equal(sourceLock.repositories.federation.ref, federationCommit, "API source lock current Federation candidate pin must match Main package and CI");
-  assert.equal(sourceLock.repositories.federation.mainIntegratedRef, "220a5b621b5fc7378c829bf98a2a3405fd468bf0", "Main package and accepted federation integration must share the reviewed protocol pin");
+  assert.equal(sourceLock.repositories.federation.mainIntegratedRef, "2029e9f90b5f6f3f39cececf1650f2f8622a1786", "source lock preserves the last accepted Federation baseline separately from the current candidate ref");
   assert.equal(sourceLock.repositories.cdn.ref, cdnPin);
   assert.equal(sourceLock.auxiliaryRepositories[0].fullName, "Trendyzima/Testagram-data-centre-");
   assert.equal(sourceLock.auxiliaryRepositories[0].ref, "814e78c781203e609392b268672caac987c7eaa2", "stable auxiliary source-lock pin remains separate from the open Data Centre documentation candidate");
