@@ -35,9 +35,14 @@ export type DirectPublishOptions = {
   onProviderFailure?: (providerStatus: number, providerErrorCode: string) => Promise<void>;
 };
 class BloggerApiError extends Error {
-  constructor(readonly status: number, readonly providerErrorCode: string, message: string) {
+  readonly status: number;
+  readonly providerErrorCode: string;
+
+  constructor(status: number, providerErrorCode: string, message: string) {
     super(message);
     this.name = "BloggerApiError";
+    this.status = status;
+    this.providerErrorCode = providerErrorCode;
   }
 }
 type CachedBloggerToken = { token: string; expiresAt: number };
