@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { dispatchVpsWakeSignal, putPublicFeedSnapshot, getPublicFeedSnapshot, submitD1JournalCommand, leaseD1JournalCommands } from "../worker/d1-journal.ts";
+import { dispatchVpsWakeSignal, putPublicFeedSnapshot, getPublicFeedSnapshot, submitD1JournalCommand, leaseD1JournalCommands, verifyD1JournalPayloadDigest } from "../worker/d1-journal.ts";
 
 const worker = readFileSync(new URL("../worker/index.ts", import.meta.url), "utf8");
 const client = readFileSync(new URL("../worker/d1-journal.ts", import.meta.url), "utf8");
@@ -150,6 +150,71 @@ test("owner-scoped Blogger sync commands pass client admission and lease validat
     assert.equal(lease.commands[0].blog_id, command.blog_id);
     assert.equal(lease.commands[0].google_sub, command.google_sub);
     assert.ok(calls.every(call => call.init.method === "POST" && call.init.redirect === "manual"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("first-time Blogger grant recovery accepts encrypted-only journal payloads and verifies their canonical digest", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  const now = Math.floor(Date.now() / 1000);
+  const command = {
+    command_id: "bloggergrant_command_123456789",
+    operation: "blogger.blogs.reconcile.v1",
+    actor_id: "user_1234567890",
+    google_sub: "google-subject-123456789",
+    encrypted_refresh_token: "a".repeat(64),
+    post_key: "",
+    liked: false,
+    created_at: now,
+    expires_at: now + 86400
+  };
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push({ url: String(url), init, body });
+    if (String(url).endsWith("/v1/journal/lease")) {
+      const canonical = JSON.stringify(command);
+      const digestBytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical)));
+      const payloadSha = Array.from(digestBytes, value => value.toString(16).padStart(2, "0")).join("");
+      const leased = {
+        ...command,
+        payload_sha256: payloadSha,
+        sequence: 1,
+        status: "leased",
+        lease_id: body.lease_id,
+        lease_until: now + 60,
+        attempts: 1
+      };
+      return new Response(JSON.stringify({ lease_id: body.lease_id, commands: [leased] }), {
+        status: 200, headers: { "content-type": "application/json" }
+      });
+    }
+    return new Response(JSON.stringify({ command_id: body.command_id, status: "pending", duplicate: false }), {
+      status: 202, headers: { "content-type": "application/json" }
+    });
+  };
+  try {
+    const env = {
+      D1_JOURNAL_ENABLED: "true",
+      D1_JOURNAL_URL: "https://ingest.blueski.top",
+      D1_JOURNAL_ACCESS_CLIENT_ID: "ci-client-id",
+      D1_JOURNAL_ACCESS_CLIENT_SECRET: "ci-client-secret",
+      D1_JOURNAL_HMAC_KEY: "j".repeat(64)
+    };
+    const accepted = await submitD1JournalCommand(env, command);
+    assert.equal(accepted.status, "pending");
+    assert.equal(calls[0].body.encrypted_refresh_token, command.encrypted_refresh_token);
+    assert.equal(calls[0].body.blogs, undefined, "encrypted grant recovery must not include Blogger content");
+    const lease = await leaseD1JournalCommands(env, 10);
+    assert.equal(lease.commands[0].encrypted_refresh_token, command.encrypted_refresh_token);
+    assert.equal(await verifyD1JournalPayloadDigest(lease.commands[0]), true);
+    await assert.rejects(() => submitD1JournalCommand(env, {
+      ...command,
+      command_id: "bloggergrant_command_987654321",
+      encrypted_refresh_token: "too-short"
+    }), /d1_journal_command_invalid/);
+    assert.equal(calls.length, 2, "invalid ciphertext must be rejected before VPS submission");
   } finally {
     globalThis.fetch = originalFetch;
   }
