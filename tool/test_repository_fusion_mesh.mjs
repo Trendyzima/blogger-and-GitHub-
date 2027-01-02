@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
 
-test("ten-repository fusion mesh names nine core repositories and the supporting Data Centre node", () => {
+test("fusion mesh names exactly ten authoritative repositories and keeps Data Centre auxiliary", () => {
   const mesh = read("docs/REPOSITORY_FUSION_MESH.md");
   const expected = [
     "Trendyzima/blogger-and-GitHub-",
@@ -12,15 +12,16 @@ test("ten-repository fusion mesh names nine core repositories and the supporting
     "Trendyzima/testagram-api",
     "Trendyzima/actions-rank",
     "Trendyzima/federation",
+    "Trendyzima/federated-content",
     "Trendyzima/cdn-",
     "Trendyzima/the-algorithm",
     "Trendyzima/communitynotes",
-    "Trendyzima/Testagram-backend-",
-    "Trendyzima/Testagram-data-centre-"
+    "Trendyzima/Testagram-backend-"
   ];
   for (const repository of expected) assert.ok(mesh.includes(repository), repository);
   assert.match(mesh, /ten integration nodes/i);
-  assert.match(mesh, /nine core \+ one supporting/i);
+  assert.match(mesh, /exactly ten authoritative repositories/i);
+  assert.match(mesh, /Data Centre is auxiliary read-only conformance support outside the ten/i);
   assert.match(mesh, /data-lifecycle, migration, retention, deletion, recovery, privacy/i);
   assert.match(mesh, /federated-content/);
   assert.match(mesh, /Main alone owns note records/);
@@ -58,9 +59,10 @@ test("mesh preserves Main as the only production runtime and deployment authorit
 test("integration overview records all ten integrated repositories and the core/supporting boundary", () => {
   const integration = read("TESTAGRAM_INTEGRATION.md");
   assert.match(integration, /ten-repository/i);
-  assert.match(integration, /nine core \+ one supporting/i);
+  assert.match(integration, /exactly ten authoritative repositories/i);
+  assert.match(integration, /auxiliary read-only conformance support outside the ten/i);
+  assert.match(integration, /Trendyzima\/federated-content/);
   assert.match(integration, /Trendyzima\/Testagram-backend-/);
   assert.match(integration, /Trendyzima\/the-algorithm/);
   assert.match(integration, /Trendyzima\/communitynotes/);
-  assert.match(integration, /Trendyzima\/Testagram-data-centre-/);
 });
