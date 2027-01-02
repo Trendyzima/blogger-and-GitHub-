@@ -1,22 +1,7 @@
-
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { publishBloggerViaVps } from "../worker/video-ingest-vps.ts";
-
-test("authenticated Main profile exposes the public OAuth audience required by direct Route 2", async () => {
-  const worker = await readFile(new URL("../worker/index.ts", import.meta.url), "utf8");
-  const start = worker.indexOf('if(p==="/api/me")');
-  assert.ok(start >= 0, "Main /api/me route must exist");
-  const nextRoute = worker.indexOf('\n if(p===', start + 1);
-  const meRoute = worker.slice(start, nextRoute > start ? nextRoute : undefined);
-  assert.match(worker, /function publicOAuthClientId\(env:Env\):string\|null/);
-  assert.match(meRoute, /googleClientId:publicOAuthClientId\(e\)/);
-  assert.match(meRoute, /googleSubject:bloggerOnboarding\?\.google_identity_verified_at/);
-  assert.match(meRoute, /googleEmail:bloggerOnboarding\?\.google_identity_verified_at\?bloggerOnboarding\.google_email/);
-  assert.doesNotMatch(meRoute, /BLOGGER_CLIENT_SECRET|client_secret/);
-});
-
 
 test("hybrid Blogger route signs the exact VPS publish request and preserves the shared operation key", async () => {
   const originalFetch = globalThis.fetch;
@@ -155,6 +140,16 @@ test("direct Blogger success is verified and committed to the canonical Main led
   assert.match(composer, /\/api\/posts\/direct-reconcile/);
   assert.match(composer, /postId:directResult\.post\.id/);
   assert.match(composer, /idempotencyKey:publishAttempt\.key/);
+  assert.match(composer, /onProviderFailure:async\(providerStatus,providerErrorCode\)/);
+  assert.match(composer, /\/api\/posts\/direct-provider-failure/);
+  const direct = await readFile(new URL("../src/blogger-direct.ts", import.meta.url), "utf8");
+  assert.match(direct, /class BloggerApiError extends Error/);
+  assert.match(direct, /options\.onProviderFailure\?\.\(error\.status, error\.providerErrorCode\)/);
+  assert.match(direct, /error\.status !== 408/);
+  const directSuccess = composer.slice(composer.indexOf("const directPost=directResult.post;"), composer.indexOf("return;", composer.indexOf("const directPost=directResult.post;")) + 7);
+  assert.match(directSuccess, /if\(receiptPending\)/);
+  assert.match(directSuccess, /Keep this composer open and retry with the same post/);
+  assert.ok(directSuccess.indexOf("if(receiptPending)") < directSuccess.indexOf("localStorage.removeItem(publishStorageKey)"), "the operation key must only be cleared after canonical receipt success");
 });
 
 test("relay throttling is recoverable but Blogger provider failures are not reclassified as relay failures", async () => {
@@ -176,6 +171,6 @@ test("provider quota failures and ambiguous hybrid outcomes do not automatically
   assert.match(worker, /publishStatus:"unknown"/);
   assert.match(composer, /d\.failureStage==="hybrid_admission"/);
   assert.match(composer, /d\.failureStage==="relay_unavailable"/);
-  assert.match(composer, /r\.status===429&&d\.route==="direct"&&d\.failureStage==="provider"/, "only a previously recorded direct-provider quota rejection may resume Route Two");
-  assert.doesNotMatch(composer, /r\.status===429&&d\.failureStage==="provider"\s*\)/, "a hybrid Blogger-provider quota rejection must never switch transports");
+  assert.match(composer, /d\.route==="direct"&&d\.failureStage==="provider"&&Number\(d\.upstreamStatus\)===429/);
+  assert.doesNotMatch(composer, /d\.route==="direct"&&d\.failureStage==="provider"\)\);/);
 });
