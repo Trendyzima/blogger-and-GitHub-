@@ -61,7 +61,7 @@ test("integration overview records all ten integrated repositories and the core/
   assert.match(integration, /ten-repository/i);
   assert.match(integration, /exactly ten authoritative repositories/i);
   assert.match(integration, /auxiliary read-only conformance support outside the ten/i);
-  assert.match(integration, /Trendyzima\\/federated-content/);
+  assert.match(integration, /Trendyzima\/federated-content/);
   assert.match(integration, /Trendyzima\/Testagram-backend-/);
   assert.match(integration, /Trendyzima\/the-algorithm/);
   assert.match(integration, /Trendyzima\/communitynotes/);
