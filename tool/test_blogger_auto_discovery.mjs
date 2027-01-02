@@ -512,7 +512,9 @@ test("first-time Blogger OAuth grants survive D1 write exhaustion without making
   assert.match(replay, /identity\.sub!==command\.google_sub/);
   assert.match(replay, /listAllBloggerBlogs\(command\.actor_id,tokenData\.access_token,e,refreshToken\)/);
   assert.match(replay, /INSERT INTO oauth_credentials/);
-  assert.match(replay, /persistConnectedBloggerBlogs\(e,command\.actor_id,discovered\)/);
+  assert.match(replay, /INSERT INTO connected_blogs/);
+  assert.match(replay, /ownedReadback/);
+  assert.match(replay, /UPDATE connected_blogs SET role='REVOKED'/);
   assert.match(replay, /d1_journal_blogger_grant_apply_ledger_missing/);
   assert.match(replay, /acknowledgeD1JournalCommand\(e,command\.command_id,lease\.lease_id,"applied"\)/);
   assert.doesNotMatch(replay, /console\.(log|warn|error)\([^\n]*refreshToken|console\.(log|warn|error)\([^\n]*encrypted_refresh_token/,
