@@ -201,8 +201,8 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertIn('const relayUnavailable=result.failureStage==="relay"', WORKER)
         self.assertIn('const uncertain=!relayUnavailable&&', WORKER)
         self.assertIn('failureStage:"relay_unavailable"', WORKER)
-        self.assertIn('failureStage:"provider"', WORKER)
-        self.assertIn('failureStage:"hybrid_rejected"', WORKER)
+        self.assertIn('providerFailure?"provider":"hybrid_rejected"', WORKER)
+        self.assertIn('"hybrid_rejected"', WORKER)
         self.assertIn('const hybridFailure=evidence?.route==="hybrid"&&["hybrid_admission","relay_unavailable"].includes(evidence?.failureStage)', WORKER)
         self.assertIn('if(attempt.status!=="failed"||(!hybridFailure&&!directProviderRetry)', WORKER)
 
