@@ -206,6 +206,11 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertIn('const hybridFailure=evidence?.route==="hybrid"&&["hybrid_admission","relay_unavailable"].includes(evidence?.failureStage)', WORKER)
         self.assertIn('if(attempt.status!=="failed"||(!hybridFailure&&!directProviderRetry)', WORKER)
 
+    def test_route_two_rejects_media_and_remains_text_and_links_only(self):
+        self.assertIn('if(extractYouTubeVideoIds(content).length||extractBloggerMediaReferences(content).length)', WORKER)
+        self.assertIn('The direct Blogger route currently accepts text and links only.', WORKER)
+        self.assertIn('Media posts must use the validated hybrid route.', WORKER)
+
     def test_direct_route_never_reclaims_an_ambiguous_provider_attempt(self):
         self.assertIn('["processing","unknown"].includes(attempt.status)', WORKER)
         self.assertIn('providerStarted:evidence.failureStage==="direct_provider_started"', WORKER)
