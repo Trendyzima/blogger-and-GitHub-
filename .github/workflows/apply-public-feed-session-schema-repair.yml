@@ -170,11 +170,32 @@ jobs:
           fi
 
           npx wrangler d1 execute blueski-core --remote --config ./wrangler.public-feed-session-repair.toml --command="SELECT revision FROM blogger_public_feed_revision WHERE id=1;"
-          COLUMNS="$(npx wrangler d1 execute blueski-core --remote --config ./wrangler.public-feed-session-repair.toml --command="PRAGMA table_info(auth_session_revocations);")"
-          for column in revocation_key user_id expires_at revoked_at; do
-            grep -Fq "$column" <<<"$COLUMNS" || { echo "::error::Missing auth_session_revocations column: $column"; exit 1; }
-          done
-          echo "PASS: feed generation row and all four revocation-ledger columns verified."
+          COLUMNS="$(npx wrangler d1 execute blueski-core --remote --json --config ./wrangler.public-feed-session-repair.toml --command="PRAGMA table_info(auth_session_revocations);")"
+          jq -e '.[0].results as $columns | all(["revocation_key","user_id","expires_at","revoked_at"][]; any($columns[]; .name==.))' <<<"$COLUMNS" >/dev/null
+          jq -e '.[0].results as $columns | any($columns[]; .name=="revocation_key" and .pk==1) and any($columns[]; .name=="user_id" and .notnull==1) and all($columns[] | select(.name=="expires_at" or .name=="revoked_at"); .type=="INTEGER" and .notnull==1)' <<<"$COLUMNS" >/dev/null || {
+            echo "::error::auth_session_revocations columns do not match the reviewed primary-key and required-integer constraints."
+            exit 1
+          }
+
+          FOREIGN_KEYS="$(npx wrangler d1 execute blueski-core --remote --json --config ./wrangler.public-feed-session-repair.toml --command="PRAGMA foreign_key_list(auth_session_revocations);")"
+          jq -e 'any(.[0].results[]?; .table=="users" and .from=="user_id" and .to=="id" and (.on_delete|ascii_upcase)=="CASCADE")' <<<"$FOREIGN_KEYS" >/dev/null || {
+            echo "::error::auth_session_revocations user ownership foreign key is missing or changed."
+            exit 1
+          }
+
+          EXPIRY_INDEX="$(npx wrangler d1 execute blueski-core --remote --json --config ./wrangler.public-feed-session-repair.toml --command="SELECT name,tbl_name FROM sqlite_master WHERE type='index' AND name='idx_auth_session_revocations_expiry';")"
+          jq -e 'any(.[0].results[]?; .name=="idx_auth_session_revocations_expiry" and .tbl_name=="auth_session_revocations")' <<<"$EXPIRY_INDEX" >/dev/null || {
+            echo "::error::auth_session_revocations expiry index is missing."
+            exit 1
+          }
+
+          EXPECTED_TRIGGER_TABLES='{"trg_public_feed_gen_blog_connect":"connected_blogs","trg_public_feed_gen_blog_update":"connected_blogs","trg_public_feed_gen_blog_disconnect":"connected_blogs","trg_public_feed_gen_privacy_insert":"member_profile_controls","trg_public_feed_gen_privacy_update":"member_profile_controls","trg_public_feed_gen_privacy_delete":"member_profile_controls","trg_public_feed_gen_author_update":"users","trg_public_feed_gen_branding_insert":"member_profile_branding","trg_public_feed_gen_branding_update":"member_profile_branding","trg_public_feed_gen_branding_delete":"member_profile_branding","trg_public_feed_gen_profile_update":"testagram_profiles","trg_public_feed_gen_social_profile_update":"social_profiles","trg_public_feed_gen_profile_insert":"testagram_profiles","trg_public_feed_gen_profile_delete":"testagram_profiles","trg_public_feed_gen_social_profile_insert":"social_profiles","trg_public_feed_gen_social_profile_delete":"social_profiles","trg_public_feed_gen_native_insert":"testagram_native_posts","trg_public_feed_gen_native_update":"testagram_native_posts","trg_public_feed_gen_native_delete":"testagram_native_posts","trg_public_feed_gen_youtube_visibility_update":"youtube_public_videos"}'
+          TRIGGERS="$(npx wrangler d1 execute blueski-core --remote --json --config ./wrangler.public-feed-session-repair.toml --command="SELECT name,tbl_name,sql FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_public_feed_gen_%' ORDER BY name;")"
+          jq -e --argjson expected "$EXPECTED_TRIGGER_TABLES" '.[0].results as $rows | ($rows|length)==20 and all($rows[]; ($expected[.name] // "")==.tbl_name and (.sql|type=="string") and (.sql|test("UPDATE blogger_public_feed_revision";"i")))' <<<"$TRIGGERS" >/dev/null || {
+            echo "::error::The public-feed generation trigger set, source-table dependencies, or revision update bodies do not match all 20 reviewed definitions."
+            exit 1
+          }
+          echo "PASS: feed generation row, all 20 trigger definitions and source-table dependencies, revocation-ledger columns/constraints, foreign key, and expiry index verified."
 
       - name: Confirm schema-only boundary
         run: |
