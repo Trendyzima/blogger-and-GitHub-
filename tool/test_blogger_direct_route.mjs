@@ -226,3 +226,48 @@ test("direct provider insert requires the one-time Main admission claim", async 
     assert.equal(calls[0].init.method, undefined);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("direct route records a definitive Blogger provider rejection against the claimed attempt", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  const failures = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (calls.length === 1) return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    return new Response(JSON.stringify({ error: { message: "permission denied", errors: [{ reason: "insufficientPermissions" }] } }), {
+      status: 403, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    await assert.rejects(() => publishDirectToBlogger("access-token", {
+      blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-definitive-failure",
+    }, {
+      beforeInsert: async () => true,
+      onProviderFailure: async (status, code) => failures.push({ status, code }),
+    }), /permission denied/);
+    assert.deepEqual(failures, [{ status: 403, code: "insufficientPermissions" }]);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].init.method, "POST");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("direct route never releases a provider claim after an ambiguous Blogger 5xx", async () => {
+  const originalFetch = globalThis.fetch;
+  const failures = [];
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 1) return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    return new Response(JSON.stringify({ error: { message: "provider unavailable" } }), { status: 503 });
+  };
+  try {
+    await assert.rejects(() => publishDirectToBlogger("access-token", {
+      blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-ambiguous-5xx",
+    }, {
+      beforeInsert: async () => true,
+      onProviderFailure: async (status, code) => failures.push({ status, code }),
+    }), /provider unavailable/);
+    assert.equal(calls, 2);
+    assert.deepEqual(failures, []);
+  } finally { globalThis.fetch = originalFetch; }
+});
