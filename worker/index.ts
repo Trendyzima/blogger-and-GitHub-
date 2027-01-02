@@ -5707,7 +5707,7 @@ async function ensureBloggerWebSubSubscriptions(e:Env,onlyUserId?:string){
 async function queueBloggerSyncContinuityCommand(e:Env,userId:string,blogId:string,enabled=true):Promise<boolean>{
  if(!enabled||!isD1JournalConfigured(e)||!/^[0-9]{5,30}$/.test(blogId)||blogId===platformBloggerBlogId(e))return false;
  try{
-  const owner=await e.DB.prepare("SELECT b.google_sub FROM blogger_onboarding b JOIN connected_blogs cb ON cb.user_id=b.user_id LEFT JOIN member_profile_controls pc ON pc.user_id=b.user_id WHERE b.user_id=? AND cb.blog_id=? AND b.google_sub IS NOT NULL AND b.google_identity_verified_at IS NOT NULL AND upper(cb.role) IN ('ADMIN','AUTHOR') AND COALESCE(pc.is_private,0)=0").bind(userId,blogId).first<{google_sub:string}>();
+  const owner=await e.DB.prepare("SELECT b.google_sub FROM blogger_onboarding b JOIN oauth_credentials c ON c.user_id=b.user_id JOIN connected_blogs cb ON cb.user_id=b.user_id LEFT JOIN member_profile_controls pc ON pc.user_id=b.user_id WHERE b.user_id=? AND cb.blog_id=? AND b.google_sub IS NOT NULL AND b.google_identity_verified_at IS NOT NULL AND upper(cb.role) IN ('ADMIN','AUTHOR') AND COALESCE(pc.is_private,0)=0").bind(userId,blogId).first<{google_sub:string}>();
   if(!owner?.google_sub)return false;
   const now=Math.floor(Date.now()/1000);
   const bucket=Math.floor(now/900);
