@@ -89,6 +89,14 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(fusionDocs.includes(actionsRankPin), "fusion documentation must match the Actions Rank CI candidate pin");
   const actionsRankContract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
   assert.equal(actionsRankContract.contract_version, 126);
+  assert.equal(actionsRankContract.vps_blogger_publishing.source_commit, "ca33bd8c350525645b6ecb21382deb1a3dad38f6");
+  assert.equal(actionsRankContract.vps_blogger_publishing.enabled_by_default, false);
+  assert.equal(actionsRankContract.vps_blogger_publishing.production_enabled, false);
+  assert.equal(actionsRankContract.vps_blogger_publishing.writes_d1, false);
+  assert.equal(actionsRankContract.vps_blogger_publishing.shared_idempotency, "Blogger customMetaData.blueskiPublishKey");
+  assert.equal(actionsRankContract.route_two_direct_blogger.bypasses_vps, true);
+  assert.equal(actionsRankContract.route_two_direct_blogger.requires_main_admission_and_reconciliation, true);
+  assert.equal(actionsRankContract.route_two_direct_blogger.uses_same_idempotency_key, true);
   assert.ok(actionsRankContract.integrated_repositories.some((item) => item.id === "federated-content" && item.full_name === "Trendyzima/federated-content"));
   assert.ok(!actionsRankContract.integrated_repositories.some((item) => item.id === "data-centre"));
   assert.equal(actionsRankContract.data_centre_integration.counts_as_mesh_receiver, false);
@@ -133,7 +141,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.equal(sourceLock.repositories.federation.mainIntegratedRef, federationCommit);
   assert.equal(sourceLock.repositories.cdn.ref, cdnPin);
   assert.equal(sourceLock.auxiliaryRepositories[0].fullName, "Trendyzima/Testagram-data-centre-");
-  assert.equal(sourceLock.auxiliaryRepositories[0].ref, "788140cb69100721ea08a0ed813c2a5d2c078a86", "stable auxiliary source-lock pin remains separate from the open Data Centre documentation candidate");
+  assert.equal(sourceLock.auxiliaryRepositories[0].ref, "814e78c781203e609392b268672caac987c7eaa2", "stable auxiliary source-lock pin remains separate from the open Data Centre documentation candidate");
   assert.equal(dataCentrePin, actionsRankContract.data_centre_integration.reviewed_source_commit);
   assert.equal(sourceLock.repositories.algorithm.ref, algorithmPin);
   assert.equal(sourceLock.repositories["community-notes"].ref, communityNotesPin);
@@ -154,7 +162,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.equal(sourceLock.repositories["video-worker"].d1Journal.runtimeEnabled, false);
   assert.equal(sourceLock.repositories["video-worker"].d1Journal.hmacSha256Required, true);
 
-  assert.equal(federatedContentPin, "c8aa01fb1c5d4e86fac0848d448089efb54129d9");
+  assert.equal(federatedContentPin, "99a7d91c7b0c2b7c302d59d35a5ffe8ed564ea9d");
   assert.ok(workflow.includes("federated-content-conformance:"));
   assert.ok(workflow.includes("go test -race -cover ./..."));
   assert.ok(workflow.includes('go-version: "1.27.3"'));
@@ -344,13 +352,13 @@ test("Actions Rank is checked out as a read-only contract, never a runtime", () 
   const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(read("docs/REPOSITORY_FUSION.md").includes(actionsRankPin));
-  assert.equal(contract.contract_version, 125, "Main and the pinned Actions Rank v125 mainline contract must share version 125");
+  assert.equal(contract.contract_version, 126, "Main and the pinned Actions Rank v126 contract must share version 126");
   const mainWorker = read("worker/index.ts");
   const missingWorkerContract = (contract.required_runtime_features["worker/index.ts"] || []).filter(token => token !== "creator_rank=1" && !mainWorker.includes(token));
   assert.ok(mainWorker.includes("creator_rank<=4"), "Main Worker must use bounded multi-blog fairness instead of the superseded one-blog-per-creator limit.");
   assert.deepEqual(missingWorkerContract, [], "Main Worker is missing Actions Rank contract wiring: " + missingWorkerContract.join(" | "));
   assert.ok(Number.isSafeInteger(contract.contract_version) && contract.contract_version > 0, "Actions Rank contract version must be a positive integer");
-  assert.equal(contract.contract_version, 125, "Main must pin the integrated Actions Rank v125 contract");
+  assert.equal(contract.contract_version, 126, "Main must pin the integrated Actions Rank v126 contract");
   const weeklyIntelligence = read(".github/workflows/weekly-intelligence.yml");
   assert.ok(weeklyIntelligence.includes("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"), "Main weekly intelligence must pin the Node 24 artifact action to an immutable SHA");
   assert.equal(contract.ranking_orchestration.live_ranking_authority, "Trendyzima/blogger-and-GitHub- Worker");
