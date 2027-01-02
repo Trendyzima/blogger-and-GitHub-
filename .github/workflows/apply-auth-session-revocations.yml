@@ -59,7 +59,7 @@ jobs:
           import { readFile } from "node:fs/promises";
           const sql = (await readFile("worker/migrations/20270101_auth_session_revocations.sql", "utf8"))
             .replace(/^--.*$/gm, "").split(";").map(x => x.trim()).filter(Boolean)
-            .map(x => x.replace(/\\s+/g, " "));
+            .map(x => x.replace(/\s+/g, " "));
           const expected = [
             "CREATE TABLE IF NOT EXISTS auth_session_revocations ( revocation_key TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL, revoked_at INTEGER NOT NULL )",
             "CREATE INDEX IF NOT EXISTS idx_auth_session_revocations_expiry ON auth_session_revocations(expires_at)"
