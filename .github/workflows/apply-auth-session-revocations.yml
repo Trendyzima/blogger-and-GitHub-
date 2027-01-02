@@ -1,0 +1,159 @@
+name: Apply isolated auth session-revocation schema repair
+
+on:
+  push:
+    branches: [ops/d1-audit/auth-20270102]
+    paths:
+      - ".github/workflows/apply-auth-session-revocations.yml"
+      - "worker/migrations/20270101_auth_session_revocations.sql"
+  workflow_dispatch:
+    inputs:
+      confirm_additive_auth_schema_only:
+        description: "Approve only the additive auth session-revocation table and index; no account rows or Worker deployment."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blueski-auth-session-revocations-schema
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    if: github.event_name == 'push' || inputs.confirm_additive_auth_schema_only == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install pinned Wrangler
+        run: npm ci --no-audit --no-fund
+      - name: Verify exact production D1 target and migration allowlist
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]
+          python3 - <<'PY'
+          import tomllib
+          with open("wrangler.toml", "rb") as f:
+              cfg = tomllib.load(f)
+          db = cfg.get("d1_databases", [])
+          if cfg.get("name") != "blueski-api" or len(db) != 1:
+              raise SystemExit("Unexpected production Worker or D1 binding.")
+          if db[0].get("binding") != "DB" or db[0].get("database_name") != "blueski-core" or db[0].get("database_id") != "bf37d9ab-a645-45dd-9a36-b6b7d7218dce":
+              raise SystemExit("Production D1 binding differs from the audited database.")
+          PY
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+          const sql = (await readFile("worker/migrations/20270101_auth_session_revocations.sql", "utf8"))
+            .replace(/^--.*$/gm, "").split(";").map(x => x.trim()).filter(Boolean)
+            .map(x => x.replace(/\\s+/g, " "));
+          const expected = [
+            "CREATE TABLE IF NOT EXISTS auth_session_revocations ( revocation_key TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL, revoked_at INTEGER NOT NULL )",
+            "CREATE INDEX IF NOT EXISTS idx_auth_session_revocations_expiry ON auth_session_revocations (expires_at)"
+          ];
+          if (sql.length !== expected.length || expected.some(x => !sql.includes(x))) {
+            throw new Error("Refusing unexpected auth migration contents.");
+          }
+          console.log("PASS: exactly one additive table and one index; no account-data statements.");
+          NODE
+      - name: Read current migration ledger and schema without mutation
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.toml --json --command="SELECT name FROM d1_migrations WHERE name = '20270101_auth_session_revocations.sql'" > "$RUNNER_TEMP/auth-ledger-before.json"
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.toml --json --command="SELECT name, sql FROM sqlite_master WHERE type='table' AND name='auth_session_revocations'" > "$RUNNER_TEMP/auth-table-before.json"
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+          const rows = async p => {
+            const value = JSON.parse(await readFile(p, "utf8"));
+            if (!Array.isArray(value) || value.length !== 1 || value[0].success !== true || !Array.isArray(value[0].results)) {
+              throw new Error("D1 read-only preflight returned an unexpected result shape.");
+            }
+            return value[0].results;
+          };
+          const ledger = await rows(process.env.RUNNER_TEMP + "/auth-ledger-before.json");
+          const table = await rows(process.env.RUNNER_TEMP + "/auth-table-before.json");
+          if (ledger.length > 1 || table.length > 1) throw new Error("Unexpected duplicate schema records.");
+          if (ledger.length === 1 && table.length === 1) {
+            console.log("ALREADY_APPLIED");
+          } else if (ledger.length === 0 && table.length === 0) {
+            console.log("SAFE_TO_APPLY");
+          } else {
+            throw new Error("Migration ledger and table disagree; refusing automatic repair.");
+          }
+          NODE
+      - name: Apply only the audited auth migration when absent
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE' > "$RUNNER_TEMP/auth-apply-decision"
+          import { readFile } from "node:fs/promises";
+          const value = JSON.parse(await readFile(process.env.RUNNER_TEMP + "/auth-ledger-before.json", "utf8"));
+          const rows = value[0].results;
+          console.log(rows.length === 1 ? "already" : "apply");
+          NODE
+          if [[ "$(cat "$RUNNER_TEMP/auth-apply-decision")" == "apply" ]]; then
+            mkdir -p .auth-revocations-migrations
+            cp worker/migrations/20270101_auth_session_revocations.sql .auth-revocations-migrations/
+            cat > wrangler.auth-revocations.toml <<'TOML'
+          name = "blueski-auth-revocations-schema-only"
+          compatibility_date = "2026-11-01"
+          [[d1_databases]]
+          binding = "DB"
+          database_name = "blueski-core"
+          database_id = "bf37d9ab-a645-45dd-9a36-b6b7d7218dce"
+          migrations_dir = ".auth-revocations-migrations"
+          TOML
+            [[ "$(find .auth-revocations-migrations -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq 1 ]]
+            npx wrangler d1 migrations apply blueski-core --remote --config ./wrangler.auth-revocations.toml --force
+          else
+            echo "The exact migration is already recorded and its table exists; no DDL repeated."
+          fi
+      - name: Verify migration ledger, table columns and index read-only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.toml --json --command="SELECT name FROM d1_migrations WHERE name = '20270101_auth_session_revocations.sql'" > "$RUNNER_TEMP/auth-ledger-after.json"
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.toml --json --command="PRAGMA table_info(auth_session_revocations)" > "$RUNNER_TEMP/auth-columns-after.json"
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.toml --json --command="SELECT name FROM sqlite_master WHERE type='index' AND name='idx_auth_session_revocations_expiry'" > "$RUNNER_TEMP/auth-index-after.json"
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+          const read = async name => {
+            const value = JSON.parse(await readFile(process.env.RUNNER_TEMP + "/" + name, "utf8"));
+            if (!Array.isArray(value) || value.length !== 1 || value[0].success !== true || !Array.isArray(value[0].results)) throw new Error("Unexpected D1 verification result: " + name);
+            return value[0].results;
+          };
+          const ledger = await read("auth-ledger-after.json");
+          const columns = await read("auth-columns-after.json");
+          const index = await read("auth-index-after.json");
+          const names = columns.map(x => x.name).sort();
+          const expected = ["expires_at","revocation_key","revoked_at","user_id"].sort();
+          if (ledger.length !== 1 || JSON.stringify(names) !== JSON.stringify(expected) || index.length !== 1) throw new Error("Auth revocation schema verification failed.");
+          console.log("PASS: migration recorded; exact four columns and expiry index verified.");
+          NODE
+          bash tool/audit-auth-schema.sh
+      - name: Confirm schema-only scope
+        if: always()
+        run: echo "Only the additive auth_session_revocations table and expiry index were eligible. No account rows, credentials, Blogger grants, Worker deployment, auth flags or unrelated migrations were changed."
