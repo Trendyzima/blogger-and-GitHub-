@@ -13,7 +13,14 @@ type BloggerEntry = {
   "media$thumbnail"?: { url?: string; width?: string; height?: string };
   "media$content"?: Array<{ url?: string; type?: string }>;
 };
-type BloggerFeed = { feed?: { entry?: BloggerEntry[]; title?: { $t?: string }; "openSearch$totalResults"?: { $t?: string } }; error?: { message?: string } };
+type BloggerFeed = { feed?: { entry?: BloggerEntry[]; title?: { $t?: string }; "openSearch$totalResults"?: { $t?: string } }; error?: unknown; code?: string; message?: string };
+function publicFeedErrorMessage(payload:BloggerFeed|undefined,fallback:string):string{
+ if(!payload)return fallback;
+ const errorPayload:unknown=payload.error;
+ const errorMessage=typeof errorPayload==="string"?errorPayload:errorPayload&&typeof errorPayload==="object"&&"message" in errorPayload&&typeof errorPayload.message==="string"?errorPayload.message:undefined;
+ const diagnosticCode=typeof payload.code==="string"?payload.code:"";
+ return errorMessage||payload.message||(diagnosticCode?fallback+" ("+diagnosticCode+").":fallback);
+}
 export type VideoCaptionTrack = { src:string; srclang:string; label:string; kind:"captions"|"subtitles"; default?:boolean };
 export type SocialPost = { provider?:"blogger"|"youtube"|"testagram"; id:string; title:string; html:string; author:string; authorUrl:string; authorImage?:string; published:string; url:string; labels:string[]; image?:string; images?:string[]; linkPreview?:{url:string;title:string;domain:string}; video?:string; captionTracks?:VideoCaptionTrack[]; commentsUrl:string };
 declare global { interface Window { [key:string]: unknown } }
@@ -83,7 +90,7 @@ function isGeneralAudiencePost(post:SocialPost):boolean{
 }
 async function loadTestagramPostsPage(maxResults:number,startIndex:number,apiBase:string,resolveVideoSources=false):Promise<{posts:SocialPost[];total:number}>{
  const {response,data:payload}=await fetchJsonWithTimeout<BloggerFeed>(apiBase.replace(/\/+$/,"")+"/api/public/posts?maxResults="+maxResults+"&startIndex="+startIndex,{credentials:"omit",headers:{accept:"application/json"},cache:"no-store"},12000);
- if(!response.ok)throw new Error(payload.error?.message||"Testagram posts are temporarily unavailable.");
+ if(!response.ok)throw new Error(publicFeedErrorMessage(payload,"Testagram posts are temporarily unavailable."));
  const feed=payload.feed;
  return {posts:await parseFeedEntries(feed?.entry||[],apiBase,resolveVideoSources),total:Number(feed?.["openSearch$totalResults"]?.$t||feed?.entry?.length||0)};
 }
@@ -116,7 +123,7 @@ export async function loadBloggerVideoFeedBatch(pageSize=30,startIndex=1,apiBase
   // legacy single-account constant and cannot represent the decentralized feed.
   return {posts,total:shared.total,hasMore:safeStart+fallbackPageSize<=shared.total,nextStartIndex:safeStart+fallbackPageSize};
  }
- if(!response.ok)throw new Error(payload?.error?.message||"Public videos are temporarily unavailable.");
+ if(!response.ok)throw new Error(publicFeedErrorMessage(payload,"Public videos are temporarily unavailable."));
  const feed=payload?.feed,total=Number(feed?.["openSearch$totalResults"]?.$t||0),posts=(await parseFeedEntries(feed?.entry||[],apiBase,true)).filter(post=>post.provider==="blogger"&&isBloggerHostedVideoUrl(post.video)&&isGeneralAudiencePost(post));
  return {posts,total,hasMore:safeStart+safeSize<=total,nextStartIndex:safeStart+safeSize};
 }
