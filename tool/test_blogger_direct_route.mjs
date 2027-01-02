@@ -271,3 +271,22 @@ test("direct route never releases a provider claim after an ambiguous Blogger 5x
     assert.deepEqual(failures, []);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("direct provider failure callback must be acknowledged by Main before the rejection is released", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 1) return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    return new Response(JSON.stringify({ error: { message: "permission denied" } }), { status: 403 });
+  };
+  try {
+    await assert.rejects(() => publishDirectToBlogger("access-token", {
+      blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-provider-ack",
+    }, {
+      beforeInsert: async () => true,
+      onProviderFailure: async () => { throw new Error("Main receipt unavailable"); },
+    }), /Main receipt unavailable/);
+    assert.equal(calls, 2);
+  } finally { globalThis.fetch = originalFetch; }
+});
