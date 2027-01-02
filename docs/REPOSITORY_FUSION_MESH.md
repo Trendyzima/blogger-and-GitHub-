@@ -1,8 +1,8 @@
-# Testagram ten-node fusion mesh (nine core repositories + one supporting repository)
+# Testagram authoritative ten-repository fusion mesh
 
 ## Purpose
 
-The ten integrated repositories form one product through a contract-driven spider mesh: nine core product/integration repositories plus the supporting Data Centre repository. The mesh is a communication and verification topology, not a distributed application runtime. It connects repository owners through immutable source pins, versioned contracts, CI fan-out, and machine-readable compatibility results.
+Exactly ten authoritative repositories form one product through a contract-driven fusion mesh. `federated-content` is the tenth organ. `Testagram-data-centre-` is auxiliary read-only conformance support outside the ten and is not a platform organ or mesh receiver. The mesh is a communication and verification topology, not a distributed application runtime.
 
 
 ## Fusion-first authority and credential hierarchy
@@ -38,11 +38,11 @@ A repository or route is considered integrated only when its contract, ownership
 
 ## Current verified implementation state — 2026-12-26
 
-- The canonical API registry and Actions Rank fusion sweep contain ten nodes: nine core repositories plus `Trendyzima/Testagram-data-centre-` as a supporting data-lifecycle and migration-conformance node.
+- The canonical API registry and Actions Rank fusion sweep must contain exactly ten authoritative nodes, including `Trendyzima/federated-content` and excluding auxiliary `Trendyzima/Testagram-data-centre-`.
 - The latest ten-node sweep after the Flutter and Actions Rank merges passed all ten repository-verification jobs. Actions Rank commit `80a1c18628a2deb7a770da3d6da7578149182164` is the event-publisher correction that completed the ten-node event contract.
 - Scheduled ledger reconciliation remains a separate recovery path from the push-triggered ten-node compatibility matrix. Actions Rank is contract-only and does not host a product runtime or activate cross-repository runtime event transport. Main CI tracks the Actions Rank v117 integrated mainline at `ea900fb10e38812d0bf2df44fb7fefd6f1c56cee` and the stable v117 contract commit at `bd728d1077bf809f82bb6323b524b9ff1865e849`. All nine non-Actions-Rank fusion adapters are aligned to the released v117 reusable verifier pin `4f0ada0970813bb1d8b291406e1994e549404f58`.
 - Read-only reconciliation run `51633000014` verified two controlled events: `5e4670a3-09e3-4425-af24-438b44161a51` (digest `d069f78590479d6169234e0f612d1ef46a7b0bb5866e798532990fe802f7f968`) and `f3b9c1a4-7e26-4d85-9a31-6c0e2f8b4d57` (digest `9c4e63f09db83fd0cee8566992c87f3b17ab6bedfc8994e2d5aacd3984d389b6`). Both reconciled 10/10 accepted receipts, 0 missing, 0 conflicts and no repository fetch failures.
-- Main hosts the reusable `.github/workflows/blueski-event-orchestrator.yml` workflow and Main pushes trigger it directly. Eight non-Main push-caller adapters are present and have successful push runs: Flutter (#292), API (#402), Federation (#77), CDN (#189), Algorithm (#64), Community Notes (#28), video staging (#756) and Data Centre (#181). Actions Rank (#277) is the scheduled immutable-ledger publisher/receiver and offline evaluator, not a push caller. The eight callers still pin the divergent Main workflow revision `648018ec…`; a coordinated follow-up must advance them to the current Main workflow after this pin update merges. The smoke workflow calls the reusable workflow on PRs and exercises the ten-node read-only matrix.
+- Main hosts the reusable `.github/workflows/blueski-event-orchestrator.yml` workflow and Main pushes trigger it directly. The eight non-Main push callers are Flutter, API, Federation, Federated Content, CDN compatibility, Algorithm, Community Notes and video staging. Actions Rank is the scheduled immutable-ledger publisher/receiver and offline evaluator, not a push caller. Data Centre is auxiliary read-only conformance support and has no mesh adapter or receiver acknowledgment. The coordinated pin-refresh PRs align the eight callers to the reviewed Actions Rank reusable verifier `d3567d6488fc48e8510b80ed0ddad9ccb058275b` and Main orchestrator `8623b9bca79fa84cc4266af3caefcbbe099ec414`; the candidate ten-node matrix validates those exact immutable pins. The smoke workflow calls the reusable workflow on PRs and exercises the ten-node read-only matrix.
 - The candidate Main CI uses Actions Rank's immutable event verifier at `1d66af64246dc4fc72541b1a6e2468a7ad9a47c7`, caps each ten-node matrix at two concurrent jobs and applies per-job timeouts to protect GitHub Actions capacity. Actions Rank remains contract-only/offline evaluation; it does not host a duplicate runtime workflow. Its v110 contract now identifies `blueski-core` as the production metadata database and pins the API registry at `98b25a6250ee53aadb2f35f8cbd3a23649781a02`.
 - Event envelopes contain only schema version, event ID/type, producer, immutable source commit, contract version, timestamp and correlation ID. Optional payload references are opaque `blueski:` metadata IDs only; media URLs, data URIs, binary payloads and private user data are rejected.
 - The push-triggered reusable workflow is repository CI only. It does not receive or dispatch per-member likes, views, posts, follows, comments, messages or notifications. It performs no production D1 writes and does not provision Cloudflare storage.
@@ -51,7 +51,7 @@ A repository or route is considered integrated only when its contract, ownership
 
 **Two hubs, one product:** Main owns product behavior and production state, including the reusable GitHub event orchestrator. `testagram-api` owns the canonical interface and event-contract definitions. Actions Rank supplies the pinned read-only event verifier and offline evaluation. None duplicates Main's runtime authority.
 
-## The ten integration nodes (nine core + one supporting)
+## The ten authoritative integration nodes
 
 | Node | Repository | Owns | Publishes to the mesh |
 |---|---|---|---|
@@ -64,9 +64,9 @@ A repository or route is considered integrated only when its contract, ownership
 | Algorithm | `Trendyzima/the-algorithm` | Ranking research and deterministic offline components | Reviewed evaluation inputs; no production service |
 | Community Notes | `Trendyzima/communitynotes` | Notes/scoring research and offline evaluation | Reviewed methodology/evaluation outputs; no product database |
 | Video staging | `Trendyzima/Testagram-backend-` | Bounded temporary video-feed ingestion/staging lane only | Untrusted candidate metadata and short-lived staging references |
-| Data Centre | `Trendyzima/Testagram-data-centre-` | Supporting data-lifecycle, migration, retention, deletion, recovery, privacy and resource-boundary conformance | Infrastructure inventory and conformance evidence; no production runtime or durable media authority |
+| Federated Content | `Trendyzima/federated-content` | Go reference implementation for signed ActivityPub inbox/outbox processing and delivery-state conformance | Reference/conformance only; Main owns production execution and authorization |
 
-The ten-node integration list is exact. The first nine entries are the core product/integration set; Data Centre is the tenth supporting node. `federated-content` is a content domain, not an additional repository.
+The ten-node integration list is exact and includes `federated-content`. Data Centre is auxiliary support outside the ten and is not a receiver.
 
 
 ## Spider topology and communication paths
@@ -82,7 +82,7 @@ flowchart TD
   ALG[The Algorithm<br/>offline ranking research]
   NOTES[Community Notes<br/>offline notes research]
   VIDEO[Backend repo<br/>bounded video staging]
-  DATA[Data Centre<br/>data lifecycle and migration conformance]
+  FC[Federated Content<br/>signed inbox/outbox reference conformance]
 
   API <--> MAIN
   API --> FL
@@ -101,8 +101,8 @@ flowchart TD
   ALG --> CI
   NOTES --> CI
   VIDEO --> MAIN
-  CI <--> DATA
-  DATA --> CI
+  CI <--> FC
+  FC --> MAIN
 ```
 
 The diagram represents contract and verification relationships. It does not authorize direct database access, runtime-to-runtime calls, or unreviewed code copying.
@@ -178,7 +178,7 @@ Consumers must validate schema and producer allow-lists, deduplicate by `event_i
 4. **Repository adapters:** add a small contract-validation workflow to each of the ten integrated repositories. No repo imports another repo's private implementation.
 5. **Release evidence:** require the complete compatibility matrix before a coordinated release; keep production deployment separately approved.
 
-The contract registry, Main integration gate, Actions Rank ledger verifier, ten ledger receiver adapters and eight non-Main push callers are merged. Main and all nine non-Main repositories have passed the ten-node read-only compatibility matrix. Actions Rank remains a scheduled ledger publisher/receiver, not a push caller. The controlled event/receipt/reconciliation test is complete. Production runtime event transport is deliberately not implemented or activated; retention/archival acceptance and a separate security review remain prerequisites. The push callers' Main workflow SHA and the non-Main reusable-verifier pins still require the coordinated immutable-pin refresh described above; successful runs against older pins are not proof of current-pin execution.
+The ten-node registry, Main integration gate, Actions Rank ledger verifier and receiver-adapter contracts are present. The current candidate ten-node read-only matrix has passed against the reviewed candidate branches. The eight non-Main push callers are being harmonized to the same immutable Actions Rank verifier and Main orchestrator pins; post-merge runs remain the acceptance evidence. Actions Rank remains a scheduled ledger publisher/receiver, not a push caller. The controlled event/receipt/reconciliation tests are CI-only. Production runtime event transport is deliberately not implemented or activated; retention/archival acceptance and a separate security review remain prerequisites. Data Centre is excluded from the authoritative ten and does not emit receiver acknowledgments.
 
 
 ## Current production identity observation
