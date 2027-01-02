@@ -151,7 +151,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.equal(sourceLock.repositories["video-worker"].candidateRef, null);
   assert.equal(sourceLock.repositories["federated-content"].ref, federatedContentPin);
   assert.equal(Object.hasOwn(sourceLock.repositories, "data-centre"), false);
-  assert.equal(sourceLock.repositories.main.ref, "14b8e8e0cd5ffe1c61373ab704de04e6cc8acfe5", "source lock must preserve the last verified deployed Main source snapshot until a separately verified release updates it");
+  assert.equal(sourceLock.repositories.main.ref, "8766475949841eaef9f9e1b3da60e3de10c34b50", "API registry must preserve the accepted Main source snapshot separately from the current PR candidate");
   for (const path of ["tool/test-live-content-mosaic.mjs", "tool/test_d1_quota_classifier.mjs", "tool/test_scale_readiness.mjs"]) {
     assert.ok(sourceLock.repositories.main.sourcePaths.includes(path), "Main source lock must include newly merged contract-critical test source: " + path);
   }
