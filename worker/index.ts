@@ -2297,7 +2297,12 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const attempt=await e.DB.prepare("SELECT owner_id,blog_id,status,response_json FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;status:string;response_json:string|null}>();
   if(!attempt||attempt.owner_id!==me.id||attempt.blog_id!==blogId)return json({error:"The direct publication does not match an operation owned by this member and Blogger blog"},404);
   let evidence:any=null;try{evidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{}
-  if(["processing","unknown"].includes(attempt.status)&&evidence?.route==="direct"&&["direct_admission","direct_provider_started"].includes(evidence?.failureStage)&&/^[A-Za-z0-9_-]{43}$/.test(String(evidence.receiptHash||"")))return json({accepted:true,publishStatus:attempt.status,route:"direct",providerStarted:evidence.failureStage==="direct_provider_started",publishMarker});
+  if(["processing","unknown"].includes(attempt.status)&&evidence?.route==="direct"&&["direct_admission","direct_provider_started"].includes(evidence?.failureStage)&&/^[A-Za-z0-9_-]{43}$/.test(String(evidence.receiptHash||""))){
+   const providerStarted=evidence.failureStage==="direct_provider_started";
+   const providerAttemptId=String(evidence.providerAttemptId||"");
+   if(providerStarted&&!/^[A-Za-z0-9_-]{32,64}$/.test(providerAttemptId))return json({error:"The durable direct provider attempt is missing its exact fence identity",publishStatus:attempt.status},409);
+   return json({accepted:true,publishStatus:attempt.status,route:"direct",providerStarted,...(providerStarted?{providerAttemptId}:{}),publishMarker});
+  }
   const hybridFailure=evidence?.route==="hybrid"&&["hybrid_admission","relay_unavailable"].includes(evidence?.failureStage);
   const directProviderRetry=evidence?.route==="direct"&&evidence?.failureStage==="provider"&&Number(evidence?.upstreamStatus)===429;
   if(attempt.status!=="failed"||(!hybridFailure&&!directProviderRetry)||!/^[A-Za-z0-9_-]{43}$/.test(String(evidence?.receiptHash||"")))return json({error:"Direct publishing can only claim a confirmed pre-provider hybrid failure or a recorded direct Blogger quota rejection. Ambiguous operations must be reconciled first.",publishStatus:attempt.status},409);
@@ -2322,7 +2327,11 @@ if(p==="/api/blogs/refresh"&&r.method==="POST"){
   const attempt=await e.DB.prepare("SELECT owner_id,blog_id,status,response_json FROM publish_requests WHERE idempotency_key=?").bind(idempotencyKey).first<{owner_id:string;blog_id:string;status:string;response_json:string|null}>();
   if(!attempt||attempt.owner_id!==me.id||attempt.blog_id!==blogId)return json({error:"The direct provider claim does not match an operation owned by this member and Blogger blog"},404);
   let evidence:any=null;try{evidence=attempt.response_json?JSON.parse(attempt.response_json):null}catch{}
-  if(["processing","unknown"].includes(attempt.status)&&evidence?.route==="direct"&&evidence?.failureStage==="direct_provider_started")return json({claimed:false,providerStarted:true,publishStatus:attempt.status,route:"direct"},409);
+  if(["processing","unknown"].includes(attempt.status)&&evidence?.route==="direct"&&evidence?.failureStage==="direct_provider_started"){
+   const providerAttemptId=String(evidence.providerAttemptId||"");
+   if(!/^[A-Za-z0-9_-]{32,64}$/.test(providerAttemptId))return json({error:"The durable direct provider attempt is missing its exact fence identity",publishStatus:attempt.status},409);
+   return json({claimed:false,providerStarted:true,publishStatus:attempt.status,route:"direct",providerAttemptId},409);
+  }
   if(!["processing","unknown"].includes(attempt.status)||evidence?.route!=="direct"||evidence?.failureStage!=="direct_admission"||!/^[A-Za-z0-9_-]{43}$/.test(String(evidence?.receiptHash||"")))return json({error:"The direct route no longer owns an unclaimed provider attempt. Reconcile the existing operation instead of inserting again.",publishStatus:attempt.status},409);
   const providerAttemptId=rnd(24);
   const providerEvidence=JSON.stringify({route:"direct",failureStage:"direct_provider_started",receiptHash:evidence.receiptHash,providerAttemptId});
