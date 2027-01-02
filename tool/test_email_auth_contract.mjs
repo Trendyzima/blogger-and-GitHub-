@@ -149,4 +149,8 @@ test("verification and password-reset deep links open the account modal before A
   assert.ok(app.includes('[accountOpen,setAccountOpen]=React.useState(()=>/^#\\/(?:verify-email|reset-password)(?:[?&]|$)/.test(window.location.hash||""))'));
   assert.ok(app.includes("{accountOpen&&"));
   assert.ok(app.includes("<AuthPanel apiBase={API_BASE}"));
+  const panel = readFileSync("src/auth-panel.tsx", "utf8");
+  assert.ok(panel.includes('rawHash.startsWith("#/verify-email") || rawHash.startsWith("#/reset-password")'));
+  assert.ok(panel.includes('setMode(rawHash.startsWith("#/verify-email") ? "verify" : "reset")'));
+  assert.ok(panel.includes('route.searchParams.get("token")'));
 });
