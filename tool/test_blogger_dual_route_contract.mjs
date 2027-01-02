@@ -171,5 +171,6 @@ test("provider quota failures and ambiguous hybrid outcomes do not automatically
   assert.match(worker, /publishStatus:"unknown"/);
   assert.match(composer, /d\.failureStage==="hybrid_admission"/);
   assert.match(composer, /d\.failureStage==="relay_unavailable"/);
-  assert.match(composer, /d\.route==="direct"&&d\.failureStage==="provider"&&Number\(d\.upstreamStatus\)===429/);\n  assert.doesNotMatch(composer, /d\.route==="direct"&&d\.failureStage==="provider"\)\);/);
+  assert.match(composer, /d\.route==="direct"&&d\.failureStage==="provider"&&Number\(d\.upstreamStatus\)===429/);
+  assert.doesNotMatch(composer, /d\.route==="direct"&&d\.failureStage==="provider"\)\);/);
 });
