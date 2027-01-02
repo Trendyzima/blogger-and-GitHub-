@@ -134,7 +134,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.equal(sourceLock.repositories.cdn.ref, cdnPin);
   assert.equal(sourceLock.auxiliaryRepositories[0].fullName, "Trendyzima/Testagram-data-centre-");
   assert.equal(sourceLock.auxiliaryRepositories[0].ref, "788140cb69100721ea08a0ed813c2a9cbd4e016a", "stable auxiliary source-lock pin remains separate from the open Data Centre documentation candidate");
-  assert.equal(dataCentrePin, actionsRankContract.data_centre_integration.candidate_source_commit);
+  assert.equal(dataCentrePin, actionsRankContract.data_centre_integration.reviewed_source_commit);
   assert.equal(sourceLock.repositories.algorithm.ref, algorithmPin);
   assert.equal(sourceLock.repositories["community-notes"].ref, communityNotesPin);
   assert.equal(sourceLock.repositories["video-worker"].ref, videoWorkerPin);
