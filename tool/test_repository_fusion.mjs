@@ -99,6 +99,8 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.equal(actionsRankContract.route_two_direct_blogger.uses_same_idempotency_key, true);
   assert.equal(actionsRankContract.route_two_direct_blogger.shared_idempotency, actionsRankContract.vps_blogger_publishing.shared_idempotency);
   assert.equal(actionsRankContract.route_two_direct_blogger.supported_content, "text and links only; no media attachments");
+  assert.equal(actionsRankContract.route_two_direct_blogger.supports_media, false);
+  assert.equal(actionsRankContract.route_two_direct_blogger.supports_drafts, false);
   assert.equal(actionsRankContract.route_two_direct_blogger.media_posts_require, "validated Route 1 hybrid relay or Blogger-native editor");
   assert.deepEqual(new Set(actionsRankContract.route_two_direct_blogger.main_endpoints), new Set(["/api/posts/direct-admit", "/api/posts/direct-provider-claim", "/api/posts/direct-provider-failure", "/api/posts/direct-reconcile"]));
   assert.ok(actionsRankContract.route_two_direct_blogger.may_not_bypass.includes("Blogger provider quota or rate limit"));
