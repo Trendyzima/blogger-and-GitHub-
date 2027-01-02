@@ -140,6 +140,16 @@ test("direct Blogger success is verified and committed to the canonical Main led
   assert.match(composer, /\/api\/posts\/direct-reconcile/);
   assert.match(composer, /postId:directResult\.post\.id/);
   assert.match(composer, /idempotencyKey:publishAttempt\.key/);
+  assert.match(composer, /onProviderFailure:async\(providerStatus,providerErrorCode\)/);
+  assert.match(composer, /\/api\/posts\/direct-provider-failure/);
+  const direct = await readFile(new URL("../src/blogger-direct.ts", import.meta.url), "utf8");
+  assert.match(direct, /class BloggerApiError extends Error/);
+  assert.match(direct, /options\.onProviderFailure\?\.\(error\.status, error\.providerErrorCode\)/);
+  assert.match(direct, /error\.status !== 408/);
+  const directSuccess = composer.slice(composer.indexOf("const directPost=directResult.post;"), composer.indexOf("return;", composer.indexOf("const directPost=directResult.post;")) + 7);
+  assert.match(directSuccess, /if\(receiptPending\)/);
+  assert.match(directSuccess, /Keep this composer open and retry with the same post/);
+  assert.ok(directSuccess.indexOf("if(receiptPending)") < directSuccess.indexOf("localStorage.removeItem(publishStorageKey)"), "the operation key must only be cleared after canonical receipt success");
 });
 
 test("relay throttling is recoverable but Blogger provider failures are not reclassified as relay failures", async () => {
