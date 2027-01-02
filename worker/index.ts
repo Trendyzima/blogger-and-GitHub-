@@ -3485,9 +3485,40 @@ if(p==="/api/profile/settings"&&r.method==="GET"){
 
  // Ephemeral Stories: separate 24-hour Stories with verified public Blogger media references.
  if(p==="/api/stories"&&r.method==="GET"){
-  const me=await current(r,e),limitRaw=Number(u.searchParams.get("limit")||80),limit=Number.isFinite(limitRaw)?Math.max(1,Math.min(100,Math.floor(limitRaw))):80;
-  const rows=await e.DB.prepare("SELECT s.id,s.user_id,s.body,s.audience,s.created_at,s.expires_at,a.id AS media_asset_id,CASE WHEN a.id IS NOT NULL THEN '/media/'||a.id ELSE NULL END AS media_url,a.mime_type,a.alt_text,a.width,a.height,a.duration_seconds,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,COALESCE(tp.handle,'') AS handle,(SELECT COUNT(*) FROM story_views sv WHERE sv.story_id=s.id) AS viewer_count,(SELECT COUNT(*) FROM story_reactions sr WHERE sr.story_id=s.id) AS reaction_count,CASE WHEN ?<>'' THEN EXISTS(SELECT 1 FROM story_views sv WHERE sv.story_id=s.id AND sv.viewer_id=?) ELSE 0 END AS viewed,(SELECT reaction FROM story_reactions sr WHERE sr.story_id=s.id AND sr.user_id=?) AS my_reaction FROM stories s JOIN users u ON u.id=s.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN testagram_member_profiles tp ON tp.user_id=u.id LEFT JOIN media_assets a ON a.id=s.media_asset_id WHERE s.status='active' AND s.expires_at>CURRENT_TIMESTAMP AND (s.user_id=? OR (s.audience='public' AND NOT EXISTS(SELECT 1 FROM member_profile_controls privacy WHERE privacy.user_id=s.user_id AND privacy.is_private=1)) OR (s.audience='followers' AND ?<>'' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=s.user_id))) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=s.user_id) OR (b.blocker_id=s.user_id AND b.blocked_id=?)) ORDER BY CASE WHEN s.user_id=? THEN 0 ELSE 1 END,s.created_at DESC,s.id DESC LIMIT ?").bind(me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"",limit).all<any>();
-  return json({stories:rows.results||[],expiresInHours:24});
+  const limitRaw=Number(u.searchParams.get("limit")||80),limit=Number.isFinite(limitRaw)?Math.max(1,Math.min(100,Math.floor(limitRaw))):80;
+  // Only anonymous/public Story responses are cached. Never cache a signed-in
+  // response because it may contain owner-only or followers-only Stories.
+  const publicStoryCacheUrl=new URL("/__testagram_cache/stories/public-v1",u.origin);
+  publicStoryCacheUrl.searchParams.set("limit",String(limit));
+  const publicStoryCacheKey=new Request(publicStoryCacheUrl.toString(),{method:"GET"});
+  const stalePublicStories=async()=>{
+   try{
+    const cached=await caches.default.match(publicStoryCacheKey);
+    if(cached)return new Response(cached.body,{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","x-testagram-stories-cache":"STALE_PUBLIC","x-content-type-options":"nosniff"}});
+   }catch(error){console.warn("Public Stories cache recovery deferred",error instanceof Error?error.name:"unknown")}
+   return null;
+  };
+  let me:User|null=null;
+  try{me=await current(r,e)}catch(error){
+   if(classifyD1QuotaFailure(error)!=="rows_read")throw error;
+   const cached=await stalePublicStories();
+   return cached||json({error:"Stories are temporarily unavailable while D1 read capacity is exhausted.",code:"STORIES_READ_QUOTA_EXHAUSTED"},503);
+  }
+  let storyRows:any[]=[];
+  try{
+   const rows=await e.DB.prepare("SELECT s.id,s.user_id,s.body,s.audience,s.created_at,s.expires_at,a.id AS media_asset_id,CASE WHEN a.id IS NOT NULL THEN '/media/'||a.id ELSE NULL END AS media_url,a.mime_type,a.alt_text,a.width,a.height,a.duration_seconds,u.display_name,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url,COALESCE(tp.handle,'') AS handle,(SELECT COUNT(*) FROM story_views sv WHERE sv.story_id=s.id) AS viewer_count,(SELECT COUNT(*) FROM story_reactions sr WHERE sr.story_id=s.id) AS reaction_count,CASE WHEN ?<>'' THEN EXISTS(SELECT 1 FROM story_views sv WHERE sv.story_id=s.id AND sv.viewer_id=?) ELSE 0 END AS viewed,(SELECT reaction FROM story_reactions sr WHERE sr.story_id=s.id AND sr.user_id=?) AS my_reaction FROM stories s JOIN users u ON u.id=s.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id LEFT JOIN testagram_member_profiles tp ON tp.user_id=u.id LEFT JOIN media_assets a ON a.id=s.media_asset_id WHERE s.status='active' AND s.expires_at>CURRENT_TIMESTAMP AND (s.user_id=? OR (s.audience='public' AND NOT EXISTS(SELECT 1 FROM member_profile_controls privacy WHERE privacy.user_id=s.user_id AND privacy.is_private=1)) OR (s.audience='followers' AND ?<>'' AND EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=? AND f.followed_id=s.user_id))) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=? AND b.blocked_id=s.user_id) OR (b.blocker_id=s.user_id AND b.blocked_id=?)) ORDER BY CASE WHEN s.user_id=? THEN 0 ELSE 1 END,s.created_at DESC,s.id DESC LIMIT ?").bind(me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"",me?.id||"",limit).all<any>();
+   storyRows=rows.results||[];
+  }catch(error){
+   if(classifyD1QuotaFailure(error)!=="rows_read")throw error;
+   const cached=await stalePublicStories();
+   return cached||json({error:"Stories are temporarily unavailable while D1 read capacity is exhausted.",code:"STORIES_READ_QUOTA_EXHAUSTED"},503);
+  }
+  const payload={stories:storyRows,expiresInHours:24};
+  if(!me){
+   const cachedRepresentation=new Response(JSON.stringify(payload),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"public, max-age=30"}});
+   await caches.default.put(publicStoryCacheKey,cachedRepresentation).catch(error=>console.warn("Public Stories cache write deferred",error instanceof Error?error.name:"unknown"));
+  }
+  return json(payload);
  }
  if(p==="/api/stories/archive"&&r.method==="GET"){
   const me=await current(r,e);if(!me)return json({error:"Sign in required"},401);
