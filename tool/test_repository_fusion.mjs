@@ -64,11 +64,11 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(mediaStorage, /does not deliver media bytes/i);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
   assert.match(fusionDocs, /exactly ten integrated repositories/i);
-  assert.match(fusionDocs, /Trendyzima\\/the-algorithm/);
-  assert.match(fusionDocs, /Trendyzima\\/communitynotes/);
-  assert.match(fusionDocs, /Testagram-backend-`.*bounded temporary video-feed ingestion\\/staging worker/i);
-  assert.match(fusionDocs, /16 MiB\\/1,000 commands/);
-  assert.match(fusionDocs, /reaction\\.set\\.v1, blogger\\.blogs\\.reconcile\\.v1 and blogger\\.blog\\.sync\\.v1/);
+  assert.match(fusionDocs, /Trendyzima\/the-algorithm/);
+  assert.match(fusionDocs, /Trendyzima\/communitynotes/);
+  assert.match(fusionDocs, /Testagram-backend-`.*bounded temporary video-feed ingestion\/staging worker/i);
+  assert.match(fusionDocs, /16 MiB\/1,000 commands/);
+  assert.match(fusionDocs, /reaction\.set\.v1, blogger\.blogs\.reconcile\.v1 and blogger\.blog\.sync\.v1/);
   assert.match(fusionDocs, /distinct HMAC-SHA256 key/);
   assert.match(fusionDocs, /Testagram-data-centre-` is auxiliary read-only conformance support outside the authoritative ten/);
   assert.match(fusionDocs, /federated-content/);
@@ -80,11 +80,11 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(!tenRepoRegistry.repositories.some((item) => item.full_name === "Trendyzima/Testagram-data-centre-"));
   assert.ok(tenRepoRegistry.supportingIntegrationRepositories.some((item) => item.full_name === "Trendyzima/Testagram-data-centre-" && item.runtime_boundary.includes("not counted in the ten")));
   assert.deepEqual(tenRepoRegistry.excludedRepositories, []);
-  assert.match(fusionDocs, /AGPL-3\\.0/);
-  assert.match(fusionDocs, /Apache-2\\.0/);
+  assert.match(fusionDocs, /AGPL-3\.0/);
+  assert.match(fusionDocs, /Apache-2\.0/);
 
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
-  const actionsRankPin = workflow.match(/repository: Trendyzima\\/actions-rank\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
+  const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
   assert.ok(fusionDocs.includes(actionsRankPin), "fusion documentation must match the Actions Rank CI candidate pin");
   const actionsRankContract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
@@ -94,10 +94,10 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.equal(actionsRankContract.data_centre_integration.counts_as_mesh_receiver, false);
   assert.ok(workflow.includes("python3 tool/verify_integration_contract.py"), "Main CI must execute the pinned Actions Rank contract against Main and companion source trees");
 
-  const apiContractPin = workflow.match(/repository: Trendyzima\\/testagram-api\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
+  const apiContractPin = workflow.match(/repository: Trendyzima\/testagram-api\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(apiContractPin, "Main CI must pin the central API contract repository to an immutable commit");
   assert.ok(fusionDocs.includes(apiContractPin), "fusion documentation must match the central API contract candidate pin");
-  const deployApiPin = deployWorkflow.match(/repository: Trendyzima\\/testagram-api\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
+  const deployApiPin = deployWorkflow.match(/repository: Trendyzima\/testagram-api\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.equal(deployApiPin, "3c36c9a0628f25c88273d26e780f520b34413fa3", "production Worker must remain pinned to the accepted API mainline while Main CI validates the candidate source lock");
   assert.notEqual(deployApiPin, apiContractPin, "an unmerged API candidate must never silently replace the production Worker pin");
 
@@ -110,16 +110,16 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(wrangler.includes('FEDERATION_ORIGIN = "https://api.blueski.top"'));
   assert.ok(wrangler.includes('pattern = "api.blueski.top"'));
 
-  const cdnPin = workflow.match(/repository: Trendyzima\\/cdn-\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
+  const cdnPin = workflow.match(/repository: Trendyzima\/cdn-\n\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(cdnPin, "Main CI must pin the Blogger CDN compatibility repository to an immutable commit");
   assert.equal(cdnPin, "8567a0baf1b19813d38c83fe1bd18708c9ec6295");
   assert.ok(fusionDocs.includes(cdnPin), "fusion documentation must match the CDN compatibility pin");
-  const flutterPin = workflow.match(/repository: Trendyzima\\/testagram-flutter-client-\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
-  const dataCentrePin = workflow.match(/repository: Trendyzima\\/Testagram-data-centre-\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
-  const federatedContentPin = workflow.match(/repository: Trendyzima\\/federated-content\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
-  const algorithmPin = workflow.match(/repository: Trendyzima\\/the-algorithm\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
-  const communityNotesPin = workflow.match(/repository: Trendyzima\\/communitynotes\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
-  const videoWorkerPin = workflow.match(/repository: Trendyzima\\/Testagram-backend-\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
+  const flutterPin = workflow.match(/repository: Trendyzima\/testagram-flutter-client-\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  const dataCentrePin = workflow.match(/repository: Trendyzima\/Testagram-data-centre-\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  const federatedContentPin = workflow.match(/repository: Trendyzima\/federated-content\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  const algorithmPin = workflow.match(/repository: Trendyzima\/the-algorithm\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  const communityNotesPin = workflow.match(/repository: Trendyzima\/communitynotes\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  const videoWorkerPin = workflow.match(/repository: Trendyzima\/Testagram-backend-\n\s+ref: ([a-f0-9]{40})/)?.[1];
   for (const [label, pin] of [["Flutter", flutterPin], ["auxiliary Data Centre", dataCentrePin], ["Federated Content", federatedContentPin], ["Algorithm", algorithmPin], ["Community Notes", communityNotesPin], ["video worker", videoWorkerPin]]) {
     assert.match(pin || "", /^[a-f0-9]{40}$/, label + " must be pinned to an immutable commit");
   }
