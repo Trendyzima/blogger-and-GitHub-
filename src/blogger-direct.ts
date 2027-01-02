@@ -29,7 +29,7 @@ export type BloggerPost = {
 type BloggerListResponse = { items?: BloggerPost[]; nextPageToken?: string; error?: { message?: string } };
 export type DirectPublishInput = { blogId: string; title: string; content: string; labels?: string[]; draft?: boolean; idempotencyKey: string };
 export type DirectPublishResult = { post: BloggerPost; duplicate: boolean };
-export type DirectPublishOptions = { allowInsert?: boolean; beforeInsert?: () => Promise<boolean> };
+export type DirectPublishOptions = { allowInsert?: boolean; beforeInsert?: () => Promise<boolean>; recordProviderFailure?: (statusCode: number) => Promise<void> };
 type CachedBloggerToken = { token: string; expiresAt: number };
 const directBloggerTokens = new Map<string, CachedBloggerToken>();
 
@@ -87,7 +87,13 @@ export function clearDirectBloggerToken(googleSubject: string): void {
   directBloggerTokens.delete(googleSubject);
 }
 
-async function bloggerRequest<T>(path: string, token: string, base = BLOGGER_API_BASE, init: RequestInit = {}): Promise<T> {
+async function bloggerRequest<T>(
+  path: string,
+  token: string,
+  base = BLOGGER_API_BASE,
+  init: RequestInit = {},
+  recordProviderFailure?: (statusCode: number) => Promise<void>,
+): Promise<T> {
   const response = await fetch(base + path, {
     ...init,
     headers: { accept: "application/json", authorization: "Bearer " + token, ...(init.body ? { "content-type": "application/json" } : {}), ...init.headers },
@@ -95,6 +101,14 @@ async function bloggerRequest<T>(path: string, token: string, base = BLOGGER_API
   });
   const payload = await response.json().catch(() => ({})) as T & { error?: { message?: string } };
   if (!response.ok) {
+    // A definitive Blogger 4xx after the Main provider claim must be recorded
+    // before returning. Otherwise the durable direct claim remains processing
+    // forever and the web client cannot safely resume the same operation.
+    const method = (init.method || "GET").toUpperCase();
+    if (method === "POST" && response.status >= 400 && response.status < 500 &&
+        response.status !== 408 && recordProviderFailure) {
+      await recordProviderFailure(response.status);
+    }
     const retryAfter = response.headers.get("retry-after");
     const message = response.status === 429
       ? "Blogger's shared Google API quota is rate-limited. Switching publishing routes cannot bypass this quota." + (retryAfter ? " Retry-After: " + retryAfter + "." : " Retry the same operation after the quota window resets.")
@@ -143,7 +157,7 @@ async function publishDirectToBloggerOnce(token: string, input: DirectPublishInp
     if (!input.draft && !duplicate.published && String(duplicate.status || "").toUpperCase() !== "LIVE") {
       reconciled = await bloggerRequest<BloggerPost>(
         "/blogs/" + encodeURIComponent(blogId) + "/posts/" + encodeURIComponent(duplicate.id) + "/publish",
-        token, BLOGGER_API_BASE, { method: "POST" },
+        token, BLOGGER_API_BASE, { method: "POST" }, options.recordProviderFailure,
       );
       if (!reconciled.id || reconciled.id !== duplicate.id ||
           (reconciled.blog?.id && reconciled.blog.id !== blogId) ||
@@ -162,7 +176,7 @@ async function publishDirectToBloggerOnce(token: string, input: DirectPublishInp
     customMetaData };
   const post = await bloggerRequest<BloggerPost>("/blogs/" + encodeURIComponent(blogId) + "/posts" + (input.draft ? "?isDraft=true" : ""), token, BLOGGER_API_BASE, {
     method: "POST", body: JSON.stringify(body),
-  });
+  }, options.recordProviderFailure);
   if (!post.id || !post.url || (post.blog?.id && post.blog.id !== blogId)) throw new Error("Blogger returned an incomplete post identity or URL. Check Blogger before retrying.");
   return { post, duplicate: false };
 }

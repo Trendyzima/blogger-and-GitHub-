@@ -145,6 +145,60 @@ test("direct Blogger route does not present provider 429 as a hybrid-only failur
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("records definitive direct Blogger provider rejection with Main before returning", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  const recordedFailures = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), method: init.method || "GET" });
+    if (!init.method || init.method === "GET") {
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ error: { message: "quota exceeded" } }), {
+      status: 429,
+      headers: { "content-type": "application/json", "retry-after": "60" },
+    });
+  };
+  try {
+    await assert.rejects(
+      () => publishDirectToBlogger("access-token", {
+        blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-provider-receipt"
+      }, {
+        beforeInsert: async () => true,
+        recordProviderFailure: async statusCode => { recordedFailures.push(statusCode); },
+      }),
+      /shared Google API quota.*Switching publishing routes cannot bypass this quota.*Retry-After: 60/
+    );
+    assert.equal(calls.length, 2);
+    assert.deepEqual(recordedFailures, [429]);
+    assert.equal(calls[1].method, "POST");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("does not report a definitive direct provider rejection if Main cannot acknowledge it", async () => {
+  const originalFetch = globalThis.fetch;
+  let inserts = 0;
+  globalThis.fetch = async (_url, init = {}) => {
+    if (!init.method || init.method === "GET") {
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }
+    inserts++;
+    return new Response(JSON.stringify({ error: { message: "forbidden" } }), { status: 403 });
+  };
+  try {
+    await assert.rejects(
+      () => publishDirectToBlogger("access-token", {
+        blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-provider-receipt-fail"
+      }, {
+        beforeInsert: async () => true,
+        recordProviderFailure: async () => { throw new Error("Main receipt unavailable"); },
+      }),
+      /Main receipt unavailable/
+    );
+    assert.equal(inserts, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("fails closed when Blogger pagination is incomplete instead of risking a duplicate", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ items: [], nextPageToken: "next" }), { status: 200 });
