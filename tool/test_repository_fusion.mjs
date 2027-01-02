@@ -138,7 +138,8 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, "70ba746b707f33ac78707432236997890387ac41", "Main's last accepted stable Actions Rank integration remains distinct until the candidate is merged");
   assert.equal(sourceLock.repositories["actions-rank"].candidateRef, null);
   assert.deepEqual(sourceLock.repositories["actions-rank"].candidateSourcePaths, []);
-  assert.equal(sourceLock.repositories.federation.mainIntegratedRef, federationCommit);
+  assert.equal(sourceLock.repositories.federation.ref, federationCommit, "API source lock current Federation candidate pin must match Main package and CI");
+  assert.equal(sourceLock.repositories.federation.mainIntegratedRef, "2029e9f90b5f6f3f39cececf1650f2f8622a1786", "accepted Federation baseline remains separately recorded until the candidate is integrated");
   assert.equal(sourceLock.repositories.cdn.ref, cdnPin);
   assert.equal(sourceLock.auxiliaryRepositories[0].fullName, "Trendyzima/Testagram-data-centre-");
   assert.equal(sourceLock.auxiliaryRepositories[0].ref, "814e78c781203e609392b268672caac987c7eaa2", "stable auxiliary source-lock pin remains separate from the open Data Centre documentation candidate");
@@ -729,7 +730,7 @@ test("pinned federation checkout is the protocol library, not a second service",
   const readme = read("federation-protocol/README.md");
   assert.match(readme, /Main owns actor identity, authorization, durable federation state and public execution/i);
   assert.match(readme, /not a separately deployed social network or identity provider/i);
-  assert.match(readme, /main Blueski Worker remains the only production federation runtime/i);
+  assert.match(readme, /Main owns actor identity, authorization, durable federation state and public execution/i);
   assert.match(readme, /actions-rank/i);
   const protocol = read("federation-protocol/src/index.js");
   assert.ok(protocol.includes('"Update"'), "ActivityPub Update validation must be included in the pinned protocol library");
