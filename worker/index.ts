@@ -22,7 +22,7 @@ import { feedTopicCacheKey, parseFeedTopicAnnotations, sanitizeFeedTopicCandidat
 import { applyBloggerUserInfoRoles, collectBloggerPages, isWritableBloggerRole, normalizeBloggerBlogListPage, normalizeBloggerBlogUrl, retryBloggerRequestAfterUnauthorized, shouldPreserveExistingBloggerLinks } from "./blogger-access";
 import { isSameVerifiedGoogleIdentity } from "./blogger-identity";
 import { requestVpsVideoManifest, acknowledgeVpsVideoManifest, verifyVpsIngestAccessToken, publishBloggerViaVps } from "./video-ingest-vps";
-import { isD1JournalConfigured, submitD1JournalCommand, reportD1QuotaFailure, dispatchVpsWakeSignal, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest, getPublicFeedSnapshot, putPublicFeedSnapshot } from "./d1-journal";
+import { isD1JournalConfigured, submitD1JournalCommand, reportD1QuotaFailure, dispatchVpsWakeSignal, leaseD1JournalCommands, acknowledgeD1JournalCommand, verifyD1JournalPayloadDigest } from "./d1-journal";
 import { classifyD1QuotaFailure, isD1ReadCapacityError, isD1WriteCapacityError } from "./d1-quota";
 import { createStatelessAuthToken, verifyStatelessAuthToken } from "./auth-session";
 import { verifyGoogleIdToken } from "./google-identity";
@@ -2072,33 +2072,9 @@ if(p==="/api/public/posts"&&r.method==="GET"){
   if(signalResult.status==="rejected")console.warn("VPS D1 read-quota signal failed",signalResult.reason instanceof Error?signalResult.reason.message:"unknown");
   return json({error:"The public feed is temporarily unavailable while D1 read capacity is exhausted.",code:"D1_READ_QUOTA_EXHAUSTED",continuity:wakeResult.status==="fulfilled"?"vps_wake_requested":"vps_wake_dispatch_failed"},503);
  };
- const publicSnapshotKey="public-posts:v1:"+maxResults+":"+startIndex;
- const loadVpsSnapshot=async(reason:string):Promise<Response|null>=>{
-  if(!isD1JournalConfigured(e))return null;
-  try{
-   const snapshot=await getPublicFeedSnapshot(e,publicSnapshotKey);
-   const feed=(snapshot as any)?.feed;
-   if(!feed||!Array.isArray(feed.entry)||!feed.title||typeof feed.title.$t!=="string"||
-      !feed["openSearch$totalResults"]||typeof feed["openSearch$totalResults"].$t!=="string")return null;
-   return new Response(JSON.stringify(snapshot),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-testagram-cache":"VPS_PUBLIC_SNAPSHOT","x-testagram-continuity-reason":reason,"x-content-type-options":"nosniff"}});
-  }catch(error){
-   console.warn("VPS public-feed snapshot unavailable",JSON.stringify({reason,diagnosticCode:safeDiagnosticCode(error)}));
-   return null;
-  }
- };
- const d1Unavailable=async(error:unknown):Promise<Response>=>{
-  const diagnosticCode=safeDiagnosticCode(error);
-  const snapshot=await loadVpsSnapshot(diagnosticCode);
-  if(snapshot)return snapshot;
-  if(classifyD1QuotaFailure(error)==="rows_read")return readQuotaUnavailable();
-  if(diagnosticCode==="schema_table_missing"||diagnosticCode==="schema_column_missing"){
-   return json({error:"The public feed schema is not ready. The VPS has no verified snapshot for this feed yet; production schema repair is required.",code:"PUBLIC_FEED_SCHEMA_UNAVAILABLE",diagnosticCode},503);
-  }
-  throw error;
- };
  try{
   const generationRow=await e.DB.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first<{revision:number}>();
-  if(!generationRow){const snapshot=await loadVpsSnapshot("generation_row_missing");return snapshot||json({error:"The public feed generation is not initialized and no verified VPS snapshot is available.",code:"PUBLIC_FEED_GENERATION_UNAVAILABLE"},503);}
+  if(!generationRow)return json({error:"The public feed generation is not initialized. Apply the isolated public-feed generation migration before serving community posts.",code:"PUBLIC_FEED_GENERATION_UNAVAILABLE"},503);
   generation=Number(generationRow.revision);
   if(!Number.isSafeInteger(generation)||generation<1)return json({error:"The public feed generation is invalid.",code:"PUBLIC_FEED_GENERATION_UNAVAILABLE"},503);
   const cacheUrl=new URL("/__testagram_cache/public-posts/generation-v1",u.origin);
@@ -2111,7 +2087,13 @@ if(p==="/api/public/posts"&&r.method==="GET"){
   try{cached=await caches.default.match(generationCacheKey)||null}catch(error){console.warn("Public feed generation cache lookup deferred",error instanceof Error?error.name:"unknown")}
   if(cached)return new Response(cached.body,{status:cached.status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-testagram-cache":"GENERATION_HIT","x-testagram-feed-generation":String(generation),"x-content-type-options":"nosniff"}});
  }catch(error){
-  return await d1Unavailable(error);
+  if(classifyD1QuotaFailure(error)==="rows_read")return readQuotaUnavailable();
+  const diagnosticCode=safeDiagnosticCode(error);
+  if(diagnosticCode==="schema_table_missing"||diagnosticCode==="schema_column_missing"){
+   console.error("Public feed schema contract is unavailable",JSON.stringify({diagnosticCode}));
+   return json({error:"The public feed schema is not ready. Apply and verify the isolated public-feed generation migration.",code:"PUBLIC_FEED_SCHEMA_UNAVAILABLE",diagnosticCode},503);
+  }
+  throw error;
  }
  // A generation-cache hit skips all feed backfill work as well as the expensive feed queries.
  schedulePublicPostsBackfill(r,e,ctx);
@@ -2137,7 +2119,13 @@ if(p==="/api/public/posts"&&r.method==="GET"){
   e.DB.prepare("WITH candidates AS (SELECT post_key,owner_id,blog_id,'blogger' AS provider FROM blogger_public_posts UNION ALL SELECT post_key,owner_id,NULL AS blog_id,'testagram' AS provider FROM testagram_native_posts WHERE status='published' UNION ALL SELECT canonical_url AS post_key,owner_id,NULL AS blog_id,'youtube' AS provider FROM youtube_public_videos WHERE excluded_at IS NULL AND privacy_status='public' AND embeddable=1 AND metadata_refreshed_at>=datetime('now','-30 days') AND (?='true' OR is_testagram_upload=1)) SELECT COUNT(DISTINCT p.post_key) AS total FROM candidates p JOIN users u ON u.id=p.owner_id LEFT JOIN member_profile_controls c ON c.user_id=u.id WHERE COALESCE(c.is_private,0)=0 AND (p.provider<>'blogger' OR EXISTS(SELECT 1 FROM connected_blogs cb WHERE cb.user_id=p.owner_id AND cb.blog_id=p.blog_id AND upper(cb.role) IN ('ADMIN','AUTHOR')))").bind(e.YOUTUBE_PUBLIC_FEED_ENABLED==="true"?"true":"false").first<{total:number}>()
   ]);
  }catch(error){
-  return await d1Unavailable(error);
+  if(classifyD1QuotaFailure(error)==="rows_read")return readQuotaUnavailable();
+  const diagnosticCode=safeDiagnosticCode(error);
+  if(diagnosticCode==="schema_table_missing"||diagnosticCode==="schema_column_missing"){
+   console.error("Public feed query schema contract is unavailable",JSON.stringify({diagnosticCode}));
+   return json({error:"The public feed schema is not ready. Apply and verify the isolated public-feed generation migration.",code:"PUBLIC_FEED_SCHEMA_UNAVAILABLE",diagnosticCode},503);
+  }
+  throw error;
  }
  const entries=(rows.results||[]).map((row:any)=>{
   let labels:string[]=[];try{const parsed=JSON.parse(row.labels_json||"[]");if(Array.isArray(parsed))labels=parsed.filter((value:any)=>typeof value==="string"&&generalAudienceTopicAllowed(value)).slice(0,50)}catch{}
@@ -2146,12 +2134,6 @@ if(p==="/api/public/posts"&&r.method==="GET"){
  });
  const payload={feed:{title:{$t:"Testagram community posts"},entry:entries,"openSearch$totalResults":{$t:String(Number(count?.total||0))}}};
  const serialized=JSON.stringify(payload);
- // Persist only a bounded, already-public representation. The VPS snapshot is
- // a five-minute read-continuity aid, never a source of identity or authorization.
- if(maxResults<=100&&entries.length<=100&&new TextEncoder().encode(serialized).byteLength<=256*1024&&isD1JournalConfigured(e)){
-  const snapshotWrite=putPublicFeedSnapshot(e,publicSnapshotKey,payload).catch(error=>console.warn("VPS public-feed snapshot refresh deferred",JSON.stringify({diagnosticCode:safeDiagnosticCode(error)})));
-  if(ctx)ctx.waitUntil(snapshotWrite);else void snapshotWrite;
- }
  // Reuse only bounded public representations. The generation is part of the
  // internal key; browser and CDN caching remain disabled for mutable post bodies.
  let cacheState="GENERATION_BYPASS_OVERSIZE";
