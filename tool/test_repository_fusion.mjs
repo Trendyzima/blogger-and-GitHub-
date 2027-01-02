@@ -66,7 +66,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(fusionDocs, /exactly ten integrated repositories/i);
   assert.match(fusionDocs, /Trendyzima\/the-algorithm/);
   assert.match(fusionDocs, /Trendyzima\/communitynotes/);
-  assert.match(fusionDocs, /Testagram-backend-`.*bounded temporary video-feed ingestion\/staging worker/i);
+  assert.match(fusionDocs, /Testagram-backend-` is one of the ten bounded support organs:.*signed Route 1 Blogger publishing relay/i);
   assert.match(fusionDocs, /16 MiB\/1,000 commands/);
   assert.match(fusionDocs, /reaction\.set\.v1, blogger\.blogs\.reconcile\.v1 and blogger\.blog\.sync\.v1/);
   assert.match(fusionDocs, /distinct HMAC-SHA256 key/);
@@ -728,7 +728,8 @@ test("pinned federation checkout is the protocol library, not a second service",
   assert.equal(pkg.scripts.check, "node --check src/index.js && node --test");
   const readme = read("federation-protocol/README.md");
   assert.match(readme, /Main owns actor identity, authorization, durable federation state and public execution/i);
-  assert.match(readme, /separately deployed API/i);
+  assert.match(readme, /not a separately deployed social network or identity provider/i);
+  assert.match(readme, /main Blueski Worker remains the only production federation runtime/i);
   assert.match(readme, /actions-rank/i);
   const protocol = read("federation-protocol/src/index.js");
   assert.ok(protocol.includes('"Update"'), "ActivityPub Update validation must be included in the pinned protocol library");
