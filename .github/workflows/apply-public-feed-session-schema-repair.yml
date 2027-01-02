@@ -101,6 +101,34 @@ jobs:
           TOML
           echo "Staged only 20261231_public_feed_generation.sql and 20270101_auth_session_revocations.sql."
 
+      - name: Verify public-feed migration dependencies read-only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB_CONFIG="./wrangler.public-feed-session-repair.toml"
+          probe() {
+            local label="$1"
+            local sql="$2"
+            if npx wrangler d1 execute blueski-core --remote --config "$DB_CONFIG" --command="$sql" >/dev/null; then
+              echo "PASS: $label"
+            else
+              echo "::error::Missing or incompatible public-feed migration dependency: $label"
+              exit 1
+            fi
+          }
+          probe "connected_blogs ownership and role columns" "SELECT blog_id,user_id,role,name,url FROM connected_blogs LIMIT 0"
+          probe "member privacy controls" "SELECT user_id,is_private FROM member_profile_controls LIMIT 0"
+          probe "public author identity" "SELECT id,display_name,avatar_url FROM users LIMIT 0"
+          probe "member profile branding" "SELECT user_id,avatar_url FROM member_profile_branding LIMIT 0"
+          probe "Testagram profile fields" "SELECT user_id,handle,bio FROM testagram_profiles LIMIT 0"
+          probe "social profile Blogger URL" "SELECT user_id,blogger_profile_url FROM social_profiles LIMIT 0"
+          probe "native post visibility and feed fields" "SELECT post_key,owner_id,title,content_html,labels_json,published_at,status FROM testagram_native_posts LIMIT 0"
+          probe "public YouTube video visibility fields" "SELECT canonical_url,owner_id,privacy_status,embeddable,excluded_at FROM youtube_public_videos LIMIT 0"
+          echo "PASS: all trigger dependencies for the public-feed generation migration exist."
+
       - name: Require exact two-migration preflight before applying
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
