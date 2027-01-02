@@ -90,7 +90,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Trendyzima/Testagram-backend-
-          ref: ca33bd8c350525645b6ecb21382deb1a3dad38f6
+          ref: 3216b906c30770f1c45d1fc35602472cc3ae8adf
           path: video-worker
           persist-credentials: false
       - name: Set up Go for CDN compatibility tests
