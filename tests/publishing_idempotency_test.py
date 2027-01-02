@@ -196,6 +196,31 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertIn("WHERE changes()=1 AND EXISTS(SELECT 1 FROM publish_requests", WORKER)
 
 
+    def test_route_one_handoff_is_limited_to_proven_pre_provider_relay_failure(self):
+        self.assertIn('const providerFailure=result.failureStage==="provider"', WORKER)
+        self.assertIn('const relayUnavailable=result.failureStage==="relay"', WORKER)
+        self.assertIn('const uncertain=!relayUnavailable&&', WORKER)
+        self.assertIn('failureStage:"relay_unavailable"', WORKER)
+        self.assertIn('providerFailure?"provider":"hybrid_rejected"', WORKER)
+        self.assertIn('"hybrid_rejected"', WORKER)
+        self.assertIn('const hybridFailure=evidence?.route==="hybrid"&&["hybrid_admission","relay_unavailable"].includes(evidence?.failureStage)', WORKER)
+        self.assertIn('if(attempt.status!=="failed"||(!hybridFailure&&!directProviderRetry)', WORKER)
+
+    def test_route_two_rejects_media_and_remains_text_and_links_only(self):
+        self.assertIn('if(extractYouTubeVideoIds(content).length||extractBloggerMediaReferences(content).length)', WORKER)
+        self.assertIn('The direct Blogger route currently accepts text and links only.', WORKER)
+        self.assertIn('Media posts must use the validated hybrid route.', WORKER)
+
+    def test_direct_route_never_reclaims_an_ambiguous_provider_attempt(self):
+        self.assertIn('["processing","unknown"].includes(attempt.status)', WORKER)
+        self.assertIn('const providerStarted=evidence.failureStage==="direct_provider_started"', WORKER)
+        self.assertIn('providerAttemptId=String(evidence.providerAttemptId||"")', WORKER)
+        self.assertIn('if(providerStarted&&!/^[A-Za-z0-9_-]{32,64}$/.test(providerAttemptId))', WORKER)
+        self.assertIn('p==="/api/posts/direct-provider-claim"', WORKER)
+        self.assertIn('p==="/api/posts/direct-provider-failure"', WORKER)
+        self.assertIn('p==="/api/posts/direct-reconcile"', WORKER)
+        self.assertIn('Retry with the same operation key', WORKER)
+
     def test_direct_admission_claim_blocks_a_competing_hybrid_retry(self):
         self.reserve()
         hybrid_evidence = '{"route":"hybrid","failureStage":"relay_unavailable","receiptHash":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}'
