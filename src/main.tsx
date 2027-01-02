@@ -1135,14 +1135,19 @@ const r=await fetch(API_BASE+"/api/posts",{method:"POST",credentials:"include",h
    const receiptResponse=await fetch(API_BASE+"/api/posts/direct-reconcile",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({blogId:draftBlogId,postId:directResult.post.id,idempotencyKey:publishAttempt.key})});
    if(!receiptResponse.ok)receiptPending=true;
   }catch{receiptPending=true}
-  try{localStorage.removeItem(publishStorageKey)}catch{}
   const directPost=directResult.post;
   const optimisticPost:SocialPost={provider:"blogger",id:draftBlogId+":"+directPost.id,title:directPost.title||postTitle,html:directPost.content||content,author:directPost.author?.displayName||accountUser.displayName,authorUrl:directPost.author?.url||accountUser.profileUrl||"https://www.blogger.com/",authorImage:directPost.author?.image?.url||accountUser.avatarUrl||undefined,published:directPost.published||new Date().toISOString(),url:directPost.url||"",labels:directPost.labels||postPayload.labels,image:directPost.images?.[0]?.url,images:(directPost.images||[]).map(item=>item.url||"").filter(Boolean),commentsUrl:(directPost.url||"")+"#comment-form"};
   setPosts(current=>dedupeBloggerPosts([optimisticPost,...current]).sort((a,b)=>Date.parse(b.published||"")-Date.parse(a.published||"")));
-  setComposerOpen(false);setDraftTitle("");setDraftBody("");setDraftTags("");setDraftImage("");setDraftSelectedImages([]);setDraftVideoUrl("");setDraftVideoCaptions([]);setDraftCanonicalMediaAssetId("");setQuotedPost(null);setDraftMessage("");clearLocalMedia();
-  setNotice(receiptPending
-   ?(directResult.duplicate?"Found the existing Blogger publication. Testagram's unified-feed receipt is still reconciling.":"Published directly to Blogger. Testagram's unified-feed receipt is still reconciling.")
-   :(directResult.duplicate?"The direct Blogger route found the same publication. Duplicate creation was prevented.":"The hybrid route was unavailable before Blogger accepted the post. The independent direct Blogger route published it successfully."));
+  if(receiptPending){
+   // Keep the original payload and operation key until Main confirms the
+   // canonical receipt. A retry scans Blogger for the same key before insert.
+   setDraftMessage("Blogger confirmed this post, but Testagram has not confirmed its canonical feed receipt yet. Keep this composer open and retry with the same post; no new Blogger insert will be made.");
+   setNotice("Blogger publication found. Canonical feed reconciliation is pending.");
+  }else{
+   try{localStorage.removeItem(publishStorageKey)}catch{}
+   setComposerOpen(false);setDraftTitle("");setDraftBody("");setDraftTags("");setDraftImage("");setDraftSelectedImages([]);setDraftVideoUrl("");setDraftVideoCaptions([]);setDraftCanonicalMediaAssetId("");setQuotedPost(null);setDraftMessage("");clearLocalMedia();
+   setNotice(directResult.duplicate?"The direct Blogger route found the same publication. Duplicate creation was prevented.":"The hybrid route was unavailable before Blogger accepted the post. The independent direct Blogger route published it successfully.");
+  }
   try{await refresh()}catch{}
   return;
  }
