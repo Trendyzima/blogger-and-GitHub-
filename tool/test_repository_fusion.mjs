@@ -125,7 +125,7 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   }
   const sourceLock = JSON.parse(read("api-contracts/contracts/sources.lock.json"));
   assert.equal(sourceLock.repositories["flutter-client"].ref, flutterPin);
-  assert.equal(actionsRankPin, "74ca051f7eee561a19be8732abe673ef22a0fcb4", "Main CI uses the immutable Actions Rank v126 candidate for this PR");
+  assert.equal(actionsRankPin, "58c4ae9c8106a6151ee2eb0bf06b4286db6002b5", "Main CI uses the immutable Actions Rank v126 candidate for this PR");
   assert.equal(sourceLock.repositories["actions-rank"].ref, "91d2665b40332b7da771e69815d9e624ecb275b9", "source lock records the latest audited Actions Rank mainline separately from the PR candidate");
   assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, "70ba746b707f33ac78707432236997890387ac41", "Main's last accepted stable Actions Rank integration remains distinct until the candidate is merged");
   assert.equal(sourceLock.repositories["actions-rank"].candidateRef, null);
