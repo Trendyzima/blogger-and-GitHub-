@@ -1,73 +1,93 @@
-# ADR: Direct client-to-Blogger publishing and decentralized feed reconciliation
+# ADR: Dual-route member-owned Blogger publishing and feed reconciliation
 
-**Status:** Proposed implementation contract; this document does not claim that the route is implemented or production-enabled.
-**Date:** 2027-01-01
+**Status:** Both route implementations exist in Main and Flutter source. Route 1 relay activation and real member-owned Blogger acceptance remain gated; this document does not claim production publishing is live.
+**Date:** 2027-01-02
 
 ## Objective
 
-Add a second publishing and synchronization route in which a member's browser or mobile client communicates directly with Google's Blogger API. The publish request and post body must not traverse the Blueski Cloudflare Worker or the legacy Instabox VPS. Preserve each member's own Blogger blog as the publication authority.
+Provide two coordinated publishing routes to the same member-owned Blogger blog. Route 1 is the signed Main-to-VPS hybrid path. Route 2 is the direct client-to-Blogger path. Both use one canonical operation key, one Main-owned publication ledger, one owner/blog/post identity, and one canonical feed receipt.
 
-This route is independent of the existing Worker-mediated Blogger publisher. It is not a replacement for the current route until parity, identity binding, feed reconciliation, and failure recovery are demonstrated.
+The VPS is required for Route 1, but it is not a general API origin, identity authority, authorization service, D1 mirror, or permanent media origin. Route 2 does not require the VPS. Neither route may create a second Blogger post because a request timed out or a response was lost.
 
-## Identity and authorization boundaries
+## Route 1 — hybrid Main → VPS → Blogger → Main
 
-1. Blueski email/password authenticates the Blueski member only. The existing email/password implementation is a Blueski credential, not a Google credential.
-2. The member separately authorizes Blogger through Google's OAuth 2.0 consent screen for the Blogger API scope. Never collect, proxy, or store a Google password.
-3. The Google OAuth grant is linked to the already-authenticated canonical Blueski user ID through a short-lived, one-time, state-bound authorization transaction. A separate Google account may own the Blogger blog; this is already an accepted product behaviour. Verify the Google ID token and the granted Blogger scope, then verify ADMIN/AUTHOR permission for each destination blog.
-4. The direct client receives only a short-lived Google access token, held in memory for the publishing operation. Never persist the Google access token or refresh token in localStorage, IndexedDB, logs, analytics, URLs, or feed records. A browser restart requires a fresh Google authorization. If durable background publishing is required later, that is a separate explicitly authorized server-side capability.
-5. Email/password sign-in must not silently create or replace a Blogger connection. The existing canonical identity authority remains the Blueski user ID. OAuth grants, blog ownership, and post ownership are linked to that ID, not to email-string equality.
+1. The web or Flutter client submits a supported post operation to Main with a stable idempotency key.
+2. Main authenticates the Blueski member, verifies the exact connected Blogger blog and writable role, validates the post, and reserves the operation in its D1 publication ledger.
+3. Main sends one bounded request to the existing private ingest.blueski.top/v1/publish origin. The request carries the exact member-owned blog ID, short-lived Blogger access token, operation key and post payload. It is authenticated with a dedicated Cloudflare Access service-token pair and a separate HMAC-SHA256 key, timestamp and one-use nonce.
+4. The VPS performs a complete paginated duplicate preflight against Blogger using the same operation key. One match is reconciled; multiple matches or incomplete pagination fail closed. If no match exists, it makes one provider insert. An exact Main-verified source draft may be updated and published in place.
+5. The VPS stores only bounded operation hashes and the minimum terminal Blogger receipt needed for restart-safe deduplication. Access tokens, cookies, post bodies and media bytes are memory-only and never enter persistent state or logs.
+6. Main verifies the provider receipt against the canonical operation, member ownership and exact Blogger post, then commits the D1 receipt and feed-index state. Main remains authoritative for identity, authorization, privacy, moderation and feed visibility.
 
-## Direct publish protocol
+The VPS relay is disabled by default until its dedicated secrets, private Access policy, existing tunnel route, persistent state directory and real acceptance checks are verified. Do not add a second public listener or replace the existing tunnel origin.
 
-1. The composer obtains a Google access token using the approved public OAuth client configuration and a user gesture. The access token is scoped to Blogger and short-lived.
-2. The client resolves the selected blog ID from the member's verified connected-blog list and confirms the caller has a writable role. Never accept a blog ID merely because it appears in client storage.
-3. Before sending, the client creates a stable publish operation ID and persists the operation state locally. The operation ID must be reused for retries of the same payload; changing the payload requires a new operation ID.
-4. The client calls `https://www.googleapis.com/blogger/v3/blogs/{blogId}/posts/` directly with `POST`, the access token, and the Blogger post resource. Draft publication uses Blogger's documented draft parameter. The browser must never send the post body to the Blueski Worker as a fallback.
-5. A confirmed Blogger response supplies the canonical Blogger post ID and URL. The client stores a local receipt and immediately refreshes the relevant Blogger feed. On a timeout or lost response, mark the operation **outcome unknown**; do not blindly issue another create request. Reconcile against Blogger first.
-6. The UI must distinguish `published`, `draft`, `authorization_required`, `retryable`, and `outcome_unknown`. A local success toast is forbidden until Blogger confirms creation or reconciliation proves the post exists.
+## Route 2 — direct client → Google identity/Blogger OAuth → Blogger → Main
 
-## Idempotency and no-duplicate contract
+1. Main first admits the same canonical operation through an owner-scoped D1 compare-and-swap. Admission contains the blog ID and operation key, not the post body or Blogger token.
+2. The client verifies the Google identity against the member's linked Google subject/email and requests the Blogger OAuth scope https://www.googleapis.com/auth/blogger through the approved public OAuth client. Google sign-in alone is not a Blogger publishing grant.
+3. The client holds the short-lived Blogger access token in memory and sends the post directly to the Blogger API for the exact member-owned blog. The post carries the same operation key in customMetaData.blueskiPublishKey and the Main-issued publication marker.
+4. Immediately before a new provider insert, the client obtains Main's one-time provider claim. Main returns a unique providerAttemptId. The client retains that exact attempt ID for the lifetime of the provider attempt.
+5. After Blogger confirms the post, the client sends Main only the blog ID, post ID and operation key. Main uses its linked grant to verify the exact post, owner and published state, then commits the canonical D1 receipt and unified-feed index.
+6. If Blogger returns a definitive 4xx rejection other than 408, the client sends a provider-failure receipt containing the exact Main-issued providerAttemptId. Main may reopen the same operation for a same-key retry only when the recorded direct-provider failure is a definitive 429. If Main cannot acknowledge the failure receipt, the operation remains unresolved and the client must resume with the same key and attempt identity.
 
-Blogger's create endpoint is not assumed to provide an idempotency-key contract. Therefore:
+Route 2 bypasses the VPS and sends the post body directly to Blogger. It does not bypass Main identity/ownership admission, the D1 publication ledger, or canonical receipt reconciliation. It therefore does not provide a publishing path when Main/D1 is unavailable or unable to admit/reconcile the operation.
 
-- The canonical external identity is `(provider='blogger', blog_id, blogger_post_id)`. The canonical URL is stored as a secondary stable identifier, not the only deduplication key.
-- Every ingestion path (direct client refresh, existing Worker sync, WebSub wake-up, scheduled reconciliation, and any future import) must upsert the same canonical key. It must never create a second feed row for the same Blogger post.
-- The sync layer must not use title-only or content-only matching as identity; creators may intentionally publish identical content more than once.
-- Before retrying an operation whose create response was lost, reconcile the target blog for the original operation marker. The marker format and Blogger round-trip preservation must be proven against Blogger API behaviour before enabling automatic retries. Until then, keep the operation in `outcome_unknown` and offer a safe manual reconciliation path rather than risk duplicate publication.
-- When the canonical post is already in the unified index, update its source metadata and timestamps idempotently; do not append a second copy.
-- Merge duplicate feed rows only when the provider identity proves they refer to the same Blogger post. Do not collapse distinct posts simply because content hashes match.
+The current direct client eligibility is intentionally bounded to supported public text/link posts without media, polls, quotes or drafts. Unsupported post types remain on the appropriate Main-mediated publishing/editor path; do not silently strip features to force Route 2.
 
-## Direct read and unified feed contract
+## Handoff and failure policy
 
-- The direct route reads the public Blogger Atom feed or Blogger API for the selected member-owned blog directly from the client. It can immediately surface a just-published post without waiting for a Worker ingestion cycle.
-- Feed pages are merged by canonical Blogger identity and then sorted/ranked under the existing feed privacy, following, moderation, and creator-ownership rules.
-- Public Blogger reads do not require a Google access token. Private/restricted blog content must never be fetched or exposed unless the member's authorization and audience policy explicitly permit it.
-- A client-only direct route can immediately refresh blogs already known to that client. It cannot, by itself, discover every Blueski member's blog or provide a globally complete server-side Explore/search index. A globally complete unified feed still needs a decentralized source directory or an independent reconciliation/index service. That service must not be Cloudflare Worker or Instabox for this route; evaluate a GitHub Actions/static-feed directory or client-side followed-source discovery as a separately bounded component. Do not claim global completeness until this directory problem is solved.
-- Existing Worker/WebSub ingestion may remain as a parallel ingestion source during rollout, but it must be optional for direct publishing and must converge on the same canonical dedupe key.
+| Observed result | Safe action |
+|---|---|
+| Route 1 fails definitively before Blogger provider contact (failureStage=relay / relay_unavailable) | Route 2 may be admitted with the same operation key and Main's D1 ownership checks. |
+| Main hybrid admission is rejected before relay/provider contact | Route 2 may be admitted only if Main can still durably admit and reconcile the operation. |
+| Blogger provider returns 429 on Route 1 | Do not switch to Route 2. Blogger quota is shared. Defer the operation. |
+| Blogger provider returns 429 on Route 2 | Record the exact provider failure receipt, then retry Route 2 with the same operation key after the provider permits it. Do not switch to Route 1. |
+| Provider timeout, 408, 5xx, lost response, or uncertain write outcome | Mark unknown and reconcile the same operation. Never race a second insert or change routes. |
+| Main/D1 admission or reconciliation unavailable | Neither route may claim canonical success. Preserve the operation for safe same-key recovery; do not bypass Main's ownership ledger. |
+| Multiple Blogger matches or incomplete duplicate scan | Fail closed and require reconciliation. |
 
-## Security and resilience
+The operation key is shared across both routes and stored in Blogger customMetaData.blueskiPublishKey. The provider-attempt ID fences one provider attempt; it is not a replacement operation key. Stale receipts must never release or overwrite a newer attempt.
 
-- Restrict OAuth scopes to the minimum required Blogger API scope. Use state/nonce and PKCE where supported by the selected Google OAuth client type; verify exact redirect URI and allowed origins.
-- Do not place access tokens in query strings, referrers, crash reports, telemetry, or browser persistence.
-- Treat Blogger HTML as untrusted input. Reuse the existing safe post markup and media URL policy before rendering.
-- Enforce creator ownership, writable blog role, privacy and moderation rules at the unified-feed boundary.
-- Handle Google 401 by requesting a fresh user-authorized token; handle 403/quota errors with bounded backoff and clear user messaging. Never fall back to a Worker publish request without an explicit user choice.
-- The route must continue to function when Cloudflare API endpoints and the Instabox VPS are unavailable. It still depends on Google Blogger and on the frontend's hosting/network path.
-- Do not change, migrate, or rewrite existing member accounts, connected Blogger grants, or Blogger posts.
+## Identity, privacy and data ownership
 
-## Rollout and acceptance gates
+- Blueski authentication identifies the member. Google identity and Blogger OAuth are separate and must be explicitly linked to that member.
+- Never collect a Google password or persist a Blogger access token/refresh token in browser storage, Flutter preferences, URLs, logs, analytics or feed records.
+- Main alone verifies blog ownership and writable role. A client-supplied blog ID is never sufficient evidence.
+- Every member publishes through their own connected Blogger blog. There is no central Testagram Blogger publisher and no cross-member blog selection.
+- Blogger remains the durable origin for Blogger posts and public media bytes. The VPS is not a media origin, binary cache, general SQL mirror or user database.
+- Main owns canonical publication receipts, post-owner records, feed visibility, privacy, moderation and deletion state.
+- Do not migrate, import, rewrite or modify existing member accounts, connected Blogger grants, Blogger posts or account records as part of this work.
 
-1. Add the direct OAuth client configuration without exposing a client secret. Validate the exact Google OAuth application type, origins, redirect URIs, Blogger scope, and consent-screen state.
-2. Implement and test direct Blogger API create/read operations using a dedicated test blog owned by a test account. Do not test against real member blogs.
-3. Prove marker round-trip behaviour and uncertain-outcome recovery before automatic retry is enabled.
-4. Add canonical `blog_id + post_id` uniqueness to every ingestion writer and prove concurrent direct-refresh/WebSub/Worker ingestion yields exactly one feed row.
-5. Add client feed merging and test pagination overlap, reordered pages, edited posts, deleted posts, identical-but-distinct posts, and duplicated delivery.
-6. Demonstrate that publish and immediate feed refresh still work with the Blueski API/Worker and Instabox endpoints blocked.
-7. Keep the existing route available until the direct path passes the full contract. No production OAuth configuration, schema migration, deployment, or cutover is authorized by this ADR alone.
+## Idempotency and reconciliation
 
-## Existing implementation facts that this ADR builds on
+Blogger's create endpoint is not assumed to provide a native idempotency-key contract. Both routes therefore use the same marker and operation key:
 
-- Blueski already has a first-party email/password authentication implementation. It authenticates the Blueski account and is distinct from Google Blogger authorization.
-- Existing Blogger OAuth is session-bound and stores encrypted refresh credentials server-side. Existing Blogger synchronization and WebSub ingestion are Worker-mediated.
-- The current native text-post route is separate from Blogger publishing. Do not route Blogger-owned posts through native Testagram storage; they must retain the creator's Blogger canonical identity.
-- The current public feed merges Blogger and native Testagram content. The direct Blogger path must preserve that envelope and its existing privacy and moderation boundaries.
+- customMetaData.blueskiPublishKey is the durable provider-side operation marker.
+- publish_requests is Main's canonical operation ledger, scoped to member, blog and idempotency key.
+- providerAttemptId is created by Main immediately before a direct client provider write and is required for a definitive provider-failure receipt.
+- Before a new insert or retry, the publishing route must complete a paginated provider duplicate scan. One match is reconciled; multiple matches or incomplete scans stop the operation.
+- Canonical feed identity is (provider='blogger', blog_id, blogger_post_id). Title/content similarity is never identity.
+- Concurrent Route 1/Route 2 admissions and stale receipts must be fenced by Main D1 compare-and-swap and deterministic race tests.
+
+## Feed reconciliation
+
+Both routes converge on the same Main feed pipeline. A verified Blogger post creates or updates one canonical owner/feed record; it does not append a second copy. The direct client may refresh the just-published member blog immediately, but Main remains responsible for the globally authorized unified feed, Explore/search indexing, visibility, following, moderation and deletion rules.
+
+Public Blogger reads may be performed without a Google access token only where the blog and post are genuinely public. Private/restricted content must never be exposed through a public read or cache. A client-only refresh is not a substitute for Main's server-side source discovery and global feed reconciliation.
+
+## Implementation and acceptance gates
+
+1. Main, Flutter and API contracts agree on the two route flows, shared operation key, provider-attempt fencing, response status and receipt schema.
+2. Route 1 tests cover Access/HMAC authentication, nonce replay, body tampering, bounded admission, restart recovery, duplicate preflight, provider-vs-relay error classification and no token/body persistence.
+3. Route 2 tests cover Google identity binding, Blogger scope, exact blog ownership, provider claim, definitive 4xx failure receipt, 429 same-key resume, timeout/5xx ambiguity and duplicate preflight.
+4. Cross-route tests cover simultaneous admission, route handoff only before provider contact, stale receipt rejection, restart and exactly-one Blogger post.
+5. A dedicated test account and test-owned Blogger blog prove both routes and reconciliation. Do not use real member blogs for acceptance.
+6. Production Route 1 activation requires dedicated VPS and Main secrets, the existing private Access/tunnel route and verified persistent state. Route 2 requires the correct OAuth client/origin/scope configuration.
+7. Production acceptance separately verifies the deployed Worker/source SHA, D1 schema and live member-owned Blogger behavior. CI or a preview deployment alone is not production acceptance.
+
+## Current source status
+
+- Main contains the hybrid relay adapter, direct admission/claim/failure/reconciliation handlers and web direct client path.
+- Flutter contains the direct Blogger publisher and Main-owned provider claim/failure receipt path.
+- The VPS repository contains the signed bounded Route 1 relay and durable minimal operation state. The relay remains disabled by default until its private credentials and ingress are configured and verified.
+- API contracts define Route 1 and Route 2, including the provider-attempt failure receipt.
+- Production publishing through both routes has not yet been proven with a real member-owned test blog. Do not claim live activation from source code or green CI alone.
