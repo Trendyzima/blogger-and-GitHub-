@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
 
-test("ten-repository fusion mesh names nine core repositories and the supporting Data Centre node", () => {
+test("fusion mesh names exactly ten authoritative repositories and keeps Data Centre auxiliary", () => {
   const mesh = read("docs/REPOSITORY_FUSION_MESH.md");
   const expected = [
     "Trendyzima/blogger-and-GitHub-",
@@ -12,11 +12,11 @@ test("ten-repository fusion mesh names nine core repositories and the supporting
     "Trendyzima/testagram-api",
     "Trendyzima/actions-rank",
     "Trendyzima/federation",
+    "Trendyzima/federated-content",
     "Trendyzima/cdn-",
     "Trendyzima/the-algorithm",
     "Trendyzima/communitynotes",
-    "Trendyzima/Testagram-backend-",
-    "Trendyzima/Testagram-data-centre-"
+    "Trendyzima/Testagram-backend-"
   ];
   for (const repository of expected) assert.ok(mesh.includes(repository), repository);
   assert.match(mesh, /ten integration nodes/i);
