@@ -1,0 +1,163 @@
+name: Apply isolated public-feed generation schema repair
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/apply-public-feed-generation-repair.yml"
+      - "worker/migrations/20261231_public_feed_generation.sql"
+  push:
+    branches:
+      - "fix/public-feed-generation-schema-repair-20270102"
+    paths:
+      - ".github/workflows/apply-public-feed-generation-repair.yml"
+      - "worker/migrations/20261231_public_feed_generation.sql"
+  workflow_dispatch:
+    inputs:
+      confirm_feed_generation_schema_repair:
+        description: "Approve exactly 20261231_public_feed_generation.sql on the verified blueski-core database. Schema only; no member rows or Worker deployment."
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blueski-public-feed-generation-schema-repair
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate migration against an empty production-shaped schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db = sqlite3.connect(':memory:')
+          for sql in (
+              'CREATE TABLE connected_blogs(blog_id TEXT,user_id TEXT,role TEXT,name TEXT,url TEXT)',
+              'CREATE TABLE member_profile_controls(user_id TEXT,is_private INTEGER)',
+              'CREATE TABLE users(id TEXT,display_name TEXT,avatar_url TEXT)',
+              'CREATE TABLE member_profile_branding(user_id TEXT,avatar_url TEXT)',
+              'CREATE TABLE testagram_profiles(user_id TEXT,handle TEXT,bio TEXT)',
+              'CREATE TABLE social_profiles(user_id TEXT,blogger_profile_url TEXT)',
+              'CREATE TABLE testagram_native_posts(post_key TEXT,owner_id TEXT,title TEXT,content_html TEXT,labels_json TEXT,published_at TEXT,status TEXT)',
+              'CREATE TABLE youtube_public_videos(privacy_status TEXT,embeddable INTEGER,excluded_at TEXT)',
+          ):
+              db.execute(sql)
+          migration = Path('worker/migrations/20261231_public_feed_generation.sql').read_text()
+          db.executescript(migration)
+          assert db.execute('SELECT id,revision FROM blogger_public_feed_revision').fetchall() == [(1,1)]
+          assert db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_public_feed_gen_%'").fetchone()[0] == 20
+          db.executescript(migration)
+          assert db.execute('SELECT COUNT(*) FROM blogger_public_feed_revision').fetchone()[0] == 1
+          assert db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_public_feed_gen_%'").fetchone()[0] == 20
+          print('PASS: self-contained, idempotent migration; singleton and 20 triggers verified.')
+          PY
+  apply:
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_feed_generation_schema_repair == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install pinned Wrangler
+        run: npm ci --no-audit --no-fund
+      - name: Verify exact production database and zone
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${CLOUDFLARE_API_TOKEN:-}"
+          [[ "${CLOUDFLARE_ACCOUNT_ID:-}" =~ ^[a-fA-F0-9]{32}$ ]]
+          python3 - <<'PY'
+          import tomllib
+          with open("wrangler.toml", "rb") as f:
+              c = tomllib.load(f)
+          d = c.get("d1_databases", [])
+          if c.get("name") != "blueski-api" or len(d) != 1:
+              raise SystemExit("Unexpected Worker or D1 binding.")
+          x = d[0]
+          if (x.get("binding"), x.get("database_name"), x.get("database_id")) != ("DB", "blueski-core", "bf37d9ab-a645-45dd-9a36-b6b7d7218dce"):
+              raise SystemExit("Production D1 target mismatch.")
+          print("PASS: exact blueski-core D1 binding.")
+          PY
+          API="https://api.cloudflare.com/client/v4"
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          Z="$(curl -fsS --max-time 25 "$API/zones?name=blueski.top" "${AUTH[@]}")"
+          jq -e --arg a "$CLOUDFLARE_ACCOUNT_ID" 'any(.result[]?; .name=="blueski.top" and .account.id==$a and .status=="active")' <<<"$Z" >/dev/null
+          D="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/bf37d9ab-a645-45dd-9a36-b6b7d7218dce" "${AUTH[@]}")"
+          jq -e '.success==true and .result.name=="blueski-core" and .result.uuid=="bf37d9ab-a645-45dd-9a36-b6b7d7218dce"' <<<"$D" >/dev/null
+          echo "PASS: blueski.top and exact production database verified."
+      - name: Stage exactly one reviewed migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf .feed-generation-migrations wrangler.feed-generation.toml
+          mkdir .feed-generation-migrations
+          cp worker/migrations/20261231_public_feed_generation.sql .feed-generation-migrations/
+          test "$(find .feed-generation-migrations -maxdepth 1 -name '*.sql' -type f | wc -l)" -eq 1
+          cat > wrangler.feed-generation.toml <<'TOML'
+          name = "blueski-api-feed-generation-repair"
+          compatibility_date = "2026-11-01"
+          [[d1_databases]]
+          binding = "DB"
+          database_name = "blueski-core"
+          database_id = "bf37d9ab-a645-45dd-9a36-b6b7d7218dce"
+          migrations_dir = ".feed-generation-migrations"
+          TOML
+      - name: Verify trigger dependencies read-only
+        shell: bash
+        run: |
+          set -euo pipefail
+          C="./wrangler.feed-generation.toml"
+          probe(){ npx wrangler d1 execute blueski-core --remote --config "$C" --command="$2" >/dev/null || { echo "::error::Missing dependency: $1"; exit 1; }; echo "PASS: $1"; }
+          probe connected_blogs "SELECT blog_id,user_id,role,name,url FROM connected_blogs LIMIT 0"
+          probe member_profile_controls "SELECT is_private FROM member_profile_controls LIMIT 0"
+          probe users "SELECT display_name,avatar_url FROM users LIMIT 0"
+          probe member_profile_branding "SELECT avatar_url FROM member_profile_branding LIMIT 0"
+          probe testagram_profiles "SELECT handle,bio FROM testagram_profiles LIMIT 0"
+          probe social_profiles "SELECT blogger_profile_url FROM social_profiles LIMIT 0"
+          probe testagram_native_posts "SELECT post_key,owner_id,title,content_html,labels_json,published_at,status FROM testagram_native_posts LIMIT 0"
+          probe youtube_public_videos "SELECT privacy_status,embeddable,excluded_at FROM youtube_public_videos LIMIT 0"
+      - name: Require exactly the feed migration pending
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.feed-generation.toml | tee "$RUNNER_TEMP/before.txt"
+          mapfile -t P < <(awk '/Migrations to be applied:/ {p=1; next} p {print}' "$RUNNER_TEMP/before.txt" | grep -oE '[0-9]{8}_[A-Za-z0-9_]+\.sql' | sort -u || true)
+          if [[ "${#P[@]}" -ne 1 || "${P[0]}" != "20261231_public_feed_generation.sql" ]]; then
+            echo "::error::Refusing: isolated tree does not show exactly the feed migration pending."
+            printf 'Observed: %s\n' "${P[*]:-none}"
+            exit 1
+          fi
+      - name: Apply only the approved feed-generation migration
+        run: npx wrangler d1 migrations apply blueski-core --remote --config ./wrangler.feed-generation.toml --force
+      - name: Verify ledger, singleton and all 20 triggers
+        shell: bash
+        run: |
+          set -euo pipefail
+          C="./wrangler.feed-generation.toml"
+          L="$(npx wrangler d1 execute blueski-core --remote --json --config "$C" --command="SELECT name,applied_at FROM d1_migrations WHERE name='20261231_public_feed_generation.sql';")"
+          jq -e '.[0].results as $r | ($r|length)==1 and $r[0].name=="20261231_public_feed_generation.sql" and ($r[0].applied_at|type=="string" and length>0)' <<<"$L" >/dev/null
+          R="$(npx wrangler d1 execute blueski-core --remote --json --config "$C" --command="SELECT id,revision FROM blogger_public_feed_revision WHERE id=1;")"
+          jq -e '.[0].results as $r | ($r|length)==1 and $r[0].id==1 and ($r[0].revision|type=="number" and .>=1)' <<<"$R" >/dev/null
+          T="$(npx wrangler d1 execute blueski-core --remote --json --config "$C" --command="SELECT COUNT(*) AS total FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_public_feed_gen_%';")"
+          jq -e '.[0].results[0].total==20' <<<"$T" >/dev/null
+          echo "PASS: applied ledger, singleton revision and 20 triggers. No member rows or Worker deployment changed."
