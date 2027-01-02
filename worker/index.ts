@@ -823,28 +823,36 @@ async function ensureTestagramProfile(e:Env,userId:string){
  if(!profile)throw Error("Could not provision a permanent Testagram handle");
  return profile;
 }
-async function current(r:Request,e:Env){
+async function current(r:Request,e:Env,onStage?:(stage:string)=>void){
  const authorization=r.headers.get("Authorization")||"";
  if(/^Bearer /i.test(authorization)){
   const token=authorization.slice(7).trim();
   if(token.startsWith("v2.")){
+   onStage?.("bearer_stateless_token_verify");
    const claims=await verifyStatelessAuthToken(e,token,"access");
    if(!claims)return null;
    const revocationKey=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti,now=Math.floor(Date.now()/1000);
+   onStage?.("bearer_stateless_revocation_lookup");
    return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM auth_session_revocations sr WHERE sr.user_id=u.id AND sr.expires_at>? AND (sr.revocation_key=? OR (sr.revocation_key='user:'||u.id AND sr.revoked_at>=?)))").bind(claims.sub,now,revocationKey,claims.iat).first<User>();
   }
   if(token.length<40||token.length>256)return null;
+  onStage?.("mobile_session_lookup");
   return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM mobile_sessions ms JOIN users u ON u.id=ms.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE ms.access_token_hash=? AND ms.access_expires_at>? AND ms.revoked_at IS NULL").bind(await digest(token),Math.floor(Date.now()/1000)).first<User>();
  }
  const raw=getCookie(r,"flixnet_session")||"";
  if(raw.startsWith("v2.")){
+  onStage?.("web_stateless_token_verify");
   const claims=await verifyStatelessAuthToken(e,raw,"web");
   if(!claims)return null;
   const revocationKey=claims.sid?"sid:"+claims.sid:"jti:"+claims.jti,now=Math.floor(Date.now()/1000);
+  onStage?.("web_stateless_revocation_lookup");
   return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM users u LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE u.id=? AND NOT EXISTS(SELECT 1 FROM auth_session_revocations sr WHERE sr.user_id=u.id AND sr.expires_at>? AND (sr.revocation_key=? OR (sr.revocation_key='user:'||u.id AND sr.revoked_at>=?)))").bind(claims.sub,now,revocationKey,claims.iat).first<User>();
  }
  const [id,sig]=raw.split(".");
- if(!id||!sig||await sign(id,e)!==sig)return null;
+ if(!id||!sig)return null;
+ onStage?.("web_legacy_session_signature");
+ if(await sign(id,e)!==sig)return null;
+ onStage?.("web_legacy_session_lookup");
  return await e.DB.prepare("SELECT u.*,COALESCE(pb.avatar_url,u.avatar_url) AS avatar_url FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN member_profile_branding pb ON pb.user_id=u.id WHERE s.id_hash=? AND s.expires_at>?").bind(await digest(id),Math.floor(Date.now()/1000)).first<User>();
 }
 async function currentUserId(r:Request,e:Env):Promise<string|null>{
@@ -1918,7 +1926,7 @@ async function run(r:Request,e:Env,ctx?:ExecutionContext):Promise<Response>{
   h.append("set-cookie","flixnet_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth/google; Max-Age=0");
   return new Response(null,{status:204,headers:h});
  }
- if(p==="/api/me"){let accountStage="session_lookup";try{const me=await current(r,e);if(!me)return json({user:null});
+ if(p==="/api/me"){let accountStage="session_lookup";try{const me=await current(r,e,stage=>{accountStage=stage});if(!me)return json({user:null});
   // Account bootstrap is deliberately read-only. It must keep working when D1
   // has exhausted its daily row-write allowance; identity/profile provisioning
   // belongs to account creation or explicit write workflows, never this GET.
@@ -2068,7 +2076,7 @@ if(p==="/api/public/posts"&&r.method==="GET"){
  };
  try{
   const generationRow=await e.DB.prepare("SELECT revision FROM blogger_public_feed_revision WHERE id=1").first<{revision:number}>();
-  if(!generationRow)return json({error:"The public feed generation is not initialized.",code:"PUBLIC_FEED_GENERATION_UNAVAILABLE"},503);
+  if(!generationRow)return json({error:"The public feed generation is not initialized. Apply the isolated public-feed generation migration before serving community posts.",code:"PUBLIC_FEED_GENERATION_UNAVAILABLE"},503);
   generation=Number(generationRow.revision);
   if(!Number.isSafeInteger(generation)||generation<1)return json({error:"The public feed generation is invalid.",code:"PUBLIC_FEED_GENERATION_UNAVAILABLE"},503);
   const cacheUrl=new URL("/__testagram_cache/public-posts/generation-v1",u.origin);
@@ -2082,6 +2090,11 @@ if(p==="/api/public/posts"&&r.method==="GET"){
   if(cached)return new Response(cached.body,{status:cached.status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","cloudflare-cdn-cache-control":"no-store","pragma":"no-cache","vary":"Origin","x-testagram-cache":"GENERATION_HIT","x-testagram-feed-generation":String(generation),"x-content-type-options":"nosniff"}});
  }catch(error){
   if(classifyD1QuotaFailure(error)==="rows_read")return readQuotaUnavailable();
+  const diagnosticCode=safeDiagnosticCode(error);
+  if(diagnosticCode==="schema_table_missing"||diagnosticCode==="schema_column_missing"){
+   console.error("Public feed schema contract is unavailable",JSON.stringify({diagnosticCode}));
+   return json({error:"The public feed schema is not ready. Apply and verify the isolated public-feed generation migration.",code:"PUBLIC_FEED_SCHEMA_UNAVAILABLE",diagnosticCode},503);
+  }
   throw error;
  }
  // A generation-cache hit skips all feed backfill work as well as the expensive feed queries.
@@ -2109,6 +2122,11 @@ if(p==="/api/public/posts"&&r.method==="GET"){
   ]);
  }catch(error){
   if(classifyD1QuotaFailure(error)==="rows_read")return readQuotaUnavailable();
+  const diagnosticCode=safeDiagnosticCode(error);
+  if(diagnosticCode==="schema_table_missing"||diagnosticCode==="schema_column_missing"){
+   console.error("Public feed query schema contract is unavailable",JSON.stringify({diagnosticCode}));
+   return json({error:"The public feed schema is not ready. Apply and verify the isolated public-feed generation migration.",code:"PUBLIC_FEED_SCHEMA_UNAVAILABLE",diagnosticCode},503);
+  }
   throw error;
  }
  const entries=(rows.results||[]).map((row:any)=>{
