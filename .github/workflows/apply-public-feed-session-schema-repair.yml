@@ -1,0 +1,153 @@
+name: Apply isolated public-feed and session schema repair
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_schema_only_repair:
+        description: "Explicitly approve exactly the two reviewed additive D1 migrations. No member/account rows are backfilled, updated, or deleted; no Worker is deployed."
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blueski-public-feed-session-schema-repair
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    if: inputs.confirm_schema_only_repair == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install repository-pinned Wrangler
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify exact production D1 target and owning account
+        id: target
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${CLOUDFLARE_API_TOKEN:-}" || { echo "Cloudflare API token unavailable."; exit 1; }
+          [[ "${CLOUDFLARE_ACCOUNT_ID:-}" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Cloudflare account ID is missing or malformed."; exit 1; }
+
+          readarray -t CONFIG_VALUES < <(python3 - <<'PY'
+          import tomllib
+          with open("wrangler.toml", "rb") as stream:
+              config = tomllib.load(stream)
+          databases = config.get("d1_databases", [])
+          if config.get("name") != "blueski-api" or len(databases) != 1:
+              raise SystemExit("Unexpected production Worker or D1 binding count.")
+          db = databases[0]
+          if db.get("binding") != "DB" or db.get("database_name") != "blueski-core":
+              raise SystemExit("Production D1 binding is not the expected blueski-core DB binding.")
+          database_id = db.get("database_id", "")
+          if database_id != "bf37d9ab-a645-45dd-9a36-b6b7d7218dce":
+              raise SystemExit("Production D1 UUID differs from the independently audited target.")
+          print(database_id)
+          PY
+          )
+          [[ "${#CONFIG_VALUES[@]}" -eq 1 ]]
+          DB_ID="${CONFIG_VALUES[0]}"
+
+          API="https://api.cloudflare.com/client/v4"
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          ZONES="$(curl -fsS --max-time 25 "$API/zones?name=blueski.top" "${AUTH[@]}")"
+          jq -e --arg account "$CLOUDFLARE_ACCOUNT_ID" 'any(.result[]?; .name=="blueski.top" and .account.id==$account and .status=="active")' <<<"$ZONES" >/dev/null || {
+            echo "The verified Cloudflare account does not own the active blueski.top zone; refusing the repair."
+            exit 1
+          }
+          DB_INFO="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$DB_ID" "${AUTH[@]}")"
+          jq -e --arg id "$DB_ID" '.success==true and .result.name=="blueski-core" and .result.uuid==$id' <<<"$DB_INFO" >/dev/null || {
+            echo "The exact production D1 UUID does not resolve to blueski-core in the blueski.top owning account."
+            exit 1
+          }
+          echo "database_id=$DB_ID" >> "$GITHUB_OUTPUT"
+          echo "PASS: exact blueski-core database and blueski.top owning account verified. No database writes have occurred."
+
+      - name: Stage exactly the two reviewed additive migrations
+        env:
+          DATABASE_ID: ${{ steps.target.outputs.database_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf .public-feed-session-repair-migrations wrangler.public-feed-session-repair.toml
+          mkdir -p .public-feed-session-repair-migrations
+          cp worker/migrations/20261231_public_feed_generation.sql .public-feed-session-repair-migrations/
+          cp worker/migrations/20270101_auth_session_revocations.sql .public-feed-session-repair-migrations/
+          test "$(find .public-feed-session-repair-migrations -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq 2
+          cat > wrangler.public-feed-session-repair.toml <<TOML
+          name = "blueski-api-public-feed-session-schema-repair"
+          compatibility_date = "2026-11-01"
+          [[d1_databases]]
+          binding = "DB"
+          database_name = "blueski-core"
+          database_id = "$DATABASE_ID"
+          migrations_dir = ".public-feed-session-repair-migrations"
+          TOML
+          echo "Staged only 20261231_public_feed_generation.sql and 20270101_auth_session_revocations.sql."
+
+      - name: Require exact two-migration preflight before applying
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.public-feed-session-repair.toml | tee "$RUNNER_TEMP/schema-repair-before.txt"
+          mapfile -t PENDING < <(awk '/Migrations to be applied:/ {pending=1; next} pending {print}' "$RUNNER_TEMP/schema-repair-before.txt" | grep -oE '[0-9]{8}_[A-Za-z0-9_]+\.sql' | sort -u || true)
+          EXPECTED=$'20261231_public_feed_generation.sql\n20270101_auth_session_revocations.sql'
+          ACTUAL="$(printf '%s\n' "${PENDING[@]}")"
+          if [[ "$ACTUAL" != "$EXPECTED" ]]; then
+            echo "::error::Migration ledger does not show exactly the two reviewed migrations as pending. Refusing to apply."
+            printf 'Observed pending migrations:\n%s\n' "$ACTUAL"
+            exit 1
+          fi
+          echo "PASS: exact two-migration preflight; no unrelated pending migration will be applied."
+
+      - name: Apply only the two explicitly approved schema migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 migrations apply blueski-core --remote --config ./wrangler.public-feed-session-repair.toml --force
+
+      - name: Verify migration ledger and required schema contracts read-only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.public-feed-session-repair.toml | tee "$RUNNER_TEMP/schema-repair-after.txt"
+          if ! grep -Fq "No migrations to apply!" "$RUNNER_TEMP/schema-repair-after.txt"; then
+            echo "::error::The isolated migration directory still has pending migrations."
+            exit 1
+          fi
+
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.public-feed-session-repair.toml --command="SELECT revision FROM blogger_public_feed_revision WHERE id=1;"
+          COLUMNS="$(npx wrangler d1 execute blueski-core --remote --config ./wrangler.public-feed-session-repair.toml --command="PRAGMA table_info(auth_session_revocations);")"
+          for column in revocation_key user_id expires_at revoked_at; do
+            grep -Fq "$column" <<<"$COLUMNS" || { echo "::error::Missing auth_session_revocations column: $column"; exit 1; }
+          done
+          echo "PASS: feed generation row and all four revocation-ledger columns verified."
+
+      - name: Confirm schema-only boundary
+        run: |
+          echo "Schema-only repair complete. No member/account rows were backfilled, updated, or deleted. No Blogger ownership, credentials, secrets, routes, Worker deployment, or application runtime was changed."
