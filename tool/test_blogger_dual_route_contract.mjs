@@ -174,3 +174,15 @@ test("provider quota failures and ambiguous hybrid outcomes do not automatically
   assert.match(composer, /d\.route==="direct"&&d\.failureStage==="provider"&&Number\(d\.upstreamStatus\)===429/);
   assert.doesNotMatch(composer, /d\.route==="direct"&&d\.failureStage==="provider"\)\);/);
 });
+
+test("Route Two releases a provider rejection only after Main acknowledges its exact attempt", async () => {
+  const [composer, direct] = await Promise.all([
+    readFile(new URL("../src/main.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/blogger-direct.ts", import.meta.url), "utf8"),
+  ]);
+  assert.match(direct, /await options\.onProviderFailure\?\.\(error\.status, error\.providerErrorCode\)/);
+  assert.doesNotMatch(direct, /try \{ await options\.onProviderFailure/);
+  assert.match(composer, /onProviderFailure:async\(providerStatus,providerErrorCode\)=>/);
+  assert.match(composer, /failureResponse\.ok\|\|failure\.recorded!==true/);
+  assert.match(composer, /providerAttemptId/);
+});
