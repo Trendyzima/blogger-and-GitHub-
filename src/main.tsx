@@ -1129,20 +1129,38 @@ const r=await fetch(API_BASE+"/api/posts",{method:"POST",credentials:"include",h
   const admission=await admissionResponse.json().catch(()=>({}));
   if(!admissionResponse.ok||admission.accepted!==true||typeof admission.publishMarker!=="string"||!admission.publishMarker.startsWith("tgpub_"))throw Error(admission.error||"The direct Blogger route could not reserve this publishing operation safely.");
   const directToken=await requestDirectBloggerAccessToken(directClientId,{sub:directGoogleSubject,email:directGoogleEmail});
-  const directResult=await publishDirectToBlogger(directToken,{blogId:draftBlogId,title:postTitle,content:postPayload.content.trim(),labels:[admission.publishMarker,...postPayload.labels.slice(0,19)],draft:false,idempotencyKey:publishAttempt.key},{allowInsert:admission.providerStarted!==true,beforeInsert:async()=>{const claimResponse=await fetch(API_BASE+"/api/posts/direct-provider-claim",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({blogId:draftBlogId,idempotencyKey:publishAttempt.key})});const claim=await claimResponse.json().catch(()=>({}));return claimResponse.ok&&claim.claimed===true;}});
+  let providerAttemptId="";
+  const directResult=await publishDirectToBlogger(directToken,{blogId:draftBlogId,title:postTitle,content:postPayload.content.trim(),labels:[admission.publishMarker,...postPayload.labels.slice(0,19)],draft:false,idempotencyKey:publishAttempt.key},{
+   allowInsert:admission.providerStarted!==true,
+   beforeInsert:async()=>{
+    const claimResponse=await fetch(API_BASE+"/api/posts/direct-provider-claim",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({blogId:draftBlogId,idempotencyKey:publishAttempt.key})});
+    const claim=await claimResponse.json().catch(()=>({}));
+    if(claimResponse.ok&&claim.claimed===true)providerAttemptId=String(claim.providerAttemptId||"");
+    return claimResponse.ok&&claim.claimed===true&&!!providerAttemptId;
+   },
+   onProviderFailure:async(providerStatus,providerErrorCode)=>{
+    if(!providerAttemptId)return;
+    await fetch(API_BASE+"/api/posts/direct-provider-failure",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({blogId:draftBlogId,idempotencyKey:publishAttempt.key,providerStatus,providerErrorCode,providerAttemptId})});
+   }
+  });
   let receiptPending=false;
   try{
    const receiptResponse=await fetch(API_BASE+"/api/posts/direct-reconcile",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({blogId:draftBlogId,postId:directResult.post.id,idempotencyKey:publishAttempt.key})});
    if(!receiptResponse.ok)receiptPending=true;
   }catch{receiptPending=true}
-  try{localStorage.removeItem(publishStorageKey)}catch{}
   const directPost=directResult.post;
   const optimisticPost:SocialPost={provider:"blogger",id:draftBlogId+":"+directPost.id,title:directPost.title||postTitle,html:directPost.content||content,author:directPost.author?.displayName||accountUser.displayName,authorUrl:directPost.author?.url||accountUser.profileUrl||"https://www.blogger.com/",authorImage:directPost.author?.image?.url||accountUser.avatarUrl||undefined,published:directPost.published||new Date().toISOString(),url:directPost.url||"",labels:directPost.labels||postPayload.labels,image:directPost.images?.[0]?.url,images:(directPost.images||[]).map(item=>item.url||"").filter(Boolean),commentsUrl:(directPost.url||"")+"#comment-form"};
   setPosts(current=>dedupeBloggerPosts([optimisticPost,...current]).sort((a,b)=>Date.parse(b.published||"")-Date.parse(a.published||"")));
-  setComposerOpen(false);setDraftTitle("");setDraftBody("");setDraftTags("");setDraftImage("");setDraftSelectedImages([]);setDraftVideoUrl("");setDraftVideoCaptions([]);setDraftCanonicalMediaAssetId("");setQuotedPost(null);setDraftMessage("");clearLocalMedia();
-  setNotice(receiptPending
-   ?(directResult.duplicate?"Found the existing Blogger publication. Testagram's unified-feed receipt is still reconciling.":"Published directly to Blogger. Testagram's unified-feed receipt is still reconciling.")
-   :(directResult.duplicate?"The direct Blogger route found the same publication. Duplicate creation was prevented.":"The hybrid route was unavailable before Blogger accepted the post. The independent direct Blogger route published it successfully."));
+  if(receiptPending){
+   // Preserve the original payload and operation key. The next user retry
+   // re-enters the same route, finds the Blogger marker, and reconciles it.
+   setDraftMessage("Blogger confirmed this post, but Testagram has not confirmed its canonical feed receipt yet. Keep this composer open and retry with the same post; no new Blogger insert will be made.");
+   setNotice("Blogger publication found. Canonical feed reconciliation is pending.");
+  }else{
+   try{localStorage.removeItem(publishStorageKey)}catch{}
+   setComposerOpen(false);setDraftTitle("");setDraftBody("");setDraftTags("");setDraftImage("");setDraftSelectedImages([]);setDraftVideoUrl("");setDraftVideoCaptions([]);setDraftCanonicalMediaAssetId("");setQuotedPost(null);setDraftMessage("");clearLocalMedia();
+   setNotice(directResult.duplicate?"The direct Blogger route found the same publication. Duplicate creation was prevented.":"The hybrid route was unavailable before Blogger accepted the post. The independent direct Blogger route published it successfully.");
+  }
   try{await refresh()}catch{}
   return;
  }
