@@ -79,6 +79,21 @@ test("Story owners can open a responsive, cursor-paginated viewer list", () => {
   assert.match(readFileSync(new URL("../src/stories.css", import.meta.url), "utf8"), /\.blueski-story-viewers-overlay/);
 });
 
+test("Stories quota recovery serves only a bounded anonymous public snapshot", () => {
+  const start = worker.indexOf('if(p==="/api/stories"&&r.method==="GET")');
+  const end = worker.indexOf('if(p==="/api/stories/archive"&&r.method==="GET")', start);
+  assert.ok(start >= 0 && end > start, "public Stories route boundaries found");
+  const route = worker.slice(start, end);
+  assert.match(route, /__testagram_cache\/stories\/public-v1/);
+  assert.match(route, /classifyD1QuotaFailure\(error\)!=="rows_read"/);
+  assert.match(route, /x-testagram-stories-cache":"STALE_PUBLIC"/);
+  assert.match(route, /if\(!me\)\{[\s\S]{0,500}caches\.default\.put/);
+  assert.match(route, /STORIES_READ_QUOTA_EXHAUSTED/);
+  assert.match(route, /s\.audience='public'/);
+  assert.doesNotMatch(route, /if\(me\)[\s\S]{0,500}caches\.default\.put/,
+    "personalized Story responses must never enter the shared public cache");
+});
+
 test("Story detail reads and reaction removal share Main visibility and ownership policy", () => {
   assert.ok(worker.includes('if(p.match(/^\\/api\\/stories\\/'));
   assert.match(worker, /WHERE s\.id=\? AND s\.status='active' AND s\.expires_at>CURRENT_TIMESTAMP/);
