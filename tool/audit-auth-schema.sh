@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
+# Authentication-only schema audit; all remote statements below are SELECT-only.
 DB_ARGS=(d1 execute blueski-core --remote --config ./wrangler.toml)
 echo "Authentication migration ledger (migration names and timestamps only):"
 npx wrangler "${DB_ARGS[@]}" --json --command="SELECT name, applied_at FROM d1_migrations ORDER BY name"
