@@ -11,9 +11,11 @@ export type D1JournalBlog = { id: string; name: string; url: string; role: "ADMI
 
 export type D1JournalCommand = {
   command_id: string;
-  operation: "reaction.set.v1" | "blogger.blogs.reconcile.v1";
+  operation: "reaction.set.v1" | "blogger.blogs.reconcile.v1" | "blogger.blog.sync.v1";
   actor_id: string;
   google_sub?: string;
+  encrypted_refresh_token?: string;
+  blog_id?: string;
   post_key: string;
   liked: boolean;
   blogs?: D1JournalBlog[];
@@ -197,30 +199,52 @@ export function isD1JournalConfigured(env: D1JournalEnv): boolean {
 function validJournalBlog(blog: D1JournalBlog): boolean {
   if (!blog || typeof blog !== "object" || Array.isArray(blog)) return false;
   if (Object.keys(blog).some(key => !["id", "name", "url", "role"].includes(key))) return false;
+  if (typeof blog.url !== "string" || blog.url.length > 2048) return false;
+  let parsed: URL;
+  try { parsed = new URL(blog.url); } catch { return false; }
   return typeof blog.id === "string" && /^[0-9]{5,30}$/.test(blog.id) &&
-    typeof blog.name === "string" && blog.name.length <= 200 &&
-    typeof blog.url === "string" && blog.url.length <= 2048 && /^https?:\/\/.test(blog.url) &&
+    typeof blog.name === "string" && blog.name.length <= 200 && !/[\r\n\u0000]/.test(blog.name) &&
+    (parsed.protocol === "https:" || parsed.protocol === "http:") && !!parsed.hostname &&
+    !parsed.username && !parsed.password && !parsed.port &&
     (blog.role === "ADMIN" || blog.role === "AUTHOR");
 }
 
 function validJournalCommandPayload(command: D1JournalCommand): boolean {
-  const allowed = new Set(["command_id", "operation", "actor_id", "google_sub", "post_key", "liked", "blogs", "created_at", "expires_at"]);
+  const allowed = new Set([
+    "command_id", "operation", "actor_id", "google_sub", "encrypted_refresh_token", "blog_id",
+    "post_key", "liked", "blogs", "created_at", "expires_at"
+  ]);
   if (!command || typeof command !== "object" || Array.isArray(command) ||
       Object.keys(command).some(key => !allowed.has(key)) ||
       !COMMAND_ID.test(command.command_id) ||
-      !["reaction.set.v1", "blogger.blogs.reconcile.v1"].includes(command.operation) ||
-      typeof command.actor_id !== "string" || !command.actor_id || command.actor_id.length > 128 ||
+      !["reaction.set.v1", "blogger.blogs.reconcile.v1", "blogger.blog.sync.v1"].includes(command.operation) ||
+      typeof command.actor_id !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(command.actor_id) ||
       typeof command.post_key !== "string" || typeof command.liked !== "boolean" ||
       !Number.isSafeInteger(command.created_at) || !Number.isSafeInteger(command.expires_at) ||
       command.expires_at <= command.created_at || command.expires_at - command.created_at > 86400) return false;
   if (command.operation === "reaction.set.v1") {
-    return command.post_key.length > 0 && command.post_key.length <= 2048 &&
-      command.google_sub === undefined && command.blogs === undefined;
+    return command.google_sub === undefined && command.encrypted_refresh_token === undefined &&
+      command.blog_id === undefined && command.blogs === undefined &&
+      command.post_key.length > 0 && command.post_key.length <= 2048 &&
+      !/[\r\n\u0000]/.test(command.post_key);
   }
-  return typeof command.google_sub === "string" && command.google_sub.length > 0 &&
-    command.google_sub.length <= 255 && command.post_key === "" && command.liked === false &&
-    Array.isArray(command.blogs) && command.blogs.length >= 1 && command.blogs.length <= 100 &&
-    command.blogs.every(validJournalBlog) &&
+  if (command.operation === "blogger.blog.sync.v1") {
+    return typeof command.google_sub === "string" && command.google_sub.length > 0 &&
+      command.google_sub.length <= 255 && !/[\r\n\u0000]/.test(command.google_sub) &&
+      command.encrypted_refresh_token === undefined && command.blog_id !== undefined &&
+      /^[0-9]{5,30}$/.test(command.blog_id) && command.post_key === "" &&
+      command.liked === false && command.blogs === undefined;
+  }
+  if (typeof command.google_sub !== "string" || command.google_sub.length < 1 ||
+      command.google_sub.length > 255 || /[\r\n\u0000]/.test(command.google_sub) ||
+      command.blog_id !== undefined || command.post_key !== "" || command.liked !== false) return false;
+  if (command.encrypted_refresh_token !== undefined) {
+    return typeof command.encrypted_refresh_token === "string" &&
+      /^[A-Za-z0-9_-]{40,8192}$/.test(command.encrypted_refresh_token) &&
+      command.blogs === undefined;
+  }
+  return Array.isArray(command.blogs) && command.blogs.length >= 1 &&
+    command.blogs.length <= 100 && command.blogs.every(validJournalBlog) &&
     new Set(command.blogs.map(blog => blog.id)).size === command.blogs.length;
 }
 
@@ -327,8 +351,9 @@ export async function leaseD1JournalCommands(
   let previousSequence = 0;
   const commandIds = new Set<string>();
   const allowedLeaseKeys = new Set([
-    "command_id", "operation", "actor_id", "google_sub", "post_key", "liked", "blogs",
-    "created_at", "expires_at", "payload_sha256", "sequence", "status", "lease_id", "lease_until", "attempts"
+    "command_id", "operation", "actor_id", "google_sub", "encrypted_refresh_token", "blog_id",
+    "post_key", "liked", "blogs", "created_at", "expires_at", "payload_sha256", "sequence",
+    "status", "lease_id", "lease_until", "attempts"
   ]);
   for (const command of result.commands) {
     const payload: D1JournalCommand = {
@@ -336,6 +361,8 @@ export async function leaseD1JournalCommands(
       operation: command.operation,
       actor_id: command.actor_id,
       ...(command.google_sub !== undefined ? { google_sub: command.google_sub } : {}),
+      ...(command.encrypted_refresh_token !== undefined ? { encrypted_refresh_token: command.encrypted_refresh_token } : {}),
+      ...(command.blog_id !== undefined ? { blog_id: command.blog_id } : {}),
       post_key: command.post_key,
       liked: command.liked,
       ...(command.blogs !== undefined ? { blogs: command.blogs } : {}),
@@ -379,7 +406,9 @@ export async function verifyD1JournalPayloadDigest(command: D1JournalLeasedComma
     command_id: command.command_id,
     operation: command.operation,
     actor_id: command.actor_id,
-    ...(command.google_sub ? { google_sub: command.google_sub } : {}),
+    ...(command.google_sub !== undefined ? { google_sub: command.google_sub } : {}),
+    ...(command.encrypted_refresh_token !== undefined ? { encrypted_refresh_token: command.encrypted_refresh_token } : {}),
+    ...(command.blog_id !== undefined ? { blog_id: command.blog_id } : {}),
     post_key: command.post_key,
     liked: command.liked,
     ...(command.blogs ? { blogs: command.blogs } : {}),
