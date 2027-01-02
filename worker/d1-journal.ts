@@ -11,11 +11,9 @@ export type D1JournalBlog = { id: string; name: string; url: string; role: "ADMI
 
 export type D1JournalCommand = {
   command_id: string;
-  operation: "reaction.set.v1" | "blogger.blogs.reconcile.v1" | "blogger.blog.sync.v1";
+  operation: "reaction.set.v1" | "blogger.blogs.reconcile.v1";
   actor_id: string;
   google_sub?: string;
-  encrypted_refresh_token?: string;
-  blog_id?: string;
   post_key: string;
   liked: boolean;
   blogs?: D1JournalBlog[];
@@ -196,27 +194,41 @@ export function isD1JournalConfigured(env: D1JournalEnv): boolean {
   }
 }
 
+function validJournalBlog(blog: D1JournalBlog): boolean {
+  if (!blog || typeof blog !== "object" || Array.isArray(blog)) return false;
+  if (Object.keys(blog).some(key => !["id", "name", "url", "role"].includes(key))) return false;
+  return typeof blog.id === "string" && /^[0-9]{5,30}$/.test(blog.id) &&
+    typeof blog.name === "string" && blog.name.length <= 200 &&
+    typeof blog.url === "string" && blog.url.length <= 2048 && /^https?:\\/\\//i.test(blog.url) &&
+    (blog.role === "ADMIN" || blog.role === "AUTHOR");
+}
+
+function validJournalCommandPayload(command: D1JournalCommand): boolean {
+  const allowed = new Set(["command_id", "operation", "actor_id", "google_sub", "post_key", "liked", "blogs", "created_at", "expires_at"]);
+  if (!command || typeof command !== "object" || Array.isArray(command) ||
+      Object.keys(command).some(key => !allowed.has(key)) ||
+      !COMMAND_ID.test(command.command_id) ||
+      !["reaction.set.v1", "blogger.blogs.reconcile.v1"].includes(command.operation) ||
+      typeof command.actor_id !== "string" || !command.actor_id || command.actor_id.length > 128 ||
+      typeof command.post_key !== "string" || typeof command.liked !== "boolean" ||
+      !Number.isSafeInteger(command.created_at) || !Number.isSafeInteger(command.expires_at) ||
+      command.expires_at <= command.created_at || command.expires_at - command.created_at > 86400) return false;
+  if (command.operation === "reaction.set.v1") {
+    return command.post_key.length > 0 && command.post_key.length <= 2048 &&
+      command.google_sub === undefined && command.blogs === undefined;
+  }
+  return typeof command.google_sub === "string" && command.google_sub.length > 0 &&
+    command.google_sub.length <= 255 && command.post_key === "" && command.liked === false &&
+    Array.isArray(command.blogs) && command.blogs.length >= 1 && command.blogs.length <= 100 &&
+    command.blogs.every(validJournalBlog) &&
+    new Set(command.blogs.map(blog => blog.id)).size === command.blogs.length;
+}
+
 export async function submitD1JournalCommand(
   env: D1JournalEnv,
   command: D1JournalCommand
 ): Promise<{ command_id: string; status: string; duplicate: boolean }> {
-  if (!COMMAND_ID.test(command.command_id) ||
-      !["reaction.set.v1", "blogger.blogs.reconcile.v1", "blogger.blog.sync.v1"].includes(command.operation) ||
-      !command.actor_id || command.actor_id.length > 128 ||
-      (command.operation === "reaction.set.v1" && (!command.post_key || command.post_key.length > 2048 || command.blogs !== undefined || command.google_sub !== undefined)) ||
-      (command.operation === "blogger.blogs.reconcile.v1" && (!command.google_sub || command.google_sub.length > 255 || command.post_key !== "" || command.liked !== false ||
-        (command.encrypted_refresh_token !== undefined
-          ? (!/^[A-Za-z0-9_-]{40,8192}$/.test(command.encrypted_refresh_token) || command.blogs !== undefined)
-          : (!Array.isArray(command.blogs) || command.blogs.length < 1 || command.blogs.length > 100 ||
-            command.blogs.some(blog => !/^[0-9]{5,30}$/.test(blog.id) || blog.name.length > 200 || blog.url.length > 2048 || !/^https?:\/\//i.test(blog.url) || !["ADMIN", "AUTHOR"].includes(blog.role)) ||
-            new Set((command.blogs || []).map(blog => blog.id)).size !== command.blogs.length)))) ||
-      (command.operation === "blogger.blog.sync.v1" && (!command.google_sub || command.google_sub.length > 255 ||
-        !command.blog_id || !/^[0-9]{5,30}$/.test(command.blog_id) || command.post_key !== "" ||
-        command.liked !== false || command.blogs !== undefined)) ||
-      !Number.isSafeInteger(command.created_at) ||
-      !Number.isSafeInteger(command.expires_at) ||
-      command.expires_at <= command.created_at ||
-      command.expires_at - command.created_at > 86400) {
+  if (!validJournalCommandPayload(command)) {
     throw new Error("d1_journal_command_invalid");
   }
   if (new TextEncoder().encode(JSON.stringify(command)).length > 60 * 1024) {
@@ -314,26 +326,30 @@ export async function leaseD1JournalCommands(
   }
   let previousSequence = 0;
   const commandIds = new Set<string>();
+  const allowedLeaseKeys = new Set([
+    "command_id", "operation", "actor_id", "google_sub", "post_key", "liked", "blogs",
+    "created_at", "expires_at", "payload_sha256", "sequence", "status", "lease_id", "lease_until", "attempts"
+  ]);
   for (const command of result.commands) {
-    if (!COMMAND_ID.test(command.command_id) ||
-        !["reaction.set.v1", "blogger.blogs.reconcile.v1", "blogger.blog.sync.v1"].includes(command.operation) ||
+    const payload: D1JournalCommand = {
+      command_id: command.command_id,
+      operation: command.operation,
+      actor_id: command.actor_id,
+      ...(command.google_sub !== undefined ? { google_sub: command.google_sub } : {}),
+      post_key: command.post_key,
+      liked: command.liked,
+      ...(command.blogs !== undefined ? { blogs: command.blogs } : {}),
+      created_at: command.created_at,
+      expires_at: command.expires_at
+    };
+    if (Object.keys(command).some(key => !allowedLeaseKeys.has(key)) ||
+        !validJournalCommandPayload(payload) ||
         command.status !== "leased" ||
         command.lease_id !== leaseId ||
         !SHA256.test(command.payload_sha256) ||
-        !command.actor_id || command.actor_id.length > 128 ||
-        (command.operation === "reaction.set.v1" && (!command.post_key || command.post_key.length > 2048 || command.google_sub !== undefined || command.blogs !== undefined)) ||
-        (command.operation === "blogger.blogs.reconcile.v1" && (!command.google_sub || command.google_sub.length > 255 ||
-          (command.encrypted_refresh_token !== undefined
-            ? (!/^[A-Za-z0-9_-]{40,8192}$/.test(command.encrypted_refresh_token) || command.blogs !== undefined)
-            : (!Array.isArray(command.blogs) || command.blogs.length < 1 || command.blogs.length > 100)))) ||
-        (command.operation === "blogger.blog.sync.v1" && (!command.google_sub || command.google_sub.length > 255 ||
-          !command.blog_id || !/^[0-9]{5,30}$/.test(command.blog_id) || command.post_key !== "" ||
-          command.liked !== false || command.blogs !== undefined)) ||
-        typeof command.liked !== "boolean" ||
         !Number.isSafeInteger(command.sequence) || command.sequence <= previousSequence ||
-        !Number.isSafeInteger(command.created_at) || !Number.isSafeInteger(command.expires_at) ||
-        command.expires_at <= command.created_at ||
-        !Number.isSafeInteger(command.lease_until) || !Number.isSafeInteger(command.attempts) ||
+        !Number.isSafeInteger(command.lease_until) ||
+        !Number.isSafeInteger(command.attempts) || command.attempts < 1 ||
         commandIds.has(command.command_id)) {
       throw new Error("d1_journal_leased_command_invalid");
     }
@@ -364,8 +380,6 @@ export async function verifyD1JournalPayloadDigest(command: D1JournalLeasedComma
     operation: command.operation,
     actor_id: command.actor_id,
     ...(command.google_sub ? { google_sub: command.google_sub } : {}),
-    ...(command.encrypted_refresh_token ? { encrypted_refresh_token: command.encrypted_refresh_token } : {}),
-    ...(command.blog_id ? { blog_id: command.blog_id } : {}),
     post_key: command.post_key,
     liked: command.liked,
     ...(command.blogs ? { blogs: command.blogs } : {}),
