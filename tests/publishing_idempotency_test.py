@@ -196,6 +196,24 @@ class PublishingIdempotencyTests(unittest.TestCase):
         self.assertIn("WHERE changes()=1 AND EXISTS(SELECT 1 FROM publish_requests", WORKER)
 
 
+    def test_route_one_handoff_is_limited_to_proven_pre_provider_relay_failure(self):
+        self.assertIn('const providerFailure=result.failureStage==="provider"', WORKER)
+        self.assertIn('const relayUnavailable=result.failureStage==="relay"', WORKER)
+        self.assertIn('const uncertain=!relayUnavailable&&', WORKER)
+        self.assertIn('failureStage:"relay_unavailable"', WORKER)
+        self.assertIn('failureStage:"provider"', WORKER)
+        self.assertIn('failureStage:"hybrid_rejected"', WORKER)
+        self.assertIn('const hybridFailure=evidence?.route==="hybrid"&&["hybrid_admission","relay_unavailable"].includes(evidence?.failureStage)', WORKER)
+        self.assertIn('if(attempt.status!=="failed"||(!hybridFailure&&!directProviderRetry)', WORKER)
+
+    def test_direct_route_never_reclaims_an_ambiguous_provider_attempt(self):
+        self.assertIn('["processing","unknown"].includes(attempt.status)', WORKER)
+        self.assertIn('providerStarted:evidence.failureStage==="direct_provider_started"', WORKER)
+        self.assertIn('p==="/api/posts/direct-provider-claim"', WORKER)
+        self.assertIn('p==="/api/posts/direct-provider-failure"', WORKER)
+        self.assertIn('p==="/api/posts/direct-reconcile"', WORKER)
+        self.assertIn('Retry with the same operation key', WORKER)
+
     def test_direct_admission_claim_blocks_a_competing_hybrid_retry(self):
         self.reserve()
         hybrid_evidence = '{"route":"hybrid","failureStage":"relay_unavailable","receiptHash":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}'
