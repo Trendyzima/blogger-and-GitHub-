@@ -143,3 +143,10 @@ test("email web sign-out confirms server-side revocation before clearing the bro
   assert.ok(logout.includes("flixnet_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0"));
   assert.ok(logout.includes("return new Response(null,{status:204"));
 });
+
+test("verification and password-reset deep links open the account modal before AuthPanel mounts", () => {
+  const app = readFileSync("src/main.tsx", "utf8");
+  assert.ok(app.includes('[accountOpen,setAccountOpen]=React.useState(()=>/^#\\/(?:verify-email|reset-password)(?:[?&]|$)/.test(window.location.hash||""))'));
+  assert.ok(app.includes("{accountOpen&&"));
+  assert.ok(app.includes("<AuthPanel apiBase={API_BASE}"));
+});
