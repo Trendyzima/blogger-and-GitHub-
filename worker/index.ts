@@ -5713,7 +5713,7 @@ async function queueBloggerSyncContinuityCommand(e:Env,userId:string,blogId:stri
   const bucket=Math.floor(now/900);
   const command={command_id:"blogsync_"+(await digest(userId+":"+blogId+":"+bucket)).slice(0,48),operation:"blogger.blog.sync.v1" as const,actor_id:userId,google_sub:owner.google_sub,blog_id:blogId,post_key:"",liked:false,created_at:now,expires_at:now+86400};
   const result=await submitD1JournalCommand(e,command);
-  return result.status==="pending"||result.status==="applied";
+  return result.status==="pending"||result.status==="leased"||result.status==="applied";
  }catch(error){
   console.warn("Blogger sync continuity journal submission failed",error instanceof Error?error.name:"unknown");
   return false;
