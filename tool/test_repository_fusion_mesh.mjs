@@ -20,7 +20,8 @@ test("fusion mesh names exactly ten authoritative repositories and keeps Data Ce
   ];
   for (const repository of expected) assert.ok(mesh.includes(repository), repository);
   assert.match(mesh, /ten integration nodes/i);
-  assert.match(mesh, /nine core \+ one supporting/i);
+  assert.match(mesh, /exactly ten authoritative repositories/i);
+  assert.match(mesh, /Data Centre is auxiliary read-only conformance support outside the ten/i);
   assert.match(mesh, /data-lifecycle, migration, retention, deletion, recovery, privacy/i);
   assert.match(mesh, /federated-content/);
   assert.match(mesh, /Main alone owns note records/);
@@ -58,9 +59,10 @@ test("mesh preserves Main as the only production runtime and deployment authorit
 test("integration overview records all ten integrated repositories and the core/supporting boundary", () => {
   const integration = read("TESTAGRAM_INTEGRATION.md");
   assert.match(integration, /ten-repository/i);
-  assert.match(integration, /nine core \+ one supporting/i);
+  assert.match(integration, /exactly ten authoritative repositories/i);
+  assert.match(integration, /auxiliary read-only conformance support outside the ten/i);
+  assert.match(integration, /Trendyzima\\/federated-content/);
   assert.match(integration, /Trendyzima\/Testagram-backend-/);
   assert.match(integration, /Trendyzima\/the-algorithm/);
   assert.match(integration, /Trendyzima\/communitynotes/);
-  assert.match(integration, /Trendyzima\/Testagram-data-centre-/);
 });
