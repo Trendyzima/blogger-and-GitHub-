@@ -2,7 +2,7 @@
 
 The API ten-organ registry PR #489 is merged. Actions Rank v126 ten-organ candidate remains open in PR #316; Main harmonization remains open in PR #1047.
 
-Main CI validates the complete Actions Rank v126 contract source at `d3567d6488fc48e8510b80ed0ddad9ccb058275b`; it checks out the integration-contract source at `cd506b07d8bc3519044b7836fca82cd15b002c2d` and calls adapters using the reusable verifier pinned at `d3567d6488fc48e8510b80ed0ddad9ccb058275b`; the source lock separately records Actions Rank mainline `91d2665b40332b7da771e69815d9e624ecb275b9` and the last accepted Main integration `70ba746b707f33ac78707432236997890387ac41`.
+Main CI validates the complete Actions Rank v126 contract source at `d3567d6488fc48e8510b80ed0ddad9ccb058275b`; it checks out the integration-contract source at `745b57beeb892e332a14f524a163f779aca7c78d` and calls adapters using the reusable verifier pinned at `d3567d6488fc48e8510b80ed0ddad9ccb058275b`; the source lock separately records Actions Rank mainline `91d2665b40332b7da771e69815d9e624ecb275b9` and the last accepted Main integration `70ba746b707f33ac78707432236997890387ac41`.
 
 ## Current contract and historical notes
 
