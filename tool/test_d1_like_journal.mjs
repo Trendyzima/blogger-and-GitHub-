@@ -182,7 +182,7 @@ test("public feed reports exact D1 read exhaustion to the VPS without weakening 
   has(worker, "upper(cb.role) IN ('ADMIN','AUTHOR')");
 });
 
-test("public snapshot primitives stay isolated; Main fails closed without a verified revocation index", () => {
+test("public feed snapshots are written only from the filtered public feed and bounded to five minutes", () => {
   for (const value of [
     '"/v1/continuity/public-snapshots/put"',
     '"/v1/continuity/public-snapshots/get"',
@@ -191,13 +191,36 @@ test("public snapshot primitives stay isolated; Main fails closed without a veri
     'public_feed_snapshot_too_large',
     '300 * 1024'
   ]) has(client, value);
-  assert.doesNotMatch(worker, /getPublicFeedSnapshot|putPublicFeedSnapshot|D1_PUBLIC_SNAPSHOT_READ_ENABLED|VPS_PUBLIC_SNAPSHOT/,
-    "Main must not serve or write VPS snapshots until privacy, deletion and moderation revocation are proven");
+  has(worker, "getPublicFeedSnapshot");
+  has(worker, "putPublicFeedSnapshot");
+  has(worker, 'const publicSnapshotKey="public-posts:v1:"+maxResults+":"+startIndex');
+  has(worker, 'if(maxResults<=100&&entries.length<=100');
+  has(worker, 'new TextEncoder().encode(serialized).byteLength<=256*1024');
+  has(worker, 'x-testagram-cache":"VPS_PUBLIC_SNAPSHOT"');
+  has(worker, 'return await d1Unavailable(error)');
+  has(worker, 'loadVpsSnapshot("generation_row_missing")');
+  has(worker, 'COALESCE(c.is_private,0)=0');
+  has(worker, "upper(cb.role) IN ('ADMIN','AUTHOR')");
   has(worker, 'cacheUrl.searchParams.set("generation",String(generation))');
   has(worker, 'caches.default.match(generationCacheKey)');
-  has(worker, 'if(!generationRow)return json({error:"The public feed generation is not initialized.",code:"PUBLIC_FEED_GENERATION_UNAVAILABLE"},503)');
   has(worker, '"cloudflare-cdn-cache-control":"no-store"');
   has(worker, '"x-testagram-cache":"GENERATION_HIT"');
+});
+
+test("account bootstrap reports the precise session-validation or D1 lookup stage without bypassing revocation", () => {
+  for (const stage of [
+    "bearer_stateless_token_verify",
+    "bearer_stateless_revocation_lookup",
+    "mobile_session_lookup",
+    "web_stateless_token_verify",
+    "web_stateless_revocation_lookup",
+    "web_legacy_session_signature",
+    "web_legacy_session_lookup"
+  ]) has(worker, stage);
+  has(worker, "current(r,e,stage=>{accountStage=stage})");
+  has(worker, "auth_session_revocations");
+  assert.doesNotMatch(worker, /getPublicFeedSnapshot\(e,.*me\.id|VPS.*account.*snapshot/i,
+    "Account and revocation reads must remain Main/D1-authoritative");
 });
 
 test("public snapshot client uses Access-authenticated private journal requests and treats misses as misses", async () => {
