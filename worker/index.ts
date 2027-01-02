@@ -5704,9 +5704,25 @@ async function ensureBloggerWebSubSubscriptions(e:Env,onlyUserId?:string){
  return summary;
 }
 
+async function queueBloggerSyncContinuityCommand(e:Env,userId:string,blogId:string):Promise<boolean>{
+ if(!isD1JournalConfigured(e)||!/^[0-9]{5,30}$/.test(blogId)||blogId===platformBloggerBlogId(e))return false;
+ try{
+  const owner=await e.DB.prepare("SELECT b.google_sub FROM blogger_onboarding b JOIN connected_blogs cb ON cb.user_id=b.user_id LEFT JOIN member_profile_controls pc ON pc.user_id=b.user_id WHERE b.user_id=? AND cb.blog_id=? AND b.google_sub IS NOT NULL AND b.google_identity_verified_at IS NOT NULL AND upper(cb.role) IN ('ADMIN','AUTHOR') AND COALESCE(pc.is_private,0)=0").bind(userId,blogId).first<{google_sub:string}>();
+  if(!owner?.google_sub)return false;
+  const now=Math.floor(Date.now()/1000);
+  const bucket=Math.floor(now/900);
+  const command={command_id:"blogsync_"+(await digest(userId+":"+blogId+":"+bucket)).slice(0,48),operation:"blogger.blog.sync.v1" as const,actor_id:userId,google_sub:owner.google_sub,blog_id:blogId,post_key:"",liked:false,created_at:now,expires_at:now+86400};
+  const result=await submitD1JournalCommand(e,command);
+  return result.status==="pending"||result.status==="applied";
+ }catch(error){
+  console.warn("Blogger sync continuity journal submission failed",error instanceof Error?error.name:"unknown");
+  return false;
+ }
+}
+
 async function syncPublicCreatorContent(e:Env,onlyUserId?:string,forceRefresh=false,onlyBlogId?:string,immediateWake=false){
  const due=await e.DB.prepare("WITH due_blogs AS (SELECT cb.user_id,cb.blog_id,COALESCE(state.last_synced_at,'') AS last_synced_at,ROW_NUMBER() OVER(PARTITION BY cb.user_id ORDER BY COALESCE(state.last_synced_at,''),cb.blog_id) AS creator_rank FROM connected_blogs cb JOIN oauth_credentials oc ON oc.user_id=cb.user_id LEFT JOIN blogger_video_sync_state state ON state.user_id=cb.user_id AND state.blog_id=cb.blog_id LEFT JOIN member_profile_controls privacy ON privacy.user_id=cb.user_id WHERE cb.blog_id<>? AND (? IS NULL OR cb.user_id=?) AND (? IS NULL OR cb.blog_id=?) AND upper(cb.role) IN ('ADMIN','AUTHOR') AND (state.lease_expires_at IS NULL OR datetime(state.lease_expires_at)<=datetime('now')) AND (state.retry_after IS NULL OR datetime(state.retry_after)<=datetime('now')) AND (((?=1 OR ?=1 OR EXISTS(SELECT 1 FROM blogger_websub_subscriptions ws WHERE ws.user_id=cb.user_id AND ws.blog_id=cb.blog_id AND ws.wake_pending=1)) AND COALESCE(privacy.is_private,0)=0) OR ((COALESCE(privacy.is_private,0)=1 AND (state.user_id IS NULL OR COALESCE(state.last_synced_at,'')<datetime('now','-1 day'))) OR (COALESCE(privacy.is_private,0)=0 AND (state.user_id IS NULL OR state.completed=0 OR (state.completed=1 AND state.page_token IS NOT NULL) OR state.last_synced_at<datetime('now','-5 minutes') OR (state.completed=1 AND (state.crawl_started_at IS NULL OR datetime(state.crawl_started_at)<datetime('now','-1 day')))))))) SELECT user_id,blog_id FROM due_blogs WHERE creator_rank<=4 ORDER BY last_synced_at,user_id,blog_id LIMIT 12").bind(platformBloggerBlogId(e),onlyUserId||null,onlyUserId||null,onlyBlogId||null,onlyBlogId||null,forceRefresh?1:0,immediateWake?1:0).all<{user_id:string;blog_id:string}>();
- let scanned=0,indexed=0,postsIndexed=0,removedPosts=0,failed=0,generationBatches=0;
+ let scanned=0,indexed=0,postsIndexed=0,removedPosts=0,failed=0,generationBatches=0,continuityQueued=0;
  for(const blog of due.results||[]){
   const leaseToken=rnd(18);
   let blogScanned=0;
@@ -5714,7 +5730,7 @@ async function syncPublicCreatorContent(e:Env,onlyUserId?:string,forceRefresh=fa
   try{
    claim=await e.DB.prepare("INSERT INTO blogger_video_sync_state(user_id,blog_id,page_token,completed,last_synced_at,crawl_started_at,lease_token,lease_expires_at,retry_after,failure_count,last_error_code) VALUES(?,?,NULL,0,CURRENT_TIMESTAMP,NULL,?,datetime('now','+4 minutes'),NULL,0,NULL) ON CONFLICT(user_id,blog_id) DO UPDATE SET lease_token=excluded.lease_token,lease_expires_at=excluded.lease_expires_at WHERE (blogger_video_sync_state.lease_expires_at IS NULL OR datetime(blogger_video_sync_state.lease_expires_at)<=datetime('now')) AND (blogger_video_sync_state.retry_after IS NULL OR datetime(blogger_video_sync_state.retry_after)<=datetime('now'))").bind(blog.user_id,blog.blog_id,leaseToken).run();
   }catch(error){
-   if(isD1WriteCapacityError(error)){failed++;console.warn("Blogger sync deferred because D1 write capacity is exhausted");break;}
+   if(isD1WriteCapacityError(error)&&await queueBloggerSyncContinuityCommand(e,blog.user_id,blog.blog_id)){continuityQueued++;failed++;console.warn("Blogger sync deferred to durable continuity journal");break;}if(isD1WriteCapacityError(error)){failed++;console.warn("Blogger sync deferred because D1 write capacity is exhausted and continuity was unavailable");break;}
    throw error;
   }
   if(Number(claim.meta?.changes||0)!==1)continue;
@@ -5787,7 +5803,7 @@ async function syncPublicCreatorContent(e:Env,onlyUserId?:string,forceRefresh=fa
  if(generationBatches){
   await invalidateBloggerPublicPostsCache(new Request("https://api.blueski.top/")).catch(error=>console.warn("Scheduled public-post cache invalidation failed",error instanceof Error?error.name:"unknown"));
  }
- return {scanned,indexed,postsIndexed,removedPosts,failed,blogs:(due.results||[]).length};
+ return {scanned,indexed,postsIndexed,removedPosts,failed,continuityQueued,blogs:(due.results||[]).length};
 }
 
 /**
