@@ -31,6 +31,10 @@ probe() {
 
 probe "users account identity and public feed author projection" "worker/schema.sql" "SELECT id,google_sub,email,email_verified,display_name,avatar_url FROM users LIMIT 0"
 probe "cookie session storage" "worker/schema.sql" "SELECT id_hash,user_id,expires_at,created_at FROM sessions LIMIT 0"
+probe "email/password credential storage" "20261220_email_password_auth.sql" "SELECT user_id,email,password_hash,password_salt,password_iterations,status,failed_attempts,locked_until,created_at,updated_at FROM email_auth_credentials LIMIT 0"
+probe "email verification and password-reset token storage" "20261220_email_password_auth.sql" "SELECT id,user_id,email,purpose,token_hash,code_hash,expires_at,created_at,consumed_at FROM email_auth_tokens LIMIT 0"
+probe "email registration consent storage" "20261220_email_password_auth.sql" "SELECT user_id,terms_version,privacy_version,age_confirmed_at,accepted_at FROM email_auth_consents LIMIT 0"
+probe "email authentication token lookup indexes" "20261220_email_password_auth.sql" "SELECT CASE WHEN COUNT(*)=2 THEN 1 ELSE json_extract('invalid-json', char(36)) END FROM sqlite_master WHERE type='index' AND name IN ('idx_email_auth_tokens_user_purpose','idx_email_auth_tokens_email_purpose')"
 probe "permanent Testagram handles" "20261210_testagram_permanent_handles.sql" "SELECT user_id,handle,bio FROM testagram_profiles LIMIT 0"
 probe "unified member profile view" "20261210_testagram_permanent_handles.sql" "SELECT user_id,username,bio,blogger_profile_url FROM testagram_member_profiles LIMIT 0"
 probe "verified email identity" "20261209_testagram_universal_identity.sql" "SELECT id,user_id,email,is_primary,verified_at FROM testagram_email_identities LIMIT 0"
