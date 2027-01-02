@@ -36,7 +36,9 @@ assert.ok(worker.includes('p.source_updated_at')&&worker.includes('updated:{$t:S
 assert.ok(worker.includes('if(p==="/api/public/topics"&&r.method==="GET")')&&worker.includes('JOIN json_each(CASE WHEN json_valid(p.labels_json)')&&worker.includes('COALESCE(c.is_private,0)=0')&&worker.includes('GROUP BY lower(topic) ORDER BY recent DESC'),"public topic trends must aggregate the whole privacy-filtered shared inventory");
 assert.ok(client.includes('/api/public/posts?maxResults=')&&client.includes('/api/public/videos?maxResults='),"Home/Posts/Explore and Reels must consume the same shared public inventory with a video-only view");
 assert.match(client,/error\?: unknown; code\?: string; message\?: string/,"the public feed client must accept untrusted Worker error payloads safely");
-assert.match(client,/typeof errorPayload==="string"\?errorPayload:errorPayload&&typeof errorPayload==="object"/,"the frontend must preserve string and object Worker diagnostics instead of replacing them with a generic feed error");
+assert.match(client,/function publicFeedErrorMessage\(payload:BloggerFeed\|undefined,fallback:string\):string/,"shared feed and video errors must use one typed Worker error-envelope parser");
+assert.match(client,/publicFeedErrorMessage\(payload,"Testagram posts are temporarily unavailable\."\)/,"post feed must preserve Worker diagnostic text");
+assert.match(client,/publicFeedErrorMessage\(payload,"Public videos are temporarily unavailable\."\)/,"video feed must preserve Worker diagnostic text");
 assert.ok(client.includes('throw error;') && client.includes("refusing to substitute a single Blogger account"),"shared-feed failures must fail closed rather than silently substituting a single Blogger account");
 assert.ok(app.includes('fetch(API_BASE+"/api/public/topics"')&&app.includes('publicTopicTrends.map(topic=>topic.tag)'),"Explore topic organization must use platform-wide topic counts, not only loaded-page labels");
 assert.match(app, /<ExploreStudio\b[^>]*posts=\{explorePosts\}/, "Explore must receive the unified Blogger/Fediverse posts and its API context");
