@@ -1139,8 +1139,10 @@ const r=await fetch(API_BASE+"/api/posts",{method:"POST",credentials:"include",h
     return claimResponse.ok&&claim.claimed===true&&!!providerAttemptId;
    },
    onProviderFailure:async(providerStatus,providerErrorCode)=>{
-    if(!providerAttemptId)return;
-    await fetch(API_BASE+"/api/posts/direct-provider-failure",{method:"POST",credentials:"include",headers:{"content-type":"application/json"},body:JSON.stringify({blogId:draftBlogId,idempotencyKey:publishAttempt.key,providerStatus,providerErrorCode,providerAttemptId})});
+    if(!/^[A-Za-z0-9_-]{32,64}$/.test(providerAttemptId))throw Error("The direct Blogger rejection has no matching Main provider attempt.");
+    const failureResponse=await fetch(API_BASE+"/api/posts/direct-provider-failure",{method:"POST",credentials:"include",headers:{"content-type":"application/json","idempotency-key":publishAttempt.key,"cache-control":"no-store"},body:JSON.stringify({blogId:draftBlogId,idempotencyKey:publishAttempt.key,providerStatus,providerErrorCode,providerAttemptId})});
+    const failure=await failureResponse.json().catch(()=>({}));
+    if(!failureResponse.ok||failure.recorded!==true)throw Error(failure.error||"Main could not durably record the direct Blogger provider rejection. Resume with the same operation key.");
    }
   });
   let receiptPending=false;
