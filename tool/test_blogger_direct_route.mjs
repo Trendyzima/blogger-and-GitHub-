@@ -280,3 +280,45 @@ test("direct provider insert requires the one-time Main admission claim", async 
     assert.equal(calls[0].init.method, undefined);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("direct Blogger route durably records a definitive provider rejection", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  const failures = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    if (calls.length === 1) return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    return new Response(JSON.stringify({ error: { message: "permission denied" } }), { status: 403 });
+  };
+  try {
+    await assert.rejects(() => publishDirectToBlogger("access-token", {
+      blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-provider-403",
+    }, {
+      beforeInsert: async () => true,
+      recordProviderFailure: async status => { failures.push(status); },
+    }), /permission denied/);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(failures, [403]);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("direct Blogger route never releases its provider claim after an ambiguous 5xx", async () => {
+  const originalFetch = globalThis.fetch;
+  const failures = [];
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 1) return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    return new Response(JSON.stringify({ error: { message: "provider unavailable" } }), { status: 503 });
+  };
+  try {
+    await assert.rejects(() => publishDirectToBlogger("access-token", {
+      blogId: "blog-1", title: "A post", content: "Hello", idempotencyKey: "operation-provider-503",
+    }, {
+      beforeInsert: async () => true,
+      recordProviderFailure: async status => { failures.push(status); },
+    }), /provider unavailable/);
+    assert.equal(calls, 2);
+    assert.deepEqual(failures, []);
+  } finally { globalThis.fetch = originalFetch; }
+});
