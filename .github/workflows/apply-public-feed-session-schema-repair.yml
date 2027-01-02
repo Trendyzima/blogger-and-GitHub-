@@ -1,0 +1,173 @@
+name: Apply isolated public-feed and session schema repair
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_schema_only_repair:
+        description: "Approve exactly the two reviewed additive D1 migrations. No member/account rows are modified and no Worker is deployed."
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blueski-public-feed-session-schema-repair
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    if: inputs.confirm_schema_only_repair == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install repository-pinned Wrangler
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify exact production D1 target and owning account
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${CLOUDFLARE_API_TOKEN:-}" || { echo "Cloudflare API token unavailable."; exit 1; }
+          [[ "${CLOUDFLARE_ACCOUNT_ID:-}" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "Cloudflare account ID is missing or malformed."; exit 1; }
+          python3 - <<'PY'
+          import tomllib
+          with open("wrangler.toml", "rb") as stream:
+              config = tomllib.load(stream)
+          databases = config.get("d1_databases", [])
+          if config.get("name") != "blueski-api" or len(databases) != 1:
+              raise SystemExit("Unexpected production Worker or D1 binding count.")
+          db = databases[0]
+          if (db.get("binding"), db.get("database_name"), db.get("database_id")) != (
+              "DB", "blueski-core", "bf37d9ab-a645-45dd-9a36-b6b7d7218dce"
+          ):
+              raise SystemExit("Production D1 binding differs from the independently audited target.")
+          print("PASS: Main production Worker is bound to the exact audited blueski-core D1 UUID.")
+          PY
+          API="https://api.cloudflare.com/client/v4"
+          AUTH=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json")
+          ZONES="$(curl -fsS --max-time 25 "$API/zones?name=blueski.top" "${AUTH[@]}")"
+          jq -e --arg account "$CLOUDFLARE_ACCOUNT_ID" 'any(.result[]?; .name=="blueski.top" and .account.id==$account and .status=="active")' <<<"$ZONES" >/dev/null
+          DB_INFO="$(curl -fsS --max-time 25 "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/bf37d9ab-a645-45dd-9a36-b6b7d7218dce" "${AUTH[@]}")"
+          jq -e '.success==true and .result.name=="blueski-core" and .result.uuid=="bf37d9ab-a645-45dd-9a36-b6b7d7218dce"' <<<"$DB_INFO" >/dev/null
+          echo "PASS: active blueski.top zone and exact blueski-core database belong to the configured account."
+
+      - name: Stage exactly the two reviewed additive migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf .public-feed-session-repair-migrations wrangler.public-feed-session-repair.toml
+          mkdir -p .public-feed-session-repair-migrations
+          cp worker/migrations/20261231_public_feed_generation.sql .public-feed-session-repair-migrations/
+          cp worker/migrations/20270101_auth_session_revocations.sql .public-feed-session-repair-migrations/
+          test "$(find .public-feed-session-repair-migrations -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq 2
+          cat > wrangler.public-feed-session-repair.toml <<'TOML'
+          name = "blueski-api-public-feed-session-schema-repair"
+          compatibility_date = "2026-11-01"
+          [[d1_databases]]
+          binding = "DB"
+          database_name = "blueski-core"
+          database_id = "bf37d9ab-a645-45dd-9a36-b6b7d7218dce"
+          migrations_dir = ".public-feed-session-repair-migrations"
+          TOML
+          echo "PASS: isolated migration directory contains exactly the two reviewed SQL files."
+
+      - name: Verify all feed migration dependencies read-only
+        shell: bash
+        run: |
+          set -euo pipefail
+          CONFIG="./wrangler.public-feed-session-repair.toml"
+          probe() {
+            local label="$1" sql="$2"
+            npx wrangler d1 execute blueski-core --remote --config "$CONFIG" --command="$sql" >/dev/null || {
+              echo "::error::Missing or incompatible dependency: $label"
+              exit 1
+            }
+            echo "PASS: $label"
+          }
+          probe "connected_blogs trigger columns" "SELECT blog_id,user_id,role,name,url FROM connected_blogs LIMIT 0"
+          probe "member_profile_controls privacy column" "SELECT is_private FROM member_profile_controls LIMIT 0"
+          probe "users author columns" "SELECT display_name,avatar_url FROM users LIMIT 0"
+          probe "member_profile_branding avatar column" "SELECT avatar_url FROM member_profile_branding LIMIT 0"
+          probe "testagram_profiles trigger columns" "SELECT handle,bio FROM testagram_profiles LIMIT 0"
+          probe "social_profiles Blogger URL column" "SELECT blogger_profile_url FROM social_profiles LIMIT 0"
+          probe "testagram_native_posts trigger columns" "SELECT post_key,owner_id,title,content_html,labels_json,published_at,status FROM testagram_native_posts LIMIT 0"
+          probe "youtube_public_videos visibility columns" "SELECT privacy_status,embeddable,excluded_at FROM youtube_public_videos LIMIT 0"
+          probe "users primary key for session revocation foreign key" "SELECT id FROM users LIMIT 0"
+
+      - name: Require exact two-migration preflight across full and isolated trees
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXPECTED=$'20261231_public_feed_generation.sql\n20270101_auth_session_revocations.sql'
+          npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.toml | tee "$RUNNER_TEMP/full-before.txt"
+          mapfile -t FULL_PENDING < <(awk '/Migrations to be applied:/ {pending=1; next} pending {print}' "$RUNNER_TEMP/full-before.txt" | grep -oE '[0-9]{8}_[A-Za-z0-9_]+\.sql' | sort -u || true)
+          FULL_ACTUAL="$(printf '%s\n' "${FULL_PENDING[@]}")"
+          if [[ "$FULL_ACTUAL" != "$EXPECTED" ]]; then
+            echo "::error::Full Main migration tree does not show exactly the two reviewed migrations pending."
+            printf 'Observed:\n%s\n' "$FULL_ACTUAL"
+            exit 1
+          fi
+          npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.public-feed-session-repair.toml | tee "$RUNNER_TEMP/isolated-before.txt"
+          mapfile -t ISOLATED_PENDING < <(awk '/Migrations to be applied:/ {pending=1; next} pending {print}' "$RUNNER_TEMP/isolated-before.txt" | grep -oE '[0-9]{8}_[A-Za-z0-9_]+\.sql' | sort -u || true)
+          ISOLATED_ACTUAL="$(printf '%s\n' "${ISOLATED_PENDING[@]}")"
+          if [[ "$ISOLATED_ACTUAL" != "$EXPECTED" ]]; then
+            echo "::error::Isolated migration tree does not show exactly the two reviewed migrations pending."
+            printf 'Observed:\n%s\n' "$ISOLATED_ACTUAL"
+            exit 1
+          fi
+          echo "PASS: both migration trees show exactly the two reviewed migrations pending."
+
+      - name: Apply only the two explicitly approved schema migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 migrations apply blueski-core --remote --config ./wrangler.public-feed-session-repair.toml --force
+
+      - name: Verify applied ledger and schema contracts read-only
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.public-feed-session-repair.toml | tee "$RUNNER_TEMP/isolated-after.txt"
+          grep -Fq "No migrations to apply!" "$RUNNER_TEMP/isolated-after.txt"
+          npx wrangler d1 migrations list blueski-core --remote --config ./wrangler.toml | tee "$RUNNER_TEMP/full-after.txt"
+          grep -Fq "No migrations to apply!" "$RUNNER_TEMP/full-after.txt"
+
+          LEDGER="$(npx wrangler d1 execute blueski-core --remote --json --config ./wrangler.public-feed-session-repair.toml --command="SELECT name,applied_at FROM d1_migrations WHERE name IN ('20261231_public_feed_generation.sql','20270101_auth_session_revocations.sql') ORDER BY name;")"
+          jq -e '.[0].results as $rows | ($rows|length)==2 and all($rows[]; (.name|type=="string" and length>0) and (.applied_at|type=="string" and length>0))' <<<"$LEDGER" >/dev/null
+          {
+            echo "### Applied production schema migrations"
+            jq -r '.[0].results[] | "- " + .name + " — applied_at " + .applied_at' <<<"$LEDGER"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          npx wrangler d1 execute blueski-core --remote --config ./wrangler.public-feed-session-repair.toml --command="SELECT revision FROM blogger_public_feed_revision WHERE id=1;"
+          COLUMNS="$(npx wrangler d1 execute blueski-core --remote --json --config ./wrangler.public-feed-session-repair.toml --command="PRAGMA table_info(auth_session_revocations);")"
+          jq -e '.[0].results as $c | all(["revocation_key","user_id","expires_at","revoked_at"][]; . as $wanted | any($c[]; .name==$wanted))' <<<"$COLUMNS" >/dev/null
+          jq -e '.[0].results as $c | any($c[]; .name=="revocation_key" and .pk==1) and any($c[]; .name=="user_id" and .notnull==1) and all($c[] | select(.name=="expires_at" or .name=="revoked_at"); .type=="INTEGER" and .notnull==1)' <<<"$COLUMNS" >/dev/null
+
+          FOREIGN_KEYS="$(npx wrangler d1 execute blueski-core --remote --json --config ./wrangler.public-feed-session-repair.toml --command="PRAGMA foreign_key_list(auth_session_revocations);")"
+          jq -e 'any(.[0].results[]?; .table=="users" and .from=="user_id" and .to=="id" and (.on_delete|ascii_upcase)=="CASCADE")' <<<"$FOREIGN_KEYS" >/dev/null
+          INDEX="$(npx wrangler d1 execute blueski-core --remote --json --config ./wrangler.public-feed-session-repair.toml --command="SELECT name,tbl_name FROM sqlite_master WHERE type='index' AND name='idx_auth_session_revocations_expiry';")"
+          jq -e 'any(.[0].results[]?; .name=="idx_auth_session_revocations_expiry" and .tbl_name=="auth_session_revocations")' <<<"$INDEX" >/dev/null
+
+          EXPECTED_TABLES='{"trg_public_feed_gen_blog_connect":"connected_blogs","trg_public_feed_gen_blog_update":"connected_blogs","trg_public_feed_gen_blog_disconnect":"connected_blogs","trg_public_feed_gen_privacy_insert":"member_profile_controls","trg_public_feed_gen_privacy_update":"member_profile_controls","trg_public_feed_gen_privacy_delete":"member_profile_controls","trg_public_feed_gen_author_update":"users","trg_public_feed_gen_branding_insert":"member_profile_branding","trg_public_feed_gen_branding_update":"member_profile_branding","trg_public_feed_gen_branding_delete":"member_profile_branding","trg_public_feed_gen_profile_update":"testagram_profiles","trg_public_feed_gen_social_profile_update":"social_profiles","trg_public_feed_gen_profile_insert":"testagram_profiles","trg_public_feed_gen_profile_delete":"testagram_profiles","trg_public_feed_gen_social_profile_insert":"social_profiles","trg_public_feed_gen_social_profile_delete":"social_profiles","trg_public_feed_gen_native_insert":"testagram_native_posts","trg_public_feed_gen_native_update":"testagram_native_posts","trg_public_feed_gen_native_delete":"testagram_native_posts","trg_public_feed_gen_youtube_visibility_update":"youtube_public_videos"}'
+          TRIGGERS="$(npx wrangler d1 execute blueski-core --remote --json --config ./wrangler.public-feed-session-repair.toml --command="SELECT name,tbl_name,sql FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_public_feed_gen_%' ORDER BY name;")"
+          jq -e --argjson expected "$EXPECTED_TABLES" '.[0].results as $rows | ($rows|length)==20 and all($rows[]; ($expected[.name] // "")==.tbl_name and (.sql|type=="string") and (.sql|test("UPDATE blogger_public_feed_revision";"i")))' <<<"$TRIGGERS" >/dev/null
+          echo "PASS: applied ledger, feed revision, all 20 feed triggers, session columns, foreign key and expiry index verified."
+
+      - name: Confirm schema-only boundary
+        run: |
+          echo "Schema-only repair complete. No member/account rows were backfilled, updated, or deleted. No Blogger ownership, credentials, secrets, routes, Worker deployment, or application runtime was changed."
