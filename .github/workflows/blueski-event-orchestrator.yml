@@ -29,7 +29,7 @@ on:
         description: Registered producer ID to verify.
         required: true
         type: choice
-        options: [main, flutter, api-contracts, actions-rank, federation, cdn-compat, algorithm, community-notes, video-staging, data-centre]
+        options: [main, flutter, api-contracts, actions-rank, federation, cdn-compat, algorithm, community-notes, video-staging, federated-content]
       source_commit:
         description: Full immutable 40-character commit SHA.
         required: true
@@ -161,7 +161,7 @@ jobs:
           - {node_id: algorithm, repository: Trendyzima/the-algorithm}
           - {node_id: community-notes, repository: Trendyzima/communitynotes}
           - {node_id: video-staging, repository: Trendyzima/Testagram-backend-}
-          - {node_id: data-centre, repository: Trendyzima/Testagram-data-centre-}
+          - {node_id: federated-content, repository: Trendyzima/federated-content}
     steps:
       - name: Checkout immutable Actions Rank verifier
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
