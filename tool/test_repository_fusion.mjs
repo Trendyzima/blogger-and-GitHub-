@@ -64,34 +64,43 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.match(mediaStorage, /does not deliver media bytes/i);
   const fusionDocs = read("docs/REPOSITORY_FUSION.md");
   assert.match(fusionDocs, /exactly ten integrated repositories/i);
-  assert.match(fusionDocs, /Trendyzima\/the-algorithm/);
-  assert.match(fusionDocs, /Trendyzima\/communitynotes/);
-  assert.match(fusionDocs, /Testagram-backend-`.*bounded temporary video-feed ingestion\/staging worker/i);
-  assert.match(fusionDocs, /16 MiB\/1,000 commands/);
-  assert.match(fusionDocs, /reaction\.set\.v1, blogger\.blogs\.reconcile\.v1 and blogger\.blog\.sync\.v1/);
+  assert.match(fusionDocs, /Trendyzima\\/the-algorithm/);
+  assert.match(fusionDocs, /Trendyzima\\/communitynotes/);
+  assert.match(fusionDocs, /Testagram-backend-`.*bounded temporary video-feed ingestion\\/staging worker/i);
+  assert.match(fusionDocs, /16 MiB\\/1,000 commands/);
+  assert.match(fusionDocs, /reaction\\.set\\.v1, blogger\\.blogs\\.reconcile\\.v1 and blogger\\.blog\\.sync\\.v1/);
   assert.match(fusionDocs, /distinct HMAC-SHA256 key/);
-  assert.match(fusionDocs, /Testagram-data-centre-` is the tenth integrated organ and owns supporting greenfield conformance; it is included in the ten-organ platform but is not an independent product runtime/);
+  assert.match(fusionDocs, /Testagram-data-centre-` is auxiliary read-only conformance support outside the authoritative ten/);
+  assert.match(fusionDocs, /federated-content/);
   const tenRepoRegistry = JSON.parse(read("api-contracts/contracts/registry/ten-repository-architecture.json"));
   assert.equal(tenRepoRegistry.repositories.length, 10);
   assert.ok(tenRepoRegistry.repositories.some((item) => item.full_name === "Trendyzima/Testagram-backend-"));
   assert.ok(tenRepoRegistry.repositories.some((item) => item.full_name === "Trendyzima/federation"));
-  assert.ok(tenRepoRegistry.repositories.some((item) => item.full_name === "Trendyzima/Testagram-data-centre-"));
+  assert.ok(tenRepoRegistry.repositories.some((item) => item.full_name === "Trendyzima/federated-content"));
+  assert.ok(!tenRepoRegistry.repositories.some((item) => item.full_name === "Trendyzima/Testagram-data-centre-"));
+  assert.ok(tenRepoRegistry.supportingIntegrationRepositories.some((item) => item.full_name === "Trendyzima/Testagram-data-centre-" && item.runtime_boundary.includes("not counted in the ten")));
   assert.deepEqual(tenRepoRegistry.excludedRepositories, []);
-  assert.match(fusionDocs, /AGPL-3\.0/);
-  assert.match(fusionDocs, /Apache-2\.0/);
+  assert.match(fusionDocs, /AGPL-3\\.0/);
+  assert.match(fusionDocs, /Apache-2\\.0/);
 
   assert.ok(fusionDocs.includes(federationCommit), "fusion documentation must match the immutable federation dependency and CI pin");
-  const actionsRankPin = workflow.match(/repository: Trendyzima\/actions-rank\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  const actionsRankPin = workflow.match(/repository: Trendyzima\\/actions-rank\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(actionsRankPin, "workflow must pin Actions Rank to an immutable commit");
-  assert.ok(fusionDocs.includes(actionsRankPin), "fusion documentation must match the immutable Actions Rank CI pin");
-  assert.ok(workflow.includes("python3 tool/verify_integration_contract.py"), "Main CI must execute the pinned Actions Rank contract against Main and Federation source trees");
-  const apiContractPin = workflow.match(/repository: Trendyzima\/testagram-api\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  assert.ok(fusionDocs.includes(actionsRankPin), "fusion documentation must match the Actions Rank CI candidate pin");
+  const actionsRankContract = JSON.parse(read("actions-rank-contract/integration-contract.json"));
+  assert.equal(actionsRankContract.contract_version, 126);
+  assert.ok(actionsRankContract.integrated_repositories.some((item) => item.id === "federated-content" && item.full_name === "Trendyzima/federated-content"));
+  assert.ok(!actionsRankContract.integrated_repositories.some((item) => item.id === "data-centre"));
+  assert.equal(actionsRankContract.data_centre_integration.counts_as_mesh_receiver, false);
+  assert.ok(workflow.includes("python3 tool/verify_integration_contract.py"), "Main CI must execute the pinned Actions Rank contract against Main and companion source trees");
+
+  const apiContractPin = workflow.match(/repository: Trendyzima\\/testagram-api\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(apiContractPin, "Main CI must pin the central API contract repository to an immutable commit");
-  assert.ok(fusionDocs.includes(apiContractPin), "fusion documentation must match the central API contract pin");
-  const deployApiPin = deployWorkflow.match(/repository: Trendyzima\/testagram-api\n\s+ref: ([a-f0-9]{40})/)?.[1];
+  assert.ok(fusionDocs.includes(apiContractPin), "fusion documentation must match the central API contract candidate pin");
+  const deployApiPin = deployWorkflow.match(/repository: Trendyzima\\/testagram-api\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.equal(deployApiPin, "3c36c9a0628f25c88273d26e780f520b34413fa3", "production Worker must remain pinned to the accepted API mainline while Main CI validates the candidate source lock");
   assert.notEqual(deployApiPin, apiContractPin, "an unmerged API candidate must never silently replace the production Worker pin");
-  assert.ok(deployWorkflow.includes("node scripts/check-nine-repository-architecture.mjs"));
+
   const domainSource = read("PRODUCTION_DOMAIN_SOURCE_OF_TRUTH.md");
   assert.ok(domainSource.includes("Production website") && domainSource.includes("blueski.top") && domainSource.includes("www.blueski.top"));
   assert.ok(domainSource.includes("https://api.blueski.top"));
@@ -100,43 +109,59 @@ test("main runtime pins one exact federation protocol commit everywhere", () => 
   assert.ok(wrangler.includes('APP_ORIGIN = "https://blueski.top"'));
   assert.ok(wrangler.includes('FEDERATION_ORIGIN = "https://api.blueski.top"'));
   assert.ok(wrangler.includes('pattern = "api.blueski.top"'));
-  const cdnPin = workflow.match(/repository: Trendyzima\/cdn-\n\s+ref: ([a-f0-9]{40})/)?.[1];
+
+  const cdnPin = workflow.match(/repository: Trendyzima\\/cdn-\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
   assert.ok(cdnPin, "Main CI must pin the Blogger CDN compatibility repository to an immutable commit");
-  assert.equal(cdnPin, "0402978816b4147976e13d3829bdaa8c234b27d3", "Main CI must use the audited current static-only CDN compatibility source pin");
+  assert.equal(cdnPin, "8567a0baf1b19813d38c83fe1bd18708c9ec6295");
   assert.ok(fusionDocs.includes(cdnPin), "fusion documentation must match the CDN compatibility pin");
-  const flutterPin = workflow.match(/repository: Trendyzima\/testagram-flutter-client-\n\s+ref: ([a-f0-9]{40})/)?.[1];
-  const dataCentrePin = workflow.match(/repository: Trendyzima\/Testagram-data-centre-\n\s+ref: ([a-f0-9]{40})/)?.[1];
-  const algorithmPin = workflow.match(/repository: Trendyzima\/the-algorithm\n\s+ref: ([a-f0-9]{40})/)?.[1];
-  const communityNotesPin = workflow.match(/repository: Trendyzima\/communitynotes\n\s+ref: ([a-f0-9]{40})/)?.[1];
-  const videoWorkerPin = workflow.match(/repository: Trendyzima\/Testagram-backend-\n\s+ref: ([a-f0-9]{40})/)?.[1];
-  for (const [label, pin] of [["Flutter", flutterPin], ["Data Centre", dataCentrePin], ["Algorithm", algorithmPin], ["Community Notes", communityNotesPin], ["video worker", videoWorkerPin]]) {
+  const flutterPin = workflow.match(/repository: Trendyzima\\/testagram-flutter-client-\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
+  const dataCentrePin = workflow.match(/repository: Trendyzima\\/Testagram-data-centre-\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
+  const federatedContentPin = workflow.match(/repository: Trendyzima\\/federated-content\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
+  const algorithmPin = workflow.match(/repository: Trendyzima\\/the-algorithm\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
+  const communityNotesPin = workflow.match(/repository: Trendyzima\\/communitynotes\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
+  const videoWorkerPin = workflow.match(/repository: Trendyzima\\/Testagram-backend-\\n\\s+ref: ([a-f0-9]{40})/)?.[1];
+  for (const [label, pin] of [["Flutter", flutterPin], ["auxiliary Data Centre", dataCentrePin], ["Federated Content", federatedContentPin], ["Algorithm", algorithmPin], ["Community Notes", communityNotesPin], ["video worker", videoWorkerPin]]) {
     assert.match(pin || "", /^[a-f0-9]{40}$/, label + " must be pinned to an immutable commit");
   }
   const sourceLock = JSON.parse(read("api-contracts/contracts/sources.lock.json"));
-  assert.equal(sourceLock.repositories["flutter-client"].ref, flutterPin, "Flutter CI pin must match the central API source lock");
-  assert.equal(actionsRankPin, "70ba746b707f33ac78707432236997890387ac41", "Main CI must pin the reviewed signed-continuity verifier candidate");
-  assert.equal(sourceLock.repositories["actions-rank"].ref, "70ba746b707f33ac78707432236997890387ac41", "the source lock ref must remain the merged Actions Rank mainline");
-  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, "70ba746b707f33ac78707432236997890387ac41", "mainIntegratedRef must remain the actual merged Actions Rank mainline");
-  assert.equal(sourceLock.repositories["actions-rank"].candidateRef, null, "merged Actions Rank v124 must not remain in a candidate source slot");
+  assert.equal(sourceLock.repositories["flutter-client"].ref, flutterPin);
+  assert.equal(actionsRankPin, "ca07c10dbad99a354e78f3c00a2cf857519b9154", "Main CI uses the immutable Actions Rank v126 candidate for this PR");
+  assert.equal(sourceLock.repositories["actions-rank"].ref, "91d2665b40332b7da771e69815d9e624ecb275b9", "source lock records the latest audited Actions Rank mainline separately from the PR candidate");
+  assert.equal(sourceLock.repositories["actions-rank"].mainIntegratedRef, "70ba746b707f33ac78707432236997890387ac41", "Main's last accepted stable Actions Rank integration remains distinct until the candidate is merged");
+  assert.equal(sourceLock.repositories["actions-rank"].candidateRef, null);
   assert.deepEqual(sourceLock.repositories["actions-rank"].candidateSourcePaths, []);
-  assert.equal(sourceLock.repositories.federation.mainIntegratedRef, federationCommit, "Main's Federation package must match the central API source lock");
-  assert.equal(sourceLock.repositories.cdn.ref, cdnPin, "CDN CI pin must match the central API source lock");
-  assert.equal(sourceLock.repositories["data-centre"].ref, dataCentrePin, "Data Centre CI pin must match the central API source lock");
-  assert.equal(sourceLock.repositories.algorithm.ref, algorithmPin, "Algorithm CI pin must match the central API source lock");
-  assert.equal(sourceLock.repositories["community-notes"].ref, communityNotesPin, "Community Notes CI pin must match the central API source lock");
-  assert.equal(sourceLock.repositories["video-worker"].ref, videoWorkerPin, "Video worker CI pin must match the central API source lock");
-  assert.equal(sourceLock.repositories["video-worker"].candidateRef, null, "Merged Backend worker must not remain in a candidate source slot");
-  assert.equal(sourceLock.repositories.main.ref, "b0d3194d6b6f16caf8bec00bf67c278f12df2006", "API source lock must pin the currently deployed Main Worker source snapshot");
+  assert.equal(sourceLock.repositories.federation.mainIntegratedRef, federationCommit);
+  assert.equal(sourceLock.repositories.cdn.ref, cdnPin);
+  assert.equal(sourceLock.auxiliaryRepositories[0].fullName, "Trendyzima/Testagram-data-centre-");
+  assert.equal(sourceLock.auxiliaryRepositories[0].ref, dataCentrePin);
+  assert.equal(sourceLock.repositories.algorithm.ref, algorithmPin);
+  assert.equal(sourceLock.repositories["community-notes"].ref, communityNotesPin);
+  assert.equal(sourceLock.repositories["video-worker"].ref, videoWorkerPin);
+  assert.equal(sourceLock.repositories["video-worker"].candidateRef, null);
+  assert.equal(sourceLock.repositories["federated-content"].ref, federatedContentPin);
+  assert.equal(Object.hasOwn(sourceLock.repositories, "data-centre"), false);
+  assert.equal(sourceLock.repositories.main.ref, "14b8e8e0cd5ffe1c61373ab704de04e6cc8acfe5", "source lock must preserve the last verified deployed Main source snapshot until a separately verified release updates it");
   for (const path of ["tool/test-live-content-mosaic.mjs", "tool/test_d1_quota_classifier.mjs", "tool/test_scale_readiness.mjs"]) {
     assert.ok(sourceLock.repositories.main.sourcePaths.includes(path), "Main source lock must include newly merged contract-critical test source: " + path);
   }
-  assert.equal(sourceLock.repositories.main.candidateRef, null, "Merged Main routes must not remain in a candidate source slot");
+  assert.equal(sourceLock.repositories.main.candidateRef, null);
   assert.deepEqual(sourceLock.repositories.main.candidateSourcePaths, []);
   assert.ok(sourceLock.repositories.main.sourcePaths.includes("worker/d1-journal.ts"));
   assert.ok(sourceLock.repositories["video-worker"].sourcePaths.includes("cmd/d1-journal/main.go"));
   assert.ok(sourceLock.repositories["video-worker"].sourcePaths.includes("cmd/video-feed-ingest/main.go"));
   assert.equal(sourceLock.repositories["video-worker"].d1Journal.runtimeEnabled, false);
   assert.equal(sourceLock.repositories["video-worker"].d1Journal.hmacSha256Required, true);
+
+  assert.equal(federatedContentPin, "c8aa01fb1c5d4e86fac0848d448089efb54129d9");
+  assert.ok(workflow.includes("federated-content-conformance:"));
+  assert.ok(workflow.includes("go test -race -cover ./..."));
+  assert.ok(workflow.includes('go-version: "1.27.3"'));
+  assert.ok(workflow.includes("image: postgres:16-alpine"));
+  assert.ok(workflow.includes("go build ./cmd/federation-api"));
+  assert.ok(workflow.includes('ln -s "$GITHUB_WORKSPACE/federated-content" actions-rank-contract/federated-content-source'));
+  for (const requiredPath of actionsRankContract.required_federated_content_files) {
+    assert.ok(readFileSync(`actions-rank-contract/federated-content-source/${requiredPath}`, "utf8").length > 0, "Federated Content source missing: " + requiredPath);
+  }
   const privateJournalContract = read("api-contracts/contracts/internal/openapi/d1-journal-v1.yaml");
   const publicApiContract = read("api-contracts/contracts/openapi/testagram-v1.yaml");
   const apiGovernance = JSON.parse(read("api-contracts/contracts/registry/api-governance.json"));
