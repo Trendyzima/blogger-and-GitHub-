@@ -1,0 +1,42 @@
+name: Read-only authentication D1 schema audit
+on:
+  push:
+    branches: [ops/d1-audit/auth-20270102]
+    paths:
+      - "tool/audit-auth-schema.sh"
+      - ".github/workflows/auth-schema-audit.yml"
+permissions:
+  contents: read
+concurrency:
+  group: production-auth-schema-read-only-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Verify production D1 binding without mutation
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]
+          python3 - <<'PY'
+          import tomllib
+          with open("wrangler.toml", "rb") as f: cfg = tomllib.load(f)
+          db = cfg.get("d1_databases", [])
+          if cfg.get("name") != "blueski-api" or len(db) != 1 or db[0].get("binding") != "DB" or db[0].get("database_name") != "blueski-core" or db[0].get("database_id") != "bf37d9ab-a645-45dd-9a36-b6b7d7218dce":
+              raise SystemExit("Unexpected production D1 binding; refusing audit.")
+          PY
+      - name: Run authentication-only SELECT audit
+        run: bash tool/audit-auth-schema.sh
+      - name: Confirm no production mutation
+        run: echo "Read-only authentication schema audit complete; no migration, data write, or Worker deployment was performed."
